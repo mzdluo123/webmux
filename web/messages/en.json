@@ -5159,7 +5159,7 @@
   "session_mark_read": "Mark as read",
   "session_mark_unread": "Mark as unread",
   "session_unread_badge": "Unread",
-  "session_unread_prefix": "Unread · {label}",
+  "session_unread_suffix": "{label} · Unread",
   "session_unread_count_title": "{count} unread sessions",
   "session_unread_save_failed": "Failed to update read status: {error}",
   "session_filter_unread": "Unread",

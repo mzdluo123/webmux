@@ -4478,7 +4478,7 @@
   "session_mark_read": "标记为已读",
   "session_mark_unread": "标记为未读",
   "session_unread_badge": "未读",
-  "session_unread_prefix": "未读 · {label}",
+  "session_unread_suffix": "{label} · 未读",
   "session_unread_count_title": "{count} 个未读会话",
   "session_unread_save_failed": "更新已读状态失败：{error}",
   "session_filter_unread": "未读",

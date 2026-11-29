@@ -159,18 +159,18 @@
     }}
   >
     <SegmentedControlItem value="all">{m.s3_filter_all()}</SegmentedControlItem>
+    <SegmentedControlItem value="attention" bind:ref={attentionFilter}>
+      <span class="min-w-0 wrap-anywhere">{m.s8_sidebar_attention()}</span>
+      {#if !loading && pending.length}
+        <span class="shrink-0 font-mono tabular-nums">{pending.length}</span>
+      {/if}
+    </SegmentedControlItem>
     <SegmentedControlItem value="unread" bind:ref={unreadFilter}>
       <span class="min-w-0 wrap-anywhere">{m.session_filter_unread()}</span>
       {#if !loading && unreadSessions.length}
         <span class="shrink-0 font-mono tabular-nums"
           >{unreadSessions.length}</span
         >
-      {/if}
-    </SegmentedControlItem>
-    <SegmentedControlItem value="attention" bind:ref={attentionFilter}>
-      <span class="min-w-0 wrap-anywhere">{m.s8_sidebar_attention()}</span>
-      {#if !loading && pending.length}
-        <span class="shrink-0 font-mono tabular-nums">{pending.length}</span>
       {/if}
     </SegmentedControlItem>
   </SegmentedControl>

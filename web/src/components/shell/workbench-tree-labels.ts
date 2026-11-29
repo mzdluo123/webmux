@@ -61,7 +61,7 @@ export function treeNodeAriaLabel(
   if (stateText) {
     const base = m.s1_node_with_state({ label: node.label, state: stateText });
     return node.session?.unread
-      ? m.session_unread_prefix({ label: base })
+      ? m.session_unread_suffix({ label: base })
       : base;
   }
   if (node.reason) return m.s1_node_unavailable({ label: node.label });
@@ -98,7 +98,7 @@ export function treeNodeTitle(node: TreeNode, status: RowStatus | undefined) {
       state: rowStatusLabels[status],
     });
     return node.session?.unread
-      ? m.session_unread_prefix({ label: base })
+      ? m.session_unread_suffix({ label: base })
       : base;
   }
   return node.path ?? node.label;

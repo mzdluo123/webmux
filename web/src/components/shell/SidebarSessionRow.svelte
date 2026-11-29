@@ -88,7 +88,13 @@
     data-allow-wrap={location ? true : undefined}
     onclick={() => onopen(session)}
   >
-    <LaunchConfigIcon {icon} size={compact ? "xs" : "sm"} />
+    <span class="relative inline-flex shrink-0">
+      <LaunchConfigIcon {icon} size={compact ? "xs" : "sm"} />
+      {#if unread}<span
+          class="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-info ring-2 ring-sidebar"
+          aria-hidden="true"
+        ></span>{/if}
+    </span>
     <SidebarSessionName
       {title}
       {location}

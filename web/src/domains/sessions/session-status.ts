@@ -151,7 +151,7 @@ export function sessionRowLabel(session: SessionInfo): string {
     title: session.title,
     status: rowStatusLabels[rowStatus(session)],
   });
-  return session.unread ? m.session_unread_prefix({ label: base }) : base;
+  return session.unread ? m.session_unread_suffix({ label: base }) : base;
 }
 /** The tooltip of a live session's sidebar button. */
 export function sessionRowTitle(session: SessionInfo): string {
@@ -160,5 +160,5 @@ export function sessionRowTitle(session: SessionInfo): string {
     agent: session.agent?.title ?? "",
     status: rowStatusLabels[rowStatus(session)],
   });
-  return session.unread ? m.session_unread_prefix({ label: base }) : base;
+  return session.unread ? m.session_unread_suffix({ label: base }) : base;
 }
