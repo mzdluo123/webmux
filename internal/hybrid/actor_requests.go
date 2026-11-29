@@ -133,6 +133,7 @@ func (a *actor) openRequest(p *pending) {
 	}
 	a.requests = append(a.requests, p)
 	a.stopDoneDelayTimer()
+	a.markUnread()
 	a.syncRequests()
 	a.tr.breakMessage()
 	req := p.req

@@ -212,6 +212,9 @@ func (s *Session) wait(r *run) {
 	}
 	s.info.Status = StatusExited
 	s.info.Attention = nil
+	if !r.killed {
+		s.info.Unread = true
+	}
 	// Publish the final screen, including output throttled before exit.
 	if s.preview.Dirty() {
 		s.info.Preview = s.preview.Refresh(true)
@@ -244,6 +247,9 @@ func (s *Session) Close() {
 	if !s.shell {
 		s.mu.Lock()
 		r := s.run
+		if r != nil {
+			r.killed = true
+		}
 		s.mu.Unlock()
 		r.close(s.info.ID)
 		return

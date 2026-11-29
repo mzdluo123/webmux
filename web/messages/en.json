@@ -5155,5 +5155,14 @@
   "settings_token_created_notice": "Copy this token now. It will not be shown again.",
   "settings_token_revoke": "Revoke",
   "settings_token_empty": "No API tokens created.",
-  "settings_security_disabled_notice": "Passkey authentication is not active on this instance."
+  "settings_security_disabled_notice": "Passkey authentication is not active on this instance.",
+  "session_mark_read": "Mark as read",
+  "session_mark_unread": "Mark as unread",
+  "session_unread_badge": "Unread",
+  "session_unread_prefix": "Unread · {label}",
+  "session_unread_count_title": "{count} unread sessions",
+  "session_unread_save_failed": "Failed to update read status: {error}",
+  "session_filter_unread": "Unread",
+  "session_queue_empty_unread": "No unread sessions.",
+  "session_tree_unread_suffix": "{label}, {unread} unread"
 }

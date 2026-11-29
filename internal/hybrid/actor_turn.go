@@ -250,11 +250,14 @@ func (a *actor) turnEnded(t *turn, resp acp.PromptResponse, err error) {
 		} else {
 			a.scheduleOrLatchDone(a.chat.Turn.StartedAt, now)
 		}
+	case acp.StopMaxTokens, acp.StopMaxTurnRequests:
+		a.markUnread()
 	case acp.StopRefusal, StopError, StopAuthRequired:
 		a.stopDoneDelayTimer()
 		if a.attentionPolicy.Mode != session.AttentionModeOff {
 			a.attention = &session.Attention{Kind: attentionkind.Error, Source: session.SourceAgent, Since: now}
 		}
+		a.markUnread()
 	}
 	switch {
 	case a.sendAfterCancel:

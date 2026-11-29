@@ -50,6 +50,7 @@
   import { activeBrowserDraftStorage } from "./domains/terminal/draft-storage";
   import { workbenchLayout } from "./domains/workspace/workbench-layout.svelte";
   import { sessionPins } from "./domains/sessions/session-pins.svelte";
+  import { sessionUnread } from "./domains/sessions/session-unread.svelte";
   import { sessionListSnapshot } from "./hooks/sessions/session-list.svelte";
   import {
     featureEnabled,
@@ -117,6 +118,7 @@
       if (relay) return;
       sessionCache.clear();
       drafts.clearAll();
+      sessionUnread.clearAll();
       uploadNotice = "";
       pendingSessionOpen = "";
       switcherInvoker = null;

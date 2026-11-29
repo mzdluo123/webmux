@@ -52,6 +52,7 @@ type Info struct {
 	Rows             uint16
 	Clients          int
 	Attention        *Attention
+	Unread           bool
 	ReportedCwd      *ReportedCwd
 	// ConfigID is the saved launch config used at creation, if any.
 	ConfigID string
@@ -257,6 +258,17 @@ func (s *Session) Info() Info {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.infoLocked()
+}
+
+// SetUnread updates the session's unread flag and reports whether it changed.
+func (s *Session) SetUnread(unread bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.info.Unread == unread {
+		return false
+	}
+	s.info.Unread = unread
+	return true
 }
 
 func (s *Session) infoLocked() Info {

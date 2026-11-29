@@ -28,6 +28,7 @@
     "status": "running",
     "title": "hybrid",
     "transition": null,
+    "unread": false,
     "view": "chat",
     "views": [
       "terminal",

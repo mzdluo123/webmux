@@ -111,6 +111,7 @@ export const SessionInfoSchema = z.object({
   clients: z.number().int().nonnegative(),
   workspace: WorkspaceLinkSchema.nullable(),
   attention: AttentionSchema.nullable(),
+  unread: z.boolean().default(false),
   reportedCwd: ReportedCwdSchema.nullable(),
   // Saved launch config used at creation; absent for explicit commands.
   configId: z

@@ -5,6 +5,7 @@
   import WorkbenchPreviewControl from "../components/workspace/WorkbenchPreviewControl.svelte";
   import { workbenchLayout } from "../domains/workspace/workbench-layout.svelte";
   import { queueGroup } from "../domains/workspace/session-queue";
+  import { sessionUnread } from "../domains/sessions/session-unread.svelte";
   import { onMount } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import WorkspaceHeaderActions from "../components/workspace/WorkspaceHeaderActions.svelte";
@@ -86,6 +87,8 @@
     "[data-session-id]",
   );
   const attentionOnly = $derived(queue && workbenchLayout.attentionOnly);
+  const unreadOnly = $derived(queue && workbenchLayout.unreadOnly);
+  const queueRestricted = $derived(attentionOnly || unreadOnly);
   const QuickStartComposer = $derived(
     featureEnabled("chat")
       ? getFeatureContributions().creation.QuickStartComposer
@@ -94,7 +97,7 @@
   const showQuickStart = $derived(
     queue &&
       workbenchLayout.queueView === "composer" &&
-      !attentionOnly &&
+      !queueRestricted &&
       Boolean(QuickStartComposer) &&
       featureAvailable("workspace.manage") &&
       Boolean(shell.repositories),
@@ -168,7 +171,7 @@
     ),
   );
   const archivedMatches = $derived(
-    attentionOnly || visibleArchiveIds === undefined
+    queueRestricted || visibleArchiveIds === undefined
       ? 0
       : scopedArchive.filter((record) => visibleArchiveIds.has(record.id))
           .length,
@@ -198,7 +201,7 @@
   );
   $effect(() => setBrowserChrome(m.s1_chrome_workspace(), running));
   $effect(() => {
-    if (workbenchLayout.attentionOnly) clearFilters(false);
+    if (workbenchLayout.queueFilter !== "all") clearFilters(false);
   });
   function clearFilters(focus = true) {
     query = "";
@@ -287,9 +290,11 @@
           <WorkspaceToolbar
             title={attentionOnly
               ? m.s8_queue_attention()
-              : selectedRepository === "all"
-                ? m.s1_all_repositories()
-                : scopeLabel}
+              : unreadOnly
+                ? m.session_filter_unread()
+                : selectedRepository === "all"
+                  ? m.s1_all_repositories()
+                  : scopeLabel}
             mainWorktree={selectedWorktree?.kind === "main"}
             pinnedWorktree={Boolean(
               selectedWorktree &&
@@ -303,7 +308,11 @@
             visibleCount={attentionOnly
               ? visible.filter((session) => queueGroup(session) === "attention")
                   .length
-              : visible.length}
+              : unreadOnly
+                ? visible.filter((session) =>
+                    sessionUnread.isVisuallyUnread(session),
+                  ).length
+                : visible.length}
             sessionCount={scopedSessions.length}
             repositoryCount={selectedRepository === "all"
               ? repositories.length
@@ -364,10 +373,14 @@
           <div class="space-y-8" bind:this={layoutRows}>
             {#if queue}
               <WorkbenchSessionQueue
-                sessions={visible}
+                sessions={unreadOnly
+                  ? visible.filter((session) =>
+                      sessionUnread.isVisuallyUnread(session),
+                    )
+                  : visible}
                 available={scopedSessions}
                 {repositories}
-                records={attentionOnly
+                records={queueRestricted
                   ? []
                   : scopedArchive.filter(
                       (record) =>
@@ -375,6 +388,7 @@
                     )}
                 {archive}
                 {attentionOnly}
+                {unreadOnly}
                 {filtering}
                 {now}
                 onclear={clearFilters}
@@ -405,7 +419,7 @@
                 onoperation={shell.branchOperation}
               />
             {/if}
-            {#if !attentionOnly && (queue ? !visible.length && !(filtering ? archivedMatches : scopedArchiveCount) : isSessionListEmpty( { filtering, visibleCount: visible.length, archivedMatches, repositoriesCount: repositories.length, listCount: list.length, recoverableCount: recoverable.length, selectedRepository, directCount: direct.length, directArchiveCount: placement.direct.length } ))}<SessionListEmpty
+            {#if !queueRestricted && (queue ? !visible.length && !(filtering ? archivedMatches : scopedArchiveCount) : isSessionListEmpty( { filtering, visibleCount: visible.length, archivedMatches, repositoriesCount: repositories.length, listCount: list.length, recoverableCount: recoverable.length, selectedRepository, directCount: direct.length, directArchiveCount: placement.direct.length } ))}<SessionListEmpty
                 filtered={filtering && !visible.length && !archivedMatches}
                 onclear={clearFilters}
                 onexpand={selectedRepository === "all"

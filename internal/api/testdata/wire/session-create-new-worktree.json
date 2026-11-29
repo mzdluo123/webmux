@@ -38,6 +38,7 @@
       "status": "running",
       "title": "修复首页排序",
       "transition": null,
+      "unread": false,
       "view": "chat",
       "views": [
         "terminal",

@@ -26,6 +26,7 @@
       "status": "running",
       "title": "wire",
       "transition": null,
+      "unread": false,
       "view": "terminal",
       "views": [
         "terminal"

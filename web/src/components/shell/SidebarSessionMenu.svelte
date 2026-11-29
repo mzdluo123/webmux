@@ -5,6 +5,7 @@
   import { findShell, shellUi } from "../../hooks/shared/shell.svelte";
   import { insertAtSelection } from "../../lib/text-insertion";
   import { sessionReference } from "../../domains/sessions/session-reference";
+  import SessionUnreadMenuItem from "../sessions/SessionUnreadMenuItem.svelte";
   import SidebarRowMenu from "./SidebarRowMenu.svelte";
   import { m } from "$lib/paraglide/messages.js";
 
@@ -119,6 +120,7 @@
         >
       {/if}
     {/if}
+    <SessionUnreadMenuItem {session} />
     <DropdownMenu.Item onSelect={() => onrename(session)}
       >{m.s1_edit_title()}</DropdownMenu.Item
     >

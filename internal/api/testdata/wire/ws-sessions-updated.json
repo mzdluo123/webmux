@@ -24,6 +24,7 @@
       "status": "exited",
       "title": "exiting",
       "transition": null,
+      "unread": true,
       "view": "terminal",
       "views": [
         "terminal"

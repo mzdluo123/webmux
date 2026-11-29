@@ -31,6 +31,7 @@
   } from "../../hooks/shared/shell.svelte";
   import { dragWidth, keyWidth } from "../../hooks/shared/splitter";
   import { provideSidebarProjectAvatars } from "../../hooks/shared/sidebar-project-avatars";
+  import { useActiveSessionRead } from "../../hooks/sessions/active-session-read.svelte";
   import { workbenchLayout } from "../../domains/workspace/workbench-layout.svelte";
   import { featureAvailable } from "../../platform/feature-host.svelte";
   import type { TerminalDrafts } from "../../domains/terminal/terminal-draft.svelte";
@@ -129,6 +130,13 @@
   );
 
   let activePane = $state("");
+  const activeSessionId = $derived(
+    route.name === "terminal" ? activePane || route.id : "",
+  );
+  useActiveSessionRead(
+    () => activeSessionId,
+    () => sessions.sessions,
+  );
   const activeChat = $derived(
     route.name === "terminal"
       ? sessions.sessions.find(

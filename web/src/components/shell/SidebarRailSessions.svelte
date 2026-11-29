@@ -7,6 +7,7 @@
     sessionRowLabel,
     sessionRowTitle,
   } from "../../domains/sessions/session-status";
+  import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import LaunchConfigIcon from "../settings/LaunchConfigIcon.svelte";
   import RowStatus from "../shared/RowStatus.svelte";
   import { m } from "$lib/paraglide/messages.js";
@@ -36,7 +37,8 @@
     >
       {#each sessions as session (session.id)}
         {@const status = rowStatus(session)}
-        <li class="relative">
+        {@const unread = sessionUnread.isVisuallyUnread(session)}
+        <li class="relative" data-unread={unread ? "true" : undefined}>
           <Button
             variant="ghost"
             size="icon-touch"
@@ -47,6 +49,12 @@
           >
             <LaunchConfigIcon icon={session.agent?.icon ?? ""} />
           </Button>
+          {#if unread}
+            <span
+              class="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-info"
+              aria-hidden="true"
+            ></span>
+          {/if}
           <span class="pointer-events-none absolute right-1 bottom-1">
             <RowStatus {status} />
           </span>

@@ -133,6 +133,7 @@ func sameDisplay(a, b Info) bool {
 		a.LastActiveAt.Equal(b.LastActiveAt) && a.Cols == b.Cols && a.Rows == b.Rows &&
 		a.Clients == b.Clients && sameExit(a.ExitCode, b.ExitCode) &&
 		sameAttention(a.Attention, b.Attention) &&
+		a.Unread == b.Unread &&
 		sameReportedCwd(a.ReportedCwd, b.ReportedCwd) &&
 		a.Generation == b.Generation &&
 		// Labels and the parent change outside output; comparing them lets

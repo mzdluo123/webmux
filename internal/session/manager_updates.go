@@ -207,3 +207,26 @@ func (m *Manager) Rename(id, name string) (Info, error) {
 	m.publishLocked(Event{Type: "updated", Session: &info})
 	return info, nil
 }
+
+// SetUnread updates session id's read/unread state and broadcasts any change
+// to list and terminal subscribers.
+func (m *Manager) SetUnread(id string, unread bool) (Info, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return Info{}, ErrNotFound
+	}
+	s.mu.Lock()
+	changed := s.info.Unread != unread
+	s.info.Unread = unread
+	info := s.infoLocked()
+	if changed {
+		s.broadcastLocked(s.stateLocked())
+	}
+	s.mu.Unlock()
+	if changed {
+		m.publishLocked(Event{Type: "updated", Session: &info})
+	}
+	return info, nil
+}

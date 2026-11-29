@@ -108,6 +108,7 @@ func (s *Session) commitOrScheduleAttentionLocked(next *Attention, now time.Time
 	if !isNonUrgentKind(next.Kind) || s.attentionPolicy.DoneDelay <= 0 {
 		s.cancelPendingAttentionLocked()
 		s.info.Attention = next
+		s.info.Unread = true
 		return
 	}
 	if s.pendingAttention != nil {
@@ -148,6 +149,7 @@ func (s *Session) commitOrScheduleAttentionLocked(next *Attention, now time.Time
 			}
 		}
 		s.info.Attention = pending
+		s.info.Unread = true
 		if s.run != nil {
 			s.info.Status = s.outputStatusLocked()
 		}
@@ -419,6 +421,7 @@ func (s *Session) recordInputLocked(now time.Time) {
 	s.lastInputAt = now
 	s.startTurnLocked(now)
 	s.info.Attention = nil
+	s.info.Unread = false
 	s.cliAttention = nil
 }
 

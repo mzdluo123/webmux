@@ -755,3 +755,97 @@ test("session pins and their order sync to another browser", async ({
     await other.close();
   }
 });
+
+test("session unread syncs across devices, filters in sidebar, auto-reads on open, and toggles from menus", async ({
+  page,
+  browser,
+  request,
+  workDir,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar and terminal menu verification");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const first = await shell(request, "Unread A", { cwd: workDir });
+  const second = await shell(request, "Read B", { cwd: workDir });
+
+  // Raising attention automatically marks the background session unread.
+  const raise = await request.post(`/api/sessions/${first}/attention`, {
+    data: { kind: "done", message: "done" },
+  });
+  expect(raise.status(), await raise.text()).toBe(200);
+  expect((await raise.json()).unread).toBe(true);
+
+  await page.goto("/");
+  const sidebar = page.getByRole("complementary", { name: "侧栏" });
+  await sidebar.getByRole("radio", { name: "按会话" }).click();
+  const unreadRadio = sidebar.getByRole("radio", { name: /^未读\s*1$/ });
+  await expect(unreadRadio).toBeVisible();
+
+  // Filter sidebar to unread only.
+  await unreadRadio.click();
+  await expect(
+    sidebar.locator(`[data-sidebar-session-id="${first}"][data-unread="true"]`),
+  ).toBeVisible();
+  await expect(
+    sidebar.locator(`[data-sidebar-session-id="${second}"]`),
+  ).toHaveCount(0);
+
+  // Open a second device on the home page to verify real-time cross-device sync.
+  const other = await browser.newContext({
+    viewport: { width: 1280, height: 720 },
+  });
+  try {
+    const device = await other.newPage();
+    await device.goto(new URL("/", page.url()).href);
+    const otherSidebar = device.getByRole("complementary", { name: "侧栏" });
+    await otherSidebar.getByRole("radio", { name: "按会话" }).click();
+    await expect(
+      otherSidebar.getByRole("radio", { name: /^未读\s*1$/ }),
+    ).toBeVisible();
+
+    // Opening the unread session automatically marks it read across both devices.
+    await sidebar
+      .locator(`[data-sidebar-session-id="${first}"]`)
+      .getByRole("button", { name: /^未读 · Unread A/ })
+      .click();
+    await expectConnected(page);
+    await expect
+      .poll(
+        async () =>
+          (await (await request.get(`/api/sessions/${first}`)).json()).unread,
+      )
+      .toBe(false);
+    await expect(
+      otherSidebar.getByRole("radio", { name: "未读", exact: true }),
+    ).toBeVisible();
+
+    // Mark the currently open session unread from the session header menu.
+    await page.getByRole("button", { name: "终端菜单" }).click();
+    await page.getByRole("menuitem", { name: "标记为未读" }).click();
+    await expect
+      .poll(
+        async () =>
+          (await (await request.get(`/api/sessions/${first}`)).json()).unread,
+      )
+      .toBe(true);
+    await expect(
+      otherSidebar.getByRole("radio", { name: /^未读\s*1$/ }),
+    ).toBeVisible();
+
+    // Mark it read again from the sidebar row menu.
+    await sidebar.getByRole("radio", { name: "全部", exact: true }).click();
+    await sidebar
+      .locator(`[data-sidebar-session-id="${first}"]`)
+      .getByRole("button", { name: "会话操作：Unread A" })
+      .click({ force: true });
+    await page.getByRole("menuitem", { name: "标记为已读" }).click();
+    await expect
+      .poll(
+        async () =>
+          (await (await request.get(`/api/sessions/${first}`)).json()).unread,
+      )
+      .toBe(false);
+  } finally {
+    await other.close();
+  }
+});

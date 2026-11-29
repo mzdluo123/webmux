@@ -30,6 +30,7 @@ function session(id: string, second = 0): SessionInfo {
     clients: 0,
     workspace: null,
     attention: null,
+    unread: false,
     reportedCwd: null,
   };
 }

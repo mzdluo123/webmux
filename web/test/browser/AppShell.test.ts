@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-svelte/pure";
 import { workbenchLayout } from "../../src/domains/workspace/workbench-layout.svelte";
+import { sessionUnread } from "../../src/domains/sessions/session-unread.svelte";
 import { resetAttentionToasts } from "../../src/domains/notifications/attention-toast.svelte";
 import {
   openSession,
@@ -28,6 +29,7 @@ import {
 installChatFixture();
 beforeEach(() => {
   resetAttentionToasts();
+  sessionUnread.clearAll();
   workbenchLayout.value = "workspaces";
   workbenchLayout.attentionOnly = false;
   workbenchLayout.queueView = "queue";
@@ -1026,4 +1028,80 @@ test("sidebar brand returns home, session switcher stays pinned across routes, a
   // Brand link returns to workspace home.
   await sidebar().getByRole("link", { name: "WebMux", exact: true }).click();
   await expect.poll(() => location.pathname).toBe("/");
+});
+
+test("sidebar filters unread sessions, toggles unread from menu, and auto-marks read on open", async () => {
+  const calls: Array<{ id: string; unread: boolean }> = [];
+  let currentSessions = [
+    session({ id: "readaaaa", title: "已读终端", unread: false }),
+    session({ id: "unrd2345", title: "未读终端", unread: true }),
+  ];
+  let feedSocket: Awaited<ReturnType<typeof snapshot>> | undefined;
+  respond(/^PUT \/api\/sessions\/([^/]+)\/unread$/, (request) => {
+    const id = request.path.split("/")[3]!;
+    const body = request.body as { unread: boolean };
+    calls.push({ id, unread: body.unread });
+    currentSessions = currentSessions.map((item) =>
+      item.id === id ? { ...item, unread: body.unread } : item,
+    );
+    const updated = currentSessions.find((item) => item.id === id)!;
+    feedSocket?.frame({ type: "updated", session: updated } as never);
+    return Response.json(updated);
+  });
+
+  render(ShellHarness, { drafts: createTerminalDrafts() });
+  feedSocket = await snapshot(currentSessions);
+  await sidebar().getByRole("radio", { name: "按会话" }).click();
+
+  // Unread radio shows live count and filters the sidebar list.
+  const unreadRadio = sidebar().getByRole("radio", { name: /^未读\s*1$/ });
+  await expect.element(unreadRadio).toBeVisible();
+  await unreadRadio.click();
+  await expect
+    .element(sidebar().getByRole("button", { name: /^未读 · 未读终端/ }))
+    .toBeVisible();
+  expect(
+    sidebar()
+      .getByRole("button", { name: /已读终端/ })
+      .elements(),
+  ).toHaveLength(0);
+
+  // Switch back to All and mark the read session as unread from its menu.
+  await sidebar().getByRole("radio", { name: "全部", exact: true }).click();
+  await sidebar()
+    .getByRole("button", { name: "会话操作：已读终端" })
+    .click({ force: true });
+  await page.getByRole("menuitem", { name: "标记为未读" }).click();
+  await expect
+    .poll(() => calls.some((c) => c.id === "readaaaa" && c.unread))
+    .toBe(true);
+  await expect
+    .element(sidebar().getByRole("radio", { name: /^未读\s*2$/ }))
+    .toBeVisible();
+
+  // Opening an unread session automatically marks it read.
+  await sidebar()
+    .getByRole("button", { name: /^未读 · 未读终端/ })
+    .click();
+  await expect.poll(() => location.pathname).toBe("/s/unrd2345");
+  await expect
+    .poll(() => calls.some((c) => c.id === "unrd2345" && !c.unread))
+    .toBe(true);
+
+  // Manually marking the currently open session as unread keeps it unread.
+  await sidebar()
+    .getByRole("button", { name: "会话操作：未读终端" })
+    .click({ force: true });
+  await page.getByRole("menuitem", { name: "标记为未读" }).click();
+  await expect
+    .poll(() => calls.filter((c) => c.id === "unrd2345" && c.unread).length)
+    .toBe(1);
+  // Wait a tick and verify auto-read did NOT clear the manual unread toggle.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(calls.filter((c) => c.id === "unrd2345" && !c.unread)).toHaveLength(1);
+  expect(
+    document
+      .querySelector('[data-sidebar-session-id="unrd2345"]')
+      ?.getAttribute("data-unread"),
+  ).toBe("true");
 });

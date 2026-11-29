@@ -24,6 +24,7 @@
       "status": "running",
       "title": "cat",
       "transition": null,
+      "unread": false,
       "view": "terminal",
       "views": [
         "terminal"

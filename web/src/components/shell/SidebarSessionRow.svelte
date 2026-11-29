@@ -7,6 +7,7 @@
     sessionRowLabel,
     sessionRowTitle,
   } from "../../domains/sessions/session-status";
+  import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import LaunchConfigIcon from "../settings/LaunchConfigIcon.svelte";
   import RowStatus from "../shared/RowStatus.svelte";
   import SidebarSessionName from "./SidebarSessionName.svelte";
@@ -43,6 +44,7 @@
   } = $props();
   const locationId = $props.id();
   const dormant = $derived(onremove !== undefined);
+  const unread = $derived(!dormant && sessionUnread.isVisuallyUnread(session));
   const title = $derived(
     dormant ? session.title || session.agent?.name || "" : session.title,
   );
@@ -62,7 +64,11 @@
   }
 </script>
 
-<li class="group/row relative" data-sidebar-session-id={session.id}>
+<li
+  class="group/row relative"
+  data-sidebar-session-id={session.id}
+  data-unread={unread ? "true" : undefined}
+>
   <ListButton
     variant={compact ? "navigation-compact-action" : "navigation-action"}
     aria-current={session.id === current ? "page" : undefined}
@@ -83,7 +89,13 @@
     onclick={() => onopen(session)}
   >
     <LaunchConfigIcon {icon} size={compact ? "xs" : "sm"} />
-    <SidebarSessionName {title} {location} {locationId} {locationIsBranch} />
+    <SidebarSessionName
+      {title}
+      {location}
+      {locationId}
+      {locationIsBranch}
+      {unread}
+    />
     <RowStatus status={dormant ? "dormant" : rowStatus(session)} />
   </ListButton>
   <SidebarSessionMenu

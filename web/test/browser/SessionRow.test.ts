@@ -33,6 +33,7 @@ const base: SessionInfo = {
   clients: 0,
   workspace: null,
   attention: null,
+  unread: false,
   reportedCwd: null,
 };
 
@@ -446,4 +447,50 @@ test("compact rows keep session state and location hints without rendering previ
     .toBeVisible();
   expect(page.getByLabelText("最新消息预览").elements()).toHaveLength(0);
   expect(document.querySelector('[data-slot="terminal-preview"]')).toBeNull();
+});
+
+test("shows unread badge and toggles read/unread from the session card menu", async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        unread: boolean;
+      };
+      return Response.json({ ...base, unread: body.unread });
+    });
+
+  render(SessionRow, {
+    session: { ...base, unread: true },
+    now: Date.parse("2026-10-16T00:00:03Z"),
+    onclose: () => {},
+  });
+  await expect.element(page.getByText("未读", { exact: true })).toBeVisible();
+  expect(
+    document
+      .querySelector('[data-session-id="abcdefgh"]')
+      ?.getAttribute("data-unread"),
+  ).toBe("true");
+  await page.getByRole("button", { name: "会话菜单 omp agent" }).click();
+  await page.getByRole("menuitem", { name: "标记为已读" }).click();
+  await expect.poll(() => fetchSpy.mock.calls.length).toBe(1);
+  expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/sessions/abcdefgh/unread");
+  expect(fetchSpy.mock.calls[0]?.[1]?.method).toBe("PUT");
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+    unread: false,
+  });
+
+  await cleanup();
+  fetchSpy.mockClear();
+  render(SessionRow, {
+    session: { ...base, unread: false },
+    now: Date.parse("2026-10-16T00:00:03Z"),
+    onclose: () => {},
+  });
+  expect(page.getByText("未读", { exact: true }).elements()).toHaveLength(0);
+  await page.getByRole("button", { name: "会话菜单 omp agent" }).click();
+  await page.getByRole("menuitem", { name: "标记为未读" }).click();
+  await expect.poll(() => fetchSpy.mock.calls.length).toBe(1);
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+    unread: true,
+  });
 });

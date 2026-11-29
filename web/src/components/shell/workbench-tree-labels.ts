@@ -59,7 +59,10 @@ export function treeNodeAriaLabel(
   stateText: string | undefined,
 ) {
   if (stateText) {
-    return m.s1_node_with_state({ label: node.label, state: stateText });
+    const base = m.s1_node_with_state({ label: node.label, state: stateText });
+    return node.session?.unread
+      ? m.session_unread_prefix({ label: base })
+      : base;
   }
   if (node.reason) return m.s1_node_unavailable({ label: node.label });
   const baseLabel =
@@ -69,17 +72,19 @@ export function treeNodeAriaLabel(
   const label = node.pinned
     ? m.s1_node_pinned_worktree({ label: baseLabel })
     : baseLabel;
+  let result = label;
   if (node.waiting) {
-    return m.s1_node_sessions_waiting({
+    result = m.s1_node_sessions_waiting({
       label,
       count: node.count,
       waiting: node.waiting,
     });
+  } else if (node.count) {
+    result = m.s1_node_sessions_count({ label, count: node.count });
   }
-  if (node.count) {
-    return m.s1_node_sessions_count({ label, count: node.count });
-  }
-  return label;
+  return node.unread
+    ? m.session_tree_unread_suffix({ label: result, unread: node.unread })
+    : result;
 }
 
 export function treeNodeTitle(node: TreeNode, status: RowStatus | undefined) {
@@ -88,10 +93,13 @@ export function treeNodeTitle(node: TreeNode, status: RowStatus | undefined) {
   }
   if (node.record && status !== "dormant") return recordTitleText(node.record);
   if (status) {
-    return m.s1_node_with_state({
+    const base = m.s1_node_with_state({
       label: node.label,
       state: rowStatusLabels[status],
     });
+    return node.session?.unread
+      ? m.session_unread_prefix({ label: base })
+      : base;
   }
   return node.path ?? node.label;
 }

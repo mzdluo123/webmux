@@ -32,6 +32,7 @@
     records,
     archive,
     attentionOnly,
+    unreadOnly = false,
     filtering,
     now,
     onclear,
@@ -44,6 +45,7 @@
     records: ArchivedSession[];
     archive: ArchiveActions;
     attentionOnly: boolean;
+    unreadOnly?: boolean;
     filtering: boolean;
     now: number;
     onclear: () => void;
@@ -56,7 +58,7 @@
   let previewRow = $state<FocusedQueueRow | null>(null);
   const held = $derived([menuRow, previewRow, focused]);
   const candidates = $derived(
-    attentionOnly && held.some(Boolean)
+    (attentionOnly || unreadOnly) && held.some(Boolean)
       ? [
           ...sessions,
           ...available.filter(
@@ -69,6 +71,12 @@
   );
   const groups = $derived(
     sessionQueue(candidates, sessionPins.ordered(candidates), held),
+  );
+  const hasAnyRows = $derived(
+    groups.attention.length > 0 ||
+      groups.running.length > 0 ||
+      groups.idle.length > 0 ||
+      groups.exited.length > 0,
   );
   const titles = $derived({
     attention: m.s8_queue_attention(),
@@ -221,16 +229,17 @@
       {/if}
     {/each}
     {#each attentionOnly ? [] : foldableGroups as key (key)}
-      {@const open = filtering
-        ? (filteredExpanded[key] ?? true)
-        : expanded[key]}
+      {@const open =
+        filtering || unreadOnly
+          ? (filteredExpanded[key] ?? true)
+          : expanded[key]}
       {#if groups[key].length}
         <WorkbenchQueueGroup
           title={titles[key]}
           count={groups[key].length}
           {open}
           onOpenChange={(value) => {
-            if (filtering) filteredExpanded[key] = value;
+            if (filtering || unreadOnly) filteredExpanded[key] = value;
             else expanded[key] = value;
           }}
         >
@@ -238,12 +247,14 @@
         </WorkbenchQueueGroup>
       {/if}
     {/each}
-    {#if attentionOnly && !groups.attention.length}
+    {#if (attentionOnly && !groups.attention.length) || (unreadOnly && !hasAnyRows)}
       {#if filtering}
         <SessionListEmpty filtered {onclear} />
       {:else}
         <p role="status" class="py-6 text-sm text-muted-foreground">
-          {m.s8_queue_empty_attention()}
+          {unreadOnly
+            ? m.session_queue_empty_unread()
+            : m.s8_queue_empty_attention()}
         </p>
       {/if}
     {:else if records.length}

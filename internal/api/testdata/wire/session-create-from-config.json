@@ -27,6 +27,7 @@
       "status": "running",
       "title": "repo",
       "transition": null,
+      "unread": false,
       "view": "terminal",
       "views": [
         "terminal"

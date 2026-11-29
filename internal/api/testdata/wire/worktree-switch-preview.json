@@ -35,6 +35,7 @@
         "status": "running",
         "title": "linked",
         "transition": null,
+        "unread": false,
         "view": "terminal",
         "views": [
           "terminal"

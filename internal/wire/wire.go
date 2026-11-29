@@ -20,6 +20,7 @@ func Session(i session.Info) contract.SessionInfo {
 		ID: i.ID, Generation: i.Generation, Title: i.Title, Cwd: i.Cwd,
 		Cmd: cmd, Status: i.Status, ExitCode: i.ExitCode, Preview: i.Preview,
 		CreatedAt: i.CreatedAt, LastActiveAt: i.LastActiveAt, Cols: i.Cols, Rows: i.Rows, Clients: i.Clients,
+		Unread:   i.Unread,
 		ConfigID: i.ConfigID, ListeningPorts: []contract.ListeningPort{},
 		ParentID: i.ParentID, Labels: maps.Clone(i.Labels),
 		State: contract.SessionStateActive, Views: []contract.SessionView{contract.ViewTerminal}, View: contract.ViewTerminal,

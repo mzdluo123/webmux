@@ -21,7 +21,11 @@
     queueWorkspaceLocation,
     sessionsByPin,
   } from "../../domains/workspace/session-queue";
-  import { workbenchLayout } from "../../domains/workspace/workbench-layout.svelte";
+  import {
+    workbenchLayout,
+    type QueueFilter,
+  } from "../../domains/workspace/workbench-layout.svelte";
+  import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import SidebarSessionRow from "./SidebarSessionRow.svelte";
   import SidebarProjectAvatar from "./SidebarProjectAvatar.svelte";
 
@@ -34,6 +38,7 @@
     current,
     loading,
     allCurrent,
+    unreadCurrent = false,
     attentionCurrent,
     onfilter,
     oncreate,
@@ -50,8 +55,9 @@
     current: string;
     loading: boolean;
     allCurrent: boolean;
+    unreadCurrent?: boolean;
     attentionCurrent: boolean;
-    onfilter: (attentionOnly: boolean) => void;
+    onfilter: (filter: QueueFilter) => void;
     oncreate: (repositoryId?: string) => void;
     onopen: (session: SessionInfo) => void;
     onrename: (session: SessionInfo) => void;
@@ -60,7 +66,8 @@
   } = $props();
 
   const pinnedIds = $derived(new Set(pinned.map((session) => session.id)));
-  const attentionOnly = $derived(workbenchLayout.attentionOnly);
+  const queueFilter = $derived(workbenchLayout.queueFilter);
+  const filtered = $derived(queueFilter !== "all");
   const dormant = $derived.by(() => {
     const liveIds = new Set(sessions.map((session) => session.id));
     return new Map(
@@ -73,10 +80,14 @@
   const pending = $derived(
     sessions.filter((session) => queueGroup(session) === "attention"),
   );
+  const unreadSessions = $derived(
+    sessions.filter((session) => sessionUnread.isVisuallyUnread(session)),
+  );
   const visibleSessions = $derived.by(() => {
-    if (!attentionOnly) return [...sessions, ...dormant.values()];
+    if (queueFilter === "all") return [...sessions, ...dormant.values()];
+    const base = queueFilter === "unread" ? unreadSessions : pending;
     const held = sessions.find((session) => session.id === menuSessionId);
-    return held && !pending.includes(held) ? [...pending, held] : pending;
+    return held && !base.includes(held) ? [...base, held] : base;
   });
   const groups = $derived.by(() => {
     const byRepository = new Map(
@@ -107,9 +118,10 @@
   });
 
   let navigation = $state<HTMLDivElement | null>(null);
+  let unreadFilter = $state<HTMLElement | null>(null);
   let attentionFilter = $state<HTMLElement | null>(null);
   $effect.pre(() => {
-    if (!attentionOnly) return;
+    if (!filtered) return;
     const matchingSessions = visibleSessions;
     const matchingProjects = groups;
     const focused = document.activeElement;
@@ -125,7 +137,7 @@
         !matchingSessions.some((session) => session.id === sessionId)) ||
       (projectId && !matchingProjects.some((group) => group.id === projectId))
     ) {
-      attentionFilter?.focus();
+      (queueFilter === "unread" ? unreadFilter : attentionFilter)?.focus();
     }
   });
 </script>
@@ -134,10 +146,27 @@
   <SegmentedControl
     size="navigation"
     aria-label={m.s8_sidebar_session_filter()}
-    value={attentionCurrent ? "attention" : allCurrent ? "all" : ""}
-    onValueChange={(value) => onfilter(value === "attention")}
+    value={attentionCurrent
+      ? "attention"
+      : unreadCurrent
+        ? "unread"
+        : allCurrent
+          ? "all"
+          : ""}
+    onValueChange={(value) => {
+      if (value === "all" || value === "unread" || value === "attention")
+        onfilter(value);
+    }}
   >
     <SegmentedControlItem value="all">{m.s3_filter_all()}</SegmentedControlItem>
+    <SegmentedControlItem value="unread" bind:ref={unreadFilter}>
+      <span class="min-w-0 wrap-anywhere">{m.session_filter_unread()}</span>
+      {#if !loading && unreadSessions.length}
+        <span class="shrink-0 font-mono tabular-nums"
+          >{unreadSessions.length}</span
+        >
+      {/if}
+    </SegmentedControlItem>
     <SegmentedControlItem value="attention" bind:ref={attentionFilter}>
       <span class="min-w-0 wrap-anywhere">{m.s8_sidebar_attention()}</span>
       {#if !loading && pending.length}
@@ -159,9 +188,11 @@
         </div>
       {/each}
     </div>
-  {:else if attentionOnly && !groups.length}
+  {:else if filtered && !groups.length}
     <p class="px-2 py-2 text-xs text-muted-foreground" role="status">
-      {m.s8_queue_empty_attention()}
+      {queueFilter === "unread"
+        ? m.session_queue_empty_unread()
+        : m.s8_queue_empty_attention()}
     </p>
   {/if}
   {#each loading ? [] : groups as group (group.id)}

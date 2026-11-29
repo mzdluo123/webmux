@@ -53,6 +53,7 @@
     const counts = countSessions(sessions);
     return [
       { id: "all", label: m.s3_filter_all(), count: sessions.length },
+      { id: "unread", label: m.session_filter_unread(), count: counts.unread },
       { id: "active", label: m.s3_filter_active(), count: counts.active },
       {
         id: "waiting",

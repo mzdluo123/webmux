@@ -46,9 +46,10 @@ export type TreeNode = {
   /** Why a repository is unavailable; "" when it is fine. */
   reason?: string;
   children: TreeNode[];
-  /** Live sessions below the node, and how many of them wait. */
+  /** Live sessions below the node, how many wait, and how many are unread. */
   count: number;
   waiting: number;
+  unread: number;
 };
 
 // Newest first by creation, as the home cards: output never reorders rows.
@@ -80,11 +81,12 @@ function sessionNodes(
       children: [],
       count: 0,
       waiting: 0,
+      unread: 0,
     }));
 }
 
 function counted(
-  node: Omit<TreeNode, "count" | "waiting">,
+  node: Omit<TreeNode, "count" | "waiting" | "unread">,
   sessions: readonly SessionInfo[],
 ): TreeNode {
   return {
@@ -97,6 +99,7 @@ function counted(
         (status === "failed" && session.status !== "exited")
       );
     }).length,
+    unread: sessions.filter((s) => s.unread).length,
   };
 }
 
@@ -115,6 +118,7 @@ function archivedNodes(
     children: [],
     count: 0,
     waiting: 0,
+    unread: 0,
   }));
 }
 
