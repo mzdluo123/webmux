@@ -20,6 +20,7 @@
   import type { TerminalDraft } from "../../domains/terminal/terminal-draft.svelte";
   import type { Connection } from "../../platform/ws-contracts";
   import type { TerminalFeatures } from "../../features/terminal";
+  import SessionUnreadMenuItem from "../sessions/SessionUnreadMenuItem.svelte";
   import TerminalSessionIdentity from "./TerminalSessionIdentity.svelte";
 
   interface HeaderTerminal {
@@ -140,6 +141,12 @@
   </div>
 </div>
 
+{#snippet unreadMenuItem()}
+  {#if t.info?.state === "active"}
+    <SessionUnreadMenuItem session={t.info} />
+  {/if}
+{/snippet}
+
 {#snippet terminalMenu()}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
@@ -239,6 +246,7 @@
               >{m.s4_upload_files()}</DropdownMenu.Item
             >
           {/if}
+          {@render unreadMenuItem()}
         </DropdownMenu.Group>
         <DropdownMenu.Separator />
         <DropdownMenu.Group>
@@ -270,6 +278,8 @@
             {m.s4_lock_size()}
           </DropdownMenu.CheckboxItem>
         </DropdownMenu.Group>
+      {:else}
+        {@render unreadMenuItem()}
       {/if}
       <DropdownMenu.Separator />
       {@const archivable =

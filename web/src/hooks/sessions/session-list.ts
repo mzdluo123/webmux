@@ -66,7 +66,8 @@ export function filterVisibleSessions(
 ): SessionInfo[] {
   const reposById = search ? indexRepositories(repositories) : undefined;
   return scopedSessions.filter((session) => {
-    if (!matchesStatusFilter(session.status, statusFilter)) return false;
+    if (!matchesStatusFilter(session.status, statusFilter, session.unread))
+      return false;
     if (!search) return true;
     const repository = session.workspace
       ? reposById?.get(session.workspace.repositoryId)

@@ -1,6 +1,7 @@
 import { SvelteSet } from "svelte/reactivity";
 import type { SessionInfo } from "../../contracts/schemas";
 import { sessionPins } from "../../domains/sessions/session-pins.svelte";
+import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
 import { applySessionEvent } from "../../domains/sessions/session-events";
 import type { TerminalDrafts } from "../../domains/terminal/terminal-draft.svelte";
 import { terminalDraftRetained } from "../../domains/terminal/terminal-draft-owners";
@@ -56,6 +57,7 @@ export function createSessionList({
       } else if (event.type === "removed") {
         for (const listener of removedListeners) listener(event.id);
         sessionPins.refreshEnded(event.id);
+        sessionUnread.clearManualUnread(event.id);
         const removed = previous.find((session) => session.id === event.id);
         if (
           removed &&

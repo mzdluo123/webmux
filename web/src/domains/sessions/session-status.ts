@@ -41,6 +41,7 @@ export interface SessionCounts {
   active: number;
   waiting: number;
   exited: number;
+  unread: number;
 }
 
 export function sessionRelativeTime(now: number, timestamp: string): string {
@@ -56,25 +57,34 @@ export function isActive(status: SessionState) {
 }
 
 // "archived" keeps only archived hybrid records, so no live session matches.
-export type StatusFilter = "all" | "active" | "waiting" | "exited" | "archived";
+export type StatusFilter =
+  | "all"
+  | "unread"
+  | "active"
+  | "waiting"
+  | "exited"
+  | "archived";
 
 export function matchesStatusFilter(
   status: SessionState,
   filter: StatusFilter,
+  unread = false,
 ) {
   if (filter === "all") return true;
+  if (filter === "unread") return unread;
   if (filter === "archived") return false;
   return filter === "active" ? isActive(status) : status === filter;
 }
 
 export function countSessions(
-  sessions: readonly Pick<SessionInfo, "status">[],
+  sessions: readonly (Pick<SessionInfo, "status"> & { unread?: boolean })[],
 ): SessionCounts {
-  const counts: SessionCounts = { active: 0, waiting: 0, exited: 0 };
-  for (const { status } of sessions) {
+  const counts: SessionCounts = { active: 0, waiting: 0, exited: 0, unread: 0 };
+  for (const { status, unread } of sessions) {
     if (isActive(status)) counts.active++;
     else if (status === "waiting") counts.waiting++;
     else if (status === "exited") counts.exited++;
+    if (unread) counts.unread++;
   }
   return counts;
 }
@@ -137,16 +147,18 @@ export function rowStatus(
 
 /** The accessible name of a live session's sidebar button. */
 export function sessionRowLabel(session: SessionInfo): string {
-  return m.s3_session_row_label({
+  const base = m.s3_session_row_label({
     title: session.title,
     status: rowStatusLabels[rowStatus(session)],
   });
+  return session.unread ? m.session_unread_prefix({ label: base }) : base;
 }
 /** The tooltip of a live session's sidebar button. */
 export function sessionRowTitle(session: SessionInfo): string {
-  return m.s3_session_row_title({
+  const base = m.s3_session_row_title({
     title: session.title,
     agent: session.agent?.title ?? "",
     status: rowStatusLabels[rowStatus(session)],
   });
+  return session.unread ? m.session_unread_prefix({ label: base }) : base;
 }

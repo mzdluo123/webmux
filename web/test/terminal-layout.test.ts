@@ -122,6 +122,7 @@ describe("createSplitShellSession", () => {
       worktreePath: "/work/project",
     },
     attention: null,
+    unread: false,
     reportedCwd: null,
     state: "active",
     views: ["terminal"],

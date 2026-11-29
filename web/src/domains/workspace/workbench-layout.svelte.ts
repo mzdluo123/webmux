@@ -5,18 +5,19 @@ import { onActiveHostChange, store, stored } from "../../platform/storage";
 const layoutSchema = z.enum(["queue", "workspaces"]);
 type WorkbenchLayout = z.infer<typeof layoutSchema>;
 type QueueView = "composer" | "queue";
+export type QueueFilter = "all" | "unread" | "attention";
 let layout = $state(
   layoutSchema.safeParse(stored("workbenchLayout")).data ?? "queue",
 );
 let queueView = $state<QueueView>("composer");
-let attentionOnly = $state(false);
-const collapsedAttentionProjects = new SvelteSet<string>();
+let queueFilter = $state<QueueFilter>("all");
+const collapsedFilteredProjects = new SvelteSet<string>();
 
-function filterAttention(value: boolean) {
-  if (value) queueView = "queue";
-  if (value === attentionOnly) return;
-  attentionOnly = value;
-  collapsedAttentionProjects.clear();
+function setQueueFilter(value: QueueFilter) {
+  if (value !== "all") queueView = "queue";
+  if (value === queueFilter) return;
+  queueFilter = value;
+  collapsedFilteredProjects.clear();
 }
 
 const projectStorageKey = "workbenchCollapsedProjects";
@@ -37,7 +38,7 @@ function readCollapsedProjects() {
 let collapsedProjects = $state(readCollapsedProjects());
 onActiveHostChange(() => {
   collapsedProjects = readCollapsedProjects();
-  filterAttention(false);
+  setQueueFilter("all");
   queueView = "composer";
 });
 
@@ -57,21 +58,30 @@ export const workbenchLayout = {
   },
   isProjectOpen(id: string) {
     return !(
-      attentionOnly ? collapsedAttentionProjects : collapsedProjects
+      queueFilter !== "all" ? collapsedFilteredProjects : collapsedProjects
     ).has(id);
   },
   setProjectOpen(id: string, open: boolean) {
-    const projects = attentionOnly
-      ? collapsedAttentionProjects
-      : collapsedProjects;
+    const projects =
+      queueFilter !== "all" ? collapsedFilteredProjects : collapsedProjects;
     if (open) projects.delete(id);
     else projects.add(id);
-    if (!attentionOnly) store(projectStorageKey, JSON.stringify([...projects]));
+    if (queueFilter === "all")
+      store(projectStorageKey, JSON.stringify([...projects]));
+  },
+  get queueFilter() {
+    return queueFilter;
+  },
+  set queueFilter(value: QueueFilter) {
+    setQueueFilter(value);
   },
   get attentionOnly() {
-    return attentionOnly;
+    return queueFilter === "attention";
   },
   set attentionOnly(value: boolean) {
-    filterAttention(value);
+    setQueueFilter(value ? "attention" : "all");
+  },
+  get unreadOnly() {
+    return queueFilter === "unread";
   },
 };

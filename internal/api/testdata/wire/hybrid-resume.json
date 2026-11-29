@@ -28,6 +28,7 @@
     "status": "idle",
     "title": "agent",
     "transition": null,
+    "unread": false,
     "view": "chat",
     "views": [
       "terminal",

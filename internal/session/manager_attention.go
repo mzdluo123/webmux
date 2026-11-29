@@ -45,6 +45,7 @@ func (m *Manager) RaiseAttention(id string, kind attentionkind.Kind, message str
 		} else {
 			s.info.Attention = attention
 		}
+		s.info.Unread = true
 		return nil
 	})
 }
@@ -80,7 +81,7 @@ func (m *Manager) changeAttention(id string, change func(*Session) error) (Info,
 		s.info.Status = classify(s.statusInputLocked(time.Now(), m.options.IdleAfter, m.patterns))
 	}
 	info := s.infoLocked()
-	if sameAttention(before.Attention, info.Attention) {
+	if sameAttention(before.Attention, info.Attention) && before.Unread == info.Unread {
 		s.mu.Unlock()
 		return info, nil
 	}

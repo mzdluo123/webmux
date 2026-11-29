@@ -1,7 +1,9 @@
 <script lang="ts">
   import { openSession } from "../../hooks/shared/shell.svelte";
   import { sessionRelativeTime } from "../../domains/sessions/session-status";
+  import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import SessionStatus from "./SessionStatus.svelte";
+  import SessionUnreadMenuItem from "./SessionUnreadMenuItem.svelte";
   import RenameSessionDialog from "./RenameSessionDialog.svelte";
   import type { SessionInfo } from "../../contracts/schemas";
   import { previewFor } from "../../domains/settings/launch-previews.svelte";
@@ -64,6 +66,7 @@
     if (hidden) menuOpen = false;
   });
   let renaming = $state(false);
+  const unread = $derived(sessionUnread.isVisuallyUnread(session));
   const copyFeedback = useCopied({ expireFailure: true });
   const copyNotice = $derived(
     copyFeedback.copied
@@ -82,6 +85,7 @@
   data-session-id={session.id}
   {hidden}
   data-status={session.status}
+  data-unread={unread ? "true" : undefined}
 >
   <a
     data-session-link
@@ -113,12 +117,19 @@
            text on a narrow card moves the status under the title. -->
       <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-12">
         <Item.Title class="min-w-0 max-w-full" title={session.title}>
-          <span class="truncate group-hover:underline">{session.title}</span>
+          <span
+            class={[
+              "truncate group-hover:underline",
+              unread && "font-semibold",
+            ]}>{session.title}</span
+          >
           <IconChevronRight
             class="size-4 shrink-0 text-muted-foreground"
             aria-hidden="true"
           />
         </Item.Title>
+        {#if unread}<Badge variant="info">{m.session_unread_badge()}</Badge
+          >{/if}
         <div class="max-w-full min-w-0"><SessionStatus {session} /></div>
       </div>
       <!-- Where the session runs, who is connected and when it was active. -->
@@ -239,6 +250,7 @@
             onSelect={() => void copyFeedback.copy(copyTarget.value)}
             >{copyTarget.label}</DropdownMenu.Item
           >
+          <SessionUnreadMenuItem {session} />
           <DropdownMenu.Item onSelect={() => (renaming = true)}
             >{m.s3_rename_title()}</DropdownMenu.Item
           >

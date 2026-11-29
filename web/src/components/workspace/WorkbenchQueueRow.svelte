@@ -7,11 +7,13 @@
   import IconTerminal from "~icons/tabler/terminal-2";
   import IconEye from "~icons/tabler/eye";
   import type { SessionInfo } from "../../contracts/schemas";
+  import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import { m } from "$lib/paraglide/messages.js";
   import { openSession } from "../../hooks/shared/shell.svelte";
   import { sessionRelativeTime } from "../../domains/sessions/session-status";
   import { sessionPins } from "../../domains/sessions/session-pins.svelte";
+  import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import {
     queueGroup,
     type QueueGroup,
@@ -76,6 +78,7 @@
           : IconClock,
   );
   const pinned = $derived(sessionPins.has(session.id));
+  const unread = $derived(sessionUnread.isVisuallyUnread(session));
 </script>
 
 <li
@@ -87,6 +90,7 @@
   ]}
   data-session-id={session.id}
   data-status={session.status}
+  data-unread={unread ? "true" : undefined}
   data-queue-group={group}
   onfocusin={onfocusrow}
   onfocusout={(event) => {
@@ -116,7 +120,10 @@
     }}
   >
     <span
-      class="flex min-w-0 items-center gap-2 text-sm font-medium"
+      class={[
+        "flex min-w-0 items-center gap-2 text-sm",
+        unread ? "font-semibold" : "font-medium",
+      ]}
       title={session.title}
     >
       {#if session.agent?.icon}<LaunchConfigIcon
@@ -128,6 +135,7 @@
           aria-hidden="true"
         />{/if}
       <span class="truncate">{session.title}</span>
+      {#if unread}<Badge variant="info">{m.session_unread_badge()}</Badge>{/if}
       {#if pinned}<span
           class="shrink-0 text-muted-foreground"
           title={m.s8_queue_pin()}

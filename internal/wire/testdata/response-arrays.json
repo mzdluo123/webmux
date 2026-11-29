@@ -26,6 +26,7 @@
       "worktreePath": "/w"
     },
     "attention": null,
+    "unread": false,
     "reportedCwd": null,
     "configId": "abcdefgh",
     "state": "closed",
@@ -226,6 +227,7 @@
       "clients": 0,
       "workspace": null,
       "attention": null,
+      "unread": false,
       "reportedCwd": null,
       "state": "active",
       "views": [
@@ -973,6 +975,7 @@
     "clients": 0,
     "workspace": null,
     "attention": null,
+    "unread": false,
     "reportedCwd": null,
     "state": "active",
     "views": [

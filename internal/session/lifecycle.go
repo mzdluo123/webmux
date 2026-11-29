@@ -341,6 +341,9 @@ func (s *Session) SetOverlay(o *Overlay) {
 	if s.cliAttention != nil && (o.Status == StatusRunning || attentionChanged(s.overlay, o) || s.overlay.side() != o.side()) {
 		s.cliAttention = nil
 	}
+	if o.Attention != nil && attentionChanged(s.overlay, o) {
+		s.info.Unread = true
+	}
 	s.overlay = o.clone()
 }
 

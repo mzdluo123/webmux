@@ -32,6 +32,7 @@
     "status": "waiting",
     "title": "wire",
     "transition": null,
+    "unread": true,
     "view": "terminal",
     "views": [
       "terminal"

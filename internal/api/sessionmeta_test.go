@@ -95,3 +95,66 @@ func TestLocalCreateRecordsParentAndLabels(t *testing.T) {
 		t.Fatalf("details %+v", details)
 	}
 }
+
+func TestSessionUnreadEndpoint(t *testing.T) {
+	m := session.NewManager(session.Options{DefaultCwd: t.TempDir()})
+	t.Cleanup(func() { m.Shutdown(context.Background()) })
+	s, err := m.Create(session.CreateInput{Cmd: []string{"/bin/sh", "-c", "sleep 30"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := s.Info().ID
+	deps := testDeps(t, testServices{Manager: m})
+	deps.Config.Token = "secret-token"
+	srv := New(deps)
+
+	doReq := func(path, body, token, origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(body))
+		req.Host = "127.0.0.1:7681"
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		return w
+	}
+
+	// Auth and Origin checks apply.
+	if w := doReq("/api/sessions/"+id+"/unread", `{"unread":true}`, "", ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated: %d", w.Code)
+	}
+	if w := doReq("/api/sessions/"+id+"/unread", `{"unread":true}`, "secret-token", "http://evil.example"); w.Code != http.StatusForbidden {
+		t.Fatalf("bad origin: %d", w.Code)
+	}
+
+	// Missing unread field is rejected.
+	if w := doReq("/api/sessions/"+id+"/unread", `{}`, "secret-token", ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("missing unread: %d %s", w.Code, w.Body)
+	}
+
+	// Unknown session returns 404.
+	if w := doReq("/api/sessions/missing1/unread", `{"unread":true}`, "secret-token", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("missing session: %d %s", w.Code, w.Body)
+	}
+
+	// Mark unread and then mark read.
+	w := doReq("/api/sessions/"+id+"/unread", `{"unread":true}`, "secret-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("mark unread: %d %s", w.Code, w.Body)
+	}
+	var info contract.SessionInfo
+	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || !info.Unread {
+		t.Fatalf("mark unread body: %+v %v", info.Unread, err)
+	}
+
+	w = doReq("/api/sessions/"+id+"/unread", `{"unread":false}`, "secret-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("mark read: %d %s", w.Code, w.Body)
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || info.Unread {
+		t.Fatalf("mark read body: %+v %v", info.Unread, err)
+	}
+}

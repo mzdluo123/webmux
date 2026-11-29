@@ -17,6 +17,7 @@
   } from "../../contracts/schemas";
   import { worktreePins } from "../../domains/workspace/worktree-pins.svelte";
   import { rowStatus } from "../../domains/sessions/session-status";
+  import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import { resumesOnOpen } from "../../domains/sessions/archived";
   import {
     defaultNodeOpen,
@@ -38,7 +39,6 @@
   import { store, stored } from "../../platform/api";
   import LaunchConfigIcon from "../settings/LaunchConfigIcon.svelte";
   import RowStatus from "../shared/RowStatus.svelte";
-  import { underRowAction } from "../../hooks/shared/sidebar-row";
   import MainWorktreeMark from "../workspace/MainWorktreeMark.svelte";
   import PinnedWorktreeMark from "../workspace/PinnedWorktreeMark.svelte";
   import UpstreamStatus from "../workspace/UpstreamStatus.svelte";
@@ -48,6 +48,7 @@
   import SidebarWorktreeMenu, {
     type SidebarWorktreeActionProps,
   } from "./SidebarWorktreeMenu.svelte";
+  import WorkbenchTreeCounts from "./WorkbenchTreeCounts.svelte";
   import {
     notableUpstream,
     treeNodeAriaLabel,
@@ -243,26 +244,6 @@
   }
 </script>
 
-{#snippet counts(node: TreeNode, actioned: boolean, reserve: boolean)}
-  <!-- Right-aligned, so counts end where session rows' status dots do; a
-       row's "⋯" menu takes their place on hover. `reserve` keeps the slot
-       empty so the menu never covers the marks before it. -->
-  {#if node.waiting}<span
-      class={[
-        "w-12 shrink-0 truncate text-right text-xs text-warning",
-        actioned && underRowAction,
-      ]}
-      title={m.s1_waiting_sessions_title({ count: node.waiting })}
-      >{m.s1_waiting_count({ count: node.waiting })}</span
-    >{:else if node.count}<span
-      class={`w-12 shrink-0 text-right text-xs text-muted-foreground tabular-nums ${actioned ? underRowAction : ""}`}
-      >{node.count}</span
-    >{:else if reserve}<span
-      class="w-12 shrink-0 any-pointer-coarse:hidden"
-      aria-hidden="true"
-    ></span>{/if}
-{/snippet}
-
 {#snippet chevron(node: TreeNode)}
   {#if node.kind !== "session" && node.children.length && !node.reason}
     {@const label = isOpen(node)
@@ -300,9 +281,13 @@
   {@const mainWorktree = node.worktree?.kind === "main"}
   {@const sessionId =
     node.session?.id ?? (status === "dormant" ? node.record?.id : undefined)}
+  {@const unread = Boolean(
+    node.session && sessionUnread.isVisuallyUnread(node.session),
+  )}
   <li
     role="none"
     data-sidebar-session-id={sessionId}
+    data-unread={unread ? "true" : undefined}
     data-layout-row={sessionId ? undefined : node.key}
     class={`flex items-center ${node.level === 3 ? "pl-8" : node.level === 2 ? "pl-4" : ""}`}
   >
@@ -343,9 +328,18 @@
             size="xs"
           />{/if}
         <span class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+          {#if unread}<span
+              class="size-1.5 shrink-0 rounded-full bg-info"
+              aria-hidden="true"
+            ></span>{/if}
           <span
-            class={`min-w-0 truncate ${node.kind === "repository" ? "font-medium" : ""} ${node.reason || status === "ended" ? "text-muted-foreground" : ""}`}
-            >{node.label}</span
+            class={[
+              "min-w-0 truncate",
+              unread
+                ? "font-semibold"
+                : node.kind === "repository" && "font-medium",
+              (node.reason || status === "ended") && "text-muted-foreground",
+            ]}>{node.label}</span
           >
           {#if mainWorktree}<MainWorktreeMark />{/if}
           {#if node.pinned}<PinnedWorktreeMark />{/if}
@@ -369,12 +363,14 @@
             />{m.s1_resuming_ellipsis()}</span
           >
         {:else if status}<RowStatus {status} />
-        {:else}{@render counts(
-            node,
-            (node.kind === "repository" && !node.reason && canCreate) ||
-              node.kind === "worktree",
-            !!upstream || mainWorktree || !!node.pinned,
-          )}{/if}
+        {:else}<WorkbenchTreeCounts
+            {node}
+            actioned={(node.kind === "repository" &&
+              !node.reason &&
+              canCreate) ||
+              node.kind === "worktree"}
+            reserve={!!upstream || mainWorktree || !!node.pinned}
+          />{/if}
       </ListButton>
       {#if node.kind === "repository" && canCreate}
         <SidebarRepositoryMenu

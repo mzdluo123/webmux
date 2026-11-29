@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Button } from "$lib/components/ui/button";
+  import {
+    SegmentedControl,
+    SegmentedControlItem,
+  } from "$lib/components/ui/segmented-control";
   import SessionSearch from "../components/sessions/SessionSearch.svelte";
   import * as Item from "$lib/components/ui/item";
   import IconPlus from "~icons/tabler/plus";
@@ -9,6 +13,7 @@
   import SessionSwitcherTrigger from "../components/shell/SessionSwitcherTrigger.svelte";
   import SessionViewControls from "../components/sessions/SessionViewControls.svelte";
   import { homeSessionView } from "../domains/sessions/home-session-view.svelte";
+  import { sessionUnread } from "../domains/sessions/session-unread.svelte";
   import DormantSessionLinks from "../components/sessions/DormantSessionLinks.svelte";
   import SessionRow from "../components/sessions/SessionRow.svelte";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
@@ -24,27 +29,37 @@
 
   const shell = getShell();
   let query = $state("");
+  let unreadOnly = $state(false);
   let searchInput = $state<HTMLInputElement | null>(null);
   const compact = $derived(homeSessionView.compact);
   function clearSearch() {
     query = "";
+    unreadOnly = false;
     searchInput?.focus();
   }
   let now = $state(Date.now());
   const sessions = $derived(
     shell.sessions.sessions.filter((session) => session.state === "active"),
   );
+  const unreadCount = $derived(
+    sessions.filter((session) => sessionUnread.isVisuallyUnread(session))
+      .length,
+  );
   const visible = $derived(
-    sessions.filter((session) =>
-      matchesSessionQuery(session, query.trim().toLocaleLowerCase()),
+    sessions.filter(
+      (session) =>
+        (!unreadOnly || sessionUnread.isVisuallyUnread(session)) &&
+        matchesSessionQuery(session, query.trim().toLocaleLowerCase()),
     ),
   );
   const dormant = $derived(
-    (shell.archived?.records ?? []).filter(
-      (record) =>
-        resumesOnOpen(record) &&
-        matchesSessionQuery(record, query.trim().toLocaleLowerCase()),
-    ),
+    unreadOnly
+      ? []
+      : (shell.archived?.records ?? []).filter(
+          (record) =>
+            resumesOnOpen(record) &&
+            matchesSessionQuery(record, query.trim().toLocaleLowerCase()),
+        ),
   );
   $effect(() =>
     setBrowserChrome(
@@ -89,6 +104,27 @@
           onclear={clearSearch}
         />
       </div>
+      <SegmentedControl
+        value={unreadOnly ? "unread" : "all"}
+        onValueChange={(value) => {
+          unreadOnly = value === "unread";
+        }}
+        size="form"
+        aria-label={m.s3_filter_by_status_label()}
+      >
+        <SegmentedControlItem value="all">
+          {m.s3_filter_all()}
+          <span class="font-mono text-xs tabular-nums opacity-60"
+            >{sessions.length}</span
+          >
+        </SegmentedControlItem>
+        <SegmentedControlItem value="unread">
+          {m.session_filter_unread()}
+          <span class="font-mono text-xs tabular-nums opacity-60"
+            >{unreadCount}</span
+          >
+        </SegmentedControlItem>
+      </SegmentedControl>
       <SessionViewControls
         {compact}
         onchange={(value) => (homeSessionView.compact = value)}
@@ -114,8 +150,14 @@
         {m.s1_loading_sessions_list()}
       </p>
     {:else if !visible.length && !dormant.length && (sessions.length || !shell.sessions.error)}
-      {#if query.trim()}
-        <SessionListEmpty filtered description="" onclear={clearSearch} />
+      {#if query.trim() || unreadOnly}
+        <SessionListEmpty
+          filtered
+          description={unreadOnly && !query.trim()
+            ? m.session_queue_empty_unread()
+            : ""}
+          onclear={clearSearch}
+        />
       {:else}
         <SessionListEmpty
           filtered={false}

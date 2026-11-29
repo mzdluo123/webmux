@@ -21,7 +21,12 @@ describe("session status grouping", () => {
   });
 
   test("counts an empty list as all zero", () => {
-    expect(countSessions([])).toEqual({ active: 0, waiting: 0, exited: 0 });
+    expect(countSessions([])).toEqual({
+      active: 0,
+      waiting: 0,
+      exited: 0,
+      unread: 0,
+    });
     expect(statusSummary([])).toBe("运行 0 · 等待 0 · 退出 0");
   });
 
@@ -30,27 +35,43 @@ describe("session status grouping", () => {
       active: 1,
       waiting: 0,
       exited: 0,
+      unread: 0,
     });
     expect(countSessions(of("idle"))).toEqual({
       active: 1,
       waiting: 0,
       exited: 0,
+      unread: 0,
     });
     expect(countSessions(of("waiting"))).toEqual({
       active: 0,
       waiting: 1,
       exited: 0,
+      unread: 0,
     });
     expect(countSessions(of("exited"))).toEqual({
       active: 0,
       waiting: 0,
       exited: 1,
+      unread: 0,
     });
   });
 
   test("summarises a mixed list in the home-page wording", () => {
-    const list = of("running", "idle", "waiting", "exited", "exited", "idle");
-    expect(countSessions(list)).toEqual({ active: 3, waiting: 1, exited: 2 });
+    const list = [
+      { status: "running" as const, unread: true },
+      { status: "idle" as const, unread: false },
+      { status: "waiting" as const, unread: true },
+      { status: "exited" as const, unread: true },
+      { status: "exited" as const, unread: false },
+      { status: "idle" as const, unread: false },
+    ];
+    expect(countSessions(list)).toEqual({
+      active: 3,
+      waiting: 1,
+      exited: 2,
+      unread: 3,
+    });
     expect(statusSummary(list)).toBe("运行 3 · 等待 1 · 退出 2");
   });
 });
@@ -61,6 +82,13 @@ describe("session status filter", () => {
   test("all matches every status", () => {
     for (const status of statuses)
       expect(matchesStatusFilter(status, "all")).toBe(true);
+  });
+
+  test("unread matches only unread sessions regardless of status", () => {
+    for (const status of statuses) {
+      expect(matchesStatusFilter(status, "unread", true)).toBe(true);
+      expect(matchesStatusFilter(status, "unread", false)).toBe(false);
+    }
   });
 
   test("active matches the same statuses counted as running", () => {

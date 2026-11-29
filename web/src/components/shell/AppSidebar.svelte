@@ -7,6 +7,7 @@
   import { errorMessage } from "../../platform/error";
   import { sessionConflict } from "../../domains/sessions/session-conflict";
   import { sessionPins } from "../../domains/sessions/session-pins.svelte";
+  import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import type { Route } from "../../hooks/shared/route";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
   import type {
@@ -22,7 +23,10 @@
     shellUi,
   } from "../../hooks/shared/shell.svelte";
   import { resumesOnOpen } from "../../domains/sessions/archived";
-  import { workbenchLayout } from "../../domains/workspace/workbench-layout.svelte";
+  import {
+    workbenchLayout,
+    type QueueFilter,
+  } from "../../domains/workspace/workbench-layout.svelte";
   import { useLayoutRowsMotion } from "../../hooks/shared/layout-rows-motion.svelte";
   import { useSidebarScrollHandoff } from "../../hooks/shared/sidebar-scroll-handoff.svelte";
   import { featureAvailable } from "../../platform/feature-host.svelte";
@@ -203,14 +207,14 @@
     () => navigationViewport,
   );
 
-  function filterQueue(attention: boolean) {
+  function filterQueue(filter: QueueFilter) {
     shell.repositories?.select("all");
     workbenchLayout.queueView = "queue";
-    workbenchLayout.attentionOnly = attention;
+    workbenchLayout.queueFilter = filter;
     if (route.name !== "sessions") openPage("/");
   }
   function scope(next: string, worktreeId?: string) {
-    workbenchLayout.attentionOnly = false;
+    workbenchLayout.queueFilter = "all";
     workbenchLayout.queueView = "queue";
     shell.repositories?.select(next, worktreeId);
     openPage("/");
@@ -224,7 +228,7 @@
       shell.repositories
     ) {
       shell.repositories.select("all");
-      workbenchLayout.attentionOnly = false;
+      workbenchLayout.queueFilter = "all";
       workbenchLayout.queueView = "composer";
       shellUi.drawerOpen = false;
       openPage("/");
@@ -340,11 +344,11 @@
         />
       {/if}
 
-      {#if resumeError || sessionPins.error}<p
+      {#if resumeError || sessionPins.error || sessionUnread.error}<p
           role="alert"
           class="mb-2 rounded-md border border-destructive/40 px-3 py-2 text-xs text-destructive"
         >
-          {resumeError || sessionPins.error}
+          {resumeError || sessionPins.error || sessionUnread.error}
         </p>{/if}
       <div>
         {#if queue}
@@ -358,9 +362,12 @@
             {current}
             allCurrent={route.name === "sessions" &&
               workbenchLayout.queueView === "queue" &&
-              !workbenchLayout.attentionOnly &&
+              workbenchLayout.queueFilter === "all" &&
               (!shell.repositories?.choice ||
                 shell.repositories.choice === "all")}
+            unreadCurrent={route.name === "sessions" &&
+              workbenchLayout.queueView === "queue" &&
+              workbenchLayout.unreadOnly}
             attentionCurrent={route.name === "sessions" &&
               workbenchLayout.queueView === "queue" &&
               workbenchLayout.attentionOnly}

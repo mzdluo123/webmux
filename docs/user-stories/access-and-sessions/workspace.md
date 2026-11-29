@@ -237,6 +237,15 @@
   - 在应用外壳中，结果随实时会话列表更新。点击结果或用方向键与 Enter 打开会话，已在当前分屏中的会话直接激活对应窗格。
   - Esc 或关闭按钮取消并恢复焦点。输入法组合、其他已打开的弹窗和菜单期间不触发快捷键。搜索按键不发给终端，Shell 保留 `Ctrl+K`。
   - 结果区使用受视口高度约束的独立滚动区域，异步结果与空状态保持同一空间。关闭时恢复原输入及选区。
+- **US-C19 会话已读与未读状态**：作为同时跟进多个终端与聊天任务的使用者，我希望看到哪些会话有尚未查看的进展，并能手动标记已读或未读，以便跨设备有序处理。
+  验收要点：
+  - 会话的已读/未读状态由服务端维护，随 `/ws/sessions` 与终端状态帧实时同步到所有设备，会话移除时自动清理；
+  - 后台会话触发或更新关注信号（终端 `OSC 7501` / Warp 事件 / 通知 / BEL / `webmux notify`、聊天权限或表单请求）、聊天回合结束或进程自然退出时，服务端自动将该会话标为未读；显式关闭会话不会标为未读；
+  - 打开或切入未读会话的可见窗格、从后台标签页切回该会话、在终端输入或发送聊天消息/回复请求时自动标为已读；
+  - 在侧栏会话行（按会话、按分支、置顶）的「⋯」菜单、首页队列行与会话卡片的「⋯」菜单以及会话页顶栏菜单中提供「标记为未读 / 标记为已读」（调用 `PUT /api/sessions/{id}/unread`），支持对运行中与已退出的活动会话切换；
+  - 对当前正查看的会话手动标记为未读时保持未读，直到离开再重新进入、发送输入或再次标为已读；
+  - 未读会话在侧栏行与窄栏显示蓝色圆点与加粗标题，在首页队列行与会话卡片显示蓝色「未读」徽章，在按分支树父节点提示未读计数，并在侧栏「按会话」筛选、首页状态筛选与核心会话首页提供「未读」筛选入口及实时计数；
+  - `PUT /api/sessions/{id}/unread` 遵循统一认证与 Origin 校验，缺少 `unread` 字段返回 400，未知会话返回 404。
 
 依据：
 
@@ -260,4 +269,6 @@
   [纯函数](../../../web/src/domains/notifications/attention-toast.ts)、[浏览器用例](../../../web/test/browser/AttentionToasts.test.ts)。
 - [推送负载](../../../internal/push/alert.go)
 - [修改标题对话框](../../../web/src/components/sessions/RenameSessionDialog.svelte)、[标题浏览器用例](../../../web/test/browser/RenameSessionDialog.test.ts)、[重命名实现](../../../internal/session/manager.go)
+- [未读状态域](../../../web/src/domains/sessions/session-unread.svelte.ts)、[自动已读钩子](../../../web/src/hooks/sessions/active-session-read.svelte.ts)、[未读菜单项](../../../web/src/components/sessions/SessionUnreadMenuItem.svelte)
+- [服务端未读实现](../../../internal/session/manager_updates.go)、[未读接口](../../../internal/api/sessionmeta.go)、[未读测试](../../../internal/session/unread_test.go)
 - [Service Worker](../../../web/public/sw.js)、[推送设置用例](../../../web/test/browser/PushSettings.test.ts)、[推送端到端用例](../../../web/test/e2e/push.spec.ts)。

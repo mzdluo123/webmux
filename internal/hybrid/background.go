@@ -136,5 +136,6 @@ func (a *actor) backgroundDone(link *acpLink) {
 			a.attention = &session.Attention{Kind: attentionkind.Error, Source: session.SourceAgent, Since: time.Now().UTC()}
 			a.dirty = true
 		}
+		a.markUnread()
 	}
 }

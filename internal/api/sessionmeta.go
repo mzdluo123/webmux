@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -12,6 +13,13 @@ func (s *Server) sessionMetaRoutes(mux *http.ServeMux) {
 	serve(mux, "GET /api/sessions/{id}/details", http.StatusOK, renameFailure, s.details)
 	serveIn(mux, "PATCH /api/sessions/{id}/labels", http.StatusOK, renameFailure, func(r *http.Request, req contract.LabelsUpdate) (contract.SessionInfo, error) {
 		info, err := s.Manager.UpdateLabels(r.PathValue("id"), req.Set, req.Remove)
+		return s.sessionSnapshot(info), err
+	})
+	serveIn(mux, "PUT /api/sessions/{id}/unread", http.StatusOK, renameFailure, func(r *http.Request, req contract.SessionUnreadRequest) (contract.SessionInfo, error) {
+		if req.Unread == nil {
+			return contract.SessionInfo{}, &badRequest{errors.New("unread 字段必填")}
+		}
+		info, err := s.Manager.SetUnread(r.PathValue("id"), *req.Unread)
 		return s.sessionSnapshot(info), err
 	})
 	serveIn(mux, "POST /api/sessions/{id}/attention", http.StatusOK, renameFailure, func(r *http.Request, req contract.AttentionRequest) (contract.SessionInfo, error) {

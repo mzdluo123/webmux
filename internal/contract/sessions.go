@@ -70,6 +70,7 @@ type SessionInfo struct {
 	Clients      int                 `json:"clients"`
 	Workspace    *SessionWorkspace   `json:"workspace"`
 	Attention    *SessionAttention   `json:"attention"`
+	Unread       bool                `json:"unread"`
 	ReportedCwd  *SessionReportedCwd `json:"reportedCwd"`
 	// ConfigID is the saved launch config used at creation, if any. It is
 	// omitted for sessions started from an explicit command.
@@ -350,6 +351,11 @@ type DetailsLaunchConfig struct {
 // name hands the title back to the terminal or agent.
 type RenameSessionRequest struct {
 	Name string `json:"name"`
+}
+
+// SessionUnreadRequest is the body of PUT /api/sessions/{id}/unread.
+type SessionUnreadRequest struct {
+	Unread *bool `json:"unread"`
 }
 
 // AgentGuidePrompt is the 200 body of POST /api/sessions/{id}/agent-guide:

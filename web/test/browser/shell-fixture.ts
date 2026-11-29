@@ -35,6 +35,7 @@ export function session(patch: Partial<SessionInfo> = {}): SessionInfo {
     clients: 0,
     workspace: null,
     attention: null,
+    unread: false,
     reportedCwd: null,
     ...patch,
   };

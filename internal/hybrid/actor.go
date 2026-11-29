@@ -416,6 +416,17 @@ func (a *actor) clearAttention() {
 		a.attention = nil
 		a.dirty = true
 	}
+	if a.shell != nil && a.shell.SetUnread(false) {
+		a.dirty = true
+	}
+}
+
+// markUnread flags the underlying session unread when the chat side finishes a
+// turn or opens a request that needs the user.
+func (a *actor) markUnread() {
+	if a.shell != nil && a.shell.SetUnread(true) {
+		a.dirty = true
+	}
 }
 
 // scheduleOrLatchDone latches done attention when allowed by attentionPolicy
@@ -424,9 +435,11 @@ func (a *actor) clearAttention() {
 func (a *actor) scheduleOrLatchDone(startedAt *time.Time, now time.Time) {
 	a.stopDoneDelayTimer()
 	if a.attentionPolicy.Mode == session.AttentionModeUrgent || a.attentionPolicy.Mode == session.AttentionModeOff {
+		a.markUnread()
 		return
 	}
 	if a.attentionPolicy.MinTurn > 0 && startedAt != nil && now.Sub(*startedAt) < a.attentionPolicy.MinTurn {
+		a.markUnread()
 		return
 	}
 	if a.attentionPolicy.DoneDelay <= 0 {
