@@ -44,10 +44,15 @@ func (s *Service) Subscribe() (*Subscription, error) {
 	if s.watchStop == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
-		s.watchStop, s.watchDone = cancel, done
-		go s.watchLoop(ctx, done)
+		ready := make(chan struct{})
+		s.watchStop, s.watchDone, s.watchReady = cancel, done, ready
+		go s.watchLoop(ctx, done, ready)
 	}
+	ready := s.watchReady
 	s.watchMu.Unlock()
+	if ready != nil {
+		<-ready
+	}
 	return sub, nil
 }
 
@@ -63,7 +68,7 @@ func (s *Service) Unsubscribe(sub *Subscription) {
 	var done chan struct{}
 	if len(s.watchSubs) == 0 && s.watchStop != nil {
 		stop, done = s.watchStop, s.watchDone
-		s.watchStop, s.watchDone = nil, nil
+		s.watchStop, s.watchDone, s.watchReady = nil, nil, nil
 	}
 	s.watchMu.Unlock()
 	if stop != nil {
@@ -76,7 +81,7 @@ func (s *Service) closeWatcher() {
 	s.watchMu.Lock()
 	s.closed = true
 	stop, done := s.watchStop, s.watchDone
-	s.watchStop, s.watchDone = nil, nil
+	s.watchStop, s.watchDone, s.watchReady = nil, nil, nil
 	clear(s.watchSubs)
 	s.watchMu.Unlock()
 	if stop != nil {
@@ -96,7 +101,7 @@ func (s *Service) notifyWorkspaces() {
 	}
 }
 
-func (s *Service) watchLoop(ctx context.Context, done chan struct{}) {
+func (s *Service) watchLoop(ctx context.Context, done, ready chan struct{}) {
 	defer close(done)
 	interval := s.watchInterval
 	if interval <= 0 {
@@ -107,6 +112,10 @@ func (s *Service) watchLoop(ctx context.Context, done chan struct{}) {
 		debounce = 0
 	}
 	baseline := s.watchFingerprints()
+	close(ready)
+	if ctx.Err() != nil {
+		return
+	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {

@@ -95,6 +95,39 @@ func TestWatchDetectsExternalWorktreeAddRemoveAndDirectoryDeletion(t *testing.T)
 	}
 }
 
+func TestSubscribeCapturesBaselineBeforeReturning(t *testing.T) {
+	t.Parallel()
+	isolateGit(t)
+	root := initRepo(t)
+	s, _ := testService(t, t.TempDir(), root)
+	s.watchInterval = 15 * time.Millisecond
+	s.watchDebounce = 0
+
+	registerTest(t, s, root)
+
+	sub, err := s.Subscribe()
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	defer s.Unsubscribe(sub)
+
+	s.watchMu.Lock()
+	ready := s.watchReady
+	s.watchMu.Unlock()
+	if ready == nil {
+		t.Fatal("expected watchReady channel to be initialized")
+	}
+	select {
+	case <-ready:
+	default:
+		t.Fatal("Subscribe returned before watcher baseline was captured")
+	}
+
+	extPath := filepath.Join(t.TempDir(), "immediate-wt")
+	gitTest(t, root, "worktree", "add", "-b", "feat/immediate", extPath)
+	waitWatchSignal(t, sub, "worktree add immediately after Subscribe")
+}
+
 func TestKnownWorktreesBaselineAutoPinRetryAndManagedCreate(t *testing.T) {
 	isolateGit(t)
 	root := initRepo(t)

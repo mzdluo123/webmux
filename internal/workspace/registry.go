@@ -168,6 +168,7 @@ type Service struct {
 	watchSubs     map[*Subscription]struct{}
 	watchStop     context.CancelFunc
 	watchDone     chan struct{}
+	watchReady    chan struct{}
 	watchInterval time.Duration
 	watchDebounce time.Duration
 	closed        bool
