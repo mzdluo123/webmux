@@ -319,19 +319,21 @@
         {:else if node.kind === "worktree" || node.kind === "missing"}<IconGitBranch
             aria-hidden="true"
           />
-        {:else if node.session || node.record}<LaunchConfigIcon
-            icon={node.session
-              ? sessionIcon(node.session)
-              : node.record?.configId
-                ? (configIcons.get(node.record.configId) ?? "")
-                : ""}
-            size="xs"
-          />{/if}
+        {:else if node.session || node.record}<span
+            class="relative inline-flex shrink-0"
+            ><LaunchConfigIcon
+              icon={node.session
+                ? sessionIcon(node.session)
+                : node.record?.configId
+                  ? (configIcons.get(node.record.configId) ?? "")
+                  : ""}
+              size="xs"
+            />{#if unread}<span
+                class="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-info ring-2 ring-sidebar"
+                aria-hidden="true"
+              ></span>{/if}</span
+          >{/if}
         <span class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-          {#if unread}<span
-              class="size-1.5 shrink-0 rounded-full bg-info"
-              aria-hidden="true"
-            ></span>{/if}
           <span
             class={[
               "min-w-0 truncate",

@@ -120,10 +120,7 @@
     }}
   >
     <span
-      class={[
-        "flex min-w-0 items-center gap-2 text-sm",
-        unread ? "font-semibold" : "font-medium",
-      ]}
+      class="flex min-w-0 items-center gap-2 text-sm font-medium"
       title={session.title}
     >
       {#if session.agent?.icon}<LaunchConfigIcon
@@ -135,7 +132,6 @@
           aria-hidden="true"
         />{/if}
       <span class="truncate">{session.title}</span>
-      {#if unread}<Badge variant="info">{m.session_unread_badge()}</Badge>{/if}
       {#if pinned}<span
           class="shrink-0 text-muted-foreground"
           title={m.s8_queue_pin()}
@@ -144,6 +140,7 @@
             >{m.s8_queue_pin()}</span
           >
         </span>{/if}
+      {#if unread}<Badge variant="info">{m.session_unread_badge()}</Badge>{/if}
     </span>
     <span
       class="min-w-0 truncate font-mono text-xs text-muted-foreground"

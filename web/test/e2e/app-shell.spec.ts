@@ -806,7 +806,7 @@ test("session unread syncs across devices, filters in sidebar, auto-reads on ope
     // Opening the unread session automatically marks it read across both devices.
     await sidebar
       .locator(`[data-sidebar-session-id="${first}"]`)
-      .getByRole("button", { name: /^未读 · Unread A/ })
+      .getByRole("button", { name: /^Unread A.*· 未读$/ })
       .click();
     await expectConnected(page);
     await expect

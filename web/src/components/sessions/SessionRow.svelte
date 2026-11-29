@@ -117,20 +117,15 @@
            text on a narrow card moves the status under the title. -->
       <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-12">
         <Item.Title class="min-w-0 max-w-full" title={session.title}>
-          <span
-            class={[
-              "truncate group-hover:underline",
-              unread && "font-semibold",
-            ]}>{session.title}</span
-          >
+          <span class="truncate group-hover:underline">{session.title}</span>
           <IconChevronRight
             class="size-4 shrink-0 text-muted-foreground"
             aria-hidden="true"
           />
         </Item.Title>
+        <div class="max-w-full min-w-0"><SessionStatus {session} /></div>
         {#if unread}<Badge variant="info">{m.session_unread_badge()}</Badge
           >{/if}
-        <div class="max-w-full min-w-0"><SessionStatus {session} /></div>
       </div>
       <!-- Where the session runs, who is connected and when it was active. -->
       <div

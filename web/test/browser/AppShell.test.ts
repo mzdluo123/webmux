@@ -1058,7 +1058,7 @@ test("sidebar filters unread sessions, toggles unread from menu, and auto-marks 
   await expect.element(unreadRadio).toBeVisible();
   await unreadRadio.click();
   await expect
-    .element(sidebar().getByRole("button", { name: /^未读 · 未读终端/ }))
+    .element(sidebar().getByRole("button", { name: /^未读终端.*· 未读$/ }))
     .toBeVisible();
   expect(
     sidebar()
@@ -1081,7 +1081,7 @@ test("sidebar filters unread sessions, toggles unread from menu, and auto-marks 
 
   // Opening an unread session automatically marks it read.
   await sidebar()
-    .getByRole("button", { name: /^未读 · 未读终端/ })
+    .getByRole("button", { name: /^未读终端.*· 未读$/ })
     .click();
   await expect.poll(() => location.pathname).toBe("/s/unrd2345");
   await expect
