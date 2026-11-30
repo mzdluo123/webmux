@@ -340,6 +340,9 @@ func locateTarget(b *binding, target string) (Location, error) {
 	if errors.Is(e, os.ErrNotExist) || errors.Is(e, unix.ENOTDIR) {
 		return Location{}, problemf(ErrNotFound, "路径不存在")
 	}
+	if errors.Is(e, os.ErrPermission) {
+		return Location{}, problemf(ErrForbidden, "没有权限访问目录")
+	}
 	if e != nil {
 		return Location{}, problemf(ErrInvalid, "无法解析路径")
 	}

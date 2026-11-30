@@ -359,9 +359,8 @@ func (s *Service) bindArtifacts(id string) (*binding, error) {
 	return b, nil
 }
 
-// bindFilesystem binds the host root directory as a read-only, non-browsable
-// context so session links and path jumps can open regular files outside the
-// workspace.
+// bindFilesystem permits direct directory listings and file reads. The general
+// Browse capability stays disabled to exclude recursive search and archives.
 func (s *Service) bindFilesystem(id string) (*binding, error) {
 	if s.manager == nil {
 		return nil, problemf(ErrNotFound, "会话不存在")

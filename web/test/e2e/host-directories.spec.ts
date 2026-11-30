@@ -1,13 +1,13 @@
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { tmpdir } from "node:os";
 import { createShell, expect, test } from "./fixtures";
 
 test("recover an external file through the temporary directory", async ({
   page,
   workDir,
+  server,
 }) => {
-  const output = await mkdtemp(join(tmpdir(), "agent-output-"));
+  const output = await mkdtemp(join(server.env.TMPDIR, "agent-output-"));
   try {
     await writeFile(
       join(output, "result.txt"),

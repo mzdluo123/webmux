@@ -198,7 +198,11 @@ func TestFilesystemRoot(t *testing.T) {
 	}
 
 	// Host navigation can list the external directory without enabling recursive operations.
-	t.Setenv("TMPDIR", otherRepo)
+	shortcut := filepath.Join(parent, "临时 目录")
+	if err := os.Symlink(otherRepo, shortcut); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", shortcut)
 	dir, err := s.HostDirectory(ctx, id, fs.ID, "temp", "")
 	if err != nil {
 		t.Fatal(err)

@@ -185,8 +185,7 @@
   }
   async function openFile(path: string, opaqueId = nodeId(path)) {
     const origin = ws.s.context;
-    if (!origin) return "";
-    return openFileInOrigin(origin, path, opaqueId);
+    return origin ? openFileInOrigin(origin, path, opaqueId) : "";
   }
   let headingSequence = 0;
   let jumpSequence = 0;
@@ -407,7 +406,7 @@
     bind:changeQuery={ws.s.changeQuery}
     bind:changeSearch={ws.s.changeSearch}
     load={(append) => ws.load(append)}
-    openFile={(path, opaqueId) => void openFile(path, opaqueId)}
+    {openFile}
     openExternal={openFileInOrigin}
     openRight={docked ? openRight : undefined}
     {locate}

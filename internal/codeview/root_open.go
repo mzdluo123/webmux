@@ -60,6 +60,9 @@ func (b *binding) open(p string) (*os.File, error) {
 		next, e := unix.Openat(int(f.Fd()), part, flags, 0)
 		_ = f.Close()
 		if e != nil {
+			if os.IsPermission(e) {
+				return nil, problemf(ErrForbidden, "没有权限访问路径")
+			}
 			if os.IsNotExist(e) {
 				return nil, os.ErrNotExist
 			}
