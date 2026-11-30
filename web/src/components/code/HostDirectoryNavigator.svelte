@@ -6,7 +6,7 @@
   import { ListButton } from "$lib/components/ui/list-button";
   import IconFolder from "~icons/tabler/folder";
   import IconFile from "~icons/tabler/file";
-  import { api } from "../../platform/api";
+  import { api, APIError } from "../../platform/api";
   import { errorMessage } from "../../platform/error";
   import {
     CodeContextSchema,
@@ -82,20 +82,36 @@
               undefined,
               controller.signal,
             );
-      const query = new URLSearchParams({
-        contextId: origin.contextId,
-        nodeId: directory.nodeId,
-        cursor: append ? (current?.listing.nextCursor ?? "") : "",
-      });
-      const listing = await api(
-        base + "/tree?" + query,
-        CodeListingSchema,
-        "GET",
-        undefined,
-        controller.signal,
-      );
+      const fetchPage = (cursor: string) => {
+        const query = new URLSearchParams({
+          contextId: origin.contextId,
+          nodeId: directory.nodeId,
+          cursor,
+        });
+        return api(
+          base + "/tree?" + query,
+          CodeListingSchema,
+          "GET",
+          undefined,
+          controller.signal,
+        );
+      };
+      let cursor = append ? (current?.listing.nextCursor ?? "") : "";
+      let listing: CodeListing;
+      try {
+        listing = await fetchPage(cursor);
+      } catch (cause) {
+        if (
+          controller.signal.aborted ||
+          !cursor ||
+          !(cause instanceof APIError && cause.status === 409)
+        )
+          throw cause;
+        cursor = "";
+        listing = await fetchPage(cursor);
+      }
       if (controller.signal.aborted) return;
-      if (append && current)
+      if (cursor && current)
         listing.children = [...current.listing.children, ...listing.children];
       current = {
         origin,

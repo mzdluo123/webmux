@@ -1,6 +1,7 @@
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createShell, expect, test } from "./fixtures";
+import { codeReader, openCodeMenu, showFileTree } from "./code-dock";
 
 test("recover an external file through the temporary directory", async ({
   page,
@@ -35,5 +36,79 @@ test("recover an external file through the temporary directory", async ({
     ).toContainText("Agent result outside workspace");
   } finally {
     await rm(output, { recursive: true, force: true });
+  }
+});
+
+test("a workspace directory link leaves the host directory", async ({
+  page,
+  workDir,
+  server,
+}) => {
+  await mkdir(join(workDir, "docs"));
+  await writeFile(join(workDir, "docs/guide.txt"), "Workspace guide");
+  const external = await mkdtemp(join(server.env.TMPDIR, "directory-link-"));
+  try {
+    await writeFile(
+      join(external, "link.md"),
+      `[工作区指南](<${join(workDir, "docs")}>)`,
+    );
+    await createShell(page, "Directory link", workDir);
+    const tree = await showFileTree(page);
+    const address = tree.getByRole("textbox", { name: "绝对目录路径" });
+    await address.fill(external);
+    await address.press("Enter");
+    await tree.getByRole("button", { name: "link.md", exact: true }).click();
+    await openCodeMenu(codeReader(page));
+    await page
+      .getByRole("menuitem", { name: "预览 Markdown", exact: true })
+      .click();
+    await codeReader(page)
+      .getByRole("region", { name: "Markdown 预览" })
+      .getByText("工作区指南", { exact: true })
+      .click();
+
+    await expect(
+      tree.getByRole("tab", { name: "工作区", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      tree.getByRole("button", { name: "guide.txt", exact: true }),
+    ).toBeVisible();
+  } finally {
+    await rm(external, { recursive: true, force: true });
+  }
+});
+
+test("pagination reloads the first page after a host directory changes", async ({
+  page,
+  workDir,
+  server,
+}) => {
+  const external = await mkdtemp(join(server.env.TMPDIR, "directory-page-"));
+  try {
+    await Promise.all(
+      Array.from({ length: 201 }, (_, i) =>
+        writeFile(join(external, `file-${String(i).padStart(3, "0")}.txt`), ""),
+      ),
+    );
+    await createShell(page, "Directory pagination", workDir);
+    const tree = await showFileTree(page);
+    const address = tree.getByRole("textbox", { name: "绝对目录路径" });
+    await address.fill(external);
+    await address.press("Enter");
+    const next = tree.getByRole("button", { name: "下一页", exact: true });
+    await expect(next).toBeVisible();
+    await writeFile(join(external, "000-new.txt"), "");
+
+    await next.click();
+    await expect(
+      tree.getByRole("button", { name: "000-new.txt", exact: true }),
+    ).toBeVisible();
+    await next.click();
+    await expect(
+      tree.getByRole("button", { name: "file-200.txt", exact: true }),
+    ).toBeVisible();
+    await expect(next).toHaveCount(0);
+  } finally {
+    await rm(external, { recursive: true, force: true });
   }
 });

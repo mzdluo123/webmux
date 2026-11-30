@@ -155,11 +155,11 @@
   }
   async function show(target: z.infer<typeof CodeLocationSchema>) {
     if (target.kind === "file") return openFile(target.path, target.nodeId);
+    navigator?.leaveHostDirectory();
     ws.s.nav = "files";
     ws.s.navOpen = true;
     if (docked) dock?.show(docked.files);
-    ws.s.directory = "";
-    ws.s.query = "";
+    Object.assign(ws.s, { directory: "", query: "" });
     await ws.load();
     ws.s.directory = target.path;
     return "";

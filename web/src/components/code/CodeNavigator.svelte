@@ -205,6 +205,9 @@
   });
   let hostPanel = $state<HostDirectoryNavigator>();
   let hostActive = $state(false);
+  export function leaveHostDirectory() {
+    hostPanel?.reset();
+  }
   let collapse = $state(0);
 </script>
 
@@ -215,14 +218,14 @@
   <Tabs.Root
     value={hostActive ? "filesystem" : root}
     onValueChange={(v) => {
-      hostPanel?.reset();
+      leaveHostDirectory();
       switchRoot(v === "artifacts" ? "artifacts" : "workspace");
     }}
   >
     <Tabs.List variant="line" class="w-full" aria-label={m.s5_code_root()}
-      ><Tabs.Trigger value="workspace" onclick={() => hostPanel?.reset()}
+      ><Tabs.Trigger value="workspace" onclick={leaveHostDirectory}
         >{m.s5_workspace()}</Tabs.Trigger
-      ><Tabs.Trigger value="artifacts" onclick={() => hostPanel?.reset()}
+      ><Tabs.Trigger value="artifacts" onclick={leaveHostDirectory}
         >{m.s5_artifacts_folder()}</Tabs.Trigger
       ></Tabs.List
     >
