@@ -86,6 +86,7 @@
     viewport: () => scroller,
     scrollRoot,
     documentScroll: () => documentScroll,
+    visible: () => visible,
     following: () => stick,
     scrollToBottom,
     follow,

@@ -153,7 +153,10 @@
       isPanelVisible: (panel) => dock?.isVisible(panel) ?? false,
     }),
   );
-  const viewport = useViewport(() => !documentScroll);
+  const viewport = useViewport(
+    () => !documentScroll,
+    () => pageActive,
+  );
   const keyboardDismissed = () => hasTouchInput() && viewport.keyboardDismissed;
   onDestroy(() => {
     if (pageActive) resetBrowserChrome();

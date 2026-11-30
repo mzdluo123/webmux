@@ -837,6 +837,50 @@ test.describe("hybrid sessions with the fake agent", () => {
     ).toBeHidden();
   });
 
+  test("cached session leaves mobile chat history scrollable across viewport changes", async ({
+    page,
+    request,
+    workDir,
+  }, testInfo) => {
+    test.skip(!testInfo.project.use.isMobile, "Document scrolling on mobile");
+    const first = await createHybrid(request, workDir, "chat");
+    const name = "Reading history";
+    const second = await createHybrid(request, workDir, "chat", { name });
+    await openHybrid(page, first, "chat");
+    const switcher = await openSessionSwitcher(page);
+    await switcher.getByRole("option", { name: new RegExp(name) }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${second}$`));
+    await expect(page.locator(".terminal-page[data-cache-hidden]")).toHaveCount(
+      1,
+    );
+    const lines = Array.from({ length: 45 }, (_, i) => `History line ${i + 1}`);
+    await chatTurn(page, lines.join("\n"));
+    await composer(page).evaluate((el: HTMLTextAreaElement) => el.blur());
+    await expect(
+      page.locator(".terminal-page[data-document-scroll]"),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => getComputedStyle(document.documentElement).overflow,
+      ),
+    ).not.toBe("hidden");
+    // Leave automatic following with reader input before resizing the viewport.
+    await page.mouse.move(160, 240);
+    await page.mouse.wheel(0, -240);
+    await expect(page.getByRole("button", { name: "回到最新" })).toBeVisible();
+    const readingOffset = await page.evaluate(() => window.scrollY);
+    expect(readingOffset).toBeGreaterThan(0);
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.width, height: size.height + 55 });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(readingOffset);
+  });
+
   test("mobile chat scrolls the document while resting and falls back to the fixed shell on focus, code, or terminal", async ({
     page,
     request,

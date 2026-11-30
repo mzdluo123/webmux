@@ -1,7 +1,12 @@
 <script lang="ts">
   import { useViewport } from "../../src/hooks/shared/viewport.svelte";
 
-  const viewport = useViewport();
+  let { active = true, locked = true }: { active?: boolean; locked?: boolean } =
+    $props();
+  const viewport = useViewport(
+    () => locked,
+    () => active,
+  );
 </script>
 
 <!-- Only the hook controls scroll in this fixture. Browser scroll anchoring
