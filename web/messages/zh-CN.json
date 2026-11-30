@@ -1,4 +1,9 @@
 {
+  "host_dir_home": "主目录",
+  "host_dir_temp": "临时目录",
+  "host_dir_parent": "上级目录",
+  "host_dir_address": "绝对目录路径",
+  "host_dir_open": "打开目录",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "preview_app_login": "公网链接直接访问应用，应用自身的登录规则仍然生效。",
   "forward_mode": "转发方式",

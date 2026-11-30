@@ -49,6 +49,11 @@ func (s *Server) codeRoutes(mux transport.Registrar) {
 		v, err := s.Code.Search(ctx, r.PathValue("id"), q.Get("contextId"), q.Get("q"), q.Get("includeIgnored") == "true")
 		return wire.CodeListing(v), err
 	})
+	serveCode(mux, "GET"+base+"/directory", func(ctx context.Context, r *http.Request) (contract.CodeLocation, error) {
+		q := r.URL.Query()
+		v, err := s.Code.HostDirectory(ctx, r.PathValue("id"), q.Get("contextId"), q.Get("location"), q.Get("absolutePath"))
+		return wire.CodeLocation(v), err
+	})
 	serveCode(mux, "GET"+base+"/locate", func(ctx context.Context, r *http.Request) (contract.CodeLocation, error) {
 		q := r.URL.Query()
 		v, err := s.Code.Locate(ctx, r.PathValue("id"), q.Get("contextId"), q.Get("path"))

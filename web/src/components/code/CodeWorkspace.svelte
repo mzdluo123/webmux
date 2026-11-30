@@ -408,6 +408,7 @@
     bind:changeSearch={ws.s.changeSearch}
     load={(append) => ws.load(append)}
     openFile={(path, opaqueId) => void openFile(path, opaqueId)}
+    openExternal={openFileInOrigin}
     openRight={docked ? openRight : undefined}
     {locate}
     openDiff={(change) => void openDiff(change)}
