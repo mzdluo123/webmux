@@ -19,6 +19,16 @@ test("recover an external file through the temporary directory", async ({
       .getByRole("button", { name: "文件树 · Directory review" })
       .click();
     const tree = page.getByRole("region", { name: "文件树", exact: true });
+    const workspace = tree.getByRole("tab", { name: "工作区", exact: true });
+    const host = tree.getByRole("tab", { name: "主机目录", exact: true });
+    await workspace.focus();
+    await workspace.press("ArrowLeft");
+    await expect(host).toBeFocused();
+    await expect(workspace).toHaveAttribute("aria-selected", "true");
+    await host.press("Enter");
+    await expect(
+      tree.getByRole("tabpanel", { name: "主机目录", exact: true }),
+    ).toBeVisible();
     await tree.getByRole("button", { name: "主目录", exact: true }).click();
     const address = tree.getByRole("textbox", { name: "绝对目录路径" });
     await expect(address).toHaveValue(/\/home$/);
@@ -54,6 +64,7 @@ test("a workspace directory link leaves the host directory", async ({
     );
     await createShell(page, "Directory link", workDir);
     const tree = await showFileTree(page);
+    await tree.getByRole("tab", { name: "主机目录", exact: true }).click();
     const address = tree.getByRole("textbox", { name: "绝对目录路径" });
     await address.fill(external);
     await address.press("Enter");
@@ -92,6 +103,7 @@ test("pagination reloads the first page after a host directory changes", async (
     );
     await createShell(page, "Directory pagination", workDir);
     const tree = await showFileTree(page);
+    await tree.getByRole("tab", { name: "主机目录", exact: true }).click();
     const address = tree.getByRole("textbox", { name: "绝对目录路径" });
     await address.fill(external);
     await address.press("Enter");

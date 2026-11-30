@@ -203,10 +203,9 @@
       drag = undefined;
     };
   });
-  let hostPanel = $state<HostDirectoryNavigator>();
   let hostActive = $state(false);
   export function leaveHostDirectory() {
-    hostPanel?.reset();
+    hostActive = false;
   }
   let collapse = $state(0);
 </script>
@@ -216,74 +215,93 @@
   aria-label={m.s5_files_and_changes_nav()}
 >
   <Tabs.Root
+    class="min-h-0 flex-1"
     value={hostActive ? "filesystem" : root}
-    onValueChange={(v) => {
-      leaveHostDirectory();
-      switchRoot(v === "artifacts" ? "artifacts" : "workspace");
+    activationMode="manual"
+    onValueChange={(value) => {
+      hostActive = value === "filesystem";
+      if (value === "artifacts" || value === "workspace") switchRoot(value);
     }}
   >
-    <Tabs.List variant="line" class="w-full" aria-label={m.s5_code_root()}
-      ><Tabs.Trigger value="workspace" onclick={leaveHostDirectory}
-        >{m.s5_workspace()}</Tabs.Trigger
-      ><Tabs.Trigger value="artifacts" onclick={leaveHostDirectory}
-        >{m.s5_artifacts_folder()}</Tabs.Trigger
-      ></Tabs.List
-    >
+    <div class="shrink-0 border-b">
+      <Tabs.List
+        variant="line"
+        class="w-full justify-start overflow-x-auto"
+        aria-label={m.s5_code_root()}
+      >
+        <Tabs.Trigger value="workspace" class="flex-none"
+          >{m.s5_workspace()}</Tabs.Trigger
+        >
+        <Tabs.Trigger value="artifacts" class="flex-none"
+          >{m.s5_artifacts_folder()}</Tabs.Trigger
+        >
+        <Tabs.Trigger value="filesystem" class="flex-none"
+          >{m.host_dir_tab()}</Tabs.Trigger
+        >
+      </Tabs.List>
+    </div>
+    {#each ["workspace", "artifacts"] as value (value)}
+      <Tabs.Content {value} class="flex min-h-0 flex-col">
+        {#if !hostActive && value === root}
+          {@render codeRoot()}
+        {/if}
+      </Tabs.Content>
+    {/each}
+    <Tabs.Content value="filesystem" class="flex min-h-0 flex-col">
+      {#if hostActive}
+        {#key id}
+          <HostDirectoryNavigator {id} {openExternal} />
+        {/key}
+      {/if}
+    </Tabs.Content>
   </Tabs.Root>
-  {#key id}
-    <HostDirectoryNavigator
-      bind:this={hostPanel}
-      {id}
-      bind:active={hostActive}
-      {openExternal}
-    />
-  {/key}
-  {#if !hostActive}
-    {#if rootError}<div class="flex shrink-0 items-center gap-1 px-2 pt-1">
-        <p
-          role="alert"
-          class="min-w-0 flex-1 text-xs break-all text-destructive"
-        >
-          {m.s5_artifacts_unavailable({ error: rootError })}
-        </p>
-        <Button variant="outline" size="sm" onclick={retryRoot}
-          >{m.s5_retry()}</Button
-        >
-      </div>
-    {/if}
-    {#if context?.rootPath}<p
-        class="shrink-0 px-2 pt-1 text-xs break-all text-muted-foreground"
+</nav>
+
+{#snippet codeRoot()}
+  {#if rootError}<div class="flex shrink-0 items-center gap-1 px-2 pt-1">
+      <p role="alert" class="min-w-0 flex-1 text-xs break-all text-destructive">
+        {m.s5_artifacts_unavailable({ error: rootError })}
+      </p>
+      <Button variant="outline" size="sm" onclick={retryRoot}
+        >{m.s5_retry()}</Button
       >
-        {context.rootPath}
-      </p>{/if}
-    {#if navStatus}<div class="flex shrink-0 items-center gap-1 px-2 pt-1">
-        <p
-          role="status"
-          class="min-w-0 flex-1 truncate text-xs text-warning"
-          title={navStatus}
-        >
-          {navStatus}
-        </p>
-        <Button variant="outline" size="sm" onclick={reload}
-          >{m.s5_refresh_nav()}</Button
-        >
-      </div>
-    {/if}
-    <Tabs.Root
-      value={nav}
-      onValueChange={(v) => {
-        nav = v;
-        if (v === "changes" || query || !rootListing) void load();
-      }}
+    </div>
+  {/if}
+  {#if context?.rootPath}<p
+      class="shrink-0 truncate px-2 text-xs text-muted-foreground"
+      title={context.rootPath}
     >
-      <Tabs.List variant="line" class="w-full"
-        ><Tabs.Trigger value="files">{m.s5_files_tab()}</Tabs.Trigger
-        >{#if root !== "artifacts"}<Tabs.Trigger value="changes"
-            >{m.s5_changes_tab()}</Tabs.Trigger
-          >{/if}</Tabs.List
+      {context.rootPath}
+    </p>{/if}
+  {#if navStatus}<div class="flex shrink-0 items-center gap-1 px-2 pt-1">
+      <p
+        role="status"
+        class="min-w-0 flex-1 truncate text-xs text-warning"
+        title={navStatus}
       >
-    </Tabs.Root>
-    <div class="flex min-h-0 flex-1 flex-col" class:hidden={nav !== "files"}>
+        {navStatus}
+      </p>
+      <Button variant="outline" size="sm" onclick={reload}
+        >{m.s5_refresh_nav()}</Button
+      >
+    </div>
+  {/if}
+  <Tabs.Root
+    class="min-h-0 flex-1"
+    value={nav}
+    onValueChange={(v) => {
+      nav = v;
+      if (v === "changes" || query || !rootListing) void load();
+    }}
+  >
+    <Tabs.List variant="line" class="w-full justify-start"
+      ><Tabs.Trigger value="files" class="flex-none"
+        >{m.s5_files_tab()}</Tabs.Trigger
+      >{#if root !== "artifacts"}<Tabs.Trigger value="changes" class="flex-none"
+          >{m.s5_changes_tab()}</Tabs.Trigger
+        >{/if}</Tabs.List
+    >
+    <Tabs.Content value="files" class="flex min-h-0 flex-col">
       <CodeExplorerToolbar
         {context}
         {pending}
@@ -404,71 +422,75 @@
             </p>{/if}
         </div>
       {/if}
-    </div>
-    {#if nav === "changes"}
-      {#if !context?.diffAvailable}<p class="p-2 text-xs">
-          {m.s5_git_diff_unavailable()}
-        </p>
-      {:else}
-        <Label size="sm" class="mx-2 mt-2"
-          >{m.s5_change_source_label()}
-          <NativeSelect.Root
-            size="sm"
-            aria-label={m.s5_change_source_aria()}
-            class="min-w-0 flex-1"
-            bind:value={changeGroup}
-            onchange={() => void load()}
-          >
-            <NativeSelect.Option value=""
-              >{m.s5_all_sources()}</NativeSelect.Option
-            ><NativeSelect.Option value="unstaged"
-              >{m.s5_unstaged()}</NativeSelect.Option
-            ><NativeSelect.Option value="staged"
-              >{m.s5_staged()}</NativeSelect.Option
-            ><NativeSelect.Option value="untracked"
-              >{m.s5_untracked()}</NativeSelect.Option
+    </Tabs.Content>
+    {#if root !== "artifacts"}
+      <Tabs.Content value="changes" class="flex min-h-0 flex-col">
+        {#if nav === "changes"}
+          {#if !context?.diffAvailable}<p class="p-2 text-xs">
+              {m.s5_git_diff_unavailable()}
+            </p>
+          {:else}
+            <Label size="sm" class="mx-2 mt-2"
+              >{m.s5_change_source_label()}
+              <NativeSelect.Root
+                size="sm"
+                aria-label={m.s5_change_source_aria()}
+                class="min-w-0 flex-1"
+                bind:value={changeGroup}
+                onchange={() => void load()}
+              >
+                <NativeSelect.Option value=""
+                  >{m.s5_all_sources()}</NativeSelect.Option
+                ><NativeSelect.Option value="unstaged"
+                  >{m.s5_unstaged()}</NativeSelect.Option
+                ><NativeSelect.Option value="staged"
+                  >{m.s5_staged()}</NativeSelect.Option
+                ><NativeSelect.Option value="untracked"
+                  >{m.s5_untracked()}</NativeSelect.Option
+                >
+              </NativeSelect.Root>
+            </Label>
+            <form
+              class="flex gap-1 p-2"
+              onsubmit={(e) => {
+                e.preventDefault();
+                changeQuery = changeSearch;
+                void load();
+              }}
             >
-          </NativeSelect.Root>
-        </Label>
-        <form
-          class="flex gap-1 p-2"
-          onsubmit={(e) => {
-            e.preventDefault();
-            changeQuery = changeSearch;
-            void load();
-          }}
-        >
-          <Input
-            size="sm"
-            aria-label={m.s5_filter_changed_paths()}
-            class="flex-1"
-            bind:value={changeSearch}
-            placeholder={m.s5_filter_changed_paths()}
-          />
-          <Button type="submit" variant="outline" size="sm"
-            >{m.s5_filter_changes_btn()}</Button
-          >
-        </form>
-        {#if changesError}<Button
-            variant="outline"
-            size="sm"
-            onclick={() => load()}>{m.s5_refresh_changes_list()}</Button
-          >{/if}
-        <CodeChangesList
-          bind:this={changesList}
-          restore={changesRestore}
-          entries={changes?.entries ?? []}
-          reviewScope={context?.rootPath}
-          total={changes?.total ?? 0}
-          nextCursor={changes?.nextCursor ?? ""}
-          version={`${changes?.contentVersion ?? ""}:${changeQuery}:${changeGroup}`}
-          group={changeGroup}
-          {pending}
-          enabled={changesEnabled}
-          onmore={() => load(true)}
-          onopen={openDiff}
-        />
-      {/if}
+              <Input
+                size="sm"
+                aria-label={m.s5_filter_changed_paths()}
+                class="flex-1"
+                bind:value={changeSearch}
+                placeholder={m.s5_filter_changed_paths()}
+              />
+              <Button type="submit" variant="outline" size="sm"
+                >{m.s5_filter_changes_btn()}</Button
+              >
+            </form>
+            {#if changesError}<Button
+                variant="outline"
+                size="sm"
+                onclick={() => load()}>{m.s5_refresh_changes_list()}</Button
+              >{/if}
+            <CodeChangesList
+              bind:this={changesList}
+              restore={changesRestore}
+              entries={changes?.entries ?? []}
+              reviewScope={context?.rootPath}
+              total={changes?.total ?? 0}
+              nextCursor={changes?.nextCursor ?? ""}
+              version={`${changes?.contentVersion ?? ""}:${changeQuery}:${changeGroup}`}
+              group={changeGroup}
+              {pending}
+              enabled={changesEnabled}
+              onmore={() => load(true)}
+              onopen={openDiff}
+            />
+          {/if}
+        {/if}
+      </Tabs.Content>
     {/if}
-  {/if}
-</nav>
+  </Tabs.Root>
+{/snippet}

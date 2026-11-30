@@ -6,6 +6,9 @@
   import { ListButton } from "$lib/components/ui/list-button";
   import IconFolder from "~icons/tabler/folder";
   import IconFile from "~icons/tabler/file";
+  import IconHome from "~icons/tabler/home";
+  import IconArrowUp from "~icons/tabler/arrow-up";
+  import IconArrowRight from "~icons/tabler/arrow-right";
   import { api, APIError } from "../../platform/api";
   import { errorMessage } from "../../platform/error";
   import {
@@ -18,11 +21,9 @@
 
   let {
     id,
-    active = $bindable(false),
     openExternal,
   }: {
     id: string;
-    active: boolean;
     openExternal?: (
       origin: CodeContext,
       path: string,
@@ -41,15 +42,6 @@
   let busy = $state(false);
   let request: AbortController | undefined;
   onDestroy(() => request?.abort());
-
-  export function reset() {
-    request?.abort();
-    active = false;
-    current = undefined;
-    address = "";
-    error = "";
-    busy = false;
-  }
 
   async function navigate(target: Record<string, string>, append = false) {
     request?.abort();
@@ -120,7 +112,6 @@
         listing,
       };
       address = "/" + directory.path;
-      active = true;
     } catch (cause) {
       if (!controller.signal.aborted) error = errorMessage(cause);
     } finally {
@@ -129,52 +120,75 @@
   }
 </script>
 
-<div class="flex flex-wrap gap-1 px-2 pt-1">
-  <Button
-    variant="outline"
-    size="sm"
-    onclick={() => navigate({ location: "home" })}>{m.host_dir_home()}</Button
-  >
-  <Button
-    variant="outline"
-    size="sm"
-    onclick={() => navigate({ location: "temp" })}>{m.host_dir_temp()}</Button
-  >
-</div>
-<form
-  class="flex gap-1 p-2"
-  onsubmit={(event) => {
-    event.preventDefault();
-    void navigate({ absolutePath: address });
-  }}
->
-  <Input
-    size="sm"
-    class="min-w-0 flex-1"
-    aria-label={m.host_dir_address()}
-    placeholder={m.host_dir_address()}
-    bind:value={address}
-  />
-  <Button type="submit" size="sm" variant="outline">{m.host_dir_open()}</Button>
-</form>
-{#if error}<p role="alert" class="px-2 text-xs text-destructive">
-    {error}
-  </p>{/if}
-{#if busy}<p role="status" class="px-2 text-xs">{m.s5_reading_dir()}</p>{/if}
-{#if active && current}
-  <div class="flex items-center gap-1 px-2">
+<div class="shrink-0 px-2 py-1">
+  <div class="flex flex-wrap gap-1">
     <Button
+      variant="ghost"
       size="sm"
-      variant="outline"
-      disabled={!current.path}
+      onclick={() => navigate({ location: "home" })}
+    >
+      <IconHome aria-hidden="true" />
+      {m.host_dir_home()}
+    </Button>
+    <Button
+      variant="ghost"
+      size="sm"
+      onclick={() => navigate({ location: "temp" })}
+    >
+      <IconFolder aria-hidden="true" />
+      {m.host_dir_temp()}
+    </Button>
+  </div>
+  <form
+    class="mt-1 flex items-center gap-1"
+    onsubmit={(event) => {
+      event.preventDefault();
+      void navigate({ absolutePath: address });
+    }}
+  >
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      aria-label={m.host_dir_parent()}
+      title={m.host_dir_parent()}
+      disabled={!current?.path}
       onclick={() =>
         navigate({
           absolutePath: "/" + current!.path.split("/").slice(0, -1).join("/"),
-        })}>{m.host_dir_parent()}</Button
+        })}
     >
-    <span class="min-w-0 overflow-x-auto text-xs">/{current.path}</span>
-  </div>
-  <div class="min-h-0 overflow-auto p-2">
+      <IconArrowUp aria-hidden="true" />
+    </Button>
+    <Input
+      size="sm"
+      class="min-w-0 flex-1"
+      aria-label={m.host_dir_address()}
+      placeholder={m.host_dir_address()}
+      title={address}
+      bind:value={address}
+    />
+    <Button
+      type="submit"
+      size="icon-sm"
+      variant="ghost"
+      aria-label={m.host_dir_open()}
+      title={m.host_dir_open()}
+      disabled={!address}
+    >
+      <IconArrowRight aria-hidden="true" />
+    </Button>
+  </form>
+</div>
+{#if error}
+  <p role="alert" class="px-2 text-xs break-all text-destructive">{error}</p>
+{/if}
+{#if busy}
+  <p role="status" class="px-2 text-xs text-muted-foreground">
+    {m.s5_reading_dir()}
+  </p>
+{/if}
+{#if current}
+  <div class="min-h-0 flex-1 overflow-auto p-1">
     {#each current.listing.children as child (child.nodeId)}
       <ListButton
         variant="file-tree"
@@ -185,7 +199,9 @@
           else void navigate({ absolutePath: "/" + child.path });
         }}
       >
-        {#if child.kind === "file"}<IconFile />{:else}<IconFolder />{/if}
+        {#if child.kind === "file"}<IconFile
+            aria-hidden="true"
+          />{:else}<IconFolder aria-hidden="true" />{/if}
         <span class="truncate">{child.name}</span>
       </ListButton>
     {:else}<p class="text-xs">{m.s5_empty_dir()}</p>{/each}
