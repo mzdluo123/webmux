@@ -46,8 +46,8 @@ export interface ConnectOptions {
   // Asks the server for a reply on a socket that still claims OPEN when the
   // page returns to the foreground, and returns true once it sent one. Any
   // message within resumeTimeout proves the connection healthy; silence
-  // replaces it. Returning false, or omitting it, reattaches immediately and
-  // takes the server snapshot as the source of truth.
+  // replaces it. Returning false requests a fresh attachment. Streams without
+  // a probe retain their socket on ordinary tab switches.
   resume?: (send: SocketConnection["send"]) => boolean;
   // Terminal consumers validate against their current rendered recovery point.
   canHandoff?: (position: StreamPosition) => boolean;

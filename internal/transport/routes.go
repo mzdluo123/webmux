@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/rainchan/webmux/internal/hub"
 )
@@ -82,10 +85,40 @@ func StreamHTTP(stream Stream) http.Handler {
 		if closeSource != nil {
 			defer closeSource()
 		}
-		if conn := Accept(w, r); conn != nil {
-			run(conn)
+		if conn := acceptWebSocket(w, r); conn != nil {
+			stop := startKeepalive(r.Context(), conn, 25*time.Second, 2*time.Minute)
+			defer stop()
+			run(hub.NewWebSocketConn(conn))
 		}
 	})
+}
+
+// Browser networking handles control frames even when page timers are throttled.
+func startKeepalive(parent context.Context, conn *websocket.Conn, interval, timeout time.Duration) func() {
+	ctx, cancel := context.WithCancel(parent)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				probe, finish := context.WithTimeout(ctx, timeout)
+				err := conn.Ping(probe)
+				finish()
+				if err != nil {
+					if ctx.Err() == nil {
+						_ = conn.CloseNow()
+					}
+					return
+				}
+			}
+		}
+	}()
+	return func() { cancel(); <-done }
 }
 
 // Mount validates every contribution against all core routes before returning

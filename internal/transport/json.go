@@ -11,7 +11,6 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/rainchan/webmux/internal/contract"
-	"github.com/rainchan/webmux/internal/hub"
 	"github.com/rainchan/webmux/internal/jsonutil"
 )
 
@@ -94,8 +93,8 @@ func BaseHeaders(w http.ResponseWriter) func() {
 	}
 }
 
-// Accept upgrades only after the host has checked authentication and Origin.
-func Accept(w http.ResponseWriter, r *http.Request) hub.MessageConn {
+// acceptWebSocket upgrades only after the host has checked authentication and Origin.
+func acceptWebSocket(w http.ResponseWriter, r *http.Request) *websocket.Conn {
 	options := &websocket.AcceptOptions{InsecureSkipVerify: true, Subprotocols: []string{"webmux"}}
 	if r.URL.Query().Get("compress") == "1" {
 		options.CompressionMode = websocket.CompressionContextTakeover
@@ -104,5 +103,5 @@ func Accept(w http.ResponseWriter, r *http.Request) hub.MessageConn {
 	if err != nil {
 		return nil
 	}
-	return hub.NewWebSocketConn(conn)
+	return conn
 }

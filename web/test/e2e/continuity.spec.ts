@@ -59,7 +59,7 @@ test("a second tab observes the controller's grid until it takes control", async
   await other.close();
 });
 
-test("returning to the foreground appends missed output without a full replay", async ({
+test("returning to the foreground keeps the live terminal and its background output", async ({
   page,
   request,
   workDir,
@@ -96,7 +96,7 @@ test("returning to the foreground appends missed output without a full replay", 
   await expect
     .poll(async () => (await request.get(`/api/sessions/${id}/buffer`)).text())
     .toContain("after-marker");
-  // The hidden page must receive the missed output before it is shown.
+  // Wait for the hidden page to receive the output before showing it.
   await expect
     .poll(() =>
       Buffer.concat(
@@ -111,16 +111,9 @@ test("returning to the foreground appends missed output without a full replay", 
 
   await expectTerminalLine(page, "after-marker");
   await expectTerminalLine(page, "before-marker");
-  await expect.poll(() => sockets.length).toBeGreaterThan(1);
-  const resumed = sockets.at(-1)!;
-  expect(resumed.url()).toMatch(/[?&]offset=\d+/);
-  expect(resumed.url()).toMatch(/[?&]generation=[0-9a-f]{16}/);
-  // The grid comes first, then the position of the resumed stream.
-  await expect.poll(() => frames.get(resumed)!.length).toBeGreaterThan(1);
-  const [control, position] = frames.get(resumed)!;
-  expect(control[0]).toBe(6);
-  expect(position[0]).toBe(4);
-  expect(JSON.parse(position.subarray(1).toString())).toMatchObject({
-    mode: "append",
-  });
+  // The foreground probe received a submission-status reply on the original socket.
+  await expect
+    .poll(() => frames.get(sockets[0]!)!.some((frame) => frame[0] === 5))
+    .toBe(true);
+  expect(sockets).toHaveLength(1);
 });

@@ -23,6 +23,7 @@ import type {
 import {
   currentTransport,
   protocols,
+  SOCKET_CONNECTING,
   SOCKET_OPEN,
   interactiveStreamKind,
   type TransportSocket,
@@ -275,7 +276,7 @@ export function connect(
     socket = next;
     wireActiveSocket(next, () => {});
   }
-  const visible = () => {
+  const visible = (restoredFromCache = false) => {
     // A probe left by a foreground that was hidden again must not replace
     // the socket in the background.
     clearTimeout(resumeTimer);
@@ -284,6 +285,12 @@ export function connect(
     // A suspended mobile socket may still claim OPEN after the network died.
     // Callers that can probe it keep a healthy connection.
     const current = socket;
+    if (
+      !restoredFromCache &&
+      (current?.readyState === SOCKET_CONNECTING ||
+        (current?.readyState === SOCKET_OPEN && !options.resume))
+    )
+      return;
     const probed =
       current?.readyState === SOCKET_OPEN &&
       !!options.resume?.((kind, payload) => api.send(kind, payload));
@@ -296,7 +303,8 @@ export function connect(
       if (socket === current) open();
     }, resumeTimeout);
   };
-  document.addEventListener("visibilitychange", visible);
+  const visibilityChanged = () => visible();
+  document.addEventListener("visibilitychange", visibilityChanged);
   const online = () => {
     if (socket?.readyState !== SOCKET_OPEN) open();
   };
@@ -304,7 +312,7 @@ export function connect(
   const restored = (event: PageTransitionEvent) => {
     // Initial pageshow may follow an already healthy connection when fonts
     // load late. Only bfcache restores require a fresh attachment here.
-    if (event.persisted) visible();
+    if (event.persisted) visible(true);
   };
   window.addEventListener("pageshow", restored);
   const api: SocketConnection = {
@@ -337,7 +345,7 @@ export function connect(
       const previous = socket;
       socket = undefined;
       previous?.close();
-      document.removeEventListener("visibilitychange", visible);
+      document.removeEventListener("visibilitychange", visibilityChanged);
       window.removeEventListener("online", online);
       window.removeEventListener("pageshow", restored);
       window.removeEventListener("webmux:relay-revoked", revoked);

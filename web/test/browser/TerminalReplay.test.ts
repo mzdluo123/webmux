@@ -351,7 +351,7 @@ test.each([
       socket.receive(1, "");
     } else {
       // The ring wraps while hidden, after the last position this client saw.
-      socket.receive(0, "missed output before exit\r\n");
+      socket.receive(1, "snapshot deferred until foreground\r\n");
     }
     socket.receive(3, JSON.stringify({ exitCode: 0 }));
     if (closed) socket.drop(4410);
@@ -376,14 +376,28 @@ test.each([
   },
 );
 
-test("output and snapshots arriving while the page is hidden wait for the foreground replay", async () => {
+test("background output continues on the same terminal connection", async () => {
+  observeGlyphPixels(true);
+  const { socket } = await openSyncedTerminal();
+  const hidden = vi.spyOn(Document.prototype, "hidden", "get");
+  hidden.mockReturnValue(true);
+  document.dispatchEvent(new Event("visibilitychange"));
+  socket.receive(0, "background output\r\n");
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await expectDomText("background output");
+  expect(socket.closeCount).toBe(0);
+  expect(sockets).toHaveLength(1);
+});
+
+test("snapshots arriving while the page is hidden wait for the foreground replay", async () => {
   observeGlyphPixels(true);
   const { socket: first } = await openTerminal();
   const writes = vi.spyOn(Terminal.prototype, "write");
   const hidden = vi.spyOn(Document.prototype, "hidden", "get");
   hidden.mockReturnValue(true);
-  first.receive(0, "missed while hidden\r\n");
   first.receive(1, "hidden snapshot\r\n");
+  first.receive(0, "missed while hidden\r\n");
   // Neither frame reaches xterm; the visible terminal keeps its contents.
   expect(writes).not.toHaveBeenCalled();
   expect(domText()).toContain(prompt);
