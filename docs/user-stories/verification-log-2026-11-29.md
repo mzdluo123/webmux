@@ -29,3 +29,8 @@
 - `pnpm --dir web exec vp test run --config vitest.browser.config.ts test/browser/Viewport.test.ts test/browser/ChatView.test.ts` 通过 51 项，覆盖前后台交接、缓存卸载与输入框聚焦。
 - `pnpm --dir web exec playwright test test/e2e/hybrid.spec.ts --project=chromium-mobile -g "cached session leaves" --repeat-each=3` 通过 3 次。用快速切换进入另一会话后，滚轮上滑并增大视口高度，阅读位置保持稳定。
 - 隔离实例中，在 390×844 和 768×800 视口触发视口尺寸事件，修复前阅读位置从 600px 回到 0，修复后保持在 600px。桌面 1280×900 的消息容器在两版均保持 600px。以上使用 Chromium 模拟，未做 iOS Safari 真机验证。
+
+## 2026-12-03 交接原文分页补查（US-Q20）
+
+- `go test -count=1 ./internal/threadread -run TestReaderPreservesFrozenScope` 在修复前复现分页请求携带空 `itemId`。
+- 修复后，`go test -race -count=1 ./internal/threadread ./internal/transport ./internal/handoff` 通过。分页请求省略 `itemId`，按条目补查时保留指定 ID。

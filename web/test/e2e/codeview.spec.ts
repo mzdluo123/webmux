@@ -744,6 +744,7 @@ test("explorer menu copies, renames, moves, uploads, zips and deletes inside the
     if (!mobile) return row(name).click({ button: "right" });
     // A closing sheet's overlay still takes the touch that starts a press.
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await row(name).scrollIntoViewIfNeeded();
     const box = (await row(name).boundingBox())!;
     const point = { x: box.x + 40, y: box.y + box.height / 2 };
     const cdp = await page.context().newCDPSession(page);

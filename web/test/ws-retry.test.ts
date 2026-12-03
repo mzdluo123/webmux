@@ -178,13 +178,13 @@ it("does not replace a healthy connection on an ordinary pageshow", () => {
   expect(Socket.instances).toHaveLength(1);
 });
 
-it("reattaches on a bfcache restoration or foreground event", () => {
+it("retains an open subscription on tab switches and reattaches after bfcache restoration", () => {
   const restored = new Event("pageshow");
   Object.defineProperty(restored, "persisted", { value: true });
   window.dispatchEvent(restored);
   expect(Socket.instances).toHaveLength(2);
   document.dispatchEvent(new Event("visibilitychange"));
-  expect(Socket.instances).toHaveLength(3);
+  expect(Socket.instances).toHaveLength(2);
 });
 
 it("keeps a healthy connection that answers the foreground resume probe", () => {

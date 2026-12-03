@@ -184,8 +184,8 @@ export function createTerminalSocket(id: string, manageChrome = true) {
             appending && view.preserveViewport()
               ? term.buffer.active.viewportY
               : undefined;
-          if (document.hidden || stale) stale = true;
-          else if (output.write(payload)) {
+          if (stale) return;
+          if (output.write(payload)) {
             offset += payload.length;
             const run = generation ?? info?.generation;
             if (run && drawn !== run) drawn = run;
