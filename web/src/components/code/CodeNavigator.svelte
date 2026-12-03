@@ -2,6 +2,8 @@
   import { untrack } from "svelte";
   import type { z } from "zod";
   import { m } from "$lib/paraglide/messages.js";
+  import HostDirectoryNavigator from "./HostDirectoryNavigator.svelte";
+  import type { CodeContext } from "../../domains/code/code-workspace";
   import CodeExplorerToolbar from "./CodeExplorerToolbar.svelte";
   import CodeFileTree from "./CodeFileTree.svelte";
   import CodeFileActions, { type FileTarget } from "./CodeFileActions.svelte";
@@ -47,6 +49,7 @@
     load,
     openFile,
     openRight,
+    openExternal,
     openDiff,
     locate,
     sessionCwd,
@@ -86,6 +89,11 @@
     changeSearch: string;
     load: (append?: boolean) => void | Promise<void>;
     openFile: (path: string, nodeId: string) => void;
+    openExternal?: (
+      origin: CodeContext,
+      path: string,
+      id: string,
+    ) => Promise<string>;
     openRight?: (path: string, nodeId: string) => void;
     openDiff: (change: CodeChange) => void;
     locate: (input: string) => Promise<void>;
@@ -175,7 +183,7 @@
   }
   $effect(() => {
     const host = dropHost;
-    if (!host) return;
+    if (!host || hostActive) return;
     const detachDrop = attachFileDrop(host, {
       exclusive: true,
       requireFileOnLeave: true,
@@ -195,6 +203,10 @@
       drag = undefined;
     };
   });
+  let hostActive = $state(false);
+  export function leaveHostDirectory() {
+    hostActive = false;
+  }
   let collapse = $state(0);
 </script>
 
@@ -203,16 +215,49 @@
   aria-label={m.s5_files_and_changes_nav()}
 >
   <Tabs.Root
-    value={root}
-    onValueChange={(v) =>
-      switchRoot(v === "artifacts" ? "artifacts" : "workspace")}
+    class="min-h-0 flex-1"
+    value={hostActive ? "filesystem" : root}
+    activationMode="manual"
+    onValueChange={(value) => {
+      hostActive = value === "filesystem";
+      if (value === "artifacts" || value === "workspace") switchRoot(value);
+    }}
   >
-    <Tabs.List variant="line" class="w-full" aria-label={m.s5_code_root()}
-      ><Tabs.Trigger value="workspace">{m.s5_workspace()}</Tabs.Trigger
-      ><Tabs.Trigger value="artifacts">{m.s5_artifacts_folder()}</Tabs.Trigger
-      ></Tabs.List
-    >
+    <div class="shrink-0 border-b">
+      <Tabs.List
+        variant="line"
+        class="w-full justify-start overflow-x-auto"
+        aria-label={m.s5_code_root()}
+      >
+        <Tabs.Trigger value="workspace" class="flex-none"
+          >{m.s5_workspace()}</Tabs.Trigger
+        >
+        <Tabs.Trigger value="artifacts" class="flex-none"
+          >{m.s5_artifacts_folder()}</Tabs.Trigger
+        >
+        <Tabs.Trigger value="filesystem" class="flex-none"
+          >{m.host_dir_tab()}</Tabs.Trigger
+        >
+      </Tabs.List>
+    </div>
+    {#each ["workspace", "artifacts"] as value (value)}
+      <Tabs.Content {value} class="flex min-h-0 flex-col">
+        {#if !hostActive && value === root}
+          {@render codeRoot()}
+        {/if}
+      </Tabs.Content>
+    {/each}
+    <Tabs.Content value="filesystem" class="flex min-h-0 flex-col">
+      {#if hostActive}
+        {#key id}
+          <HostDirectoryNavigator {id} {openExternal} />
+        {/key}
+      {/if}
+    </Tabs.Content>
   </Tabs.Root>
+</nav>
+
+{#snippet codeRoot()}
   {#if rootError}<div class="flex shrink-0 items-center gap-1 px-2 pt-1">
       <p role="alert" class="min-w-0 flex-1 text-xs break-all text-destructive">
         {m.s5_artifacts_unavailable({ error: rootError })}
@@ -223,7 +268,8 @@
     </div>
   {/if}
   {#if context?.rootPath}<p
-      class="shrink-0 px-2 pt-1 text-xs break-all text-muted-foreground"
+      class="shrink-0 truncate px-2 text-xs text-muted-foreground"
+      title={context.rootPath}
     >
       {context.rootPath}
     </p>{/if}
@@ -241,202 +287,210 @@
     </div>
   {/if}
   <Tabs.Root
+    class="min-h-0 flex-1"
     value={nav}
     onValueChange={(v) => {
       nav = v;
       if (v === "changes" || query || !rootListing) void load();
     }}
   >
-    <Tabs.List variant="line" class="w-full"
-      ><Tabs.Trigger value="files">{m.s5_files_tab()}</Tabs.Trigger
-      >{#if root !== "artifacts"}<Tabs.Trigger value="changes"
+    <Tabs.List variant="line" class="w-full justify-start"
+      ><Tabs.Trigger value="files" class="flex-none"
+        >{m.s5_files_tab()}</Tabs.Trigger
+      >{#if root !== "artifacts"}<Tabs.Trigger value="changes" class="flex-none"
           >{m.s5_changes_tab()}</Tabs.Trigger
         >{/if}</Tabs.List
     >
-  </Tabs.Root>
-  <div class="flex min-h-0 flex-1 flex-col" class:hidden={nav !== "files"}>
-    <CodeExplorerToolbar
-      {context}
-      {pending}
-      {root}
-      {sessionCwd}
-      {reportedCwd}
-      bind:query
-      bind:directory
-      bind:includeIgnored
-      bind:collapse
-      {load}
-      {reload}
-      {locate}
-    />
-    <CodeFileActions
-      bind:this={actions}
-      {id}
-      {context}
-      {includeIgnored}
-      {openFile}
-      {openRight}
-      {changed}
-      restore={restored?.clipboard}
-    />
-    {#if drag}<p
-        role="status"
-        class={[
-          "shrink-0 px-2 py-1 text-xs break-all",
-          drag.refusal ? "text-destructive" : "text-muted-foreground",
-        ]}
-      >
-        {dragHint(drag.target, drag.refusal)}
-      </p>{/if}
-    <div class:hidden={!!query} class="flex min-h-0 flex-1 flex-col">
-      {#key context?.contextId}
-        <CodeFileTree
-          bind:this={tree}
-          restore={context?.contextId === restoredContext
-            ? treeRestore
-            : undefined}
-          dropPath={drag && !drag.refusal ? drag.target.path : null}
-          listing={rootListing}
-          rootPath={context?.rootPath ?? ""}
-          {pending}
-          {activePath}
-          {directory}
-          refresh={treeRefresh}
-          {collapse}
-          {fetchDirectory}
-          {openFile}
-          loadMore={() => load(true)}
-          menu={(node, at, row) => actions?.show(node, at, row)}
-        />
-      {/key}
-    </div>
-    {#if query}
-      <div class="min-h-0 flex-1 overflow-auto p-1">
-        {#each listing?.children ?? [] as node (node.nodeId)}
-          <ListButton
-            variant="row"
-            class="block w-full"
-            title={node.path}
-            disabled={node.kind === "special" ||
-              node.kind === "boundary" ||
-              node.kind === "symlink"}
-            onclick={() => {
-              if (node.kind === "directory") {
-                directory = node.path;
-                query = "";
-                void load();
-              } else openFile(node.path, node.nodeId);
-            }}
-            oncontextmenu={(event) => {
-              event.preventDefault();
-              if (
-                event instanceof PointerEvent &&
-                event.pointerType === "touch"
-              )
-                return;
-              actions?.show(
-                node,
-                { x: event.clientX, y: event.clientY },
-                event.currentTarget,
-              );
-            }}
-            {@attach longPress((row) => actions?.show(node, row, row))}
-          >
-            {#if node.mediaType.startsWith("image/")}<IconPhoto
-                class="mr-1 inline size-3.5 align-[-0.125em] text-muted-foreground"
-                aria-hidden="true"
-              />{/if}<span class="break-all"
-              >{node.kind === "directory"
-                ? "▸ "
-                : node.kind === "boundary"
-                  ? `${m.s5_node_boundary()} `
-                  : ""}{query ? node.path : node.name}</span
-            >
-            {node.gitStatus}{node.ignored
-              ? ` · ${m.s5_ignored_badge()}`
-              : ""}{node.linkTarget ? ` → ${node.linkTarget}` : ""}
-          </ListButton>
-        {/each}
-        {#if listing?.nextCursor}<Button
-            size="sm"
-            variant="outline"
-            onclick={() => load(true)}>{m.s5_next_page()}</Button
-          >{/if}
-        {#if listing?.limited || listing?.complete === false}<p
-            role="status"
-            class="p-2 text-xs"
-          >
-            {m.s5_results_limited_narrow_path()}
-          </p>{/if}
-        {#if listing?.children.length === 0 && !pending}<p class="p-2 text-xs">
-            {m.s5_no_matches_found()}
-          </p>{/if}
-      </div>
-    {/if}
-  </div>
-  {#if nav === "changes"}
-    {#if !context?.diffAvailable}<p class="p-2 text-xs">
-        {m.s5_git_diff_unavailable()}
-      </p>
-    {:else}
-      <Label size="sm" class="mx-2 mt-2"
-        >{m.s5_change_source_label()}
-        <NativeSelect.Root
-          size="sm"
-          aria-label={m.s5_change_source_aria()}
-          class="min-w-0 flex-1"
-          bind:value={changeGroup}
-          onchange={() => void load()}
-        >
-          <NativeSelect.Option value=""
-            >{m.s5_all_sources()}</NativeSelect.Option
-          ><NativeSelect.Option value="unstaged"
-            >{m.s5_unstaged()}</NativeSelect.Option
-          ><NativeSelect.Option value="staged"
-            >{m.s5_staged()}</NativeSelect.Option
-          ><NativeSelect.Option value="untracked"
-            >{m.s5_untracked()}</NativeSelect.Option
-          >
-        </NativeSelect.Root>
-      </Label>
-      <form
-        class="flex gap-1 p-2"
-        onsubmit={(e) => {
-          e.preventDefault();
-          changeQuery = changeSearch;
-          void load();
-        }}
-      >
-        <Input
-          size="sm"
-          aria-label={m.s5_filter_changed_paths()}
-          class="flex-1"
-          bind:value={changeSearch}
-          placeholder={m.s5_filter_changed_paths()}
-        />
-        <Button type="submit" variant="outline" size="sm"
-          >{m.s5_filter_changes_btn()}</Button
-        >
-      </form>
-      {#if changesError}<Button
-          variant="outline"
-          size="sm"
-          onclick={() => load()}>{m.s5_refresh_changes_list()}</Button
-        >{/if}
-      <CodeChangesList
-        bind:this={changesList}
-        restore={changesRestore}
-        entries={changes?.entries ?? []}
-        reviewScope={context?.rootPath}
-        total={changes?.total ?? 0}
-        nextCursor={changes?.nextCursor ?? ""}
-        version={`${changes?.contentVersion ?? ""}:${changeQuery}:${changeGroup}`}
-        group={changeGroup}
+    <Tabs.Content value="files" class="flex min-h-0 flex-col">
+      <CodeExplorerToolbar
+        {context}
         {pending}
-        enabled={changesEnabled}
-        onmore={() => load(true)}
-        onopen={openDiff}
+        {root}
+        {sessionCwd}
+        {reportedCwd}
+        bind:query
+        bind:directory
+        bind:includeIgnored
+        bind:collapse
+        {load}
+        {reload}
+        {locate}
       />
+      <CodeFileActions
+        bind:this={actions}
+        {id}
+        {context}
+        {includeIgnored}
+        {openFile}
+        {openRight}
+        {changed}
+        restore={restored?.clipboard}
+      />
+      {#if drag}<p
+          role="status"
+          class={[
+            "shrink-0 px-2 py-1 text-xs break-all",
+            drag.refusal ? "text-destructive" : "text-muted-foreground",
+          ]}
+        >
+          {dragHint(drag.target, drag.refusal)}
+        </p>{/if}
+      <div class:hidden={!!query} class="flex min-h-0 flex-1 flex-col">
+        {#key context?.contextId}
+          <CodeFileTree
+            bind:this={tree}
+            restore={context?.contextId === restoredContext
+              ? treeRestore
+              : undefined}
+            dropPath={drag && !drag.refusal ? drag.target.path : null}
+            listing={rootListing}
+            rootPath={context?.rootPath ?? ""}
+            {pending}
+            {activePath}
+            {directory}
+            refresh={treeRefresh}
+            {collapse}
+            {fetchDirectory}
+            {openFile}
+            loadMore={() => load(true)}
+            menu={(node, at, row) => actions?.show(node, at, row)}
+          />
+        {/key}
+      </div>
+      {#if query}
+        <div class="min-h-0 flex-1 overflow-auto p-1">
+          {#each listing?.children ?? [] as node (node.nodeId)}
+            <ListButton
+              variant="row"
+              class="block w-full"
+              title={node.path}
+              disabled={node.kind === "special" ||
+                node.kind === "boundary" ||
+                node.kind === "symlink"}
+              onclick={() => {
+                if (node.kind === "directory") {
+                  directory = node.path;
+                  query = "";
+                  void load();
+                } else openFile(node.path, node.nodeId);
+              }}
+              oncontextmenu={(event) => {
+                event.preventDefault();
+                if (
+                  event instanceof PointerEvent &&
+                  event.pointerType === "touch"
+                )
+                  return;
+                actions?.show(
+                  node,
+                  { x: event.clientX, y: event.clientY },
+                  event.currentTarget,
+                );
+              }}
+              {@attach longPress((row) => actions?.show(node, row, row))}
+            >
+              {#if node.mediaType.startsWith("image/")}<IconPhoto
+                  class="mr-1 inline size-3.5 align-[-0.125em] text-muted-foreground"
+                  aria-hidden="true"
+                />{/if}<span class="break-all"
+                >{node.kind === "directory"
+                  ? "▸ "
+                  : node.kind === "boundary"
+                    ? `${m.s5_node_boundary()} `
+                    : ""}{query ? node.path : node.name}</span
+              >
+              {node.gitStatus}{node.ignored
+                ? ` · ${m.s5_ignored_badge()}`
+                : ""}{node.linkTarget ? ` → ${node.linkTarget}` : ""}
+            </ListButton>
+          {/each}
+          {#if listing?.nextCursor}<Button
+              size="sm"
+              variant="outline"
+              onclick={() => load(true)}>{m.s5_next_page()}</Button
+            >{/if}
+          {#if listing?.limited || listing?.complete === false}<p
+              role="status"
+              class="p-2 text-xs"
+            >
+              {m.s5_results_limited_narrow_path()}
+            </p>{/if}
+          {#if listing?.children.length === 0 && !pending}<p
+              class="p-2 text-xs"
+            >
+              {m.s5_no_matches_found()}
+            </p>{/if}
+        </div>
+      {/if}
+    </Tabs.Content>
+    {#if root !== "artifacts"}
+      <Tabs.Content value="changes" class="flex min-h-0 flex-col">
+        {#if nav === "changes"}
+          {#if !context?.diffAvailable}<p class="p-2 text-xs">
+              {m.s5_git_diff_unavailable()}
+            </p>
+          {:else}
+            <Label size="sm" class="mx-2 mt-2"
+              >{m.s5_change_source_label()}
+              <NativeSelect.Root
+                size="sm"
+                aria-label={m.s5_change_source_aria()}
+                class="min-w-0 flex-1"
+                bind:value={changeGroup}
+                onchange={() => void load()}
+              >
+                <NativeSelect.Option value=""
+                  >{m.s5_all_sources()}</NativeSelect.Option
+                ><NativeSelect.Option value="unstaged"
+                  >{m.s5_unstaged()}</NativeSelect.Option
+                ><NativeSelect.Option value="staged"
+                  >{m.s5_staged()}</NativeSelect.Option
+                ><NativeSelect.Option value="untracked"
+                  >{m.s5_untracked()}</NativeSelect.Option
+                >
+              </NativeSelect.Root>
+            </Label>
+            <form
+              class="flex gap-1 p-2"
+              onsubmit={(e) => {
+                e.preventDefault();
+                changeQuery = changeSearch;
+                void load();
+              }}
+            >
+              <Input
+                size="sm"
+                aria-label={m.s5_filter_changed_paths()}
+                class="flex-1"
+                bind:value={changeSearch}
+                placeholder={m.s5_filter_changed_paths()}
+              />
+              <Button type="submit" variant="outline" size="sm"
+                >{m.s5_filter_changes_btn()}</Button
+              >
+            </form>
+            {#if changesError}<Button
+                variant="outline"
+                size="sm"
+                onclick={() => load()}>{m.s5_refresh_changes_list()}</Button
+              >{/if}
+            <CodeChangesList
+              bind:this={changesList}
+              restore={changesRestore}
+              entries={changes?.entries ?? []}
+              reviewScope={context?.rootPath}
+              total={changes?.total ?? 0}
+              nextCursor={changes?.nextCursor ?? ""}
+              version={`${changes?.contentVersion ?? ""}:${changeQuery}:${changeGroup}`}
+              group={changeGroup}
+              {pending}
+              enabled={changesEnabled}
+              onmore={() => load(true)}
+              onopen={openDiff}
+            />
+          {/if}
+        {/if}
+      </Tabs.Content>
     {/if}
-  {/if}
-</nav>
+  </Tabs.Root>
+{/snippet}

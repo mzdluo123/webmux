@@ -1,4 +1,10 @@
 {
+  "host_dir_tab": "Host",
+  "host_dir_home": "Home",
+  "host_dir_temp": "Temporary directory",
+  "host_dir_parent": "Parent directory",
+  "host_dir_address": "Absolute directory path",
+  "host_dir_open": "Open directory",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "preview_app_login": "The public link opens the app directly. Its own login rules still apply.",
   "forward_mode": "Forwarding mode",

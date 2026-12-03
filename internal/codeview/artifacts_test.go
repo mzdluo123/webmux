@@ -197,9 +197,31 @@ func TestFilesystemRoot(t *testing.T) {
 		t.Fatalf("check updated: %+v %v", chk, err)
 	}
 
-	// Browsing, archiving, usage, diffs and mutations remain disabled.
-	if _, err := s.Tree(ctx, id, fs.ID, "", false, ""); errorKind(err) != ErrConflict {
-		t.Fatalf("tree on filesystem root: %v", err)
+	// Host navigation can list the external directory without enabling recursive operations.
+	shortcut := filepath.Join(parent, "临时 目录")
+	if err := os.Symlink(otherRepo, shortcut); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", shortcut)
+	dir, err := s.HostDirectory(ctx, id, fs.ID, "temp", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listing, err := s.Tree(ctx, id, fs.ID, dir.NodeID, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, child := range listing.Children {
+		if child.ID == loc.NodeID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("external file missing from temporary directory listing")
+	}
+	if _, err := s.HostDirectory(ctx, id, fs.ID, "", outsideFile); err == nil {
+		t.Fatal("file accepted as directory")
 	}
 	if _, err := s.Search(ctx, id, fs.ID, "notes", false); errorKind(err) != ErrConflict {
 		t.Fatalf("search on filesystem root: %v", err)

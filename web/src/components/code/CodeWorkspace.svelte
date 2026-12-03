@@ -155,11 +155,11 @@
   }
   async function show(target: z.infer<typeof CodeLocationSchema>) {
     if (target.kind === "file") return openFile(target.path, target.nodeId);
+    navigator?.leaveHostDirectory();
     ws.s.nav = "files";
     ws.s.navOpen = true;
     if (docked) dock?.show(docked.files);
-    ws.s.directory = "";
-    ws.s.query = "";
+    Object.assign(ws.s, { directory: "", query: "" });
     await ws.load();
     ws.s.directory = target.path;
     return "";
@@ -185,8 +185,7 @@
   }
   async function openFile(path: string, opaqueId = nodeId(path)) {
     const origin = ws.s.context;
-    if (!origin) return "";
-    return openFileInOrigin(origin, path, opaqueId);
+    return origin ? openFileInOrigin(origin, path, opaqueId) : "";
   }
   let headingSequence = 0;
   let jumpSequence = 0;
@@ -407,7 +406,8 @@
     bind:changeQuery={ws.s.changeQuery}
     bind:changeSearch={ws.s.changeSearch}
     load={(append) => ws.load(append)}
-    openFile={(path, opaqueId) => void openFile(path, opaqueId)}
+    {openFile}
+    openExternal={openFileInOrigin}
     openRight={docked ? openRight : undefined}
     {locate}
     openDiff={(change) => void openDiff(change)}

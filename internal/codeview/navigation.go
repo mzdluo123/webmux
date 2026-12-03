@@ -92,7 +92,9 @@ func (b *binding) directory(ctx context.Context, p string, include bool, ignored
 			continue
 		}
 		kind := "file"
-		if entry.IsDir() {
+		if entry.IsDir() && b.Kind == RootFilesystem {
+			kind = "directory"
+		} else if entry.IsDir() {
 			kind = "directory"
 			fd, e := unix.Openat(int(f.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 			if e != nil {
@@ -176,7 +178,7 @@ func (s *Service) Tree(ctx context.Context, id, cid, nid string, include bool, c
 	})
 }
 func treeInBinding(ctx context.Context, cid string, b *binding, nid string, include bool, cursor string) (Listing, error) {
-	if !b.Browse {
+	if !b.Browse && b.Kind != RootFilesystem {
 		return Listing{}, problemf(ErrReadOnly, "当前上下文没有可用工作树文件目录")
 	}
 	p, e := nodePath(nid)
@@ -299,33 +301,70 @@ func (s *Service) Locate(ctx context.Context, id, cid, input string) (Location, 
 			// parent, as the shell's own file commands would.
 			target = base + string(os.PathSeparator) + target
 		}
-		resolved, e := filepath.EvalSymlinks(target)
-		if errors.Is(e, os.ErrNotExist) || errors.Is(e, unix.ENOTDIR) {
-			return Location{}, problemf(ErrNotFound, "路径不存在")
-		}
-		if e != nil {
-			return Location{}, problemf(ErrInvalid, "无法解析路径")
-		}
-		rel, e := filepath.Rel(b.Root, resolved)
-		if e != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-			return Location{}, problemf(ErrForbidden, "路径不在代码工作区根内，只允许打开根目录下的文件")
-		}
-		if rel == "." {
-			rel = ""
-		}
-		if _, e := nodePath(nodeID(rel)); e != nil {
-			return Location{}, e
-		}
-		stat, e := os.Stat(resolved)
-		if e != nil {
-			return Location{}, e
-		}
-		kind := "file"
-		if stat.IsDir() {
-			kind = "directory"
-		} else if !stat.Mode().IsRegular() {
-			return Location{}, problemf(ErrInvalid, "不支持打开特殊文件")
-		}
-		return Location{NodeID: nodeID(rel), Path: rel, Kind: kind}, nil
+		return locateTarget(b, target)
 	})
+}
+
+// HostDirectory resolves service-user shortcuts independently of the PTY cwd.
+func (s *Service) HostDirectory(ctx context.Context, id, cid, location, path string) (Location, error) {
+	return withRoot(ctx, s, id, cid, func(b *binding) (Location, error) {
+		if b.Kind != RootFilesystem || (location != "" && path != "") {
+			return Location{}, problemf(ErrInvalid, "无效的主机目录请求")
+		}
+		switch location {
+		case "home":
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return Location{}, err
+			}
+			path = home
+		case "temp":
+			path = os.TempDir()
+		case "":
+		default:
+			return Location{}, problemf(ErrInvalid, "未知目录位置")
+		}
+		if !filepath.IsAbs(path) || len(path) > 4096 || strings.ContainsRune(path, 0) {
+			return Location{}, problemf(ErrInvalid, "请输入绝对目录路径")
+		}
+		result, err := locateTarget(b, path)
+		if err == nil && result.Kind != "directory" {
+			return Location{}, problemf(ErrInvalid, "目标不是目录")
+		}
+		return result, err
+	})
+}
+
+func locateTarget(b *binding, target string) (Location, error) {
+	resolved, e := filepath.EvalSymlinks(target)
+	if errors.Is(e, os.ErrNotExist) || errors.Is(e, unix.ENOTDIR) {
+		return Location{}, problemf(ErrNotFound, "路径不存在")
+	}
+	if errors.Is(e, os.ErrPermission) {
+		return Location{}, problemf(ErrForbidden, "没有权限访问目录")
+	}
+	if e != nil {
+		return Location{}, problemf(ErrInvalid, "无法解析路径")
+	}
+	rel, e := filepath.Rel(b.Root, resolved)
+	if e != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return Location{}, problemf(ErrForbidden, "路径不在代码工作区根内，只允许打开根目录下的文件")
+	}
+	if rel == "." {
+		rel = ""
+	}
+	if _, e := nodePath(nodeID(rel)); e != nil {
+		return Location{}, e
+	}
+	stat, e := os.Stat(resolved)
+	if e != nil {
+		return Location{}, e
+	}
+	kind := "file"
+	if stat.IsDir() {
+		kind = "directory"
+	} else if !stat.Mode().IsRegular() {
+		return Location{}, problemf(ErrInvalid, "不支持打开特殊文件")
+	}
+	return Location{NodeID: nodeID(rel), Path: rel, Kind: kind}, nil
 }
