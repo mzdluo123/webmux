@@ -1,9 +1,13 @@
 package transport
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket"
 )
 
 func testCoreRoutes(mux Registrar) {
@@ -105,6 +109,44 @@ func TestShellContributionGuardsHostContinuationAndExposure(t *testing.T) {
 			if gotShell := response.Body.String() == "host shell"; gotShell != (want == http.StatusOK) {
 				t.Fatalf("listener %d confirmed=%t shell continuation: %q", exposure, confirmed, response.Body.String())
 			}
+		}
+	}
+}
+
+func TestKeepaliveOnIdleWebSocket(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := acceptWebSocket(w, r)
+		if c == nil {
+			return
+		}
+		defer c.CloseNow()
+		stop := startKeepalive(r.Context(), c, 10*time.Millisecond, time.Second)
+		defer stop()
+		<-c.CloseRead(r.Context()).Done()
+	}))
+	defer server.Close()
+	pings := make(chan struct{}, 1)
+	conn, _, err := websocket.Dial(ctx, server.URL, &websocket.DialOptions{
+		OnPingReceived: func(context.Context, []byte) bool {
+			select {
+			case pings <- struct{}{}:
+			default:
+			}
+			return true
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	conn.CloseRead(ctx)
+	for range 2 {
+		select {
+		case <-pings:
+		case <-ctx.Done():
+			t.Fatal("idle connection did not exchange repeated pings")
 		}
 	}
 }
