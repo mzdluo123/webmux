@@ -23,3 +23,8 @@
 - 端到端测试：`playwright test test/e2e/app-shell.spec.ts` 通过 24 项、按设备条件跳过 10 项，覆盖跨设备同步、侧栏未读筛选、打开自动已读、会话顶栏与侧栏菜单手动切换。
 - 隔离实例多视口视觉核对：在 `1280×720`、`390×844`、`375×667`、`320×568`、`667×375` 五种视口的浅色与深色主题下（共 10 组）验证页面无横向溢出且展开菜单完整落在视口内。
 - 局限：无头 Linux Chromium 的 `hover` 与 `any-pointer: coarse` 默认未激活，真实鼠标悬停显现、实体触屏常驻及真机浏览器未验证。
+
+## 2026-12-03 交接原文分页补查（US-Q20）
+
+- `go test -count=1 ./internal/threadread -run TestReaderPreservesFrozenScope` 在修复前复现分页请求携带空 `itemId`。
+- 修复后，`go test -race -count=1 ./internal/threadread ./internal/transport ./internal/handoff` 通过。分页请求省略 `itemId`，按条目补查时保留指定 ID。

@@ -49,7 +49,16 @@ func (r Reader) Read(ctx context.Context, raw json.RawMessage) (Result, error) {
 	if err != nil {
 		return out, err
 	}
-	q := url.Values{"snapshotId": {a.SnapshotID}, "afterPosition": {a.AfterPosition}, "textOffset": {strconv.FormatInt(a.TextOffset, 10)}, "itemId": {a.ItemID}, "limit": {strconv.Itoa(a.Limit)}, "maxBytes": {strconv.Itoa(a.MaxBytesPerItem)}}
+	q := url.Values{
+		"snapshotId":    {a.SnapshotID},
+		"afterPosition": {a.AfterPosition},
+		"textOffset":    {strconv.FormatInt(a.TextOffset, 10)},
+		"limit":         {strconv.Itoa(a.Limit)},
+		"maxBytes":      {strconv.Itoa(a.MaxBytesPerItem)},
+	}
+	if a.ItemID != "" {
+		q.Set("itemId", a.ItemID)
+	}
 	if err := r.Client.GetBounded(ctx, "/api/sessions/"+r.SessionID+"/handoff-history?"+q.Encode(), 512<<10, &out.NativeResult); err != nil {
 		return out, err
 	}
