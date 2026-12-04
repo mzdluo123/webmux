@@ -24,6 +24,12 @@
 - 隔离实例多视口视觉核对：在 `1280×720`、`390×844`、`375×667`、`320×568`、`667×375` 五种视口的浅色与深色主题下（共 10 组）验证页面无横向溢出且展开菜单完整落在视口内。
 - 局限：无头 Linux Chromium 的 `hover` 与 `any-pointer: coarse` 默认未激活，真实鼠标悬停显现、实体触屏常驻及真机浏览器未验证。
 
+## 2026-11-30 手机切换会话后阅读聊天历史（US-H06、US-Q05）
+
+- `pnpm --dir web exec vp test run --config vitest.browser.config.ts test/browser/Viewport.test.ts test/browser/ChatView.test.ts` 通过 51 项，覆盖前后台交接、缓存卸载与输入框聚焦。
+- `pnpm --dir web exec playwright test test/e2e/hybrid.spec.ts --project=chromium-mobile -g "cached session leaves" --repeat-each=3` 通过 3 次。用快速切换进入另一会话后，滚轮上滑并增大视口高度，阅读位置保持稳定。
+- 隔离实例中，在 390×844 和 768×800 视口触发视口尺寸事件，修复前阅读位置从 600px 回到 0，修复后保持在 600px。桌面 1280×900 的消息容器在两版均保持 600px。以上使用 Chromium 模拟，未做 iOS Safari 真机验证。
+
 ## 2026-12-03 交接原文分页补查（US-Q20）
 
 - `go test -count=1 ./internal/threadread -run TestReaderPreservesFrozenScope` 在修复前复现分页请求携带空 `itemId`。

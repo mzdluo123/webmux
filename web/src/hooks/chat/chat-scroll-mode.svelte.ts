@@ -9,6 +9,7 @@ type ChatScrollMode = {
   viewport: () => HTMLElement | null;
   scrollRoot: () => HTMLElement | null;
   documentScroll: () => boolean;
+  visible: () => boolean;
   following: () => boolean;
   scrollToBottom: () => void;
   follow: () => void;
@@ -103,7 +104,7 @@ export function createChatScrollMode(options: ChatScrollMode) {
         if (wasStick) options.scrollToBottom();
         else window.scrollTo(0, saved);
       } else {
-        window.scrollTo(0, 0);
+        if (options.visible()) window.scrollTo(0, 0);
         const viewport = options.viewport();
         if (viewport)
           viewport.scrollTop = wasStick ? viewport.scrollHeight : saved;

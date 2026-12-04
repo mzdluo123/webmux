@@ -1,4 +1,4 @@
-import { onMount } from "svelte";
+import { untrack } from "svelte";
 
 export type KeyboardVisibility = "visible" | "hidden" | "unknown";
 
@@ -9,27 +9,47 @@ const KEYBOARD_MIN_SHRINK = 120;
 const KEYBOARD_HIDE_SHRINK = 60;
 const WIDTH_TOLERANCE = 40;
 
-export function useViewport(locked: () => boolean = () => true) {
+// Session pages can hand off the root lock in either effect order.
+let documentLocks = 0;
+let previousOverflow = "";
+function lockDocument() {
+  const root = document.documentElement;
+  if (documentLocks++ === 0) {
+    previousOverflow = root.style.overflow;
+    root.style.overflow = "hidden";
+  }
+  return () => {
+    if (--documentLocks === 0) root.style.overflow = previousOverflow;
+  };
+}
+
+export function useViewport(
+  locked: () => boolean = () => true,
+  active: () => boolean = () => true,
+) {
   let height = $state(
     Math.round(window.visualViewport?.height ?? window.innerHeight),
   );
   let keyboard = $state<KeyboardVisibility>("hidden");
   let keyboardDismissed = $state(false);
-  let previousOverflow = "";
   let applyLock = $state<(lock: boolean) => void>();
   $effect(() => {
-    applyLock?.(locked());
+    if (!active()) return;
+    const lock = locked();
+    applyLock?.(lock);
+    if (lock) return lockDocument();
   });
-  onMount(() => {
+  $effect(() => {
+    if (active()) return untrack(observe);
+  });
+  function observe() {
     const viewport = window.visualViewport;
-    const root = document.documentElement;
-    previousOverflow = root.style.overflow;
     let lockRoot = locked();
-    // A scrollable document lets iOS pan the page to chase the focused caret.
-    if (lockRoot) root.style.overflow = "hidden";
+    keyboard = "hidden";
+    keyboardDismissed = false;
     let composing = false;
     let frame = 0;
-    let closedHeight = height;
+    let closedHeight = Math.round(viewport?.height ?? window.innerHeight);
     let width = window.innerWidth;
     let keyboardState: KeyboardVisibility = "hidden";
     let sawKeyboard = false;
@@ -81,7 +101,6 @@ export function useViewport(locked: () => boolean = () => true) {
     applyLock = (nextLock) => {
       if (nextLock === lockRoot) return;
       lockRoot = nextLock;
-      root.style.overflow = lockRoot ? "hidden" : previousOverflow;
       // Browser chrome collapsing/expanding changes the viewport height; reset
       // the baseline when switching modes so a 60–120px delta does not leave
       // keyboard visibility stuck.
@@ -117,7 +136,7 @@ export function useViewport(locked: () => boolean = () => true) {
     document.addEventListener("visibilitychange", hidden);
     return () => {
       cancelAnimationFrame(frame);
-      root.style.overflow = previousOverflow;
+      applyLock = undefined;
       viewport?.removeEventListener("resize", apply);
       viewport?.removeEventListener("scroll", apply);
       window.removeEventListener("resize", apply);
@@ -126,7 +145,7 @@ export function useViewport(locked: () => boolean = () => true) {
       document.removeEventListener("focusout", end, true);
       document.removeEventListener("visibilitychange", hidden);
     };
-  });
+  }
   return {
     get height() {
       return height;

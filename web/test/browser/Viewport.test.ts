@@ -123,3 +123,24 @@ test("keyboard visibility follows IME-sized height changes, not chrome or rotati
   await expect.poll(shownKeyboard).toBe("hidden");
   expect(await shownDismissed()).toBe("false");
 });
+
+test("cached pages release the document and pending scroll snaps on a mobile handoff", async () => {
+  await page.viewport(390, 844);
+  const cached = await render(Harness, { active: true, locked: true });
+  const reader = await render(Harness, { active: false, locked: false });
+  await frames();
+  window.scrollTo(0, 600);
+  window.dispatchEvent(new Event("resize"));
+  await cached.rerender({ active: false, locked: true });
+  await reader.rerender({ active: true, locked: false });
+  await page.viewport(390, 900);
+  await frames();
+  expect(window.scrollY).toBe(600);
+  expect(document.documentElement.style.overflow).not.toBe("hidden");
+
+  await reader.rerender({ active: true, locked: true });
+  await cached.unmount();
+  await frames();
+  expect(window.scrollY).toBe(0);
+  expect(document.documentElement.style.overflow).toBe("hidden");
+});
