@@ -44,6 +44,14 @@ systemd 和 launchd 不会自动加载你的交互 shell 配置（如 `~/.bashrc
 </details>
 
 <details>
+<summary><b>WebMux 切到深色后，为什么 Codex 的输入框还是白底？</b></summary>
+
+Codex CLI 0.172.0 只在启动时读取终端底色，因此输入框和历史消息可能保留浅色背景。
+等当前任务结束后退出 Codex，保持 WebMux 为深色，在原工作目录运行 `codex resume`，选回原对话即可。
+
+</details>
+
+<details>
 <summary><b>两台设备同时打开同一会话，布局互相影响？</b></summary>
 
 两端共享同一个 PTY，但只有控制端决定终端尺寸：先打开的设备控制，后打开的设备观察（按原网格显示、可平移）。在观察端输入或点击“接管控制”即可切换。
