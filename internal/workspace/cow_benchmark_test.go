@@ -60,9 +60,11 @@ func TestCowPreparedProject(t *testing.T) {
 					gitTest(t, root, "worktree", "remove", "--force", "--", tree.Path)
 					gitTest(t, root, "branch", "-d", "--", branch)
 				})
-			}
-			if !enabled {
-				run(tree.Path, "--dir", "web", "install", "--frozen-lockfile")
+				args := []string{"--dir", "web", "install", "--frozen-lockfile"}
+				if store := os.Getenv("WEBMUX_COW_BENCH_STORE"); store != "" {
+					args = append(args, "--store-dir", store, "--offline")
+				}
+				run(tree.Path, args...)
 			}
 			run(tree.Path, "--dir", "web", "exec", "tsc", "--version")
 			elapsed := time.Since(start)

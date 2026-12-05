@@ -19,6 +19,7 @@ func TestCowWorktreeSelectedCommitAndPush(t *testing.T) {
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	gitTest(t, root, "init", "--bare", remote)
 	gitTest(t, root, "remote", "add", "origin", remote)
+	gitTest(t, root, "config", "remote.origin.pushurl", remote)
 	base := gitTest(t, root, "rev-parse", "HEAD")
 	putFile(t, filepath.Join(root, "tracked"), "later")
 	gitTest(t, root, "commit", "-am", "later")
@@ -49,8 +50,21 @@ func TestCowWorktreeSelectedCommitAndPush(t *testing.T) {
 			t.Fatalf("%s: %q, %v", name, data, err)
 		}
 	}
+	if gitTest(t, path, "remote", "get-url", "--push", "origin") != remote {
+		t.Fatal("push target changed")
+	}
+	putFile(t, filepath.Join(path, ".env"), "changed in copy")
+	if data, err := os.ReadFile(filepath.Join(root, ".env")); err != nil || string(data) != "local" {
+		t.Fatalf("ignored source file: %q %v", data, err)
+	}
+	sourceHead := gitTest(t, root, "rev-parse", "HEAD")
 	putFile(t, filepath.Join(path, "tracked"), "agent")
 	gitTest(t, path, "commit", "-am", "agent")
+	gitTest(t, path, "commit", "--amend", "-m", "amended task")
+	gitTest(t, path, "rebase", "--force-rebase", base)
+	if gitTest(t, root, "rev-parse", "HEAD") != sourceHead || gitTest(t, root, "branch", "--list", "task") != "" {
+		t.Fatal("task ref changed in source")
+	}
 	preview, err := s.PreviewRemoval(ctx, r.ID, tree.ID)
 	if err != nil || len(preview.Blockers) == 0 {
 		t.Fatalf("unpushed preview: %+v %v", preview, err)
@@ -59,6 +73,17 @@ func TestCowWorktreeSelectedCommitAndPush(t *testing.T) {
 	preview, err = s.PreviewRemoval(ctx, r.ID, tree.ID)
 	if err != nil || len(preview.Blockers) != 0 {
 		t.Fatalf("pushed preview: %+v %v", preview, err)
+	}
+	putFile(t, filepath.Join(path, "tracked"), "stash-only")
+	gitTest(t, path, "stash", "push", "-m", "task stash")
+	blocked, err := s.PreviewRemoval(ctx, r.ID, tree.ID)
+	if err != nil || len(blocked.Blockers) == 0 {
+		t.Fatalf("private stash: %+v %v", blocked, err)
+	}
+	gitTest(t, path, "stash", "drop")
+	preview, err = s.PreviewRemoval(ctx, r.ID, tree.ID)
+	if err != nil || len(preview.Blockers) != 0 {
+		t.Fatalf("clean preview: %+v %v", preview, err)
 	}
 	if err = s.RemoveWorktree(ctx, r.ID, tree.ID, RemoveRequest{ConfirmationID: preview.ConfirmationID, Mode: "safe"}); err != nil {
 		t.Fatal(err)

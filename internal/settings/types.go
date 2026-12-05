@@ -111,6 +111,11 @@ const (
 var sessionPinID = regexp.MustCompile(`^[a-z2-7]{8}$`)
 
 func validateValues(v Values) error {
+	switch v.WorktreeClone {
+	case "", "enabled", "disabled", "unknown", "unsupported":
+	default:
+		return ErrInvalid
+	}
 	if len(v.SessionPins) > maxSessionPins {
 		return ErrInvalid
 	}

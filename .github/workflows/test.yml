@@ -418,7 +418,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && needs.changes.outputs.go == 'true'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.platform == 'darwin-arm64' && 25 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -457,9 +457,11 @@ jobs:
           trap 'hdiutil detach "$volume"' EXIT
           git clone --quiet --no-local "$GITHUB_WORKSPACE" "$volume/project"
           git -C "$volume/project" remote remove origin
-          pnpm --dir "$volume/project/web" install --frozen-lockfile
+          mkdir "$volume/store"
+          cp -R "$(pnpm store path --silent)" "$volume/store/"
+          pnpm --dir "$volume/project/web" install --offline --store-dir "$volume/store" --frozen-lockfile
           mkdir "$volume/tmp"
-          TMPDIR="$volume/tmp" WEBMUX_COW_BENCH_REPO="$volume/project" go test -v ./internal/workspace -run '^TestCow'
+          TMPDIR="$volume/tmp" WEBMUX_COW_BENCH_STORE="$volume/store" WEBMUX_COW_BENCH_REPO="$volume/project" go test -v ./internal/workspace -run '^TestCow'
 
   # The deb and rpm packages built from a stand-in server are installed,
   # checked and removed in clean Debian and Fedora containers.
