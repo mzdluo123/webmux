@@ -22,9 +22,12 @@ func TestCowPreparedProject(t *testing.T) {
 	s, _ := testService(t, t.TempDir(), root)
 	repo := registerTest(t, s, root)
 	oid := gitTest(t, root, "rev-parse", "HEAD")
-	run := func(dir string, args ...string) {
+	run := func(t *testing.T, dir string, args ...string) {
 		cmd := exec.CommandContext(t.Context(), "pnpm", args...)
 		cmd.Dir = dir
+		if home := os.Getenv("WEBMUX_COW_BENCH_HOME"); home != "" {
+			cmd.Env = append(os.Environ(), "HOME="+home)
+		}
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := session.RunCommand(cmd); err != nil {
@@ -61,12 +64,12 @@ func TestCowPreparedProject(t *testing.T) {
 					gitTest(t, root, "branch", "-d", "--", branch)
 				})
 				args := []string{"--dir", "web", "install", "--frozen-lockfile"}
-				if store := os.Getenv("WEBMUX_COW_BENCH_STORE"); store != "" {
-					args = append(args, "--store-dir", store, "--offline")
+				if os.Getenv("WEBMUX_COW_BENCH_HOME") != "" {
+					args = append(args, "--offline")
 				}
-				run(tree.Path, args...)
+				run(t, tree.Path, args...)
 			}
-			run(tree.Path, "--dir", "web", "exec", "tsc", "--version")
+			run(t, tree.Path, "--dir", "web", "exec", "tsc", "--version")
 			elapsed := time.Since(start)
 			syscall.Sync()
 			after := free(parent)

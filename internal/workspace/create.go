@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/rainchan/webmux/internal/pathutil"
 )
@@ -19,7 +20,8 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 	useClone := req.Mode == "new" && s.cloneEnabled != nil && s.cloneEnabled()
 	timeout := writeTimeout
 	if useClone {
-		timeout = maxBatchWriteTimeout
+		// Large prepared checkouts can exceed the batch Git operation deadline.
+		timeout = 10 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

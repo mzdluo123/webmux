@@ -11,7 +11,7 @@ import (
 var ErrCloneUnsupported = errors.New("filesystem clone unavailable")
 
 func CloneUnsupported(err error) bool {
-	return errors.Is(err, ErrCloneUnsupported) || errors.Is(err, syscall.EXDEV) || errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.ENOTTY)
+	return errors.Is(err, ErrCloneUnsupported) || errors.Is(err, syscall.EXDEV) || errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.ENOTTY)
 }
 
 // ProbeClone tests the volume used for the initial working directory.

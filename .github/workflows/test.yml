@@ -445,23 +445,19 @@ jobs:
         uses: ./.github/actions/setup
         with:
           go: "false"
-      - name: Create and verify worktrees on a private APFS volume
+      - name: Verify a prepared checkout on the runner's APFS volume
         if: matrix.platform == 'darwin-arm64'
         shell: bash
         run: |
-          image="$RUNNER_TEMP/worktree-test.sparseimage"
-          volume="$RUNNER_TEMP/worktree-volume"
-          mkdir "$volume"
-          hdiutil create -quiet -size 8g -type SPARSE -fs APFS -volname WebMuxTest "$image"
-          hdiutil attach -quiet -nobrowse -mountpoint "$volume" "$image"
-          trap 'hdiutil detach "$volume"' EXIT
-          git clone --quiet --no-local "$GITHUB_WORKSPACE" "$volume/project"
-          git -C "$volume/project" remote remove origin
-          mkdir "$volume/store"
-          cp -R "$(pnpm store path --silent)" "$volume/store/"
-          pnpm --dir "$volume/project/web" install --offline --store-dir "$volume/store" --frozen-lockfile
-          mkdir "$volume/tmp"
-          TMPDIR="$volume/tmp" WEBMUX_COW_BENCH_STORE="$volume/store" WEBMUX_COW_BENCH_REPO="$volume/project" go test -v ./internal/workspace -run '^TestCow'
+          root="$(mktemp -d "$RUNNER_TEMP/worktree-test.XXXXXX")"
+          device="$(df "$root" | tail -1 | awk '{print $1}')"
+          diskutil info -plist "$device" | plutil -extract FilesystemType raw - | grep -ix apfs
+          git clone --quiet --local "$GITHUB_WORKSPACE" "$root/project"
+          git -C "$root/project" remote remove origin
+          pnpm --dir "$root/project/web" install --offline --frozen-lockfile
+          mkdir "$root/tmp"
+          go test -c -o "$root/workspace.test" ./internal/workspace
+          TMPDIR="$root/tmp" WEBMUX_COW_BENCH_HOME="$HOME" WEBMUX_COW_BENCH_REPO="$root/project" "$root/workspace.test" -test.v -test.run '^TestCow' -test.timeout 18m
 
   # The deb and rpm packages built from a stand-in server are installed,
   # checked and removed in clean Debian and Fedora containers.
