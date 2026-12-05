@@ -455,7 +455,7 @@ jobs:
           hdiutil create -quiet -size 8g -type SPARSE -fs APFS -volname WebMuxTest "$image"
           hdiutil attach -quiet -nobrowse -mountpoint "$volume" "$image"
           trap 'hdiutil detach "$volume"' EXIT
-          git clone --quiet --local "$GITHUB_WORKSPACE" "$volume/project"
+          git clone --quiet --no-local "$GITHUB_WORKSPACE" "$volume/project"
           git -C "$volume/project" remote remove origin
           pnpm --dir "$volume/project/web" install --frozen-lockfile
           mkdir "$volume/tmp"

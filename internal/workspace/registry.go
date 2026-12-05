@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -82,6 +83,7 @@ type snapshotFlight struct {
 	cached     bool
 }
 type Service struct {
+	cloneFile     func(string, string, os.FileMode) error
 	cloneEnabled  func() bool
 	projectMu     sync.Mutex
 	projectSaveMu sync.Mutex

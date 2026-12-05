@@ -3,11 +3,12 @@ package workspace
 import (
 	"context"
 	"errors"
-	"github.com/rainchan/webmux/internal/pathutil"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/rainchan/webmux/internal/pathutil"
 )
 
 func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req CreateRequest) (Worktree, error) {
@@ -15,7 +16,12 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 	if err != nil {
 		return Worktree{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	useClone := req.Mode == "new" && s.cloneEnabled != nil && s.cloneEnabled()
+	timeout := writeTimeout
+	if useClone {
+		timeout = maxBatchWriteTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	r, err := s.repository(repositoryID)
 	if err != nil {
@@ -144,7 +150,7 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 	var reason string
 	var created bool
 	var operationErr error
-	if cloneOID != "" {
+	if useClone && cloneOID != "" {
 		created, operationErr = s.tryCow(ctx, r, path, req.Branch, cloneOID)
 	}
 	switch {

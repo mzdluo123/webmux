@@ -3,13 +3,14 @@ package workspace
 import (
 	"context"
 	"errors"
-	"github.com/rainchan/webmux/internal/pathutil"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/rainchan/webmux/internal/pathutil"
 )
 
 type cowRecord struct {
@@ -51,7 +52,12 @@ func (c cowRecord) matches(path string) bool {
 	if err != nil || !info.IsDir() {
 		return false
 	}
-	data, err := os.ReadFile(filepath.Join(admin, cowMarker))
+	marker := filepath.Join(admin, cowMarker)
+	info, err = os.Lstat(marker)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(c.Token)) {
+		return false
+	}
+	data, err := os.ReadFile(marker)
 	return err == nil && string(data) == c.Token
 }
 
@@ -75,10 +81,6 @@ func (s *Service) updateCowRecord(r *repositoryState, c cowRecord, add bool) err
 	}
 	next := slices.Clone(r.copies)
 	if add {
-		if len(next) >= maxKnownWorktreesPerRepo {
-			s.mu.Unlock()
-			return ErrTooLarge
-		}
 		for i, old := range next {
 			if old.Path == c.Path && old.Token == c.Token {
 				next = slices.Delete(next, i, i+1)
@@ -88,6 +90,10 @@ func (s *Service) updateCowRecord(r *repositoryState, c cowRecord, add bool) err
 				s.mu.Unlock()
 				return ErrConflict
 			}
+		}
+		if len(next) >= maxKnownWorktreesPerRepo {
+			s.mu.Unlock()
+			return ErrTooLarge
 		}
 		next = append(next, c)
 	} else {

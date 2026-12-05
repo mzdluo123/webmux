@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rainchan/webmux/internal/pathutil"
+	"golang.org/x/sync/errgroup"
 )
 
 var errCloneLayout = errors.New("repository layout requires native worktree")
@@ -20,12 +21,14 @@ func (s *Service) UseClonePreference(enabled func() bool) { s.cloneEnabled = ena
 
 // Copy the working directory independently of Git metadata. A linked checkout's
 // .git file, or a copied worktrees/ entry, points back to the source repository.
-func cloneWorkingDirectory(ctx context.Context, src, dst string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+func cloneWorkingDirectory(ctx context.Context, src, dst string, cloneFile func(string, string, os.FileMode) error) error {
+	group, workerCtx := errgroup.WithContext(ctx)
+	group.SetLimit(4)
+	walkErr := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if err = ctx.Err(); err != nil {
+		if err = workerCtx.Err(); err != nil {
 			return err
 		}
 		if path == src {
@@ -56,18 +59,20 @@ func cloneWorkingDirectory(ctx context.Context, src, dst string) error {
 			}
 			return os.Symlink(link, target)
 		case info.Mode().IsRegular():
-			return pathutil.CloneFile(path, target, info.Mode())
+			group.Go(func() error { return cloneFile(path, target, info.Mode()) })
+			return nil
 		default:
 			return errCloneLayout
 		}
 	})
+	if err := group.Wait(); err != nil {
+		return err
+	}
+	return walkErr
 }
 
 func (s *Service) tryCow(ctx context.Context, r *repositoryState, path, branch, oid string) (created bool, err error) {
 	src := r.entry.AnchorPath
-	if s.cloneEnabled == nil || !s.cloneEnabled() {
-		return false, nil
-	}
 	if r.entry.CommonDir != filepath.Join(src, ".git") {
 		return false, errCloneLayout
 	}
@@ -104,13 +109,17 @@ func (s *Service) tryCow(ctx context.Context, r *repositoryState, path, branch, 
 	if err = os.Mkdir(dst, 0700); err != nil {
 		return false, err
 	}
-	if err = cloneWorkingDirectory(ctx, src, dst); err != nil {
+	cloneFile := s.cloneFile
+	if cloneFile == nil {
+		cloneFile = pathutil.CloneFile
+	}
+	if err = cloneWorkingDirectory(ctx, src, dst, cloneFile); err != nil {
 		return false, err
 	}
 	// Build the administrative directory in an empty sibling. No source hooks,
 	// gitdir links, alternates or working-tree configuration may operate on src.
 	meta := filepath.Join(tmp.Path(), "metadata")
-	if _, err = s.git(ctx, src, "clone", "--template=", "--local", "--no-checkout", "--", src, meta); err != nil {
+	if _, err = s.git(ctx, src, "clone", "--template=", "--no-tags", "--local", "--no-checkout", "--", src, meta); err != nil {
 		return false, err
 	}
 	if _, err = os.Lstat(filepath.Join(meta, ".git", "objects", "info", "alternates")); err == nil {
@@ -144,7 +153,7 @@ func (s *Service) tryCow(ctx context.Context, r *repositoryState, path, branch, 
 	}
 	// Seed the index with the source tree so tracked paths deleted by the target
 	// are removed even if the target now ignores them.
-	for _, args := range [][]string{{"reset", "--hard", outputLine(sourceHead)}, {"clean", "-fd", "--"}, {"-c", "core.hooksPath=/dev/null", "checkout", "-f", "-b", branch, oid}, {"clean", "-fd", "--"}} {
+	for _, args := range [][]string{{"reset", "--mixed", "--quiet", outputLine(sourceHead)}, {"reset", "--hard", outputLine(sourceHead)}, {"clean", "-fd", "--"}, {"-c", "core.hooksPath=/dev/null", "checkout", "-f", "-b", branch, oid}, {"clean", "-fd", "--"}} {
 		if _, err = s.git(ctx, dst, args...); err != nil {
 			return false, err
 		}

@@ -34,3 +34,10 @@
 
 - `go test -count=1 ./internal/threadread -run TestReaderPreservesFrozenScope` 在修复前复现分页请求携带空 `itemId`。
 - 修复后，`go test -race -count=1 ./internal/threadread ./internal/transport ./internal/handoff` 通过。分页请求省略 `itemId`，按条目补查时保留指定 ID。
+
+## 2026-12-05 写时复制工作树（US-J04、US-J06、US-J07、US-J08、US-J09）
+
+- 在隔离的 WebMux 实例通过 HTTP 从源工作区较早的提交创建工作树，核对 HEAD、分支、文件内容和忽略文件。目标移至 tmpfs 后自动使用原生工作树。
+- 重启该实例后通过会话入口创建并启动工作树，核对 shell 写出的 `pwd` 和 `git rev-parse HEAD`。
+- `go test -race ./internal/workspace -run TestCow` 在 Btrfs 上通过，覆盖未推送提交的删除保护、推送后释放、重启恢复、目录替换、取消和文件克隆错误。
+- 在同一份已安装依赖的 WebMux 样本上测到写时复制创建用时 4.25 秒，首次 TypeScript 命令完成用时 4.65 秒。原生创建用时 2.20 秒，使用缓存安装后首次命令完成用时 6.39 秒。

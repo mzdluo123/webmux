@@ -11,6 +11,17 @@ import (
 // A private checkout is disposable once every live local ref and HEAD can
 // be recovered. Existing removal previews still protect files and sessions.
 func (s *Service) checkCowRecovery(ctx context.Context, r *repositoryState, tree Worktree) error {
+	list, err := s.git(ctx, tree.Path, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return err
+	}
+	trees, err := parseWorktrees(list, r.entry.ID)
+	if err != nil {
+		return err
+	}
+	if len(trees) != 1 {
+		return problemf(ErrConflict, "副本仍关联其他 Git 工作树，请先释放关联工作树")
+	}
 	refs, err := s.git(ctx, tree.Path, "for-each-ref", "--format=%(objectname)", "refs/heads", "refs/tags", "refs/stash")
 	if err != nil {
 		return err

@@ -44,12 +44,23 @@ func TestCowPreparedProject(t *testing.T) {
 			s.UseClonePreference(func() bool { return enabled })
 			parent := t.TempDir()
 			before := free(parent)
+			suffix, err := randomID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			branch := "bench-" + backend + "-" + suffix
 			start := time.Now()
-			tree, err := s.CreateWorktree(context.Background(), repo.ID, CreateRequest{Path: filepath.Join(parent, "tree"), Mode: "new", Branch: "bench-" + backend, Base: oid})
+			tree, err := s.CreateWorktree(context.Background(), repo.ID, CreateRequest{Path: filepath.Join(parent, "tree"), Mode: "new", Branch: branch, Base: oid})
 			if err != nil || tree.CopyOnWrite != enabled {
 				t.Fatalf("backend=%v error=%v", tree.CopyOnWrite, err)
 			}
 			creation := time.Since(start)
+			if !enabled {
+				t.Cleanup(func() {
+					gitTest(t, root, "worktree", "remove", "--force", "--", tree.Path)
+					gitTest(t, root, "branch", "-d", "--", branch)
+				})
+			}
 			if !enabled {
 				run(tree.Path, "--dir", "web", "install", "--frozen-lockfile")
 			}
