@@ -100,6 +100,10 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 	if c.Features.Has("workspace") {
 		p.workspace = workspace.New(c.StateDir, m, p.launch, c.DefaultCwd)
 		if preferences != nil {
+			p.workspace.UseClonePreference(func() bool {
+				snapshot, err := preferences.Snapshot()
+				return err == nil && snapshot.Values.WorktreeClone == "enabled"
+			})
 			p.workspace.UseHomeWorktrees(preferences.PinHomeWorktrees)
 			p.workspace.UseWorktreePins(preferences.RetainWorktreePins, preferences.DropRepositoryWorktreePins)
 		}

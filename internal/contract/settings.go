@@ -17,6 +17,7 @@ type SettingsCommand struct {
 	Enter   bool   `json:"enter"`
 }
 type SettingsValues struct {
+	WorktreeClone   string              `json:"worktreeClone,omitempty"`
 	Preview         *SettingsPreview    `json:"preview"`
 	CodeReader      *SettingsCodeReader `json:"codeReader"`
 	QuickCommands   *[]SettingsCommand  `json:"quickCommands"`

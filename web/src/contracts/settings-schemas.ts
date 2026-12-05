@@ -321,6 +321,9 @@ export const SettingsValuesSchema = z.strictObject({
     .nullable()
     .optional(),
   sessionPins: SessionPinsSchema.nullable().optional(),
+  worktreeClone: z
+    .enum(["enabled", "disabled", "unsupported", "unknown"])
+    .optional(),
   ignoreHighPorts: z.boolean().nullable(),
 });
 export type SettingsValues = z.infer<typeof SettingsValuesSchema>;

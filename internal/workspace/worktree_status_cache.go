@@ -213,6 +213,13 @@ func (s *Service) populateWorktreeStatus(ctx context.Context, commonDir string, 
 }
 
 func (s *Service) populateWorktreeStatusCached(ctx context.Context, r *repositoryState, commonDir string, tree *Worktree, cacheTTL time.Duration, packedNS, fetchNS int64, now time.Time, limit chan struct{}) {
+	if tree.CopyOnWrite {
+		if tree.Error != "" {
+			return
+		}
+		commonDir = filepath.Join(tree.Path, ".git")
+		cacheTTL = 0
+	}
 	stat, statErr := os.Stat(tree.Path)
 	if statErr != nil || !stat.IsDir() {
 		tree.Error = fmt.Sprintf("工作树目录不可访问: %v", statErr)

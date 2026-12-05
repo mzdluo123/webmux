@@ -153,6 +153,7 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 		}
 	}
 	preferences := settings.Open(c.StateDir)
+	preferences.SetWorktreeCloneDefault(c.Workspace.WorktreeClone)
 	hostname, _ := os.Hostname()
 	rpName := "WebMux"
 	if hostname != "" {

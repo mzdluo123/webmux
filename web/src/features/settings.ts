@@ -19,6 +19,12 @@ type SettingsEntry =
 // These fixed imports are runtime feature entries, not core dependencies.
 const entries: SettingsEntry[] = [
   {
+    feature: "workspace",
+    id: "worktree-settings",
+    label: () => m.worktree_settings_title(),
+    load: () => import("../components/settings/WorktreeSettings.svelte"),
+  },
+  {
     feature: "code",
     id: "code-reader",
     label: () => m.s1_settings_nav_code_reader(),

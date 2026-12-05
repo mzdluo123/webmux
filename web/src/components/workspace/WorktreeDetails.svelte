@@ -47,11 +47,13 @@
   } = $props();
   const counts = $derived(countSessions(sessions));
   const kindLabel = $derived(
-    worktree?.kind === "main"
-      ? m.s8_kind_main_worktree()
-      : worktree?.kind === "bare"
-        ? m.s8_kind_bare_repo()
-        : m.s8_kind_linked_worktree(),
+    worktree?.copyOnWrite
+      ? m.worktree_cow_kind()
+      : worktree?.kind === "main"
+        ? m.s8_kind_main_worktree()
+        : worktree?.kind === "bare"
+          ? m.s8_kind_bare_repo()
+          : m.s8_kind_linked_worktree(),
   );
   const offered = $derived(worktree ? branchActions(worktree) : null);
 

@@ -131,6 +131,7 @@ export type SettingsContribution =
     }
   | {
       id:
+        | "worktree-settings"
         | "code-reader"
         | "quick-commands"
         | "voice"

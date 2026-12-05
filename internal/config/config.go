@@ -17,7 +17,12 @@ import (
 	"github.com/rainchan/webmux/internal/pathutil"
 )
 
+type WorkspaceConfig struct {
+	WorktreeClone string `toml:"worktree_clone"`
+}
+
 type Config struct {
+	Workspace        WorkspaceConfig   `toml:"workspace"`
 	Sources          map[string]string `toml:"-" json:"-"`
 	Listen           string            `toml:"listen"`
 	Token            string            `toml:"token"`
@@ -339,6 +344,12 @@ func Load(path string, required bool) (Config, error) {
 	return c, nil
 }
 func (c *Config) Validate() error {
+	switch c.Workspace.WorktreeClone {
+	case "", "enabled", "disabled", "unsupported", "unknown":
+	default:
+		return errors.New("workspace.worktree_clone: invalid mode")
+	}
+
 	if err := c.Features.Validate(); err != nil {
 		return err
 	}

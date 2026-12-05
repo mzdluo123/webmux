@@ -34,6 +34,7 @@ type Command struct {
 	Enter   bool   `json:"enter"`
 }
 type Values struct {
+	WorktreeClone string              `json:"worktreeClone,omitempty"`
 	Preview       *Preview            `json:"preview"`
 	CodeReader    *CodeReader         `json:"codeReader"`
 	QuickCommands *[]Command          `json:"quickCommands"`
@@ -250,6 +251,11 @@ func apply(v Values, c Changes) (Values, error) {
 			v.WorktreePins = c.Values.WorktreePins
 		case "sessionPins":
 			v.SessionPins = c.Values.SessionPins
+		case "worktreeClone":
+			if c.Values.WorktreeClone != "enabled" && c.Values.WorktreeClone != "disabled" {
+				return v, ErrInvalid
+			}
+			v.WorktreeClone = c.Values.WorktreeClone
 		case "ignoreHighPorts":
 			v.IgnoreHighPorts = c.Values.IgnoreHighPorts
 		default:

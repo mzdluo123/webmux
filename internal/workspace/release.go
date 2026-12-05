@@ -113,6 +113,13 @@ func (s *Service) pinRecords(ctx context.Context, r *repositoryState, repository
 	if err != nil {
 		return "", err
 	}
+	if tree.CopyOnWrite && tree.Available {
+		if _, objectErr := s.git(ctx, r.entry.AnchorPath, "cat-file", "-e", commit); objectErr != nil {
+			if _, err := s.git(ctx, r.entry.AnchorPath, "fetch", "--no-tags", "--no-write-fetch-head", "--", tree.Path, commit); err != nil {
+				return "", err
+			}
+		}
+	}
 	// The empty old value makes Git refuse an existing ref.
 	if _, err := s.git(ctx, r.entry.AnchorPath, "update-ref", releasedRef(id), commit, ""); err != nil {
 		return "", err
@@ -345,7 +352,7 @@ func (s *Service) ReleaseWorktree(ctx context.Context, repositoryID, worktreeID 
 	// Cleanup runs even when the request was cancelled midway.
 	cleanupCtx, cleanupCancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cleanupCancel()
-	if _, err := s.git(ctx, r.entry.AnchorPath, "worktree", "remove", "--", path); err != nil {
+	if err := s.deleteTree(ctx, r, current.tree, false); err != nil {
 		category := errorKind(err)
 		if category == ErrInternal {
 			category = ErrConflict

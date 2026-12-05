@@ -369,12 +369,12 @@ func (s *Service) executeLockedRemoval(ctx context.Context, r *repositoryState, 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	argv := []string{"worktree", "remove"}
-	if mode == "force" {
-		argv = append(argv, "--force")
+	if final.tree.CopyOnWrite && confirmedCommit != "" && (len(s.targetRecords(path)) > 0 || len(closedHybridSet) > 0) {
+		if _, err := s.git(ctx, r.entry.AnchorPath, "fetch", "--no-tags", "--no-write-fetch-head", "--", path, confirmedCommit); err != nil {
+			return err
+		}
 	}
-	argv = append(argv, "--", path)
-	if _, err := s.git(ctx, r.entry.AnchorPath, argv...); err != nil {
+	if err := s.deleteTree(ctx, r, final.tree, mode == "force"); err != nil {
 		return problemf(errorKind(err), "%v；删除未完整成功，部分会话可能已关闭，请刷新实际状态", err)
 	}
 	// The records of the removed directory, including those of sessions the

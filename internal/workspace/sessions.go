@@ -109,6 +109,11 @@ func (s *Service) association(ctx context.Context, cwd string) *Association {
 		return nil
 	}
 	for _, r := range s.entries {
+		for _, c := range r.copies {
+			if c.Path == path && common == filepath.Join(path, ".git") && c.matches(path) {
+				return &Association{RepositoryID: r.entry.ID, WorktreeID: worktreeID(r.entry.ID, path), WorktreePath: path}
+			}
+		}
 		if r.entry.CommonDir == common {
 			return &Association{RepositoryID: r.entry.ID, WorktreeID: worktreeID(r.entry.ID, path), WorktreePath: path}
 		}

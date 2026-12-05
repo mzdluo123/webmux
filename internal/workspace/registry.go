@@ -26,10 +26,11 @@ const MaxInitInstruction = 4000
 const MaxRepositories = 500
 
 type registration struct {
-	ID          string `json:"id"`
-	CommonDir   string `json:"commonDir"`
-	AnchorPath  string `json:"anchorPath"`
-	DisplayName string `json:"displayName"`
+	Copies      []cowRecord `json:"copies,omitempty"`
+	ID          string      `json:"id"`
+	CommonDir   string      `json:"commonDir"`
+	AnchorPath  string      `json:"anchorPath"`
+	DisplayName string      `json:"displayName"`
 	// InitInstruction prefixes a quick start's first prompt. Files written
 	// before it existed lack it: no instruction.
 	InitInstruction string   `json:"initInstruction,omitempty"`
@@ -47,6 +48,7 @@ type repositoryState struct {
 	// instruction, knownSeeded and knownWorktrees are guarded by Service.mu.
 	instruction    string
 	knownSeeded    bool
+	copies         []cowRecord
 	knownWorktrees []string
 	gate           chan struct{}
 	flightMu       sync.Mutex
@@ -80,6 +82,7 @@ type snapshotFlight struct {
 	cached     bool
 }
 type Service struct {
+	cloneEnabled  func() bool
 	projectMu     sync.Mutex
 	projectSaveMu sync.Mutex
 	projectStore  *statefile.Handle[projectRegistry]
@@ -289,6 +292,14 @@ func validateRegistry(stored registry) error {
 		if entry.ID == "" || !filepath.IsAbs(entry.CommonDir) || !filepath.IsAbs(entry.AnchorPath) || ids[entry.ID] || paths[entry.CommonDir] {
 			return errors.New("仓库清单身份无效或重复")
 		}
+		if len(entry.Copies) > maxKnownWorktreesPerRepo {
+			return errors.New("工作树副本数量超过上限")
+		}
+		for _, copy := range entry.Copies {
+			if !filepath.IsAbs(copy.Path) || filepath.Clean(copy.Path) != copy.Path || overlap(copy.Path, entry.AnchorPath) || copy.Token == "" || copy.Inode == 0 || copy.Branch == "" {
+				return errors.New("工作树副本登记无效")
+			}
+		}
 		if len(entry.KnownWorktrees) > maxKnownWorktreesPerRepo {
 			return errors.New("仓库已知工作树数量超过上限")
 		}
@@ -305,12 +316,13 @@ func validateRegistry(stored registry) error {
 }
 func newRepository(entry registration) *repositoryState {
 	r := &repositoryState{
-		entry:          entry,
-		instruction:    entry.InitInstruction,
-		knownSeeded:    entry.KnownSeeded,
+		entry:       entry,
+		instruction: entry.InitInstruction,
+		knownSeeded: entry.KnownSeeded, copies: entry.Copies,
 		knownWorktrees: slices.Clone(entry.KnownWorktrees),
 		gate:           make(chan struct{}, 1),
 	}
+	r.entry.Copies = nil
 	r.entry.InitInstruction = ""
 	r.entry.KnownSeeded = false
 	r.entry.KnownWorktrees = nil
@@ -320,6 +332,7 @@ func newRepository(entry registration) *repositoryState {
 
 func (r *repositoryState) registrationLocked() registration {
 	item := r.entry
+	item.Copies = slices.Clone(r.copies)
 	item.InitInstruction = r.instruction
 	item.KnownSeeded = r.knownSeeded
 	if len(r.knownWorktrees) > 0 {

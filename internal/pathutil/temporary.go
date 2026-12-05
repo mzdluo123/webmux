@@ -43,3 +43,19 @@ func (d *TemporaryDirectory) Remove() error {
 	}
 	return os.RemoveAll(d.path)
 }
+
+// WriteMarker binds a staged directory to a published record. The root handle
+// confines the relative path, including in the presence of replaced symlinks.
+func (d *TemporaryDirectory) WriteMarker(rel, token string) error {
+	root, err := os.OpenRoot(d.path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	f, err := root.OpenFile(rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(token)
+	return errors.Join(err, f.Close())
+}

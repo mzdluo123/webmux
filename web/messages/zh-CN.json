@@ -1,4 +1,10 @@
 {
+  "worktree_cow_kind": "写时复制工作树",
+  "worktree_settings_title": "工作树",
+  "worktree_clone_label": "加速创建工作树",
+  "worktree_clone_help": "在支持的磁盘上复用工作目录文件。",
+  "worktree_clone_unsupported": "默认工作目录所在磁盘不支持写时复制，已默认关闭。",
+  "worktree_clone_unknown": "未能检测默认工作目录，已默认关闭。",
   "host_dir_tab": "主机目录",
   "host_dir_home": "主目录",
   "host_dir_temp": "临时目录",

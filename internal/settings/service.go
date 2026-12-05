@@ -44,6 +44,18 @@ func Open(dir string) *Service {
 	s.commit = s.store.Commit
 	return s
 }
+
+// SetWorktreeCloneDefault supplies the generated preference before serving clients.
+func (s *Service) SetWorktreeCloneDefault(mode string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current.Values.WorktreeClone == "" {
+		switch mode {
+		case "enabled", "unsupported", "unknown", "disabled":
+			s.current.Values.WorktreeClone = mode
+		}
+	}
+}
 func (s *Service) unavailable() error {
 	if s.broken == nil {
 		s.broken = s.store.Err()

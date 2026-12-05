@@ -295,6 +295,7 @@ func (s *Service) readRepositoryWithCache(ctx context.Context, r *repositoryStat
 		result.Error = err.Error()
 		return result
 	}
+	trees = s.appendCowTrees(ctx, r, trees)
 	var activeTrees map[string]bool
 	if useCache {
 		activeTrees = s.activeWorktreeIDs()
@@ -434,6 +435,7 @@ func (s *Service) currentTreesListed(ctx context.Context, r *repositoryState, id
 		}
 		return nil, nil, problemf(ErrUnavailable, "%s", err.Error())
 	}
+	trees = s.appendCowTrees(ctx, r, trees)
 	byID := make(map[string]Worktree, len(trees))
 	for _, tree := range trees {
 		byID[tree.ID] = tree

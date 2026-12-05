@@ -40,6 +40,7 @@ type Repository struct {
 // null when the status is unreadable. Operation is merge, rebase,
 // cherry-pick, revert or bisect while one is in progress.
 type Worktree struct {
+	CopyOnWrite  bool             `json:"copyOnWrite,omitempty"`
 	ID           string           `json:"id"`
 	RepositoryID string           `json:"repositoryId"`
 	Path         string           `json:"path"`

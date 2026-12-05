@@ -1,4 +1,10 @@
 {
+  "worktree_cow_kind": "Copy-on-write worktree",
+  "worktree_settings_title": "Worktrees",
+  "worktree_clone_label": "Accelerate worktree creation",
+  "worktree_clone_help": "Reuse working directory files on supported volumes.",
+  "worktree_clone_unsupported": "The default working directory does not support copy-on-write. Acceleration is off by default.",
+  "worktree_clone_unknown": "The default working directory could not be tested. Acceleration is off by default.",
   "host_dir_tab": "Host",
   "host_dir_home": "Home",
   "host_dir_temp": "Temporary directory",

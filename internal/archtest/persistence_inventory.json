@@ -1022,6 +1022,14 @@
     "internal/auth/store.go|ResetOffline|github.com/rainchan/webmux/internal/statefile.Open": {
       "count": 1,
       "owner": "auth"
+    },
+    "internal/pathutil/reflink.go|ProbeClone|os.WriteFile": {
+      "count": 2,
+      "owner": "user-files"
+    },
+    "internal/pathutil/reflink_linux.go|CloneFile|os.OpenFile": {
+      "count": 1,
+      "owner": "user-files"
     }
   }
 }

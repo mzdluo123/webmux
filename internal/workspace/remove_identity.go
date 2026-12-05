@@ -90,6 +90,10 @@ func (s *Service) identify(ctx context.Context, r *repositoryState, tree Worktre
 	if err != nil || path != tree.Path {
 		return id, fmt.Errorf("工作树规范路径身份已改变: %v", err)
 	}
+	if tree.CopyOnWrite {
+		err = s.cowIdentity(r, tree, &id)
+		return id, err
+	}
 	data, err := s.git(ctx, tree.Path, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return id, err
@@ -276,6 +280,11 @@ func (s *Service) removalStateFromTree(ctx context.Context, r *repositoryState, 
 		}
 		if tree.Dirty == nil || tree.Error != "" {
 			block("工作树状态未知，不能确认安全删除: " + tree.Error)
+		}
+		if state.supported && tree.CopyOnWrite {
+			if err := s.checkCowRecovery(ctx, r, tree); err != nil {
+				block(err.Error())
+			}
 		}
 		if state.supported {
 			state.identity, err = s.identify(ctx, r, tree)

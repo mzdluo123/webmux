@@ -106,6 +106,7 @@ type Repository struct {
 	LastFetchedAt *time.Time `json:"lastFetchedAt"`
 }
 type Worktree struct {
+	CopyOnWrite  bool    `json:"copyOnWrite,omitempty"`
 	ID           string  `json:"id"`
 	RepositoryID string  `json:"repositoryId"`
 	Path         string  `json:"path"`

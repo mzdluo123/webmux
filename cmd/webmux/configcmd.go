@@ -219,7 +219,16 @@ func renderConfigTemplate(template, token, listen string) (string, error) {
 // newConfigContent renders the shipped template without a hardcoded static token;
 // authentication is established via Passkey onboarding (<state_dir>/auth.json).
 func newConfigContent(listen string) (string, error) {
-	return renderConfigTemplate(deploy.ConfigExample, "", listen)
+	content, err := renderConfigTemplate(deploy.ConfigExample, "", listen)
+	if err != nil {
+		return "", err
+	}
+	home, err := os.UserHomeDir()
+	mode := "unknown"
+	if err == nil {
+		mode = pathutil.ProbeClone(home)
+	}
+	return content + "\n[workspace]\nworktree_clone = " + strconv.Quote(mode) + "\n", nil
 }
 
 // ensureDefaultConfig creates path from the embedded template when it does not

@@ -177,6 +177,7 @@ func (s *Service) currentWorktrees(ctx context.Context, r *repositoryState) (Rep
 	if err != nil {
 		return Repository{}, problemf(ErrUnavailable, "%s", err.Error())
 	}
+	trees = s.appendCowTrees(ctx, r, trees)
 	sort.SliceStable(trees, func(i, j int) bool {
 		if trees[i].Kind != "linked" {
 			return true

@@ -68,6 +68,11 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 			}
 		}
 	}
+	for _, tree := range repository.Worktrees {
+		if tree.CopyOnWrite && tree.Branch != nil && *tree.Branch == req.Branch {
+			return Worktree{}, problemf(ErrConflict, "分支已被工作树占用: %s", tree.Path)
+		}
+	}
 	branches, err := s.branches(ctx, r, repository)
 	if err != nil {
 		return Worktree{}, err
@@ -85,6 +90,7 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 	if err := s.validateCreationUpstream(ctx, r, req, check); err != nil {
 		return Worktree{}, err
 	}
+	var cloneOID string
 	argv := []string{"worktree", "add", "--no-guess-remote"}
 	switch {
 	case req.Mode == "orphan" || (req.Mode == "new" && req.Base == "" && isUnbornRepo):
@@ -109,6 +115,7 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 			}
 			return Worktree{}, problemf(ErrInvalid, "基线无法解析为本地提交: %v", err)
 		}
+		cloneOID = outputLine(oid)
 		argv = append(argv, "-b", req.Branch, "--", path, outputLine(oid))
 	default:
 		if req.Base != "" {
@@ -130,7 +137,14 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 			return Worktree{}, problemf(ErrConflict, "已有分支已变化，未快进: %v", err)
 		}
 	}
-	_, operationErr := s.git(ctx, r.entry.AnchorPath, argv...)
+	var created bool
+	var operationErr error
+	if cloneOID != "" {
+		created, operationErr = s.tryCow(ctx, r, path, req.Branch, cloneOID)
+	}
+	if !created && operationErr == nil {
+		_, operationErr = s.git(ctx, r.entry.AnchorPath, argv...)
+	}
 	r.markSnapshotDirty()
 	// Cancellation is not evidence that Git made no changes. A fresh bounded
 	// read uses its own context; no rollback deletes branches or directories.

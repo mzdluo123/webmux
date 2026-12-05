@@ -110,8 +110,8 @@ func TestConfigInit(t *testing.T) {
 		t.Fatalf("expected empty token for Passkey onboarding in %s", first)
 	}
 	expected := listenLine.ReplaceAllLiteralString(deploy.ConfigExample, `listen = "100.64.0.5:7681"`)
-	if string(first) != expected {
-		t.Fatalf("template changed beyond listen:\n%s", first)
+	if !strings.HasPrefix(string(first), expected) || !regexp.MustCompile(`^\n\[workspace\]\nworktree_clone = "(enabled|unsupported|unknown)"\n$`).Match(bytes.TrimPrefix(first, []byte(expected))) {
+		t.Fatalf("unexpected generated template:\n%s", first)
 	}
 	if _, _, code := runConfig(t, "validate", "--config", path); code != 0 {
 		t.Fatal("generated configuration does not validate")

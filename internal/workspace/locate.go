@@ -92,6 +92,7 @@ func (s *Service) LocateWorktree(ctx context.Context, repositoryID, worktreeID s
 	if err != nil {
 		return WorktreeLocation{}, problemf(ErrUnavailable, "%s", err.Error())
 	}
+	trees = s.appendCowTrees(ctx, r, trees)
 	var target *Worktree
 	for i := range trees {
 		if trees[i].ID == worktreeID {
@@ -109,6 +110,13 @@ func (s *Service) LocateWorktree(ctx context.Context, repositoryID, worktreeID s
 		CommonDir:    e.CommonDir,
 		Kind:         target.Kind,
 	}
+	if target.CopyOnWrite {
+		loc.CommonDir = filepath.Join(target.Path, ".git")
+		if target.Error != "" {
+			loc.Reason = target.Error
+			return loc, nil
+		}
+	}
 	if target.Kind == "bare" {
 		loc.Available = true
 		loc.Reason = "当前仓库为 bare 仓库，仅开放只读提交历史、引用与历史对象比较"
@@ -125,7 +133,7 @@ func (s *Service) LocateWorktree(ctx context.Context, repositoryID, worktreeID s
 		return loc, nil
 	}
 	actual, checkErr := s.common(ctx, target.Path)
-	if checkErr != nil || actual != e.CommonDir {
+	if checkErr != nil || actual != loc.CommonDir {
 		loc.Reason = fmt.Sprintf("工作树 Git 身份不一致: %v", checkErr)
 		return loc, nil
 	}
