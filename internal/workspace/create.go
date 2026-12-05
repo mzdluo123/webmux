@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -118,6 +120,16 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 			return Worktree{}, problemf(ErrNotFound, "本地分支不存在")
 		}
 		argv = append(argv, "--", path, req.Branch)
+	}
+	// Let Git apply its own file-count threshold and any explicit worker setting.
+	if workers := min(8, runtime.GOMAXPROCS(0)); workers > 1 && (req.Base != "" || req.Mode == "existing") {
+		_, configured, err := s.configValue(ctx, r.entry.AnchorPath, "checkout.workers")
+		if err != nil {
+			return Worktree{}, err
+		}
+		if !configured {
+			argv = append([]string{"-c", "checkout.workers=" + strconv.Itoa(workers)}, argv...)
+		}
 	}
 	if err := s.beginStart(path); err != nil {
 		return Worktree{}, err
