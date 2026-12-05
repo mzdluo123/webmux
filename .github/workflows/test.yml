@@ -457,6 +457,7 @@ jobs:
           pnpm --dir "$root/project/web" install --offline --frozen-lockfile
           mkdir "$root/tmp"
           go test -c -o "$root/workspace.test" ./internal/workspace
+          cd internal/workspace
           TMPDIR="$root/tmp" WEBMUX_COW_BENCH_HOME="$HOME" WEBMUX_COW_BENCH_REPO="$root/project" "$root/workspace.test" -test.v -test.run '^TestCow' -test.timeout 18m
 
   # The deb and rpm packages built from a stand-in server are installed,
