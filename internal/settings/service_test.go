@@ -452,3 +452,33 @@ func TestRetainAndDropWorktreePinsConvergeOnlyOnStaleEntries(t *testing.T) {
 		t.Fatalf("expected nil worktreePins at rev 4, got rev=%d pins=%+v", finalSnap.Revision, finalSnap.Values.WorktreePins)
 	}
 }
+
+func TestWorktreeCloneExplicitSettingSurvivesProbeAndRestart(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	s.SetWorktreeCloneDefault("unsupported")
+	snap, err := s.Snapshot()
+	if err != nil || snap.Values.WorktreeClone != "unsupported" {
+		t.Fatalf("default: %+v %v", snap, err)
+	}
+	c := Changes{Fields: map[string]bool{"worktreeClone": true}, Values: Values{WorktreeClone: "enabled"}}
+	if _, err = s.Patch(snap.Revision, c); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = Open(dir)
+	defer s.Close()
+	s.SetWorktreeCloneDefault("unsupported")
+	snap, err = s.Snapshot()
+	if err != nil || snap.Values.WorktreeClone != "enabled" {
+		t.Fatalf("restart: %+v %v", snap, err)
+	}
+	s.commit = func(storedFile) error { return errors.New("disk full") }
+	c.Values.WorktreeClone = "disabled"
+	if _, err = s.Patch(snap.Revision, c); err == nil {
+		t.Fatal("expected a write failure")
+	}
+	if s.current.Values.WorktreeClone != "enabled" || s.current.Revision != snap.Revision {
+		t.Fatal("published failed change")
+	}
+}
