@@ -48,7 +48,7 @@ var catalog = []Descriptor{
 	{Launch, "launch-configs.json", "internal/launch", "unavailable", "command/env", 2, "v", 4 << 20, true, "", 0},
 	{ProjectClones, "project-clones.json", "internal/workspace", "unavailable", "paths/urls", 1, "version", 4 << 20, true, "", 0},
 	{Projects, "projects.json", "internal/workspace", "unavailable", "paths", 1, "version", 4 << 20, true, "", 0},
-	{Repositories, "repositories.json", "internal/workspace", "unavailable", "paths", 1, "version", 4 << 20, true, "", 0},
+	{Repositories, "repositories.json", "internal/workspace", "unavailable", "paths", 2, "version", 4 << 20, true, "", 1},
 	{GitOperations, "git-operations.json", "internal/workspace", "unavailable", "paths/urls", 1, "v", 2 << 20, true, "", 0},
 	{GitTaskBaselines, "git-task-baselines.json", "internal/workspace", "unavailable", "paths", 1, "v", 2 << 20, true, "", 0},
 	{GitWorkbenchState, "git-workbench-state.json", "internal/workspace", "unavailable", "paths/commit-draft", 1, "v", 2 << 20, true, "", 0},

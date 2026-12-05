@@ -132,7 +132,9 @@ func (s *Service) ListWithOptions(ctx context.Context, opts ListOptions) ([]Repo
 	var wg sync.WaitGroup
 	for i, r := range entries {
 		if opts.AllowStale {
-			fp := repoFingerprint(r.entry)
+			e := r.entry
+			e.Copies = s.cowRecords(r)
+			fp := repoFingerprint(e)
 			if snap, fresh, ok := r.cachedSnapshot(now, freshTTL, fp); ok {
 				if s.registered(r) {
 					snap.InitInstruction = s.initInstruction(r)

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/rainchan/webmux/internal/session"
@@ -249,6 +250,18 @@ func (s *Service) populateWorktreeStatusCached(ctx context.Context, r *repositor
 		}
 	}
 	tree.Available = true
+	if tree.Kind == "linked" && !tree.CopyOnWrite && gitDir != "" {
+		if note, err := os.ReadFile(filepath.Join(gitDir, "webmux-creation")); err == nil {
+			switch strings.TrimSpace(string(note)) {
+			case "[webmux]\n\tfallback = cross-volume":
+				tree.CloneFallback = "cross-volume"
+			case "[webmux]\n\tfallback = unsupported":
+				tree.CloneFallback = "unsupported"
+			case "[webmux]\n\tfallback = layout":
+				tree.CloneFallback = "layout"
+			}
+		}
+	}
 	if gitDir != "" {
 		tree.Operation = detectOperationInDir(gitDir)
 	} else {

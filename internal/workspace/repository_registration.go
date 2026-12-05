@@ -42,6 +42,13 @@ func (s *Service) registerRepository(ctx context.Context, path string) (*reposit
 		return nil, false, err
 	}
 	for _, r := range s.entries {
+		for _, copy := range r.copies {
+			if filepath.Join(copy.Path, ".git") == common && copy.matches(copy.Path) {
+				s.mu.Unlock()
+				s.saveMu.Unlock()
+				return r, false, nil
+			}
+		}
 		if r.entry.CommonDir == common {
 			s.mu.Unlock()
 			s.saveMu.Unlock()

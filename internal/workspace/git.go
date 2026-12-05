@@ -269,6 +269,7 @@ func (s *Service) readRepository(ctx context.Context, r *repositoryState) Reposi
 func (s *Service) readRepositoryWithCache(ctx context.Context, r *repositoryState, useCache bool) (result Repository) {
 	e := r.entry
 	startedGen := r.snapshotGen()
+	e.Copies = s.cowRecords(r)
 	fp := repoFingerprint(e)
 	defer func() {
 		if ctx.Err() == nil {

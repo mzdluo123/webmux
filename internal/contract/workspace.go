@@ -40,29 +40,30 @@ type Repository struct {
 // null when the status is unreadable. Operation is merge, rebase,
 // cherry-pick, revert or bisect while one is in progress.
 type Worktree struct {
-	CopyOnWrite  bool             `json:"copyOnWrite,omitempty"`
-	ID           string           `json:"id"`
-	RepositoryID string           `json:"repositoryId"`
-	Path         string           `json:"path"`
-	Kind         string           `json:"kind"`
-	Branch       *string          `json:"branch"`
-	Head         *string          `json:"head"`
-	Detached     bool             `json:"detached"`
-	Locked       bool             `json:"locked"`
-	LockReason   string           `json:"lockReason"`
-	Prunable     bool             `json:"prunable"`
-	Available    bool             `json:"available"`
-	Dirty        *bool            `json:"dirty"`
-	HasUntracked bool             `json:"hasUntracked"`
-	HasIgnored   bool             `json:"hasIgnored"`
-	Error        string           `json:"error"`
-	Upstream     *string          `json:"upstream"`
-	Ahead        *int             `json:"ahead"`
-	Behind       *int             `json:"behind"`
-	UpstreamGone bool             `json:"upstreamGone"`
-	LastCommit   *Commit          `json:"lastCommit"`
-	Changes      *WorktreeChanges `json:"changes"`
-	Operation    *string          `json:"operation"`
+	CloneFallback string           `json:"cloneFallback,omitempty"`
+	CopyOnWrite   bool             `json:"copyOnWrite,omitempty"`
+	ID            string           `json:"id"`
+	RepositoryID  string           `json:"repositoryId"`
+	Path          string           `json:"path"`
+	Kind          string           `json:"kind"`
+	Branch        *string          `json:"branch"`
+	Head          *string          `json:"head"`
+	Detached      bool             `json:"detached"`
+	Locked        bool             `json:"locked"`
+	LockReason    string           `json:"lockReason"`
+	Prunable      bool             `json:"prunable"`
+	Available     bool             `json:"available"`
+	Dirty         *bool            `json:"dirty"`
+	HasUntracked  bool             `json:"hasUntracked"`
+	HasIgnored    bool             `json:"hasIgnored"`
+	Error         string           `json:"error"`
+	Upstream      *string          `json:"upstream"`
+	Ahead         *int             `json:"ahead"`
+	Behind        *int             `json:"behind"`
+	UpstreamGone  bool             `json:"upstreamGone"`
+	LastCommit    *Commit          `json:"lastCommit"`
+	Changes       *WorktreeChanges `json:"changes"`
+	Operation     *string          `json:"operation"`
 }
 
 // WorktreeChanges counts status entries; one entry can be staged and

@@ -55,6 +55,15 @@
           ? m.s8_kind_bare_repo()
           : m.s8_kind_linked_worktree(),
   );
+  const fallback = $derived(
+    worktree?.cloneFallback === "cross-volume"
+      ? m.worktree_fallback_volume()
+      : worktree?.cloneFallback === "unsupported"
+        ? m.worktree_fallback_fs()
+        : worktree?.cloneFallback === "layout"
+          ? m.worktree_fallback_layout()
+          : "",
+  );
   const offered = $derived(worktree ? branchActions(worktree) : null);
 
   let usage = $state<WorktreeUsage | null>(null);
@@ -82,6 +91,7 @@
 </script>
 
 <div class="space-y-4">
+  {#if fallback}<p class="text-xs text-muted-foreground">{fallback}</p>{/if}
   <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
     {#if path}
       <dt class="text-muted-foreground">{m.s8_label_path()}</dt>

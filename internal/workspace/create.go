@@ -3,8 +3,11 @@ package workspace
 import (
 	"context"
 	"errors"
+	"github.com/rainchan/webmux/internal/pathutil"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req CreateRequest) (Worktree, error) {
@@ -58,6 +61,7 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 				continue
 			}
 			trees, err = parseWorktrees(data, other.entry.ID)
+			trees = s.appendCowTrees(ctx, other, trees)
 			if err != nil {
 				continue
 			}
@@ -137,13 +141,31 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 			return Worktree{}, problemf(ErrConflict, "已有分支已变化，未快进: %v", err)
 		}
 	}
+	var reason string
 	var created bool
 	var operationErr error
 	if cloneOID != "" {
 		created, operationErr = s.tryCow(ctx, r, path, req.Branch, cloneOID)
 	}
+	switch {
+	case errors.Is(operationErr, syscall.EXDEV):
+		reason = "cross-volume"
+	case pathutil.CloneUnsupported(operationErr):
+		reason = "unsupported"
+	case errors.Is(operationErr, errCloneLayout):
+		reason = "layout"
+	}
+	if reason != "" {
+		operationErr = nil
+	}
 	if !created && operationErr == nil {
 		_, operationErr = s.git(ctx, r.entry.AnchorPath, argv...)
+	}
+	if operationErr == nil && reason != "" {
+		admin, err := worktreeGitDir(path)
+		if err == nil && within(filepath.Join(r.entry.CommonDir, "worktrees"), admin) {
+			_, operationErr = s.git(ctx, path, "config", "--file", filepath.Join(admin, "webmux-creation"), "webmux.fallback", reason)
+		}
 	}
 	r.markSnapshotDirty()
 	// Cancellation is not evidence that Git made no changes. A fresh bounded

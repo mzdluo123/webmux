@@ -1,4 +1,7 @@
 {
+  "worktree_fallback_volume": "源目录与目标目录跨卷，已创建原生工作树。",
+  "worktree_fallback_fs": "所在卷不支持写时复制，已创建原生工作树。",
+  "worktree_fallback_layout": "此仓库布局使用原生工作树。",
   "worktree_cow_kind": "写时复制工作树",
   "worktree_settings_title": "工作树",
   "worktree_clone_label": "加速创建工作树",

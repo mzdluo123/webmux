@@ -117,7 +117,7 @@ func Capability(c workspace.Capability) contract.WorkspaceCapability {
 }
 
 func Worktree(w workspace.Worktree) contract.Worktree {
-	out := contract.Worktree{CopyOnWrite: w.CopyOnWrite,
+	out := contract.Worktree{CloneFallback: w.CloneFallback, CopyOnWrite: w.CopyOnWrite,
 		ID: w.ID, RepositoryID: w.RepositoryID, Path: w.Path, Kind: w.Kind, Branch: w.Branch, Head: w.Head,
 		Detached: w.Detached, Locked: w.Locked, LockReason: w.LockReason, Prunable: w.Prunable, Available: w.Available,
 		Dirty: w.Dirty, HasUntracked: w.HasUntracked, HasIgnored: w.HasIgnored, Error: w.Error,

@@ -206,6 +206,9 @@ func New(stateDir string, manager *session.Manager, launches *launch.Service, de
 	} else {
 		s.capability.RegistryAvailable = true
 	}
+	if s.capability.RegistryAvailable {
+		s.recoverCowPublications()
+	}
 	s.loadProjects()
 	s.loadProjectClones()
 	if err := s.loadOperations(); err != nil {
@@ -281,7 +284,7 @@ func (s *Service) load() error {
 	return nil
 }
 func validateRegistry(stored registry) error {
-	if stored.Version != 1 || stored.Repositories == nil {
+	if (stored.Version != 1 && stored.Version != 2) || stored.Repositories == nil {
 		return errors.New("不支持或损坏的仓库清单")
 	}
 	if len(stored.Repositories) > MaxRepositories {
@@ -296,6 +299,9 @@ func validateRegistry(stored registry) error {
 			return errors.New("工作树副本数量超过上限")
 		}
 		for _, copy := range entry.Copies {
+			if copy.Staged != "" && !validCowStage(copy) {
+				return errors.New("工作树副本临时路径无效")
+			}
 			if !filepath.IsAbs(copy.Path) || filepath.Clean(copy.Path) != copy.Path || overlap(copy.Path, entry.AnchorPath) || copy.Token == "" || copy.Inode == 0 || copy.Branch == "" {
 				return errors.New("工作树副本登记无效")
 			}
@@ -354,7 +360,7 @@ func (s *Service) save(entries []*repositoryState) error {
 
 // saveWith writes entries, with instruction in place of changed's.
 func (s *Service) saveWith(entries []*repositoryState, changed *repositoryState, instruction string) error {
-	stored := registry{Version: 1, Repositories: make([]registration, 0, len(entries))}
+	stored := registry{Version: 2, Repositories: make([]registration, 0, len(entries))}
 	s.mu.Lock()
 	for _, entry := range entries {
 		item := entry.registrationLocked()

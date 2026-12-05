@@ -209,7 +209,7 @@ func (s *Service) commitKnownLocked(r *repositoryState, nextSeeded bool, nextKno
 		s.mu.Unlock()
 		return
 	}
-	stored := registry{Version: 1, Repositories: make([]registration, 0, len(s.entries))}
+	stored := registry{Version: 2, Repositories: make([]registration, 0, len(s.entries))}
 	for _, entry := range s.entries {
 		item := entry.registrationLocked()
 		if entry == r {

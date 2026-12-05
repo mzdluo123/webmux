@@ -106,22 +106,23 @@ type Repository struct {
 	LastFetchedAt *time.Time `json:"lastFetchedAt"`
 }
 type Worktree struct {
-	CopyOnWrite  bool    `json:"copyOnWrite,omitempty"`
-	ID           string  `json:"id"`
-	RepositoryID string  `json:"repositoryId"`
-	Path         string  `json:"path"`
-	Kind         string  `json:"kind"`
-	Branch       *string `json:"branch"`
-	Head         *string `json:"head"`
-	Detached     bool    `json:"detached"`
-	Locked       bool    `json:"locked"`
-	LockReason   string  `json:"lockReason"`
-	Prunable     bool    `json:"prunable"`
-	Available    bool    `json:"available"`
-	Dirty        *bool   `json:"dirty"`
-	HasUntracked bool    `json:"hasUntracked"`
-	HasIgnored   bool    `json:"hasIgnored"`
-	Error        string  `json:"error"`
+	CloneFallback string  `json:"cloneFallback,omitempty"`
+	CopyOnWrite   bool    `json:"copyOnWrite,omitempty"`
+	ID            string  `json:"id"`
+	RepositoryID  string  `json:"repositoryId"`
+	Path          string  `json:"path"`
+	Kind          string  `json:"kind"`
+	Branch        *string `json:"branch"`
+	Head          *string `json:"head"`
+	Detached      bool    `json:"detached"`
+	Locked        bool    `json:"locked"`
+	LockReason    string  `json:"lockReason"`
+	Prunable      bool    `json:"prunable"`
+	Available     bool    `json:"available"`
+	Dirty         *bool   `json:"dirty"`
+	HasUntracked  bool    `json:"hasUntracked"`
+	HasIgnored    bool    `json:"hasIgnored"`
+	Error         string  `json:"error"`
 	// Upstream is the short upstream name ("origin/main"); nil without one
 	// or when the status could not be read.
 	Upstream *string `json:"upstream"`

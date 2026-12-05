@@ -1,4 +1,7 @@
 {
+  "worktree_fallback_volume": "The source and destination are on different volumes.",
+  "worktree_fallback_fs": "This volume does not support copy-on-write cloning.",
+  "worktree_fallback_layout": "This repository layout uses a native Git worktree.",
   "worktree_cow_kind": "Copy-on-write worktree",
   "worktree_settings_title": "Worktrees",
   "worktree_clone_label": "Accelerate worktree creation",

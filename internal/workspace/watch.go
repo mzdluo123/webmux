@@ -175,7 +175,7 @@ func (s *Service) watchFingerprints() map[string]uint64 {
 	}
 	entries := make([]registration, len(s.entries))
 	for i, r := range s.entries {
-		entries[i] = r.entry
+		entries[i] = r.registrationLocked()
 	}
 	s.mu.Unlock()
 
@@ -191,6 +191,17 @@ func repoFingerprint(entry registration) uint64 {
 	writeToken(h, entry.ID)
 	writeToken(h, entry.CommonDir)
 	writeToken(h, entry.AnchorPath)
+	for _, c := range entry.Copies {
+		admin := filepath.Join(c.Path, ".git")
+		if !writeDirState(h, c.Path) {
+			continue
+		}
+		head := strings.TrimSpace(writeBoundedFile(h, filepath.Join(admin, "HEAD"), maxWatchedHeadBytes))
+		if ref, ok := strings.CutPrefix(head, "ref: "); ok && filepath.IsLocal(ref) {
+			writeBoundedFile(h, filepath.Join(admin, ref), maxWatchedHeadBytes)
+		}
+		writeDirOrFileState(h, filepath.Join(admin, "index"))
+	}
 	writeDirState(h, entry.AnchorPath)
 	if !writeDirState(h, entry.CommonDir) {
 		return h.Sum64()

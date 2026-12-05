@@ -15,12 +15,16 @@ func CloneUnsupported(err error) bool {
 }
 
 // ProbeClone tests the volume used for the initial working directory.
-func ProbeClone(dir string) string {
+func ProbeClone(dir string) (result string) {
 	tmp, err := MakeTemporaryDirectory(dir, ".webmux-reflink-")
 	if err != nil {
 		return "unknown"
 	}
-	defer tmp.Remove()
+	defer func() {
+		if tmp.Remove() != nil {
+			result = "unknown"
+		}
+	}()
 	src, dst := filepath.Join(tmp.Path(), "source"), filepath.Join(tmp.Path(), "copy")
 	data := bytes.Repeat([]byte("w"), 65536)
 	if err = os.WriteFile(src, data, 0600); err != nil {

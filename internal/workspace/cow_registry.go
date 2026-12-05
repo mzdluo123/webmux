@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"github.com/rainchan/webmux/internal/pathutil"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -16,6 +18,7 @@ type cowRecord struct {
 	Device uint64 `json:"device"`
 	Inode  uint64 `json:"inode"`
 	Branch string `json:"branch"`
+	Staged string `json:"staged,omitempty"`
 }
 
 const cowMarker = "webmux-worktree-id"
@@ -30,7 +33,7 @@ func newCowRecord(tmp *pathutil.TemporaryDirectory, staged, path, branch string)
 		return cowRecord{}, err
 	}
 	st := info.Sys().(*syscall.Stat_t)
-	record := cowRecord{Path: path, Token: token, Device: uint64(st.Dev), Inode: st.Ino, Branch: branch}
+	record := cowRecord{Staged: staged, Path: path, Token: token, Device: uint64(st.Dev), Inode: st.Ino, Branch: branch}
 	return record, tmp.WriteMarker(filepath.Join(filepath.Base(staged), ".git", cowMarker), token)
 }
 
@@ -76,7 +79,11 @@ func (s *Service) updateCowRecord(r *repositoryState, c cowRecord, add bool) err
 			s.mu.Unlock()
 			return ErrTooLarge
 		}
-		for _, old := range next {
+		for i, old := range next {
+			if old.Path == c.Path && old.Token == c.Token {
+				next = slices.Delete(next, i, i+1)
+				break
+			}
 			if old.Path == c.Path {
 				s.mu.Unlock()
 				return ErrConflict
@@ -84,9 +91,9 @@ func (s *Service) updateCowRecord(r *repositoryState, c cowRecord, add bool) err
 		}
 		next = append(next, c)
 	} else {
-		next = slices.DeleteFunc(next, func(old cowRecord) bool { return old == c })
+		next = slices.DeleteFunc(next, func(old cowRecord) bool { return old.Path == c.Path && old.Token == c.Token })
 	}
-	doc := registry{Version: 1, Repositories: make([]registration, 0, len(s.entries))}
+	doc := registry{Version: 2, Repositories: make([]registration, 0, len(s.entries))}
 	for _, entry := range s.entries {
 		item := entry.registrationLocked()
 		if entry == r {
@@ -151,4 +158,36 @@ func (s *Service) removeCowDirectory(r *repositoryState, path string) error {
 		}
 	}
 	return ErrNotFound
+}
+
+func validCowStage(c cowRecord) bool {
+	parent := filepath.Dir(c.Staged)
+	return filepath.Clean(c.Staged) == c.Staged && filepath.Base(c.Staged) == "checkout" && strings.HasPrefix(filepath.Base(parent), ".webmux-cow-") && filepath.Dir(parent) == filepath.Dir(c.Path)
+}
+
+// Resolve a recorded publication interrupted between registry commit and
+// exclusive rename. A foreign target always stays in place.
+func (s *Service) recoverCowPublications() {
+	for _, r := range s.entries {
+		for _, c := range s.cowRecords(r) {
+			if c.Staged == "" {
+				continue
+			}
+			var err error
+			if !c.matches(c.Path) {
+				if !c.matches(c.Staged) {
+					err = s.updateCowRecord(r, c, false)
+				} else {
+					err = pathutil.PublishDirectory(c.Staged, c.Path)
+				}
+			}
+			if err == nil && c.matches(c.Path) {
+				c.Staged = ""
+				err = s.updateCowRecord(r, c, true)
+			}
+			if err != nil {
+				slog.Warn("workspace clone publication needs attention", "repository", r.entry.ID, "error", err)
+			}
+		}
+	}
 }

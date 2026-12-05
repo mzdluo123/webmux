@@ -38,6 +38,7 @@ const WorktreeOperationSchema = z.enum([
 export type WorktreeOperation = z.infer<typeof WorktreeOperationSchema>;
 export const WorktreeSchema = z.object({
   copyOnWrite: z.boolean().optional(),
+  cloneFallback: z.enum(["cross-volume", "unsupported", "layout"]).optional(),
   id: z.string(),
   repositoryId: z.string(),
   path: z.string(),
