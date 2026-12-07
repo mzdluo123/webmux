@@ -1086,6 +1086,8 @@ test("direct directory mode sends cwd without workspace and remembers the choice
   const { input, place } = await open();
   await place.getByRole("button", { name: "仓库：webmux" }).click();
   await page.getByRole("menuitemradio", { name: "直接目录" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 
   await expect
     .element(place.getByRole("button", { name: "仓库：直接目录" }))
