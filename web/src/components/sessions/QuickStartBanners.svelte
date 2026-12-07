@@ -83,9 +83,6 @@
     {/if}
   </div>
 {/if}
-{#each featureErrors as message (message)}
-  <InlineNotice tone="warning">{message}</InlineNotice>
-{/each}
 {#if targetMode === "new" && branchError}
   <p role="alert" class="px-1 text-sm text-destructive">
     {m.s3_qs_read_branches_failed({
