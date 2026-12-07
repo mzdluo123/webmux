@@ -1,23 +1,20 @@
 import { m } from "$lib/paraglide/messages.js";
-import { z } from "zod";
+import type { z } from "zod";
 import {
   remoteBranchBases,
   suggestWorktreeBranch,
 } from "../../domains/workspace/branch-name";
 import { sortRepositoryWorktrees } from "../../domains/workspace/worktree-pins";
-import {
-  activeHostId,
-  isStoredMissing,
-  store,
-  stored,
-} from "../../platform/storage";
-import type { ConfigValue } from "../../platform/chat-api";
+import { store } from "../../platform/storage";
+import { recentDirs } from "../../platform/api";
 import { selectableWorktree } from "../../domains/sessions/new-session-defaults";
 import { configValues, sendQuickStart } from "./quick-start-request";
 import {
+  quickStartMemory,
+  type QuickStartTargetMode,
+} from "./quick-start-storage";
+import {
   BranchesSchema,
-  ChatAttachmentSchema,
-  ChatPermissionModeSchema,
   type ChatAttachment,
   type ChatConfig,
   type ChatPermissionMode,
@@ -28,139 +25,12 @@ import {
   type WorktreePins,
 } from "../../contracts/schemas";
 
-// Quick start's memory on this device: the repository and agent of the last
-// successful start, and the unsent composer state. Both are validated on read
-// and degrade to nothing when unreadable.
-
-const TargetModeSchema = z.enum(["new", "existing"]);
-export type QuickStartTargetMode = z.infer<typeof TargetModeSchema>;
-
-const WorktreeChoiceSchema = z.object({
-  repositoryId: z.string().min(1).max(256),
-  worktreeId: z.string().min(1).max(256),
-});
-
-const ChoiceSchema = z.object({
-  repositoryId: z.string().min(1).max(256),
-  configId: z.string().regex(/^[a-z2-7]{8}$/),
-  targetMode: TargetModeSchema.optional(),
-  worktreeChoice: WorktreeChoiceSchema.optional(),
-});
-export type QuickStartChoice = z.infer<typeof ChoiceSchema>;
-
-const ConfigValueSchema: z.ZodType<ConfigValue> = z.union([
-  z.object({ value: z.string().max(1024) }),
-  z.object({ enabled: z.boolean() }),
-]);
-
-const BaseChoiceSchema = z.object({
-  repositoryId: z.string().min(1).max(256),
-  name: z.string().min(1).max(256),
-});
-
-const DraftSchema = z.object({
-  text: z.string().max(100_000).default(""),
-  attachments: z.array(ChatAttachmentSchema).max(8).optional(),
-  repositoryId: z.string().min(1).max(256).optional(),
-  configId: z
-    .string()
-    .regex(/^[a-z2-7]{8}$/)
-    .optional(),
-  targetMode: TargetModeSchema.optional(),
-  baseChoice: BaseChoiceSchema.optional(),
-  worktreeChoice: WorktreeChoiceSchema.optional(),
-  permissionMode: ChatPermissionModeSchema.optional(),
-  edits: z
-    .record(z.string(), z.record(z.string(), ConfigValueSchema))
-    .optional(),
-  instructionChoice: z
-    .object({
-      repositoryId: z.string().min(1).max(256),
-      use: z.boolean(),
-    })
-    .optional(),
-});
-export type QuickStartDraft = {
-  text: string;
-  attachments?: ChatAttachment[];
-  repositoryId?: string;
-  configId?: string;
-  targetMode?: QuickStartTargetMode;
-  baseChoice?: { repositoryId: string; name: string };
-  worktreeChoice?: { repositoryId: string; worktreeId: string };
-  permissionMode?: ChatPermissionMode;
-  edits?: Record<string, Record<string, ConfigValue>>;
-  instructionChoice?: { repositoryId: string; use: boolean };
-};
-
-const memoryDrafts = new Map<string, QuickStartDraft>();
-const memoryKey = () => activeHostId() ?? "";
-
-function readJson<T extends z.ZodType>(key: string, schema: T) {
-  try {
-    return schema.safeParse(JSON.parse(stored(key, "null"))).data;
-  } catch {
-    return undefined;
-  }
-}
-
-function emptyDraft(draft: QuickStartDraft) {
-  return (
-    !draft.text &&
-    !draft.attachments?.length &&
-    !draft.repositoryId &&
-    !draft.configId &&
-    !draft.targetMode &&
-    !draft.baseChoice &&
-    !draft.worktreeChoice &&
-    (!draft.permissionMode || draft.permissionMode === "auto") &&
-    (!draft.edits || Object.keys(draft.edits).length === 0) &&
-    !draft.instructionChoice
-  );
-}
-
-export const quickStartMemory = {
-  choice: (): QuickStartChoice | undefined =>
-    readJson("quickStart", ChoiceSchema),
-  rememberChoice(choice: QuickStartChoice) {
-    store("quickStart", JSON.stringify(choice));
-  },
-  loadDraft(): QuickStartDraft {
-    const scope = memoryKey();
-    const raw = stored("quick-start-draft", "");
-    if (!raw) {
-      // If storage was cleared externally (e.g. between tests), drop the
-      // fallback only when localStorage is reachable and empty.
-      if (isStoredMissing("quick-start-draft")) memoryDrafts.delete(scope);
-      return memoryDrafts.get(scope) ?? { text: "" };
-    }
-    try {
-      const parsed = DraftSchema.safeParse(JSON.parse(raw));
-      return parsed.success ? parsed.data : { text: "" };
-    } catch {
-      return { text: "" };
-    }
-  },
-  draft: (): string => quickStartMemory.loadDraft().text,
-  saveDraftState(draft: QuickStartDraft) {
-    if (emptyDraft(draft)) {
-      quickStartMemory.clearDraft();
-      return;
-    }
-    memoryDrafts.set(memoryKey(), draft);
-    store("quick-start-draft", JSON.stringify(draft));
-  },
-  saveDraft(text: string) {
-    quickStartMemory.saveDraftState({
-      ...quickStartMemory.loadDraft(),
-      text,
-    });
-  },
-  clearDraft() {
-    memoryDrafts.delete(memoryKey());
-    store("quick-start-draft", null);
-  },
-};
+export {
+  QUICK_START_DIRECT,
+  quickStartMemory,
+  saveQuickStartDraftFromPage,
+  type QuickStartTargetMode,
+} from "./quick-start-storage";
 
 /**
  * The remembered item when it is still offered and usable, else the first
@@ -195,56 +65,33 @@ export const failedStep: Record<CreateSessionFailure["step"], string> = {
 
 export type QuickStartBranches = z.infer<typeof BranchesSchema>;
 
-export function saveQuickStartDraftFromPage(params: {
-  text: string;
-  attachments: ChatAttachment[];
-  repositoryChoice?: string;
-  agentChoice?: string;
-  targetModeChoice?: QuickStartTargetMode;
-  baseChoice?: { repositoryId: string; name: string };
-  worktreeChoice?: { repositoryId: string; worktreeId: string };
-  permissionMode: ChatPermissionMode;
-  edits: Record<string, Record<string, ConfigValue>>;
-  instructionChoice?: { repositoryId: string; use: boolean };
-  remembered?: QuickStartChoice;
-}) {
-  const {
-    text,
-    attachments,
-    repositoryChoice,
-    agentChoice,
-    targetModeChoice,
-    baseChoice,
-    worktreeChoice,
-    permissionMode,
-    edits,
-    instructionChoice,
-    remembered,
-  } = params;
-  const edited = Object.keys(edits).length ? edits : undefined;
-  const rememberedMode = remembered?.targetMode ?? "new";
-  quickStartMemory.saveDraftState({
-    text,
-    ...(attachments.length ? { attachments } : {}),
-    ...(repositoryChoice && repositoryChoice !== remembered?.repositoryId
-      ? { repositoryId: repositoryChoice }
-      : {}),
-    ...(agentChoice && agentChoice !== remembered?.configId
-      ? { configId: agentChoice }
-      : {}),
-    ...(targetModeChoice && targetModeChoice !== rememberedMode
-      ? { targetMode: targetModeChoice }
-      : {}),
-    ...(baseChoice ? { baseChoice } : {}),
-    ...(worktreeChoice &&
-    (worktreeChoice.repositoryId !== remembered?.worktreeChoice?.repositoryId ||
-      worktreeChoice.worktreeId !== remembered?.worktreeChoice?.worktreeId)
-      ? { worktreeChoice }
-      : {}),
-    ...(permissionMode !== "auto" ? { permissionMode } : {}),
-    ...(edited ? { edits: edited } : {}),
-    ...(instructionChoice ? { instructionChoice } : {}),
-  });
+export function quickStartCopy(
+  direct: boolean,
+  targetMode: QuickStartTargetMode,
+  chat: boolean,
+) {
+  if (direct) {
+    return {
+      subtitle: chat
+        ? m.s1_quick_start_sub_direct_chat()
+        : m.s1_quick_start_sub_direct_terminal(),
+      placeholder: m.s1_quick_start_placeholder_direct(),
+    };
+  }
+  if (targetMode === "existing") {
+    return {
+      subtitle: chat
+        ? m.s1_quick_start_sub_existing_chat()
+        : m.s1_quick_start_sub_existing_terminal(),
+      placeholder: m.s1_quick_start_placeholder_existing(),
+    };
+  }
+  return {
+    subtitle: chat
+      ? m.s1_quick_start_sub_new_chat()
+      : m.s1_quick_start_sub_new_terminal(),
+    placeholder: m.s1_quick_start_placeholder_new(),
+  };
 }
 
 export function resolveQuickStartBranches(
@@ -318,7 +165,8 @@ export function resolveQuickStartWorktree(
 }
 
 export async function executeQuickStart(params: {
-  repository: Repository;
+  repository?: Repository;
+  cwd?: string;
   agentId: string;
   startSide: SessionView;
   text: string;
@@ -336,6 +184,7 @@ export async function executeQuickStart(params: {
 }): Promise<CreateSessionFailure | undefined> {
   const {
     repository,
+    cwd,
     agentId,
     startSide,
     text,
@@ -356,7 +205,10 @@ export async function executeQuickStart(params: {
     configId: agentId,
     view: startSide,
     prompt: text,
-    useInitInstruction: !!repository.initInstruction && useInstruction,
+    useInitInstruction:
+      targetMode !== "direct" &&
+      !!repository?.initInstruction &&
+      useInstruction,
     // The server fills {{dir}} and {{webmux}} in the message once the
     // session exists, as the quick command menu inserts them.
     expandPrompt: true,
@@ -369,6 +221,36 @@ export async function executeQuickStart(params: {
         }
       : {}),
   };
+
+  if (targetMode === "direct") {
+    const targetCwd = (cwd ?? "").trim();
+    const outcome = await sendQuickStart({
+      cwd: targetCwd,
+      ...sharedRequest,
+    });
+    if (outcome.ok) {
+      commitAttachments(attachments);
+      store("quickStartSide", startSide);
+      const nextRecent = [
+        targetCwd,
+        ...recentDirs().filter((dir) => dir !== targetCwd),
+      ].slice(0, 10);
+      store("recentDirs", JSON.stringify(nextRecent));
+      quickStartMemory.rememberChoice({
+        targetMode: "direct",
+        cwd: targetCwd,
+        configId: agentId,
+      });
+      quickStartMemory.clearDraft();
+      await onSuccess(outcome.sessionId);
+      return undefined;
+    }
+    if (outcome.failure.step === "prompt") commitAttachments(attachments);
+    else restoreAttachments(attachments);
+    return outcome.failure;
+  }
+
+  if (!repository) return undefined;
 
   if (targetMode === "existing" && selectedWorktree) {
     const outcome = await sendQuickStart({

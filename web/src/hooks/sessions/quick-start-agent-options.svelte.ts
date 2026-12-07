@@ -15,22 +15,23 @@ export function useQuickStartAgentOptions(
   getAgent: () => LaunchConfigSummary | undefined,
   getRepository: () => Repository | undefined,
   getEdits: () => Record<string, Record<string, ConfigValue>>,
+  isDirect: () => boolean = () => false,
 ) {
   let probe = $state<Probe>();
   const agent = $derived(getAgent());
   const agentId = $derived(agent?.id);
-  const repositoryKnown = $derived(!!getRepository());
+  const targetKnown = $derived(isDirect() || !!getRepository());
   $effect(() => {
     const id = agentId;
-    if (!id || !repositoryKnown) return;
-    const repo = untrack(() => getRepository()?.id) ?? "";
+    if (!id || !targetKnown) return;
+    const repo = untrack(() => (isDirect() ? undefined : getRepository()?.id));
     probe = { agentId: id, done: false };
     const controller = new AbortController();
     api(
       `/launch-configs/${id}/options`,
       LaunchOptionsSchema,
       "POST",
-      { repositoryId: repo },
+      repo ? { repositoryId: repo } : {},
       controller.signal,
       LaunchOptionsRequestSchema,
     )

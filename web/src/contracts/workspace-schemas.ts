@@ -95,7 +95,7 @@ export const UpdateRepositoryRequestSchema = z.object({
 // read through a throwaway session in the repository
 // (POST /launch-configs/:id/options).
 export const LaunchOptionsRequestSchema = z.object({
-  repositoryId: z.string().min(1),
+  repositoryId: z.string().min(1).optional(),
 });
 export const LaunchOptionsSchema = z.array(ChatConfigSchema);
 // The 201 body of POST /sessions; `worktree` only when the request created

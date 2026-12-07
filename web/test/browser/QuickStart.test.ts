@@ -86,6 +86,7 @@ afterEach(() => {
     "quickStart",
     "quickStartSide",
     "quick-start-draft",
+    "recentDirs",
   ])
     localStorage.removeItem(`webmux.${key}`);
   workbenchLayout.value = "queue";
@@ -1070,4 +1071,118 @@ test("hides uninstalled hybrid agents in quick start and defaults to the install
     page.getByRole("menuitemradio", { name: /Claude Code/ }).elements(),
   ).toHaveLength(0);
   await userEvent.keyboard("{Escape}");
+});
+
+test("direct directory mode sends cwd without workspace and remembers the choice", async () => {
+  respond(/^POST \/api\/sessions$/, () =>
+    Response.json(
+      {
+        session: chat({ id: "chatdira", cwd: "/tmp/direct-proj" }),
+        configWarnings: [],
+      },
+      { status: 201 },
+    ),
+  );
+  const { input, place } = await open();
+  await place.getByRole("button", { name: "仓库：webmux" }).click();
+  await page.getByRole("menuitemradio", { name: "直接目录" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+
+  await expect
+    .element(place.getByRole("button", { name: "仓库：直接目录" }))
+    .toBeVisible();
+  expect(
+    page.getByRole("checkbox", { name: "使用初始化指令" }).elements(),
+  ).toHaveLength(0);
+  await expect
+    .element(
+      page.getByText(
+        "发送后会在所选目录中以聊天方式启动 agent 并发出这条消息。",
+      ),
+    )
+    .toBeVisible();
+
+  await place.getByRole("button", { name: /^目录：/ }).click();
+  const dirInput = page.getByRole("textbox", { name: "工作目录" });
+  await dirInput.fill("/tmp/direct-proj");
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(place.getByRole("button", { name: "目录：/tmp/direct-proj" }))
+    .toBeVisible();
+
+  await input.fill("检查构建脚本");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect.poll(() => location.pathname).toBe("/s/chatdira");
+
+  const sent = commands().find((c) => c.path === "/api/sessions");
+  expect(sent?.body).toEqual({
+    clientRequestId: expect.stringMatching(/\S/),
+    cwd: "/tmp/direct-proj",
+    configId: "cfgclaud",
+    view: "chat",
+    prompt: "检查构建脚本",
+    useInitInstruction: false,
+    expandPrompt: true,
+    agentConfig: { effort: "medium" },
+    permissionMode: "auto",
+  });
+  expect(JSON.parse(localStorage.getItem("webmux.quickStart") ?? "{}")).toEqual(
+    {
+      targetMode: "direct",
+      cwd: "/tmp/direct-proj",
+      configId: "cfgclaud",
+    },
+  );
+  expect(
+    JSON.parse(localStorage.getItem("webmux.recentDirs") ?? "[]"),
+  ).toContain("/tmp/direct-proj");
+});
+
+test("without repositories quick start defaults to direct directory and picks from recent dirs", async () => {
+  localStorage.setItem(
+    "webmux.recentDirs",
+    JSON.stringify(["/tmp/work-a", "/tmp/work-b"]),
+  );
+  respond(/^GET \/api\/repositories$/, () => Response.json([]));
+  respond(/^POST \/api\/sessions$/, () =>
+    Response.json(
+      {
+        session: chat({ id: "chatdir2", cwd: "/tmp/work-b" }),
+        configWarnings: [],
+      },
+      { status: 201 },
+    ),
+  );
+
+  render(ShellHarness, { drafts: createTerminalDrafts() });
+  const socket = await socketAt("/ws/sessions");
+  socket.frame({ type: "snapshot", sessions: [], forwards: [] } as never);
+
+  const place = page.getByRole("toolbar", { name: "仓库与分支" });
+  await expect
+    .element(place.getByRole("button", { name: "仓库：直接目录" }))
+    .toBeVisible();
+  await expect
+    .element(place.getByRole("button", { name: "目录：/tmp/work-a" }))
+    .toBeVisible();
+
+  await place.getByRole("button", { name: "目录：/tmp/work-a" }).click();
+  await page.getByRole("option", { name: /work-b/ }).click();
+  await expect
+    .element(place.getByRole("button", { name: "目录：/tmp/work-b" }))
+    .toBeVisible();
+
+  await page.getByRole("textbox", { name: "任务描述" }).fill("查看日志");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect.poll(() => location.pathname).toBe("/s/chatdir2");
+
+  const sent = commands().find((c) => c.path === "/api/sessions");
+  expect(sent?.body).toMatchObject({
+    cwd: "/tmp/work-b",
+    configId: "cfgclaud",
+    view: "chat",
+    prompt: "查看日志",
+    useInitInstruction: false,
+  });
 });

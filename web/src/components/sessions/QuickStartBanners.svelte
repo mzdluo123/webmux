@@ -1,6 +1,8 @@
 <script lang="ts">
   import IconAlertCircle from "~icons/tabler/alert-circle";
+  import IconLoader2 from "~icons/tabler/loader-2";
   import { Button } from "$lib/components/ui/button";
+  import { InlineNotice } from "$lib/components/ui/inline-notice";
   import { m } from "$lib/paraglide/messages.js";
   import ConnectorInstallHint from "./ConnectorInstallHint.svelte";
   import {
@@ -14,6 +16,10 @@
   import { openSession, type Shell } from "../../hooks/shared/shell.svelte";
 
   let {
+    sending = false,
+    direct = false,
+    agentName = "",
+    featureErrors = [],
     missing,
     targetMode,
     branchError,
@@ -22,6 +28,10 @@
     shell,
     task,
   }: {
+    sending?: boolean;
+    direct?: boolean;
+    agentName?: string;
+    featureErrors?: readonly string[];
     missing: "" | "agent" | "agent-uninstalled" | "repository";
     targetMode: QuickStartTargetMode;
     branchError?: string;
@@ -32,6 +42,19 @@
   } = $props();
 </script>
 
+{#if sending}
+  <p
+    class="flex items-center gap-1.5 px-1 text-xs text-muted-foreground wrap-anywhere"
+    role="status"
+  >
+    <IconLoader2
+      class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+      aria-hidden="true"
+    />{direct || targetMode === "existing"
+      ? m.s1_starting_agent({ name: agentName })
+      : m.s1_creating_worktree_starting_agent({ name: agentName })}
+  </p>
+{/if}
 {#if missing}
   <div
     class="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm"
@@ -127,3 +150,6 @@
     {/if}
   </div>
 {/if}
+{#each featureErrors as message (message)}
+  <InlineNotice tone="warning">{message}</InlineNotice>
+{/each}
