@@ -1,8 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import IconLoader2 from "~icons/tabler/loader-2";
   import { m } from "$lib/paraglide/messages.js";
-  import { InlineNotice } from "$lib/components/ui/inline-notice";
   import type {
     ChatAttachment,
     ChatPermissionMode as PermissionMode,
@@ -24,6 +22,7 @@
   import {
     executeQuickStart,
     pickDefault,
+    quickStartCopy,
     quickStartMemory,
     saveQuickStartDraftFromPage,
     type QuickStartBranches,
@@ -36,7 +35,7 @@
   import { useChatUpload } from "../../hooks/shared/upload.svelte";
   import { voicePreference } from "../../hooks/shared/voice-preference.svelte";
   import { insertAtSelection } from "../../lib/text-insertion";
-  import { stored, uploadQuickStartFile } from "../../platform/api";
+  import { recentDirs, stored, uploadQuickStartFile } from "../../platform/api";
   import type { ConfigValue } from "../../platform/chat-api";
   import {
     featureAvailable,
@@ -48,6 +47,7 @@
   import QuickStartAccessories from "./QuickStartAccessories.svelte";
   import QuickStartAgentToolbar from "./QuickStartAgentToolbar.svelte";
   import QuickStartBanners from "./QuickStartBanners.svelte";
+  import QuickStartHeader from "./QuickStartHeader.svelte";
   import QuickStartInitInstructionBar from "./QuickStartInitInstructionBar.svelte";
   import QuickStartLocationBar from "./QuickStartLocationBar.svelte";
 
@@ -69,12 +69,14 @@
   );
   const initialDraft = quickStartMemory.loadDraft();
   const remembered = quickStartMemory.choice();
+  const recent = recentDirs();
   let repositoryChoice = $state(
     initialDraft.repositoryId ?? remembered?.repositoryId,
   );
   let agentChoice = $state(initialDraft.configId ?? remembered?.configId);
   const usableRepository = (repo: Repository) =>
     repo.availability === "available";
+  const hasUsableRepository = $derived(repositories.some(usableRepository));
   const repository = $derived(
     pickDefault(repositories, repositoryChoice, usableRepository),
   );
@@ -102,6 +104,14 @@
   let targetModeChoice = $state<QuickStartTargetMode | undefined>(
     initialDraft.targetMode ?? remembered?.targetMode,
   );
+  const initialCwd = initialDraft.cwd ?? remembered?.cwd ?? recent[0];
+  let cwdTouched = $state(Boolean(initialCwd));
+  let directCwd = $state(initialCwd ?? "");
+  const cwd = $derived(cwdTouched ? directCwd : shell.setup.value.cwd);
+  const direct = $derived(
+    targetModeChoice === "direct" ||
+      (Boolean(shell.repositories?.settled) && !hasUsableRepository),
+  );
   let worktreeChoice = $state<
     { repositoryId: string; worktreeId: string } | undefined
   >(initialDraft.worktreeChoice ?? remembered?.worktreeChoice);
@@ -112,6 +122,7 @@
       text,
       attachments,
       repositoryChoice,
+      cwd: direct ? cwd : undefined,
       agentChoice,
       targetModeChoice,
       baseChoice,
@@ -130,6 +141,7 @@
     () => agent,
     () => repository,
     () => edits,
+    () => direct,
   );
   const probing = $derived(agentOptions.probing);
   const options = $derived(agentOptions.options);
@@ -154,9 +166,7 @@
       ? allHybridConfigs.length
         ? "agent-uninstalled"
         : "agent"
-      : shell.repositories?.settled && !repositories.some(usableRepository)
-        ? "repository"
-        : "",
+      : "",
   );
   const useInstruction = $derived(
     instructionChoice && instructionChoice.repositoryId === repository?.id
@@ -178,14 +188,19 @@
     },
   );
   const locked = $derived(sending || (chat && probing));
+  const copy = $derived(quickStartCopy(direct, targetMode, chat));
   const hasTarget = $derived(
-    targetMode === "existing" ? !!selectedWorktree : !!base,
+    direct
+      ? cwd.trim() !== ""
+      : targetMode === "existing"
+        ? !!selectedWorktree
+        : !!base,
   );
   const canSend = $derived(
     !failure?.sessionId &&
       !locked &&
       !uploads.progress &&
-      !!repository &&
+      (direct || !!repository) &&
       !!agent &&
       hasTarget &&
       text.trim() !== "",
@@ -221,15 +236,16 @@
   });
 
   async function send() {
-    if (!canSend || !repository || !agent) return;
-    if (targetMode === "new" && !branchData) return;
-    if (targetMode === "existing" && !selectedWorktree) return;
+    if (!canSend || (!direct && !repository) || !agent) return;
+    if (!direct && targetMode === "new" && !branchData) return;
+    if (!direct && targetMode === "existing" && !selectedWorktree) return;
     sending = true;
     failure = undefined;
     const staged = uploads.take();
     try {
       failure = await executeQuickStart({
-        repository,
+        repository: direct ? undefined : repository,
+        cwd: direct ? cwd : undefined,
         agentId: agent.id,
         startSide,
         text,
@@ -237,7 +253,7 @@
         attachments: staged,
         options,
         permissionMode,
-        targetMode,
+        targetMode: direct ? "direct" : targetMode,
         selectedWorktree,
         branchData,
         base,
@@ -316,22 +332,7 @@
       aria-label={m.s1_quick_start_heading()}
       class="grid w-full flex-1 shrink-0 grid-rows-[minmax(min-content,1fr)_auto_1fr] gap-4 py-4 sm:gap-6"
     >
-      <div
-        class="flex flex-col items-center justify-end gap-2 px-4 text-center"
-      >
-        <h1 class="text-2xl font-medium tracking-tight">
-          {m.s1_quick_start_heading()}
-        </h1>
-        <p class="max-w-md text-sm text-muted-foreground">
-          {targetMode === "existing"
-            ? chat
-              ? m.s1_quick_start_sub_existing_chat()
-              : m.s1_quick_start_sub_existing_terminal()
-            : chat
-              ? m.s1_quick_start_sub_new_chat()
-              : m.s1_quick_start_sub_new_terminal()}
-        </p>
-      </div>
+      <QuickStartHeader subtitle={copy.subtitle} />
 
       <footer
         class="mx-auto flex min-h-0 w-full max-w-[46rem] flex-col gap-1.5 px-3 pb-safe-2 sm:px-4 sm:pb-6 [&>[data-chat-composer]]:shrink-0"
@@ -340,22 +341,11 @@
         <div
           class="min-h-0 space-y-1.5 overflow-y-auto overscroll-contain empty:hidden"
         >
-          {#if sending}
-            <p
-              class="flex items-center gap-1.5 px-1 text-xs text-muted-foreground wrap-anywhere"
-              role="status"
-            >
-              <IconLoader2
-                class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />{targetMode === "existing"
-                ? m.s1_starting_agent({ name: agent?.name ?? "" })
-                : m.s1_creating_worktree_starting_agent({
-                    name: agent?.name ?? "",
-                  })}
-            </p>
-          {/if}
           <QuickStartBanners
+            {sending}
+            {direct}
+            agentName={agent?.name ?? ""}
+            featureErrors={features.errors}
             task={text}
             {missing}
             {targetMode}
@@ -364,9 +354,6 @@
             {failure}
             {shell}
           />
-          {#each features.errors as message (message)}<InlineNotice
-              tone="warning">{message}</InlineNotice
-            >{/each}
         </div>
 
         <ComposerCard
@@ -376,9 +363,7 @@
             text = event.currentTarget.value;
             persistDraft();
           }}
-          placeholder={targetMode === "existing"
-            ? m.s1_quick_start_placeholder_existing()
-            : m.s1_quick_start_placeholder_new()}
+          placeholder={copy.placeholder}
           label={m.s1_task_description()}
           disabled={sending}
           {uploads}
@@ -399,6 +384,15 @@
               {compact}
               {repositories}
               {repository}
+              {direct}
+              {recent}
+              bind:cwd={
+                () => cwd,
+                (next) => {
+                  cwdTouched = true;
+                  directCwd = next;
+                }
+              }
               {sending}
               {targetModeChoice}
               {worktreeChoice}
@@ -411,7 +405,18 @@
               bind:base
               onrepositorychange={(id) => {
                 repositoryChoice = id;
+                if (targetModeChoice === "direct") targetModeChoice = undefined;
                 instructionChoice = undefined;
+                persistDraft();
+              }}
+              onselectdirect={() => {
+                targetModeChoice = "direct";
+                instructionChoice = undefined;
+                persistDraft();
+              }}
+              oncwdchange={(next) => {
+                cwdTouched = true;
+                directCwd = next;
                 persistDraft();
               }}
               ontargetmodechange={(next) => {
@@ -436,7 +441,7 @@
             />
           {/snippet}
           {#snippet menu({ compact })}
-            {#if repository?.initInstruction}
+            {#if !direct && repository?.initInstruction}
               <QuickStartInitInstructionBar
                 {compact}
                 {repository}
