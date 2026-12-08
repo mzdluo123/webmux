@@ -40,11 +40,14 @@
   {#if error}<InlineNotice tone="danger">{error}</InlineNotice>{/if}
   <Item.Group aria-label={m.sessions_resume_on_open()}>
     {#each records as record (record.id)}
-      <Item.Root variant="divided" data-dormant-id={record.id}>
+      <Item.Root variant="divided" size="flush" data-dormant-id={record.id}>
         <a
           href={`/s/${record.id}`}
           aria-label={recordTitle(record)}
-          class="group flex min-w-0 flex-1 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class={[
+            "group flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2.5 pl-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            !onarchive && "pr-3",
+          ]}
         >
           <Item.Content class="min-w-0">
             <Item.Title>
@@ -64,7 +67,7 @@
           >
         </a>
         {#if onarchive}
-          <Item.Actions class="shrink-0">
+          <Item.Actions class="shrink-0 pr-3">
             <Button
               variant="outline"
               size="sm"
