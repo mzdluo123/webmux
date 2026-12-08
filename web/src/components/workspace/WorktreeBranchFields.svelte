@@ -29,6 +29,9 @@
     onrefreshupstream,
     onsuggestbranch,
     onbranchedited,
+    branchConflict = null,
+    canUseExisting = true,
+    onuseexisting,
   }: {
     mode: "new" | "existing";
     branch: string;
@@ -49,6 +52,9 @@
     onrefreshupstream: () => void;
     onsuggestbranch: () => void;
     onbranchedited: () => void;
+    branchConflict?: { name: string; occupied: boolean } | null;
+    canUseExisting?: boolean;
+    onuseexisting?: (name: string) => void;
   } = $props();
 
   let startBranchPickerOpen = $state(false);
@@ -154,12 +160,41 @@
         bind:value={branch}
         oninput={onbranchedited}
         required
+        aria-invalid={branchConflict ? true : undefined}
+        aria-describedby={branchConflict ? "worktree-branch-error" : undefined}
         placeholder="feature/my-task"
         autocomplete="off"
         autocapitalize="off"
         autocorrect="off"
         spellcheck={false}
       />
+      {#if branchConflict}
+        <div
+          id="worktree-branch-error"
+          role="alert"
+          class="flex flex-wrap items-center gap-2 text-xs"
+        >
+          <span class="min-w-0 wrap-anywhere text-destructive">
+            {#if branchConflict.occupied}
+              {m.s8_new_branch_exists_occupied()}
+            {:else if canUseExisting}
+              {m.s8_new_branch_exists()}
+            {:else}
+              {m.s8_new_branch_exists_rename()}
+            {/if}
+          </span>
+          {#if !branchConflict.occupied && canUseExisting && onuseexisting}
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              {disabled}
+              onclick={() => onuseexisting(branchConflict.name)}
+              >{m.s8_new_branch_switch_to_existing()}</Button
+            >
+          {/if}
+        </div>
+      {/if}
     </div>
   </div>
 {:else}

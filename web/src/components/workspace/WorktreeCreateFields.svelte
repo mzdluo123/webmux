@@ -322,8 +322,31 @@
       branch = "";
     }
   }
+  const branchConflict = $derived.by(() => {
+    if (mode !== "new" || !data) return null;
+    const name = branch.trim();
+    if (!name) return null;
+    const existing = data.branches.find((item) => item.name === name);
+    if (!existing) return null;
+    return {
+      name: existing.name,
+      occupied: existing.worktreePaths.length > 0,
+    };
+  });
+  function useExistingBranch(name: string) {
+    mode = "existing";
+    clearRefresh();
+    clearCommits();
+    baseSource = "";
+    branch = name;
+  }
   const ready = $derived(
-    !!data && !loading && !!branch && !!path && (mode === "existing" || !!base),
+    !!data &&
+      !loading &&
+      !!branch &&
+      !!path &&
+      !branchConflict &&
+      (mode === "existing" || !!base),
   );
   export const isReady = () => ready;
 </script>
@@ -369,6 +392,9 @@
     onrefreshupstream={() => refreshUpstream(startBranch)}
     onsuggestbranch={() => (branch = suggestedBranch(branch || undefined))}
     onbranchedited={() => (branchEdited = true)}
+    {branchConflict}
+    canUseExisting={!deferred}
+    onuseexisting={useExistingBranch}
   />
   <WorktreeAdvancedFields
     {mode}

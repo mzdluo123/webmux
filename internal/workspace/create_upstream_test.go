@@ -353,3 +353,146 @@ func TestCreateWorktreeKeepLocalConfirmationSkipsSecondFetch(t *testing.T) {
 		t.Fatalf("keep-local confirmation ran %d fetches, want 1", fetches)
 	}
 }
+
+func countFetches(t *testing.T, s *Service) func() int {
+	t.Helper()
+	realGit := s.gitPath
+	dir := t.TempDir()
+	wrapper := filepath.Join(dir, "git")
+	countFile := filepath.Join(dir, "fetches.log")
+	putFile(t, wrapper, "#!/bin/sh\nif [ \"$3\" = fetch ]; then printf 'fetch\\n' >> '"+countFile+"'; fi\nexec '"+realGit+"' \"$@\"\n")
+	if err := os.Chmod(wrapper, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s.gitPath = wrapper
+	return func() int {
+		raw, err := os.ReadFile(countFile)
+		if errors.Is(err, os.ErrNotExist) {
+			return 0
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(strings.Fields(string(raw)))
+	}
+}
+
+func TestCreateWorktreeFailsFastBeforeUpstreamFetch(t *testing.T) {
+	isolateGit(t)
+	s, r, root, _ := upstreamFixture(t)
+	gitTest(t, root, "branch", "wt/win")
+	fetches := countFetches(t, s)
+
+	req := CreateRequest{
+		Mode:   "new",
+		Branch: "wt/win",
+		Base:   "main",
+		Path:   filepath.Join(t.TempDir(), "win"),
+	}
+	if _, err := s.CreateWorktree(context.Background(), r.ID, req); !errors.Is(err, ErrConflict) {
+		t.Fatalf("existing branch error = %v, want ErrConflict", err)
+	}
+	if got := fetches(); got != 0 {
+		t.Fatalf("CreateWorktree existing branch ran %d fetches, want 0", got)
+	}
+
+	occupied := t.TempDir()
+	req.Branch = "wt/fresh"
+	req.Path = occupied
+	if _, err := s.CreateWorktree(context.Background(), r.ID, req); !errors.Is(err, ErrConflict) {
+		t.Fatalf("occupied path error = %v, want ErrConflict", err)
+	}
+	if got := fetches(); got != 0 {
+		t.Fatalf("CreateWorktree occupied path ran %d fetches, want 0", got)
+	}
+
+	plan, err := s.Prepare(context.Background(), sessioncreate.Input{
+		NewWorktree: &sessioncreate.NewWorktree{
+			RepositoryID: r.ID,
+			Mode:         "new",
+			Branch:       "wt/win",
+			Base:         "main",
+			Path:         filepath.Join(t.TempDir(), "win-session"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("Prepare should defer worktree conflict to Create step, got %v", err)
+	}
+	if _, err := plan.Create(context.Background()); !errors.Is(err, ErrConflict) {
+		t.Fatalf("Create existing branch error = %v, want ErrConflict", err)
+	}
+	if got := fetches(); got != 0 {
+		t.Fatalf("Prepare + Create existing branch ran %d fetches, want 0", got)
+	}
+}
+
+func TestCreateWorktreeReusesRecentBranchRefresh(t *testing.T) {
+	isolateGit(t)
+	s, r, root, _ := upstreamFixture(t)
+	fetches := countFetches(t, s)
+
+	if _, err := s.RefreshBranchBase(context.Background(), r.ID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got := fetches(); got != 1 {
+		t.Fatalf("initial RefreshBranchBase ran %d fetches, want 1", got)
+	}
+
+	req := CreateRequest{
+		Mode:   "new",
+		Branch: "wt/reused",
+		Base:   "refs/heads/main",
+		Path:   filepath.Join(t.TempDir(), "reused"),
+	}
+	if _, err := s.CreateWorktree(context.Background(), r.ID, req); err != nil {
+		t.Fatal(err)
+	}
+	if got := fetches(); got != 1 {
+		t.Fatalf("CreateWorktree after fresh RefreshBranchBase ran %d fetches, want 1", got)
+	}
+
+	// Changing the remote URL invalidates the cached refresh.
+	gitTest(t, root, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
+	req2 := CreateRequest{
+		Mode:   "new",
+		Branch: "wt/changed-remote",
+		Base:   "refs/heads/main",
+		Path:   filepath.Join(t.TempDir(), "changed-remote"),
+	}
+	_, err := s.CreateWorktree(context.Background(), r.ID, req2)
+	failed := upstreamConfirmationFor(t, err)
+	if failed.CanUseUpstream || failed.Warning == "" {
+		t.Fatalf("expected offline challenge after remote URL change, got %+v", failed)
+	}
+	if got := fetches(); got != 2 {
+		t.Fatalf("CreateWorktree after remote URL change ran %d fetches, want 2", got)
+	}
+}
+
+func TestPrepareNewWorktreeFetchesUpstreamOnce(t *testing.T) {
+	isolateGit(t)
+	s, r, _, _ := upstreamFixture(t)
+	fetches := countFetches(t, s)
+
+	plan, err := s.Prepare(context.Background(), sessioncreate.Input{
+		NewWorktree: &sessioncreate.NewWorktree{
+			RepositoryID: r.ID,
+			Mode:         "new",
+			Branch:       "wt/prepared",
+			Base:         "refs/heads/main",
+			Path:         filepath.Join(t.TempDir(), "prepared"),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Create == nil {
+		t.Fatal("expected Create callback")
+	}
+	if _, err := plan.Create(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := fetches(); got != 1 {
+		t.Fatalf("Prepare + Create ran %d fetches, want 1", got)
+	}
+}

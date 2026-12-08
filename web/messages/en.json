@@ -4411,8 +4411,12 @@
       }
     }
   ],
+  "s8_new_branch_exists": "Branch already exists locally; rename it or use the existing branch.",
+  "s8_new_branch_exists_occupied": "Branch already exists and is checked out in a worktree; choose another name.",
+  "s8_new_branch_exists_rename": "Branch already exists locally; choose another name.",
   "s8_new_branch_name_label": "New branch name",
   "s8_new_branch_no_upstream_help": "No upstream is set for the new branch.",
+  "s8_new_branch_switch_to_existing": "Use existing branch",
   "s8_new_session": "New session",
   "s8_new_worktree_full_path_label": "New worktree full path",
   "s8_new_worktree_path_help": "Defaults to the last segment of the branch name and never overwrites an existing directory.",

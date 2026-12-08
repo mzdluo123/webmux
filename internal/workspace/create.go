@@ -8,39 +8,57 @@ import (
 )
 
 func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req CreateRequest) (Worktree, error) {
+	if err := s.preflightCreateWorktree(ctx, repositoryID, req); err != nil {
+		return Worktree{}, err
+	}
 	check, err := s.checkCreationUpstream(ctx, repositoryID, req)
 	if err != nil {
 		return Worktree{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	return s.createWorktreeWithCheck(ctx, repositoryID, req, check)
+}
+
+// preflightCreateWorktree runs all local validation before any network upstream
+// fetch so invalid parameters, occupied paths, or existing branch names fail
+// immediately without waiting on git fetch.
+func (s *Service) preflightCreateWorktree(ctx context.Context, repositoryID string, req CreateRequest) error {
+	if req.LatestUpstream && (req.Mode != "new" || req.UpstreamChoice != nil) {
+		return problemf(ErrInvalid, "自动选择上游仅适用于从基线新建分支")
+	}
+	readCtx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 	r, err := s.repository(repositoryID)
 	if err != nil {
-		return Worktree{}, err
+		return err
 	}
-	if err := acquire(ctx, r); err != nil {
-		return Worktree{}, err
+	if err := acquire(readCtx, r); err != nil {
+		return err
 	}
 	defer release(r)
+	_, _, err = s.validateCreateLocal(readCtx, r, req)
+	return err
+}
+
+func (s *Service) validateCreateLocal(ctx context.Context, r *repositoryState, req CreateRequest) (string, bool, error) {
 	repository, err := s.currentWorktrees(ctx, r)
 	if err != nil {
-		return Worktree{}, err
+		return "", false, err
 	}
 	if req.Mode != "new" && req.Mode != "existing" && req.Mode != "orphan" {
-		return Worktree{}, problemf(ErrInvalid, "请选择新分支或已有本地分支")
+		return "", false, problemf(ErrInvalid, "请选择新分支或已有本地分支")
 	}
 	if err := s.validBranch(ctx, r.entry.AnchorPath, req.Branch); err != nil {
-		return Worktree{}, err
+		return "", false, err
 	}
 	if req.Path == "" {
-		return Worktree{}, problemf(ErrInvalid, "请明确选择工作树目标路径")
+		return "", false, problemf(ErrInvalid, "请明确选择工作树目标路径")
 	}
 	path, err := canonicalTarget(req.Path)
 	if err != nil {
-		return Worktree{}, problemf(ErrInvalid, "目标路径无效: %v", err)
+		return "", false, problemf(ErrInvalid, "目标路径无效: %v", err)
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		return Worktree{}, problemf(ErrConflict, "目标路径已存在或无法确认可用，不会覆盖")
+		return "", false, problemf(ErrConflict, "目标路径已存在或无法确认可用，不会覆盖")
 	}
 	// Read other registered Git inventories without taking their operation gates;
 	// otherwise simultaneous creations in two repositories could deadlock.
@@ -49,7 +67,7 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 	s.mu.Unlock()
 	for _, other := range entries {
 		if overlap(other.entry.AnchorPath, path) || overlap(other.entry.CommonDir, path) {
-			return Worktree{}, problemf(ErrConflict, "目标与已注册仓库目录相互嵌套: %s", other.entry.AnchorPath)
+			return "", false, problemf(ErrConflict, "目标与已注册仓库目录相互嵌套: %s", other.entry.AnchorPath)
 		}
 		trees := repository.Worktrees
 		if other != r {
@@ -64,41 +82,73 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 		}
 		for _, tree := range trees {
 			if overlap(tree.Path, path) {
-				return Worktree{}, problemf(ErrConflict, "目标与已有工作树相互嵌套: %s", tree.Path)
+				return "", false, problemf(ErrConflict, "目标与已有工作树相互嵌套: %s", tree.Path)
 			}
 		}
 	}
 	branches, err := s.branches(ctx, r, repository)
 	if err != nil {
-		return Worktree{}, err
+		return "", false, err
 	}
 	exists := false
 	for _, branch := range branches.Branches {
 		if branch.Name == req.Branch {
 			exists = true
 			if req.Mode == "existing" && len(branch.WorktreePaths) > 0 {
-				return Worktree{}, problemf(ErrConflict, "分支已被工作树占用: %s", req.Branch)
+				return "", false, problemf(ErrConflict, "分支已被工作树占用: %s", req.Branch)
 			}
 		}
 	}
 	isUnbornRepo := branches.DefaultBase == nil && len(branches.Branches) == 0 && len(branches.Bases) == 0
+	switch {
+	case req.Mode == "orphan" || (req.Mode == "new" && req.Base == "" && isUnbornRepo):
+		if exists {
+			return "", false, problemf(ErrConflict, "分支已存在，请选择已有本地分支模式")
+		}
+		if req.Base != "" {
+			return "", false, problemf(ErrInvalid, "空仓或孤立分支模式不能指定基线")
+		}
+	case req.Mode == "new":
+		if exists {
+			return "", false, problemf(ErrConflict, "分支已存在，请选择已有本地分支模式")
+		}
+		if req.Base == "" || strings.HasPrefix(req.Base, "-") || strings.ContainsRune(req.Base, '\x00') {
+			return "", false, problemf(ErrInvalid, "请选择明确的本地提交基线")
+		}
+	default:
+		if req.Base != "" {
+			return "", false, problemf(ErrInvalid, "已有分支模式不能指定基线")
+		}
+		if !exists {
+			return "", false, problemf(ErrNotFound, "本地分支不存在")
+		}
+	}
+	return path, isUnbornRepo, nil
+}
+
+func (s *Service) createWorktreeWithCheck(ctx context.Context, repositoryID string, req CreateRequest, check upstreamCheck) (Worktree, error) {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	r, err := s.repository(repositoryID)
+	if err != nil {
+		return Worktree{}, err
+	}
+	if err := acquire(ctx, r); err != nil {
+		return Worktree{}, err
+	}
+	defer release(r)
+	path, isUnbornRepo, err := s.validateCreateLocal(ctx, r, req)
+	if err != nil {
+		return Worktree{}, err
+	}
 	if err := s.validateCreationUpstream(ctx, r, req, check); err != nil {
 		return Worktree{}, err
 	}
 	argv := []string{"worktree", "add", "--no-guess-remote"}
 	switch {
 	case req.Mode == "orphan" || (req.Mode == "new" && req.Base == "" && isUnbornRepo):
-		if exists {
-			return Worktree{}, problemf(ErrConflict, "分支已存在，请选择已有本地分支模式")
-		}
-		if req.Base != "" {
-			return Worktree{}, problemf(ErrInvalid, "空仓或孤立分支模式不能指定基线")
-		}
 		argv = append(argv, "--orphan", "-b", req.Branch, "--", path)
 	case req.Mode == "new":
-		if exists {
-			return Worktree{}, problemf(ErrConflict, "分支已存在，请选择已有本地分支模式")
-		}
 		if check.base == "" || strings.HasPrefix(check.base, "-") || strings.ContainsRune(check.base, '\x00') {
 			return Worktree{}, problemf(ErrInvalid, "请选择明确的本地提交基线")
 		}
@@ -111,12 +161,6 @@ func (s *Service) CreateWorktree(ctx context.Context, repositoryID string, req C
 		}
 		argv = append(argv, "-b", req.Branch, "--", path, outputLine(oid))
 	default:
-		if req.Base != "" {
-			return Worktree{}, problemf(ErrInvalid, "已有分支模式不能指定基线")
-		}
-		if !exists {
-			return Worktree{}, problemf(ErrNotFound, "本地分支不存在")
-		}
 		argv = append(argv, "--", path, req.Branch)
 	}
 	if err := s.beginStart(path); err != nil {

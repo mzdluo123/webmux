@@ -6,7 +6,10 @@ import (
 	"time"
 )
 
-const branchFetchTimeout = 30 * time.Second
+const (
+	branchFetchTimeout        = 30 * time.Second
+	recentBranchRefreshWindow = 15 * time.Second
+)
 
 type branchUpstream struct {
 	remote string
@@ -20,9 +23,16 @@ type branchRefreshKey struct {
 }
 
 type branchRefreshFlight struct {
-	done   chan struct{}
-	result BranchBaseRefresh
-	err    error
+	done      chan struct{}
+	result    BranchBaseRefresh
+	remoteURL string
+	err       error
+}
+
+type recentBranchRefresh struct {
+	result    BranchBaseRefresh
+	remoteURL string
+	fetchedAt time.Time
 }
 
 // RefreshBranchBase fetches the selected local branch's configured upstream, or
@@ -31,6 +41,10 @@ type branchRefreshFlight struct {
 // for the same repository and branch share one in-flight fetch. Network
 // failures degrade to the local tip so worktree creation remains usable.
 func (s *Service) RefreshBranchBase(ctx context.Context, repositoryID, branch string) (BranchBaseRefresh, error) {
+	return s.refreshBranchBase(ctx, repositoryID, branch, true)
+}
+
+func (s *Service) refreshBranchBase(ctx context.Context, repositoryID, branch string, recordRecent bool) (BranchBaseRefresh, error) {
 	if branch == "" || strings.ContainsRune(branch, '\x00') {
 		return BranchBaseRefresh{}, problemf(ErrInvalid, "请选择明确的分支")
 	}
@@ -46,7 +60,7 @@ func (s *Service) RefreshBranchBase(ctx context.Context, repositoryID, branch st
 		runCtx := context.WithoutCancel(ctx)
 		go func() {
 			defer close(flight.done)
-			flight.result, flight.err = s.refreshBranchBaseOnce(runCtx, repositoryID, branch)
+			flight.result, flight.remoteURL, flight.err = s.refreshBranchBaseOnce(runCtx, repositoryID, branch)
 			s.mu.Lock()
 			if s.branchRefreshes[key] == flight {
 				delete(s.branchRefreshes, key)
@@ -57,24 +71,79 @@ func (s *Service) RefreshBranchBase(ctx context.Context, repositoryID, branch st
 	s.mu.Unlock()
 	select {
 	case <-flight.done:
+		if recordRecent && flight.err == nil && flight.result.FetchWarning == "" && flight.result.UpstreamHead != "" {
+			s.recordRecentBranchRefresh(key, flight.result, flight.remoteURL)
+		}
 		return flight.result, flight.err
 	case <-ctx.Done():
 		return BranchBaseRefresh{}, ctx.Err()
 	}
 }
 
-func (s *Service) refreshBranchBaseOnce(ctx context.Context, repositoryID, branch string) (BranchBaseRefresh, error) {
+func (s *Service) recordRecentBranchRefresh(key branchRefreshKey, result BranchBaseRefresh, remoteURL string) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.recentBranchRefreshes == nil {
+		s.recentBranchRefreshes = make(map[branchRefreshKey]recentBranchRefresh)
+	}
+	for existingKey, entry := range s.recentBranchRefreshes {
+		if now.Sub(entry.fetchedAt) > recentBranchRefreshWindow {
+			delete(s.recentBranchRefreshes, existingKey)
+		}
+	}
+	s.recentBranchRefreshes[key] = recentBranchRefresh{
+		result:    result,
+		remoteURL: remoteURL,
+		fetchedAt: now,
+	}
+}
+
+func (s *Service) reusableBranchRefresh(ctx context.Context, r *repositoryState, source upstreamSource) (BranchBaseRefresh, bool) {
+	if source.branch == "" || source.remote == "" || source.upstreamHead == "" {
+		return BranchBaseRefresh{}, false
+	}
+	key := branchRefreshKey{repositoryID: r.entry.ID, branch: source.branch}
+	s.mu.Lock()
+	entry, ok := s.recentBranchRefreshes[key]
+	s.mu.Unlock()
+	if !ok || time.Since(entry.fetchedAt) > recentBranchRefreshWindow {
+		return BranchBaseRefresh{}, false
+	}
+	if entry.result.UpstreamHead != source.upstreamHead {
+		return BranchBaseRefresh{}, false
+	}
+	remoteURL := s.remoteURL(ctx, r.entry.AnchorPath, source.remote)
+	if remoteURL == "" || remoteURL != entry.remoteURL {
+		return BranchBaseRefresh{}, false
+	}
+	return entry.result, true
+}
+
+func (s *Service) remoteURL(ctx context.Context, anchor, remote string) string {
+	if remote == "" {
+		return ""
+	}
+	data, err := s.git(ctx, anchor, "config", "--get", "remote."+remote+".url")
+	if err != nil {
+		return ""
+	}
+	return outputLine(data)
+}
+
+func (s *Service) refreshBranchBaseOnce(ctx context.Context, repositoryID, branch string) (BranchBaseRefresh, string, error) {
 	readCtx, cancel := context.WithTimeout(ctx, readTimeout)
 	result, upstream, anchor, remoteOnly, err := s.branchBaseTarget(readCtx, repositoryID, branch)
 	cancel()
 	if err != nil {
-		return result, err
+		return result, "", err
 	}
 	if remoteOnly {
-		return s.refreshRemoteTrackingBranch(ctx, repositoryID, anchor, branch, result, upstream)
+		res, err := s.refreshRemoteTrackingBranch(ctx, repositoryID, anchor, branch, result, upstream)
+		return res, s.remoteURL(ctx, anchor, upstream.remote), err
 	}
 	if upstream.ref == "" {
-		return result, nil
+		return result, "", nil
 	}
 
 	timeout := s.fetchTimeout
@@ -86,32 +155,33 @@ func (s *Service) refreshBranchBaseOnce(ctx context.Context, repositoryID, branc
 	fetchCancel()
 	if fetchErr != nil {
 		if ctx.Err() != nil {
-			return result, fetchErr
+			return result, "", fetchErr
 		}
 		result.FetchWarning = "上游刷新失败或已超时，保留本地基线；请重试"
-		return result, nil
+		return result, "", nil
 	}
 
 	readCtx, cancel = context.WithTimeout(ctx, readTimeout)
 	remote, useRemote, err := s.remoteBranchBase(readCtx, repositoryID, result.Base, upstream.ref)
+	remoteURL := s.remoteURL(readCtx, anchor, upstream.remote)
 	cancel()
 	if err != nil {
 		if ctx.Err() != nil {
-			return result, err
+			return result, "", err
 		}
 		result.FetchWarning = "上游刷新后无法读取提交，保留本地基线；请重试"
-		return result, nil
+		return result, "", nil
 	}
 	result.UpstreamHead = remote.Head
 	if !useRemote {
 		result.FetchWarning = "本地分支包含上游未有的提交，保留本地基线"
-		return result, nil
+		return result, remoteURL, nil
 	}
 	result.Base = remote.Head
 	result.BaseSubject = remote.Subject
 	result.BaseSource = "remote"
 	result.FetchWarning = ""
-	return result, nil
+	return result, remoteURL, nil
 }
 
 func (s *Service) refreshRemoteTrackingBranch(ctx context.Context, repositoryID, anchor, branch string, result BranchBaseRefresh, upstream branchUpstream) (BranchBaseRefresh, error) {
