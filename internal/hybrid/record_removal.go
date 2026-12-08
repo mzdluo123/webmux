@@ -8,6 +8,49 @@ import (
 	"time"
 )
 
+// Archive moves a dormant (resume-on-open) record into the manual archive
+// without resuming its agent process.
+func (s *Service) Archive(ctx context.Context, id string) error {
+	rec, err := s.Record(id)
+	if err != nil {
+		return err
+	}
+	if rec.State == StateActive || !rec.ResumeOnOpen {
+		return fmt.Errorf("%w: 会话 %s", ErrNotFound, id)
+	}
+	release, err := s.claimRecordRuntime(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer release()
+	claimRelease, err := s.claim(id)
+	if err != nil {
+		return err
+	}
+	defer claimRelease()
+	rec, err = s.Record(id)
+	if err != nil {
+		return err
+	}
+	if rec.State == StateActive || !rec.ResumeOnOpen {
+		return fmt.Errorf("%w: 会话 %s", ErrNotFound, id)
+	}
+	now := time.Now().UTC()
+	if _, err := s.records.update(id, true, func(r *Record) {
+		r.State = StateClosed
+		r.Activity = ""
+		r.InterruptedAt = nil
+		r.QueuedCount = 0
+		r.ResumeOnOpen = false
+		r.UpdatedAt = now
+	}); err != nil {
+		return err
+	}
+	s.manager.NotifyRemoved(id)
+	s.log.Info("dormant hybrid record archived", "id", id)
+	return nil
+}
+
 // RemoveRecord deletes closed or interrupted record id together with what
 // is left of its session, an exited shell kept for its last output. The
 // agent's own session store is left alone.

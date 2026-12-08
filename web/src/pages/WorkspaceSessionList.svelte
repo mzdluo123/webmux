@@ -20,7 +20,11 @@
   import SessionListNotices from "../components/sessions/SessionListNotices.svelte";
   import WorkspaceMobileHeader from "../components/workspace/WorkspaceMobileHeader.svelte";
   import WorktreeBadges from "../components/workspace/WorktreeBadges.svelte";
-  import { removeRecord, resumeSession } from "../features/history";
+  import {
+    archiveRecord,
+    removeRecord,
+    resumeSession,
+  } from "../features/history";
   import {
     placeArchived,
     type ArchiveActions,
@@ -181,6 +185,12 @@
     now,
     filtering,
     resume: resumeSession,
+    archive: async (id) => {
+      recordError = "";
+      await archiveRecord(id);
+      shell.archiveSignal.emit(id);
+      await shell.archived?.refresh();
+    },
     remove: async (id) => {
       recordError = "";
       await removeRecord(id);

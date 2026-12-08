@@ -886,3 +886,74 @@ test("pinned worktrees sort ahead of main, show a pin mark clear of the hover me
   await page.getByRole("menuitem", { name: "取消置顶" }).click();
   expect(ontoggletoppin).toHaveBeenCalledWith("repo1", "fox");
 });
+
+test("dormant session menu offers archiving while archived-only records do not", async () => {
+  const dormant = record({
+    id: "dormant9",
+    title: "重启待恢复",
+    state: "interrupted",
+    workspace: { repositoryId: "repo1", worktreeId: "main" },
+    archive: {
+      configMissing: false,
+      previousAgentSessionIds: [],
+      resumeOnOpen: true,
+      updatedAt: "2026-01-01T00:00:00Z",
+    },
+  });
+  const missingArchived = record({
+    id: "archivd9",
+    title: "已归档记录",
+    state: "closed",
+    workspace: { repositoryId: "repo1", worktreeId: "gone" },
+    archive: {
+      configMissing: false,
+      previousAgentSessionIds: [],
+      resumeOnOpen: false,
+      updatedAt: "2026-01-01T00:00:00Z",
+    },
+  });
+  const onarchive = vi.fn();
+  render(WorkbenchTreeHarness, {
+    repositories: [repository()],
+    sessions: [],
+    records: [dormant, missingArchived],
+    home: { repo1: ["main"] },
+    scope: "all",
+    worktree: "",
+    current: "",
+    canCreate: true,
+    configIcons: new Map(),
+    onscope: vi.fn(),
+    onopen: vi.fn(),
+    onnewworktree: vi.fn(),
+    onhomeworktrees: vi.fn(),
+    onmanageworktrees: vi.fn(),
+    onrepositorydetails: vi.fn(),
+    onworktreedetails: vi.fn(),
+    onremoveworktree: vi.fn(),
+    onswitchbranch: vi.fn(),
+    onrename: vi.fn(),
+    onclose: vi.fn(),
+    onresume: vi.fn(),
+    onarchive,
+    onremove: vi.fn(),
+  });
+  await tree().getByRole("button", { name: "会话操作：重启待恢复" }).click();
+  expect(
+    page
+      .getByRole("menuitem")
+      .elements()
+      .map((el) => el.textContent?.trim()),
+  ).toEqual(["恢复会话", "归档会话", "删除记录"]);
+  await page.getByRole("menuitem", { name: "归档会话" }).click();
+  expect(onarchive).toHaveBeenCalledWith(dormant);
+
+  await tree().getByRole("button", { name: "展开已不可用工作区" }).click();
+  await tree().getByRole("button", { name: "会话操作：已归档记录" }).click();
+  expect(
+    page
+      .getByRole("menuitem")
+      .elements()
+      .map((el) => el.textContent?.trim()),
+  ).toEqual(["恢复会话", "删除记录"]);
+});

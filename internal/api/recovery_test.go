@@ -333,3 +333,53 @@ func TestArchiveWhileChatReplyingHidesFromActiveListImmediately(t *testing.T) {
 		Mode:            contract.ChatPermissionAsk,
 	}, "not_active")
 }
+
+func TestArchiveDormantSessionAPI(t *testing.T) {
+	const dormantID = "dormantb"
+	agent := fakeAgentPath(t, omp.Name)
+	workDir := t.TempDir()
+	h := newHybridAPI(t, func(state string) {
+		b, err := json.Marshal(map[string]any{
+			"v": 1,
+			"records": []map[string]any{{
+				"id": dormantID, "name": "dormant chat", "configId": "c",
+				"agent": omp.Name, "cwd": workDir, "cmd": []string{agent},
+				"side": "acp", "previousIds": []string{}, "config": map[string]string{},
+				"state": "active", "queuedCount": 0,
+				"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z",
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(state, "hybrid-sessions.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	var before contract.SessionInfo
+	if err := json.Unmarshal(h.expectCommand("GET", "/api/sessions/"+dormantID, nil, http.StatusOK), &before); err != nil {
+		t.Fatal(err)
+	}
+	if before.State != contract.SessionStateInterrupted || before.Archive == nil || !before.Archive.ResumeOnOpen {
+		t.Fatalf("before archive = %+v, want interrupted with resumeOnOpen", before)
+	}
+
+	// Origin check still applies to DELETE /api/sessions/{id}.
+	if w := h.request("DELETE", "/api/sessions/"+dormantID, "", "secret", "https://evil.example"); w.Code != http.StatusForbidden {
+		t.Fatalf("foreign origin archive: %d", w.Code)
+	}
+
+	h.expectCommand("DELETE", "/api/sessions/"+dormantID, nil, http.StatusNoContent)
+
+	var after contract.SessionInfo
+	if err := json.Unmarshal(h.expectCommand("GET", "/api/sessions/"+dormantID, nil, http.StatusOK), &after); err != nil {
+		t.Fatal(err)
+	}
+	if after.State != contract.SessionStateClosed || after.Archive == nil || after.Archive.ResumeOnOpen {
+		t.Fatalf("after archive = %+v, want closed without resumeOnOpen", after)
+	}
+
+	// Archiving an already-archived record returns 404.
+	h.expectCommand("DELETE", "/api/sessions/"+dormantID, nil, http.StatusNotFound)
+}

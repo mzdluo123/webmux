@@ -87,6 +87,7 @@
     onrename,
     onclose,
     onresume,
+    onarchive,
     onremove,
   }: {
     repositories: readonly Repository[];
@@ -111,6 +112,7 @@
     onrename: (session: SessionInfo) => void;
     onclose: (session: SessionInfo) => void;
     onresume: (record: ArchivedSession) => void;
+    onarchive?: (record: ArchivedSession) => void;
     onremove: (record: ArchivedSession) => void;
   } & SidebarWorktreeActionProps = $props();
 
@@ -423,6 +425,10 @@
           target={{
             kind: "archived",
             onresume: () => onresume(record),
+            onarchive:
+              resumesOnOpen(record) && onarchive
+                ? () => onarchive(record)
+                : undefined,
             onremove: () => onremove(record),
           }}
         />

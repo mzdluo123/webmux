@@ -4,6 +4,7 @@ import { cleanup, render } from "vitest-browser-svelte/pure";
 import ArchivedSessions from "../../src/components/sessions/ArchivedSessions.svelte";
 import type { ArchiveActions } from "../../src/domains/sessions/archived";
 import {
+  archiveRecord as archiveDormantRecord,
   removeRecord as forgetArchivedRecord,
   type ResumeOutcome,
 } from "../../src/domains/sessions/recoverable";
@@ -687,4 +688,43 @@ test("removeRecord treats 404 as already deleted", async () => {
     ),
   );
   await expect(forgetArchivedRecord("hybrid22")).resolves.toBeUndefined();
+});
+
+test("dormant sessions can be archived without resuming and show errors inline", async () => {
+  const dormantRecord: ArchivedSession = {
+    ...record,
+    id: "dormant1",
+    title: "重启前对话",
+    state: "interrupted",
+    archive: {
+      ...record.archive,
+      resumeOnOpen: true,
+    },
+  };
+  const archive = vi
+    .fn<(id: string) => Promise<void>>()
+    .mockRejectedValueOnce(new Error("存储忙碌"))
+    .mockResolvedValueOnce(undefined);
+  show([dormantRecord], vi.fn(), { archive });
+  const archiveButton = page.getByRole("button", {
+    name: "归档 重启前对话",
+    exact: true,
+  });
+  await expect.element(archiveButton).toBeVisible();
+  await archiveButton.click();
+  await expect
+    .element(page.getByRole("alert"))
+    .toMatchTextContent(/无法归档“重启前对话”：存储忙碌/);
+  await archiveButton.click();
+  await vi.waitFor(() => expect(archive).toHaveBeenLastCalledWith("dormant1"));
+});
+
+test("archiveRecord treats 404 as already archived", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ error: "session not found" }, { status: 404 }),
+    ),
+  );
+  await expect(archiveDormantRecord("dormant1")).resolves.toBeUndefined();
 });

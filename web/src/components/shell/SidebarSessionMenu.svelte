@@ -21,6 +21,8 @@
     | {
         kind: "archived";
         onresume: () => void;
+        /** Offered only for a dormant session that resumes on open. */
+        onarchive?: () => void;
         /** Offered only while the record's worktree can be released. */
         onrelease?: () => void;
         /** Deletes only the record. */
@@ -133,6 +135,9 @@
     <DropdownMenu.Item onSelect={target.onresume}
       >{m.s1_resume_session()}</DropdownMenu.Item
     >
+    {#if target.onarchive}<DropdownMenu.Item onSelect={target.onarchive}
+        >{m.s1_archive_session()}</DropdownMenu.Item
+      >{/if}
     {#if target.onrelease}<DropdownMenu.Item onSelect={target.onrelease}
         >{m.s1_release_space()}</DropdownMenu.Item
       >{/if}

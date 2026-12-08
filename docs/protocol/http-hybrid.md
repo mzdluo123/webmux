@@ -40,7 +40,9 @@
 - POST `/api/sessions/{id}/resume`：`{clientRequestId, view?, agentSessionId?, confirmWithoutEnv?}` 把已关闭或已中断的会话恢复到指定视图（缺省为归档时的视图），沿用原 ID，200 返回 `state` 为 `active` 的 `SessionInfo`。
   - 会话仍为 `active`（含所有普通会话）时 409 `not_archived`；切换中或同一会话正在恢复、删除记录时 409 `switching`。
   - 请求体中的 `side` 作为未知字段返回 400。
-- DELETE `/api/sessions/{id}`：关闭会话：先取消聊天视图回合或按中断流程处理终端视图回合，再结束进程，`state` 改为 `closed`，会话离开运行中列表；切换中 409 `switching`。
+- DELETE `/api/sessions/{id}`：关闭运行中会话或直接归档待恢复会话；切换中或恢复中 409 `switching`。
+  - 运行中会话：先取消聊天视图回合或按中断流程处理终端视图回合，再结束进程，`state` 改为 `closed`，会话离开运行中列表。
+  - 待恢复记录（`resumeOnOpen` 为 true）：不启动 agent 进程，直接将 `state` 改为 `closed` 并清除 `resumeOnOpen`，记录保持可恢复。
 - DELETE `/api/sessions/{id}?forget=1`：删除归档记录与临时文件夹，不删除 agent 的会话库；对运行中的会话先关闭再删除；切换中 409 `switching`。界面只对已归档会话提供“删除记录”。
 
 切换结果中：`draft` 是切到终端时退回的排队消息（按顺序以空行连接），只返回给发起切换的请求，其他设备收到提示事件；`dropped` 为恢复命令未保留的启动参数；`unsupported` 为聊天视图不支持的参数。切换失败时会话回到原视图并返回 502 与原因；回滚也失败时会话标记为 `interrupted`。

@@ -133,6 +133,12 @@ func (s *Server) Input(ctx context.Context, id string, in session.InputRequest) 
 func (s *Server) Interrupt(ctx context.Context, id, request, label string) error {
 	return s.Hybrid.Interrupt(ctx, id, request, label)
 }
+func (s *Server) Archive(ctx context.Context, id string) error {
+	if s.Hybrid == nil {
+		return session.ErrNotFound
+	}
+	return s.Hybrid.Archive(ctx, id)
+}
 func (s *Server) Forget(ctx context.Context, id string) error { return s.forget(ctx, id) }
 func (s *Server) forget(ctx context.Context, id string) error {
 	chat, err := s.sessionKind(id)

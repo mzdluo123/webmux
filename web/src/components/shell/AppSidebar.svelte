@@ -47,6 +47,7 @@
     chat?.recordTitle(record) ?? record.title;
   const connectorMissingText = (connector: AgentConnector) =>
     chat?.connectorMissingText(connector) ?? "";
+  const archiveRecord = (id: string) => chat!.archiveRecord(id);
   const removeRecord = (id: string) => chat!.removeRecord(id);
   const resumeSession = (id: string, view: SessionInfo["view"]) =>
     chat!.resumeSession(id, view);
@@ -121,6 +122,22 @@
   function askRemove(record: ArchivedSession) {
     removing = record;
     removeOpen = true;
+  }
+  async function archiveDormant(record: ArchivedSession) {
+    resumeErrorFn = null;
+    try {
+      await archiveRecord(record.id);
+      sessionPins.refreshEnded(record.id);
+      shell.archiveSignal.emit(record.id);
+      await shell.archived?.refresh();
+    } catch (err) {
+      const cause = errorMessage(err);
+      resumeErrorFn = () =>
+        m.s1_archive_session_failed({
+          title: recordTitle(record),
+          error: cause,
+        });
+    }
   }
   async function confirmRemove() {
     const record = removing;
@@ -249,6 +266,7 @@
     onscope={scope}
     {resuming}
     onresume={open}
+    onarchive={archiveDormant}
     onremove={askRemove}
   />
 {/snippet}
@@ -381,6 +399,7 @@
             onopen={openSession}
             onrename={shell.rename}
             onclose={shell.close}
+            onarchive={archiveDormant}
             onremove={askRemove}
           />
         {:else if workspace && shell.repositories && !shell.sessions.loading && showWorkspaces}

@@ -25,6 +25,7 @@ type SessionExtensions interface {
 	Kind(string) (bool, error)
 	Input(context.Context, string, session.InputRequest) (session.InputResult, error)
 	Interrupt(context.Context, string, string, string) error
+	Archive(context.Context, string) error
 	Forget(context.Context, string) error
 	CreatedLocation(*sessioncreate.Location) *contract.Worktree
 	CreateFailure(http.ResponseWriter, error)
@@ -235,13 +236,20 @@ func (s *Server) delete(w http.ResponseWriter, r *http.Request) {
 	case query.Get("remove") == "1":
 		err = s.Manager.Remove(id)
 	default:
-		err = s.Manager.Close(id)
+		err = s.close(r.Context(), id)
 	}
 	if err != nil {
 		s.commandFailure(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+func (s *Server) close(ctx context.Context, id string) error {
+	err := s.Manager.Close(id)
+	if errors.Is(err, session.ErrNotFound) && s.Sessions != nil {
+		return s.Sessions.Archive(ctx, id)
+	}
+	return err
 }
 func (s *Server) forget(ctx context.Context, id string) error {
 	if s.Sessions != nil {
