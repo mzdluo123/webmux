@@ -1,4 +1,5 @@
 import Content from "./tabs-content.svelte";
+import Item from "./tabs-item.svelte";
 import Trigger from "./tabs-trigger.svelte";
 import Root from "./tabs.svelte";
 import List, {
@@ -9,6 +10,7 @@ import List, {
 export {
   Root,
   Content,
+  Item,
   List,
   Trigger,
   tabsListVariants,

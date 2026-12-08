@@ -25,7 +25,7 @@ pnpm --dir web check:arch    # 全部架构检查；make check 与 CI 也会运�
 | StripNotice      | `ui/strip-notice`      | 带可选操作和关闭入口的紧凑提示条   |
 | ResponsiveDialog | `ui/responsive-dialog` | 桌面弹窗、手机抽屉与处理中关闭保护 |
 | PickerField      | `ui/picker-field`      | 桌面浮层、手机原位展开的选择字段   |
-| InfoHint         | `ui/info-hint`         | 按需展开的帮助说明                 |
+| InfoHint         | `ui/info-hint`         | 按需展开的帮助说明（支持悬停打开与对话标签） |
 | AdvancedSection  | `ui/advanced-section`  | 带当前值摘要的折叠表单区           |
 | KeyValueSummary  | `ui/key-value-summary` | 标签与值对齐的摘要                 |
 
@@ -149,7 +149,8 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 | `Input`、`Label`    | `size="sm"`                                                 | 代码导航等紧凑面板                                                                                                                                                                              |
 | `NativeSelect`      | `size="sm"`                                                 | 原生下拉选择；手机保留系统选择器                                                                                                                                                                |
 | `Select`            | —                                                           | 需要跨平台一致样式、同时展示名称与命令或路径的下拉框；保留完整内容提示与键盘选择                                                                                                                |
-| `Tabs.List`         | `variant="line"`、`size="form"`、`animated`                 | 带关联面板的标签页统一使用 `line`，不使用填充胶囊样式的 `default`；`form` 用于表单中的分组切换；横向标签可用 `animated` 让下划线平滑移动                                                        |
+| `Tabs.List`         | `variant="line"`、`size="form"` / `"flush"`、`animated`     | 标签页统一使用 `line`；`form` 用于表单分组切换，`flush` 贴合标题栏高度；横向标签可用 `animated` 平滑移动下划线                                                                                 |
+| `Tabs.Item`         | —                                                           | 包裹 `Tabs.Trigger` 与相邻操作（如关闭按钮）的复合标签项，使激活态下划线横跨整个标签单元格                                                                                                      |
 | `SegmentedControl`  | `size` 选 `form` / `navigation` / `header`，`wrap`          | 基于 RadioGroup 的下划线分段控件，三个尺寸分别用于表单、侧栏筛选、标题行内的紧凑切换。窄屏可用 `wrap` 换行。                                                                                    |
 | `RadioGroup`        | —                                                           | 每个选项都带说明文字的单选（如新建会话的起始端）；传 `aria-label` 作为名称，边框标出当前项                                                                                                      |
 | `Checkbox`          | —                                                           | 复选框，配合 `Label` 使用                                                                                                                                                                       |

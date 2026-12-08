@@ -12,6 +12,7 @@
       size: {
         default: "group-data-horizontal/tabs:h-8",
         form: "group-data-horizontal/tabs:h-[calc(var(--control-default)+6px)]",
+        flush: "h-full py-0",
       },
     },
     defaultVariants: {

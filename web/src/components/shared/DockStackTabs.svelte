@@ -77,18 +77,22 @@
   onpointerdowncapture={() => (activationMode = "manual")}
   onkeydowncapture={() => (activationMode = "automatic")}
 >
-  <Tabs.Root {activationMode} value={id} onValueChange={switchTo}>
+  <Tabs.Root
+    {activationMode}
+    value={id}
+    onValueChange={switchTo}
+    class="h-full"
+  >
     <Tabs.List
       variant="line"
+      size="flush"
       aria-label={tabs.every((entry) => entry.onclose)
         ? m.s5_file_tabs()
         : m.dock_tabs()}
     >
       {#each tabs as tab, index (tab.id)}
         {@const Icon = tab.icon ?? IconLayout}
-        <div
-          class="stack-tab relative flex shrink-0 items-center self-stretch border-r first:border-l"
-        >
+        <Tabs.Item>
           <Tabs.Trigger
             value={tab.id}
             title={tab.tooltip ?? tab.title}
@@ -112,7 +116,7 @@
             onclick={() => closeTab(tab.id, index)}
             ><IconX aria-hidden="true" /></ListButton
           >
-        </div>
+        </Tabs.Item>
       {/each}
     </Tabs.List>
   </Tabs.Root>
@@ -125,29 +129,5 @@
     overflow-x: auto;
     max-inline-size: 100%;
     scrollbar-width: thin;
-  }
-  .stack-tabs :global([data-slot="tabs"]),
-  .stack-tabs :global([data-slot="tabs-list"]) {
-    block-size: 100%;
-  }
-  .stack-tabs :global([data-slot="tabs-list"]) {
-    padding-block: 0;
-  }
-  .stack-tabs :global([role="tab"]) {
-    max-inline-size: 12rem;
-    block-size: auto;
-  }
-  .stack-tab :global([role="tab"])::after {
-    content: none;
-  }
-  .stack-tab:has(> :global([aria-selected="true"]))::after {
-    position: absolute;
-    inset-inline: 0.25rem;
-    inset-block-end: 0;
-    block-size: 2px;
-    border-radius: var(--radius-sm);
-    background: var(--primary);
-    pointer-events: none;
-    content: "";
   }
 </style>
