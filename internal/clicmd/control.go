@@ -204,6 +204,12 @@ var rmCommand = &Command{
 			archived := info.State != "" && info.State != contract.SessionStateActive
 			if !*forget {
 				if archived {
+					if info.Archive != nil && info.Archive.ResumeOnOpen {
+						if err := client.Do(ctx, http.MethodDelete, "/api/sessions/"+url.PathEscape(id), nil, nil); err != nil {
+							return e.sessionFail(err)
+						}
+						return 0
+					}
 					_, _ = fmt.Fprintf(e.Stderr, "webmux: session %s is %s; delete its archive with webmux rm %s --forget\n", id, info.State, id)
 					return contract.ExitError
 				}

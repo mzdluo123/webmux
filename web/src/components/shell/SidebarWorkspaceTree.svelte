@@ -21,6 +21,7 @@
     onscope,
     resuming,
     onresume,
+    onarchive,
     onremove,
   }: {
     sessions: readonly SessionInfo[];
@@ -31,6 +32,7 @@
     onscope: (repositoryId: string, worktreeId?: string) => void;
     resuming: string;
     onresume: (record: ArchivedSession) => void;
+    onarchive?: (record: ArchivedSession) => void;
     onremove: (record: ArchivedSession) => void;
   } = $props();
   const workspace = featureContributions.entries.workspace;
@@ -92,5 +94,6 @@
     {records}
     {resuming}
     {onresume}
+    {onarchive}
     {onremove}
   />{/if}

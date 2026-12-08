@@ -21,6 +21,7 @@
   import HomeUpdateNotice from "../components/shared/HomeUpdateNotice.svelte";
   import { matchesSessionQuery } from "../domains/sessions/session-location";
   import { resumesOnOpen } from "../domains/sessions/archived";
+  import { archiveRecord } from "../features/history";
   import {
     resetBrowserChrome,
     setBrowserChrome,
@@ -144,7 +145,14 @@
         {/each}
       </Item.Group>
     {/if}
-    <DormantSessionLinks records={dormant} />
+    <DormantSessionLinks
+      records={dormant}
+      onarchive={async (id) => {
+        await archiveRecord(id);
+        shell.archiveSignal.emit(id);
+        await shell.archived?.refresh();
+      }}
+    />
     {#if shell.sessions.loading}
       <p role="status" class="text-sm text-muted-foreground">
         {m.s1_loading_sessions_list()}

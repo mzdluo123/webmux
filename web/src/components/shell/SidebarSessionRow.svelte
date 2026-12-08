@@ -25,6 +25,7 @@
     onopen,
     onrename,
     onclose,
+    onarchive,
     onremove,
     onmenuopen,
   }: {
@@ -38,6 +39,8 @@
     onopen: (session: SessionInfo) => void;
     onrename: (session: SessionInfo) => void;
     onclose: (session: SessionInfo) => void;
+    /** Only supplied for a session that resumes on open. */
+    onarchive?: () => void;
     /** Only supplied for a session that resumes on open. */
     onremove?: () => void;
     onmenuopen?: (open: boolean) => void;
@@ -107,7 +110,12 @@
   <SidebarSessionMenu
     label={pinned ? m.s1_pinned_prefix({ label: title }) : title}
     target={onremove
-      ? { kind: "archived", onresume: () => onopen(session), onremove }
+      ? {
+          kind: "archived",
+          onresume: () => onopen(session),
+          onarchive,
+          onremove,
+        }
       : { kind: "live", session, onrename, onclose }}
     {onmenuopen}
   />

@@ -14,6 +14,7 @@ export { createArchived } from "../../hooks/sessions/archived.svelte";
 export { recordTitle } from "../../domains/sessions/archived";
 export { connectorMissingText } from "../../domains/sessions/hybrid";
 export {
+  archiveRecord,
   removeRecord,
   resumeSession,
 } from "../../domains/sessions/recoverable";

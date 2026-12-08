@@ -114,6 +114,16 @@ export async function resumeSession(
   }
 }
 
+/** Archives a dormant (resume-on-open) session without resuming it. */
+export async function archiveRecord(id: string) {
+  try {
+    await api(`/sessions/${id}`, NoContentSchema, "DELETE");
+  } catch (err) {
+    if (err instanceof APIError && err.status === 404) return;
+    throw err;
+  }
+}
+
 /** Deletes an archived session's record and its temporary folder. */
 export async function removeRecord(id: string) {
   try {

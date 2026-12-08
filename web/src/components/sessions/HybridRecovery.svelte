@@ -3,7 +3,12 @@
   import { findShell } from "../../hooks/shared/shell.svelte";
   import { Button } from "$lib/components/ui/button";
   import { m } from "$lib/paraglide/messages.js";
-  import { resumeSession } from "../../domains/sessions/recoverable";
+  import {
+    archiveRecord,
+    resumeSession,
+  } from "../../domains/sessions/recoverable";
+  import { recordTitle, resumesOnOpen } from "../../domains/sessions/archived";
+  import { errorMessage } from "../../platform/error";
   import type { ArchivedSession, SessionInfo } from "../../contracts/schemas";
   import HybridRecordHints from "./HybridRecordHints.svelte";
   import HybridResumeActions from "./HybridResumeActions.svelte";
@@ -35,6 +40,22 @@
   function setBusy(active: boolean) {
     busy = active;
     onbusy(active);
+  }
+  async function archive() {
+    setBusy(true);
+    error = "";
+    try {
+      await archiveRecord(record.id);
+      void shell?.archived?.refresh();
+      leave();
+    } catch (err) {
+      error = m.s3_archive_failed({
+        title: recordTitle(record),
+        error: errorMessage(err),
+      });
+    } finally {
+      setBusy(false);
+    }
   }
   // A rebuilt worktree changes the repository's worktrees and the records,
   // whether or not the resume that follows succeeds; this page stays, so a
@@ -96,6 +117,14 @@
       onbusy={setBusy}
       onerror={(message) => (error = message)}
     />
+    {#if !resuming && resumesOnOpen(record)}
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        onclick={() => void archive()}>{m.s3_archive()}</Button
+      >
+    {/if}
     {#if !resuming}
       <Button variant="ghost" size="sm" onclick={leave}
         >{m.s3_back_to_list()}</Button

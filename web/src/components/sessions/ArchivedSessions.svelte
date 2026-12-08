@@ -116,7 +116,7 @@
   }
 </script>
 
-<DormantSessionLinks records={dormant} />
+<DormantSessionLinks records={dormant} onarchive={archive.archive} />
 
 <section
   class="min-w-0"

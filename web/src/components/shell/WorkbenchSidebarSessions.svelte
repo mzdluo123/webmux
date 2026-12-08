@@ -45,6 +45,7 @@
     onopen,
     onrename,
     onclose,
+    onarchive,
     onremove,
   }: {
     sessions: readonly SessionInfo[];
@@ -62,6 +63,7 @@
     onopen: (session: SessionInfo) => void;
     onrename: (session: SessionInfo) => void;
     onclose: (session: SessionInfo) => void;
+    onarchive?: (record: ArchivedSession) => void;
     onremove: (record: ArchivedSession) => void;
   } = $props();
 
@@ -264,6 +266,9 @@
               {onopen}
               {onrename}
               {onclose}
+              onarchive={record && onarchive
+                ? () => onarchive(record)
+                : undefined}
               onremove={record ? () => onremove(record) : undefined}
               onmenuopen={(open) => {
                 if (open) menuSessionId = session.id;

@@ -35,6 +35,8 @@ export interface ArchiveActions {
     view: SessionView,
     choice?: ResumeChoice,
   ) => Promise<ResumeOutcome>;
+  /** Moves a dormant (resume-on-open) session into the manual archive. */
+  archive?: (id: string) => Promise<unknown>;
   /** Deletes the record and its artifacts; the worktree is left alone. */
   remove: (id: string) => Promise<unknown>;
   /**
