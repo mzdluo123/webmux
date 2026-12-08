@@ -67,14 +67,23 @@ func (s *Service) Prepare(ctx context.Context, in sessioncreate.Input) (out sess
 				return out, err
 			}
 			request := CreateRequest{Path: plan.path, Mode: nw.Mode, Branch: plan.branch, Base: plan.base, UpstreamChoice: nw.UpstreamChoice, LatestUpstream: nw.LatestUpstream}
-			if _, err := s.checkCreationUpstream(ctx, nw.RepositoryID, request); err != nil {
-				return out, err
+			var check upstreamCheck
+			preflightErr := s.preflightCreateWorktree(ctx, nw.RepositoryID, request)
+			if preflightErr == nil {
+				var err error
+				check, err = s.checkCreationUpstream(ctx, nw.RepositoryID, request)
+				if err != nil {
+					return out, err
+				}
 			}
 			// Chat preflight must use an existing repository directory, not the future
 			// worktree. The created location replaces this directory after preflight.
 			out.Cwd = r.entry.AnchorPath
 			out.Create = func(ctx context.Context) (*sessioncreate.Location, error) {
-				tree, err := s.CreateWorktree(ctx, nw.RepositoryID, request)
+				if preflightErr != nil {
+					return nil, creationLocationError(preflightErr)
+				}
+				tree, err := s.createWorktreeWithCheck(ctx, nw.RepositoryID, request, check)
 				if err != nil {
 					return nil, creationLocationError(err)
 				}

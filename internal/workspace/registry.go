@@ -124,6 +124,7 @@ type Service struct {
 	associations          map[string]Association
 	upstreamConfirmations map[string]upstreamConfirmation
 	branchRefreshes       map[branchRefreshKey]*branchRefreshFlight
+	recentBranchRefreshes map[branchRefreshKey]recentBranchRefresh
 	// associationMu orders cache commits through their source publication.
 	// Capture reads only associationCacheMu, never registry or process state.
 	associationMu      sync.Mutex

@@ -736,3 +736,43 @@ test("leaving the form aborts the branch list reload after an upstream refresh",
   expect(signal?.aborted).toBe(true);
   reload.resolve(Response.json(branches));
 });
+
+test("flags an existing free branch and lets the user switch to existing mode", async () => {
+  serve();
+  await show();
+  const branchInput = page.getByLabelText("新分支名称");
+  await userEvent.clear(branchInput);
+  await userEvent.fill(branchInput, "wt/taken-branch");
+
+  await expect.element(branchInput).toHaveAttribute("aria-invalid", "true");
+  await expect.element(ready()).toHaveTextContent("not-ready");
+  await expect
+    .element(page.getByRole("alert"))
+    .toMatchTextContent(/本地分支已存在/);
+
+  await page.getByRole("button", { name: "改用已有分支" }).click();
+  await expect
+    .element(page.getByRole("radio", { name: "使用已有分支", exact: true }))
+    .toHaveAttribute("aria-checked", "true");
+  await expect
+    .element(page.getByRole("button", { name: "已有本地分支" }))
+    .toHaveTextContent("wt/taken-branch");
+  await expect.element(ready()).toHaveTextContent("ready");
+});
+
+test("flags an occupied branch without offering switch-to-existing", async () => {
+  serve();
+  await show();
+  const branchInput = page.getByLabelText("新分支名称");
+  await userEvent.clear(branchInput);
+  await userEvent.fill(branchInput, "feature/calm-river");
+
+  await expect.element(branchInput).toHaveAttribute("aria-invalid", "true");
+  await expect.element(ready()).toHaveTextContent("not-ready");
+  await expect
+    .element(page.getByRole("alert"))
+    .toMatchTextContent(/已被工作树占用/);
+  await expect
+    .element(page.getByRole("button", { name: "改用已有分支" }))
+    .not.toBeInTheDocument();
+});

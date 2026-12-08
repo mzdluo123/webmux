@@ -221,9 +221,16 @@ func (s *Service) checkCreationUpstream(ctx context.Context, repositoryID string
 			return check, nil
 		}
 	}
-	refreshed, err := s.RefreshBranchBase(ctx, repositoryID, before.branch)
-	if err != nil {
-		return check, err
+	var refreshed BranchBaseRefresh
+	reused := false
+	if req.UpstreamChoice == nil && !req.LatestUpstream {
+		refreshed, reused = s.reusableBranchRefresh(ctx, r, before)
+	}
+	if !reused {
+		refreshed, err = s.refreshBranchBase(ctx, repositoryID, before.branch, false)
+		if err != nil {
+			return check, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return check, err
