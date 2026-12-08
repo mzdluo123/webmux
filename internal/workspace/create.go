@@ -112,7 +112,7 @@ func (s *Service) validateCreateLocal(ctx context.Context, r *repositoryState, r
 		if exists {
 			return "", false, problemf(ErrConflict, "分支已存在，请选择已有本地分支模式")
 		}
-		if req.Base == "" || strings.HasPrefix(req.Base, "-") || strings.ContainsRune(req.Base, '\x00') {
+		if strings.HasPrefix(req.Base, "-") || strings.ContainsRune(req.Base, '\x00') {
 			return "", false, problemf(ErrInvalid, "请选择明确的本地提交基线")
 		}
 	default:
