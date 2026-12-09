@@ -23,9 +23,11 @@ export const deviceScopedKeys: ReadonlySet<string> = new Set([
   "keyboardSizeHold",
   "bottomToolbar",
   "voiceInput",
+  "push.subscriptionId",
 ]);
 
 let currentHostId: string | null = null;
+let currentInheritAuth = false;
 const hostListeners = new Set<(hostId: string | null) => void>();
 
 /** Validates a non-default host identifier so keys never collide with flat names. */
@@ -41,11 +43,25 @@ export function activeHostId(): string | null {
   return currentHostId;
 }
 
+/**
+ * Reports whether the active host is aggregated under the primary entry origin
+ * and therefore reuses the primary instance's authentication credentials.
+ */
+export function activeHostInheritsAuth(): boolean {
+  return currentHostId !== null && currentInheritAuth;
+}
+
 /** Sets the active host namespace (or null for default same-origin mode). */
-export function setActiveHostId(hostId: string | null): void {
+export function setActiveHostId(
+  hostId: string | null,
+  options: { inheritAuth?: boolean } = {},
+): void {
   const normalized = hostId === null ? null : validateHostId(hostId);
-  if (normalized === currentHostId) return;
+  const nextInherit = normalized !== null && Boolean(options.inheritAuth);
+  if (normalized === currentHostId && nextInherit === currentInheritAuth)
+    return;
   currentHostId = normalized;
+  currentInheritAuth = nextInherit;
   for (const listener of hostListeners) listener(currentHostId);
 }
 
@@ -97,6 +113,28 @@ export const stored = (key: string, fallback = ""): string => {
     return fallback;
   }
 };
+
+/** Reads a setting from the root (primary entry) namespace regardless of activeHostId. */
+export const storedRoot = (key: string, fallback = ""): string => {
+  try {
+    return TextSettingSchema.parse(
+      localStorage.getItem(resolveStorageKey(key, null)) ?? fallback,
+    );
+  } catch {
+    return fallback;
+  }
+};
+
+/** Writes a setting to the root (primary entry) namespace regardless of activeHostId. */
+export function storeRoot(key: string, value: string | null): void {
+  const storageKey = resolveStorageKey(key, null);
+  try {
+    if (value === null) localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, value);
+  } catch {
+    /* private-mode storage is optional */
+  }
+}
 
 /** Writes a local setting, or removes its key when the value is null. */
 export function store(key: string, value: string | null): void {

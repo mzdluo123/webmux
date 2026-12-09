@@ -1,4 +1,5 @@
 import { matchRoute } from "./route";
+import { stripHostPrefix } from "../../platform/host-path";
 
 // Keep this allowlist aligned with the host's authReturnTo contract.
 const gitQueryKeys: Record<string, true> = {
@@ -34,9 +35,10 @@ export function relayLoginHref(relative: string) {
   ) {
     const url = new URL(relative, "https://webmux.invalid");
     const route = matchRoute(url.pathname);
+    const inner = stripHostPrefix(url.pathname);
     if (
-      (url.pathname === "/" ||
-        url.pathname === "/app" ||
+      (inner === "/" ||
+        inner === "/app" ||
         (route.name !== "sessions" && route.name !== "forward-auth")) &&
       url.pathname === relative.split(/[?#]/, 1)[0]
     ) {

@@ -72,11 +72,13 @@ vi.mock("../src/platform/p2p-transport", () => ({
 }));
 vi.mock("../src/platform/storage", () => ({
   onActiveHostChange: () => () => {},
+  activeHostInheritsAuth: () => false,
 }));
 vi.mock("../src/platform/relay-auth", () => ({
   relayOwnerAuthenticated: () => mocks.owner,
 }));
 vi.mock("../src/platform/transport", () => ({
+  activeBasePath: () => "",
   defaultBrowserTransport: () => ({ path: "wss" }),
   setClientTransport: mocks.setTransport,
 }));

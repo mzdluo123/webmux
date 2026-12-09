@@ -25,7 +25,8 @@ import {
 import { ErrorSchema } from "../contracts/schemas";
 import { APIError, store } from "./api";
 import { authenticationHeaders } from "./relay-auth";
-import { currentTransport } from "./transport";
+import { activeHostInheritsAuth, storeRoot } from "./storage";
+import { currentTransport, primaryBrowserTransport } from "./transport";
 import {
   createPasskey,
   defaultDeviceLabel,
@@ -44,6 +45,11 @@ export function consumeAuthFragment(prefix: "#setup=" | "#code="): string {
   } catch {
     return "";
   }
+}
+
+function storeAuthKey(key: string, value: string | null): void {
+  if (activeHostInheritsAuth()) storeRoot(key, value);
+  else store(key, value);
 }
 
 async function authRequest<T extends z.ZodType>(
@@ -66,7 +72,10 @@ async function authRequest<T extends z.ZodType>(
   if (options.stepUpToken) {
     headers["X-WebMux-Step-Up"] = options.stepUpToken;
   }
-  const response = await currentTransport().fetch(path, {
+  const transport = activeHostInheritsAuth()
+    ? primaryBrowserTransport()
+    : currentTransport();
+  const response = await transport.fetch(path, {
     method: options.method ?? "GET",
     signal: options.signal,
     headers,
@@ -161,7 +170,7 @@ export async function registerFirstPasskey(
       ),
     },
   );
-  store("token", result.sessionToken);
+  storeAuthKey("token", result.sessionToken);
   return result;
 }
 
@@ -194,7 +203,7 @@ export async function loginWithPasskey(): Promise<AuthLoginResponse> {
       },
     },
   );
-  store("token", result.sessionToken);
+  storeAuthKey("token", result.sessionToken);
   return result;
 }
 
@@ -221,7 +230,7 @@ export async function pairDeviceWithPasskey(
       ),
     },
   );
-  store("token", result.sessionToken);
+  storeAuthKey("token", result.sessionToken);
   return result;
 }
 
@@ -232,7 +241,7 @@ export async function loginWithRecoveryCode(
     method: "POST",
     body: { code, deviceName: defaultDeviceLabel() },
   });
-  store("token", result.sessionToken);
+  storeAuthKey("token", result.sessionToken);
   return result;
 }
 
@@ -282,8 +291,8 @@ export async function logoutCurrentSession(): Promise<void> {
     });
   } finally {
     clearCachedStepUp();
-    store("token", null);
-    store("connected", null);
+    storeAuthKey("token", null);
+    storeAuthKey("connected", null);
     window.dispatchEvent(new Event("webmux:auth"));
   }
 }

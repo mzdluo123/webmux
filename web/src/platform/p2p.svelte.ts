@@ -25,7 +25,11 @@ import { createP2PTransport } from "./p2p-transport";
 import { P2PStatusSchema, type P2PStatus } from "../contracts/schemas";
 import { onActiveHostChange } from "./storage";
 import { relayOwnerAuthenticated } from "./relay-auth";
-import { defaultBrowserTransport, setClientTransport } from "./transport";
+import {
+  activeBasePath,
+  defaultBrowserTransport,
+  setClientTransport,
+} from "./transport";
 import { handoffLiveSockets } from "./ws";
 import { observeManagedStreams } from "./ws-registry";
 
@@ -168,6 +172,12 @@ async function probeDirectPeer(epoch: number, signal: AbortSignal) {
   if (epoch !== activeEpoch) return;
   if (typeof RTCPeerConnection === "undefined") {
     p2pState.phase = "unsupported";
+    return;
+  }
+  // Same-origin proxied local hosts (e.g. /hosts/wsl) ride the primary entry
+  // connection rather than negotiating a separate direct WebRTC peer.
+  if (activeBasePath() !== "") {
+    p2pState.phase = "skipped_local";
     return;
   }
   const status = await api("/p2p", P2PStatusSchema);

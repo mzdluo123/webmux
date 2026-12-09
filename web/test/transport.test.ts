@@ -11,6 +11,7 @@ import {
   APIError,
   api,
   apiBlob,
+  primaryApi,
   store,
   uploadFile,
   uploadForm,
@@ -21,6 +22,7 @@ import {
   SOCKET_CONNECTING,
   SOCKET_OPEN,
   TransportUploadError,
+  activeBasePath,
   createHttpTransport,
   currentTransport,
   hostOrigin,
@@ -270,9 +272,23 @@ describe("ClientTransport & host base URL abstraction", () => {
       token: "t",
       compress: true,
     });
-    expect(MockWebSocket.instances[2]?.url).toBe(
-      "ws://100.64.0.2:7681/sub/ws/sessions?compress=1",
+    // Relative same-origin aggregated host prefix (/hosts/wsl) resolves cleanly,
+    // keeps primaryApi pinned to root, and preserves the prefix in hostOrigin().
+    setHostBaseUrl("/hosts/wsl");
+    setActiveHostId("wsl", { inheritAuth: true });
+    expect(activeBasePath()).toBe("/hosts/wsl");
+    expect(hostOrigin()).toBe("http://127.0.0.1:7681/hosts/wsl");
+    await api("/ping", z.object({ ok: z.boolean() }));
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://127.0.0.1:7681/hosts/wsl/api/ping",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer local-tok",
+        }),
+      }),
     );
+    await primaryApi("/hosts", z.object({ ok: z.boolean() }));
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/hosts", expect.anything());
   });
 
   it("uses owner CSRF rather than an empty Bearer token for baseline uploads", async () => {

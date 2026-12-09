@@ -13,6 +13,7 @@ import {
 import { createRelayAuthRecovery } from "../src/hooks/shared/relay-auth-recovery";
 import { prepareHostAuthentication } from "../src/hooks/shared/host-authentication";
 import { relayLoginHref } from "../src/hooks/shared/relay-login";
+import { setHostBaseUrl } from "../src/platform/transport";
 
 const authenticated = () => ({
   authenticated: true,
@@ -44,6 +45,7 @@ afterEach(() => {
   stop?.();
   stop = undefined;
   resetRelayAuth();
+  setHostBaseUrl(null);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -256,6 +258,9 @@ test.each([
   ["/s/aaaaaaaa#token=private", "/s/aaaaaaaa"],
   ["/settings/relay?token=private#section", "/settings/relay"],
   ["/app?token=private#section", "/app"],
+  ["/h/wsl", "/h/wsl"],
+  ["/h/wsl/s/aaaaaaaa?message=m1#history", "/h/wsl/s/aaaaaaaa"],
+  ["/h/wsl/git/repo?view=log&token=private", "/h/wsl/git/repo?view=log"],
   ["/forward-auth?next=/forward/8080/", "/"],
   [
     "/git/repo/worktrees/work?view=log&scope=branch&branch=topic%2Fbranch&commit=abcd&q=term&author=alice&since=2026-01-01&until=2026-02-01&path=src%2Fmain.ts&returnSession=aaaaaaaa#history",
@@ -302,4 +307,20 @@ test("a late pre-recovery auth failure cannot suspend the recovered session agai
   await expect(request).rejects.toMatchObject({ status: 503 });
   expect(relayAuthStatus().authenticated).toBe(true);
   expect(controller.onRecovered).not.toHaveBeenCalled();
+});
+
+test("relay auth recovery probes primary origin even while a remote host is active", async () => {
+  setHostBaseUrl("/hosts/wsl");
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(authenticated()));
+  vi.stubGlobal("fetch", fetcher);
+  const controller = recovery();
+  controller.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetcher).toHaveBeenCalledWith(
+    "/api/relay/auth/session",
+    expect.any(Object),
+  );
+  expect(controller.onRecovered).toHaveBeenCalledOnce();
 });

@@ -89,7 +89,14 @@ interface ParsedBaseUrl {
 }
 
 function parseBaseUrl(raw: string): ParsedBaseUrl {
-  const url = new URL(raw);
+  const isRelativePath = raw.startsWith("/") && !raw.startsWith("//");
+  const fallbackOrigin =
+    typeof location !== "undefined" &&
+    location.origin &&
+    location.origin !== "null"
+      ? location.origin
+      : "http://localhost";
+  const url = isRelativePath ? new URL(raw, fallbackOrigin) : new URL(raw);
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error(`Unsupported host base URL protocol "${url.protocol}"`);
   }
@@ -110,9 +117,11 @@ let configuredBase: ParsedBaseUrl | null = null;
 /** Creates a browser HTTP + XHR + WebSocket transport for a given base URL (or same-origin when null). */
 export function createHttpTransport(
   baseUrl: string | null = null,
+  options: { ignoreConfiguredBase?: boolean } = {},
 ): ClientTransport {
   const fixed = baseUrl === null ? null : parseBaseUrl(baseUrl);
-  const resolveBase = () => fixed ?? configuredBase;
+  const resolveBase = () =>
+    options.ignoreConfiguredBase ? fixed : (fixed ?? configuredBase);
   const apiUrl = (path: string) => {
     const base = resolveBase();
     return base ? `${base.origin}/api${path}` : `/api${path}`;
@@ -245,7 +254,15 @@ function adaptWebSocket(
 }
 
 const defaultTransport = createHttpTransport();
+const primaryTransport = createHttpTransport(null, {
+  ignoreConfiguredBase: true,
+});
 let activeTransport: ClientTransport = defaultTransport;
+
+/** Returns the browser transport pinned to the primary entry origin (ignoring active host basePath). */
+export function primaryBrowserTransport(): ClientTransport {
+  return primaryTransport;
+}
 
 /** Returns the default browser HTTP + WebSocket transport. */
 export function defaultBrowserTransport(): ClientTransport {
@@ -265,6 +282,11 @@ export function setClientTransport(transport: ClientTransport | null): void {
 /** Configures the default HTTP/WebSocket transport's target host base URL (or null for same-origin). */
 export function setHostBaseUrl(baseUrl: string | null): void {
   configuredBase = baseUrl === null ? null : parseBaseUrl(baseUrl);
+}
+
+/** Returns the configured host base path prefix (e.g. `"/hosts/wsl"`), or `""` for the primary host. */
+export function activeBasePath(): string {
+  return configuredBase?.basePath ?? "";
 }
 
 /** Returns the active host's origin URL for shareable host links. */
