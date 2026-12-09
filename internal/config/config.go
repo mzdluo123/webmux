@@ -40,6 +40,7 @@ type Config struct {
 	Relay            RelayConfig       `toml:"relay"`
 	MCP              MCPConfig         `toml:"mcp"`
 	Perf             PerfConfig        `toml:"perf"`
+	Hosts            []HostConfig      `toml:"hosts"`
 	// Features is programmatic-only: configuration files always enable all
 	// built-in features, while tests retain isolated feature selection.
 	Features FeatureConfig `toml:"-" json:"-"`
@@ -395,6 +396,9 @@ func (c *Config) Validate() error {
 	}
 	c.Relay = relayConfig
 	if err := c.Perf.validate(); err != nil {
+		return err
+	}
+	if err := validateHosts(c.Hosts); err != nil {
 		return err
 	}
 	return c.Push.validate()
