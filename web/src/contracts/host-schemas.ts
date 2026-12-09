@@ -11,6 +11,7 @@ const HostSummarySchema = z.object({
   online: z.boolean(),
   sessionCount: z.number().int().nonnegative(),
   attentionCount: z.number().int().nonnegative(),
+  capabilities: z.array(z.string()).optional(),
   error: z.string().optional(),
 });
 export type HostSummary = z.infer<typeof HostSummarySchema>;

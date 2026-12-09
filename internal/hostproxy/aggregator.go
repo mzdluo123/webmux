@@ -39,6 +39,7 @@ type Options struct {
 	Manager       *session.Manager
 	Public        *transport.PublicOrigins
 	Forward       *forward.Service
+	Capabilities  func() contract.Capabilities
 	AuthRequired  func() bool
 	OnAlert       func(push.Alert)
 	Log           *slog.Logger
@@ -125,6 +126,10 @@ func New(opts Options) *Aggregator {
 	}
 
 	localSessions, localAttention := localCounts(opts.Manager)
+	var localCaps []string
+	if opts.Capabilities != nil {
+		localCaps = enabledFeatureIDs(opts.Capabilities())
+	}
 	a.summaries[localID] = contract.HostSummary{
 		ID:             localID,
 		Name:           localName,
@@ -134,6 +139,7 @@ func New(opts Options) *Aggregator {
 		Online:         true,
 		SessionCount:   localSessions,
 		AttentionCount: localAttention,
+		Capabilities:   localCaps,
 	}
 
 	for _, hc := range opts.Config.Hosts {
@@ -226,7 +232,7 @@ func (a *Aggregator) snapshotLocked() []contract.HostSummary {
 	hosts := make([]contract.HostSummary, 0, len(a.order))
 	for _, id := range a.order {
 		if summary, ok := a.summaries[id]; ok {
-			hosts = append(hosts, summary)
+			hosts = append(hosts, cloneHostSummary(summary))
 		}
 	}
 	return hosts
@@ -290,14 +296,14 @@ func (a *Aggregator) updateSummary(id string, mutate func(*contract.HostSummary)
 		a.mu.Unlock()
 		return
 	}
-	next := current
+	next := cloneHostSummary(current)
 	mutate(&next)
-	if next == current {
+	if hostSummaryEqual(next, current) {
 		a.mu.Unlock()
 		return
 	}
-	a.summaries[id] = next
-	copyHost := next
+	a.summaries[id] = cloneHostSummary(next)
+	copyHost := cloneHostSummary(next)
 	event := contract.HostStreamEvent{Type: "updated", Host: &copyHost}
 	for sub := range a.subscribers {
 		if sub.failed {

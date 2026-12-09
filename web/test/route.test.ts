@@ -8,6 +8,7 @@ import {
   routeFeature,
 } from "../src/hooks/shared/route";
 import { hostRoutePath, parseHostPath } from "../src/platform/host-path";
+import { HostListResponseSchema } from "../src/contracts/schemas";
 
 describe("route matching", () => {
   test("keeps terminal routes core and assigns optional deep links locally", () => {
@@ -131,6 +132,26 @@ describe("route matching", () => {
       hostRoutePath("/forward-auth?next=%2Fforward%2F5173%2F", "wsl"),
     ).toBe("/forward-auth?next=%2Fforward%2F5173%2F");
     expect(hostRoutePath("/settings/relay", "wsl")).toBe("/settings/relay");
+    const parsedCatalog = HostListResponseSchema.parse({
+      localId: "local",
+      hosts: [
+        {
+          id: "local",
+          name: "Windows",
+          platform: "windows",
+          baseUrl: "",
+          local: true,
+          online: true,
+          sessionCount: 1,
+          attentionCount: 0,
+          capabilities: ["forward", "workspace"],
+        },
+      ],
+    });
+    expect(parsedCatalog.hosts[0]?.capabilities).toEqual([
+      "forward",
+      "workspace",
+    ]);
   });
 });
 
