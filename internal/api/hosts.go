@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/rainchan/webmux/internal/config"
@@ -35,6 +36,15 @@ func (s *Server) hostsSnapshot() contract.HostListResponse {
 			attention++
 		}
 	}
+	caps := s.capabilitySnapshot()
+	featureIDs := make([]string, 0, len(caps.Features))
+	for _, f := range caps.Features {
+		if f.Enabled && (f.Status == "" || f.Status == "ready") && f.ID != "" {
+			featureIDs = append(featureIDs, f.ID)
+		}
+	}
+	slices.Sort(featureIDs)
+	featureIDs = slices.Compact(featureIDs)
 	return contract.HostListResponse{
 		LocalID: config.LocalHostID,
 		Hosts: []contract.HostSummary{{
@@ -46,6 +56,7 @@ func (s *Server) hostsSnapshot() contract.HostListResponse {
 			Online:         true,
 			SessionCount:   len(sessions),
 			AttentionCount: attention,
+			Capabilities:   featureIDs,
 		}},
 	}
 }

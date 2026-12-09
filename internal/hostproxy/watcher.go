@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"time"
 
@@ -107,6 +108,7 @@ func (a *Aggregator) watchRemote(rh *remoteHost) {
 			s.Online = false
 			s.SessionCount = 0
 			s.AttentionCount = 0
+			s.Capabilities = nil
 			s.Error = msg
 		})
 		timer := time.NewTimer(backoff)
@@ -152,6 +154,8 @@ func (a *Aggregator) streamRemoteOnce(rh *remoteHost, tracker *remoteAlertTracke
 	defer func() { _ = conn.CloseNow() }()
 	conn.SetReadLimit(4 << 20)
 
+	remoteCaps := a.fetchRemoteCapabilities(a.ctx, rh)
+
 	sessions := make(map[string]contract.SessionInfo)
 	publish := func() {
 		total, attention := countRemoteSessions(sessions)
@@ -159,6 +163,7 @@ func (a *Aggregator) streamRemoteOnce(rh *remoteHost, tracker *remoteAlertTracke
 			s.Online = true
 			s.SessionCount = total
 			s.AttentionCount = attention
+			s.Capabilities = remoteCaps
 			s.Error = ""
 		})
 	}
@@ -227,4 +232,37 @@ func wsProtocols(token string) []string {
 		return []string{"webmux"}
 	}
 	return []string{"webmux", "webmux.token." + base64.RawURLEncoding.EncodeToString([]byte(token))}
+}
+
+func (a *Aggregator) fetchRemoteCapabilities(ctx context.Context, rh *remoteHost) []string {
+	if rh.client == nil {
+		return nil
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	targetOrigin := rh.target.Scheme + "://" + rh.target.Host
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetOrigin+"/api/capabilities", nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Origin", targetOrigin)
+	if rh.cfg.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+rh.cfg.Token)
+	}
+	resp, err := rh.client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+	}()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var caps contract.Capabilities
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&caps); err != nil {
+		return nil
+	}
+	return enabledFeatureIDs(caps)
 }

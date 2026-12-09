@@ -222,6 +222,7 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 		Manager:      m,
 		Public:       public,
 		Forward:      features.forward,
+		Capabilities: deps.Capabilities,
 		AuthRequired: func() bool { return authSvc.State() != auth.StateDisabled },
 		OnAlert: func(alert push.Alert) {
 			if features.push != nil {

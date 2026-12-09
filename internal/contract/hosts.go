@@ -13,15 +13,16 @@ func ValidHostID(id string) bool {
 // HostSummary describes one host served or aggregated by the primary WebMux
 // entry point. Credentials and internal upstream URLs never appear here.
 type HostSummary struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Platform       string `json:"platform"`
-	BaseURL        string `json:"baseUrl"`
-	Local          bool   `json:"local"`
-	Online         bool   `json:"online"`
-	SessionCount   int    `json:"sessionCount"`
-	AttentionCount int    `json:"attentionCount"`
-	Error          string `json:"error,omitempty"`
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Platform       string   `json:"platform"`
+	BaseURL        string   `json:"baseUrl"`
+	Local          bool     `json:"local"`
+	Online         bool     `json:"online"`
+	SessionCount   int      `json:"sessionCount"`
+	AttentionCount int      `json:"attentionCount"`
+	Capabilities   []string `json:"capabilities,omitempty"`
+	Error          string   `json:"error,omitempty"`
 }
 
 // HostListResponse is the response body of GET /api/hosts.

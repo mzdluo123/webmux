@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/rainchan/webmux/internal/contract"
 )
 
 func newLoopbackClient() *http.Client {
@@ -112,4 +114,35 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+func cloneHostSummary(s contract.HostSummary) contract.HostSummary {
+	if len(s.Capabilities) > 0 {
+		s.Capabilities = slices.Clone(s.Capabilities)
+	}
+	return s
+}
+
+func hostSummaryEqual(a, b contract.HostSummary) bool {
+	return a.ID == b.ID &&
+		a.Name == b.Name &&
+		a.Platform == b.Platform &&
+		a.BaseURL == b.BaseURL &&
+		a.Local == b.Local &&
+		a.Online == b.Online &&
+		a.SessionCount == b.SessionCount &&
+		a.AttentionCount == b.AttentionCount &&
+		a.Error == b.Error &&
+		slices.Equal(a.Capabilities, b.Capabilities)
+}
+
+func enabledFeatureIDs(caps contract.Capabilities) []string {
+	ids := make([]string, 0, len(caps.Features))
+	for _, f := range caps.Features {
+		if f.Enabled && (f.Status == "" || f.Status == "ready") && f.ID != "" {
+			ids = append(ids, f.ID)
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
