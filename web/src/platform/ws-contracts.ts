@@ -51,4 +51,6 @@ export interface ConnectOptions {
   resume?: (send: SocketConnection["send"]) => boolean;
   // Terminal consumers validate against their current rendered recovery point.
   canHandoff?: (position: StreamPosition) => boolean;
+  // Pin this stream to the primary entry origin, ignoring active host basePath.
+  primary?: boolean;
 }

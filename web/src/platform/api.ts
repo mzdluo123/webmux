@@ -5,7 +5,6 @@ import {
   ArtifactsFolderSchema,
   BranchesSchema,
   CommitsSchema,
-  ErrorSchema,
   FetchRemotesRequestSchema,
   FetchRemotesResponseSchema,
   ForwardRequestSchema,
@@ -31,34 +30,21 @@ import {
 import {
   authenticationHeaders,
   authenticationToken,
-  clearRelayAuth,
-  relayAuthStatus,
   relayAuthRevision,
 } from "./relay-auth";
-import { RelayAuthReasonSchema } from "../contracts/relay-schemas";
-import { store, stored } from "./storage";
+import { activeHostInheritsAuth, store, stored, storeRoot } from "./storage";
 import { currentTransport, TransportUploadError } from "./transport";
-import { recordApiTiming } from "./perf";
+import { hostRoutePath } from "./host-path";
+import {
+  APIError,
+  primaryApi,
+  requestWithTransport,
+  responseError,
+} from "./primary-api";
 import { ensureReadableFile } from "./upload-entries";
 import { resolveWorktreeUpstream } from "./worktree-upstream";
 
-export { store, stored };
-
-export class APIError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    // Machine-readable cause some endpoints add, such as push 409 reasons.
-    public reason?: string,
-    // Emergency tunnel shutdown can succeed even when its disk write fails.
-    public notPersisted?: boolean,
-    // The parsed error body, for endpoints whose 409 carries choices (such
-    // as hybrid recovery candidates); validate it before use.
-    public body?: unknown,
-  ) {
-    super(message);
-  }
-}
+export { APIError, primaryApi, store, stored };
 const tokenFragment = "#token=";
 
 // Adopts a `#token=` link: fragments never reach the server, and the token is
@@ -75,71 +61,17 @@ export function consumeTokenFragment(): boolean {
     return false;
   }
   if (!token) return false;
-  store("token", token);
+  if (activeHostInheritsAuth()) storeRoot("token", token);
+  else store("token", token);
   return true;
 }
-function responseError(
-  status: number,
-  body: unknown,
-  fallback: string,
-  authRevision: number,
-) {
-  const detail = ErrorSchema.safeParse(body);
-  const relay = z
-    .object({ relay: z.literal(true), reason: RelayAuthReasonSchema })
-    .safeParse(body);
-  if (
-    authRevision === relayAuthRevision() &&
-    (status === 401 || (status === 503 && relay.success))
-  ) {
-    const auth = relayAuthStatus();
-    if (auth.relay && (auth.authenticated || auth.reason === "reconnecting"))
-      clearRelayAuth(relay.success ? relay.data.reason : "reconnecting");
-    window.dispatchEvent(new Event("webmux:auth"));
-  }
-  return detail.success
-    ? new APIError(
-        status,
-        detail.data.error,
-        detail.data.reason,
-        detail.data.notPersisted,
-        body,
-      )
-    : new APIError(status, fallback, undefined, undefined, body);
-}
-
 async function request(
   path: string,
   method = "GET",
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<Response> {
-  const authRevision = relayAuthRevision();
-  const started = performance.now();
-  const response = await currentTransport().fetch(path, {
-    method,
-    signal,
-    headers: {
-      ...authenticationHeaders(),
-      "Content-Type": "application/json",
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  recordApiTiming(
-    method,
-    path,
-    performance.now() - started,
-    response.status,
-    response.headers.get("Server-Timing"),
-  );
-  if (!response.ok)
-    throw responseError(
-      response.status,
-      await response.json().catch(() => null),
-      response.statusText,
-      authRevision,
-    );
-  return response;
+  return requestWithTransport(currentTransport(), path, method, body, signal);
 }
 export async function api<T extends z.ZodType>(
   path: string,
@@ -371,11 +303,16 @@ export function fetchRepositoryRemotes(
   );
 }
 export function navigate(path: string) {
+  history.pushState(null, "", hostRoutePath(path));
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+/** Navigates directly to an exact path without applying the active host prefix. */
+export function navigateRaw(path: string) {
   history.pushState(null, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 export function replacePath(path: string) {
-  history.replaceState(history.state, "", path);
+  history.replaceState(history.state, "", hostRoutePath(path));
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 // An agent-reported signal is more specific than the heuristic status label.
@@ -493,6 +430,8 @@ export function deleteForward(port: number) {
 }
 // A one-time code (60 s) the `/forward-auth` page exchanges for the gateway
 // cookie through a top-level form POST, so it never appears in a URL.
+// Always minted on the primary entry instance so same-origin aggregated hosts
+// share the primary gateway credential store.
 export function forwardTicket() {
-  return api("/forwards/tickets", ForwardTicketSchema, "POST");
+  return primaryApi("/forwards/tickets", ForwardTicketSchema, "POST");
 }

@@ -1,4 +1,4 @@
-import { api } from "../../platform/api";
+import { api, primaryApi } from "../../platform/api";
 import { HealthSchema } from "../../contracts/schemas";
 import { RelayAuthSessionSchema } from "../../contracts/relay-schemas";
 import {
@@ -7,6 +7,7 @@ import {
   relayAuthStatus,
   relayAuthRevision,
 } from "../../platform/relay-auth";
+import { activeHostInheritsAuth } from "../../platform/storage";
 
 /** Restores owner authorization before probing the host; explicit Token login wins. */
 export async function prepareHostAuthentication(
@@ -18,9 +19,10 @@ export async function prepareHostAuthentication(
   const restoreOwner = !preferToken && location.protocol === "https:";
   if (!restoreOwner) resetRelayAuth();
   const authRevision = relayAuthRevision();
+  const authApi = activeHostInheritsAuth() ? primaryApi : api;
   if (restoreOwner) {
     try {
-      const session = await api(
+      const session = await authApi(
         "/relay/auth/session",
         RelayAuthSessionSchema,
         "GET",
@@ -38,6 +40,6 @@ export async function prepareHostAuthentication(
     }
   }
   onHealthProbeStart?.();
-  await api("/health", HealthSchema, "GET", undefined, signal);
+  await authApi("/health", HealthSchema, "GET", undefined, signal);
   return true;
 }

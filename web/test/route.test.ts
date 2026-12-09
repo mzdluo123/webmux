@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
   buildGitRouteHref,
+  forwardAuthAction,
   forwardAuthNext,
   matchRoute,
   parseGitRouteQuery,
   routeFeature,
 } from "../src/hooks/shared/route";
+import { hostRoutePath, parseHostPath } from "../src/platform/host-path";
 
 describe("route matching", () => {
   test("keeps terminal routes core and assigns optional deep links locally", () => {
@@ -98,6 +100,38 @@ describe("route matching", () => {
     expect(matchRoute("/git/repo_01/worktrees/")).toEqual({ name: "sessions" });
     expect(matchRoute("/git/../etc")).toEqual({ name: "sessions" });
   });
+
+  test("matches routes under /h/<hostId>/... prefixes", () => {
+    expect(parseHostPath("/h/wsl")).toEqual({ hostId: "wsl", innerPath: "/" });
+    expect(parseHostPath("/h/wsl/s/abcdefgh")).toEqual({
+      hostId: "wsl",
+      innerPath: "/s/abcdefgh",
+    });
+    expect(parseHostPath("/s/abcdefgh")).toEqual({
+      hostId: null,
+      innerPath: "/s/abcdefgh",
+    });
+    expect(matchRoute("/h/wsl")).toEqual({ name: "sessions" });
+    expect(matchRoute("/h/wsl/s/abcdefgh")).toEqual({
+      name: "terminal",
+      id: "abcdefgh",
+    });
+    expect(matchRoute("/h/wsl/settings")).toEqual({ name: "settings" });
+    expect(matchRoute("/h/wsl/git/repo_01")).toEqual({
+      name: "git",
+      repositoryId: "repo_01",
+    });
+    expect(hostRoutePath("/", null)).toBe("/");
+    expect(hostRoutePath("/", "wsl")).toBe("/h/wsl");
+    expect(hostRoutePath("/s/abcdefgh?x=1", "wsl")).toBe(
+      "/h/wsl/s/abcdefgh?x=1",
+    );
+    expect(hostRoutePath("/code/abcdefgh", "wsl")).toBe("/h/wsl/code/abcdefgh");
+    expect(
+      hostRoutePath("/forward-auth?next=%2Fforward%2F5173%2F", "wsl"),
+    ).toBe("/forward-auth?next=%2Fforward%2F5173%2F");
+    expect(hostRoutePath("/settings/relay", "wsl")).toBe("/settings/relay");
+  });
 });
 
 describe("git workbench query contract", () => {
@@ -151,7 +185,7 @@ describe("git workbench query contract", () => {
 });
 
 describe("forward authentication return address", () => {
-  test("accepts gateway paths with their query", () => {
+  test("accepts gateway paths with their query including remote host prefixes", () => {
     expect(forwardAuthNext("?next=%2Fforward%2F5173%2F")).toBe(
       "/forward/5173/",
     );
@@ -160,6 +194,15 @@ describe("forward authentication return address", () => {
         `?next=${encodeURIComponent("/forward/5173/app?page=2&q=a b")}`,
       ),
     ).toBe("/forward/5173/app?page=2&q=a b");
+    expect(
+      forwardAuthNext(
+        `?next=${encodeURIComponent("/hosts/wsl/forward/5173/app?page=2")}`,
+      ),
+    ).toBe("/hosts/wsl/forward/5173/app?page=2");
+    expect(forwardAuthAction("/forward/5173/")).toBe("/forward/_auth");
+    expect(forwardAuthAction("/hosts/wsl/forward/5173/")).toBe(
+      "/hosts/wsl/forward/_auth",
+    );
   });
 
   test("rejects anything that could leave the gateway", () => {

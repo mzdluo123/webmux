@@ -1,4 +1,4 @@
-import { api } from "../../platform/api";
+import { primaryApi } from "../../platform/api";
 import { RelayAuthSessionSchema } from "../../contracts/relay-schemas";
 import {
   applyRelayAuth,
@@ -41,7 +41,7 @@ export function createRelayAuthRecovery(options: {
     timeout = setTimeout(() => controller.abort(), probeTimeout);
     const revision = relayAuthRevision();
     try {
-      const session = await api(
+      const session = await primaryApi(
         "/relay/auth/session",
         RelayAuthSessionSchema,
         "GET",

@@ -2,7 +2,7 @@ import {
   RelayAuthSessionSchema,
   type RelayAuthReason,
 } from "../contracts/relay-schemas";
-import { stored } from "./storage";
+import { activeHostInheritsAuth, stored, storedRoot } from "./storage";
 
 export interface RelayAuthState {
   authenticated: boolean;
@@ -93,14 +93,18 @@ export function applyRelayAuth(value: unknown, expectedRevision: number) {
     window.dispatchEvent(new Event("webmux:relay-restored"));
 }
 
+function effectiveToken(): string {
+  return activeHostInheritsAuth() ? storedRoot("token") : stored("token");
+}
+
 export function authenticationHeaders(): Record<string, string> {
   if (state.authenticated) return { "X-WebMux-CSRF": state.csrfToken };
   if (state.relay) return {};
-  return { Authorization: "Bearer " + stored("token") };
+  return { Authorization: "Bearer " + effectiveToken() };
 }
 
 export function authenticationToken() {
-  return state.authenticated || state.relay ? "" : stored("token");
+  return state.authenticated || state.relay ? "" : effectiveToken();
 }
 
 export function relayOwnerAuthenticated() {

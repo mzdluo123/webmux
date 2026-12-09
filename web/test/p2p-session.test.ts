@@ -19,7 +19,11 @@ const { http } = vi.hoisted(() => ({ http: vi.fn<typeof fetch>() }));
 vi.mock("../src/platform/transport", () => ({
   defaultBrowserTransport: () => ({ fetch: http }),
 }));
-vi.mock("../src/platform/storage", () => ({ stored: () => "test-token" }));
+vi.mock("../src/platform/storage", () => ({
+  stored: () => "test-token",
+  storedRoot: () => "test-token",
+  activeHostInheritsAuth: () => false,
+}));
 
 interface SignalRequest {
   action: "offer" | "candidate" | "close";

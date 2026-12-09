@@ -1,5 +1,5 @@
 import { m } from "$lib/paraglide/messages.js";
-import { api, store, stored } from "./api";
+import { primaryApi, store, stored } from "./api";
 import { decodeBase64Url } from "./base64url";
 import {
   NoContentSchema,
@@ -74,7 +74,7 @@ function sameKey(current: ArrayBuffer | null, publicKey: string): boolean {
   return a.length === b.length && a.every((byte, i) => byte === b[i]);
 }
 
-export const pushStatus = () => api("/push", PushStatusSchema);
+export const pushStatus = () => primaryApi("/push", PushStatusSchema);
 
 export const savedSubscriptionId = () => stored(SUBSCRIPTION_KEY);
 
@@ -90,7 +90,7 @@ async function register(
   subscription: PushSubscription,
   signal?: AbortSignal,
 ): Promise<string> {
-  const { id } = await api(
+  const { id } = await primaryApi(
     "/push/subscriptions",
     PushSubscriptionResultSchema,
     "POST",
@@ -151,7 +151,7 @@ export async function disable(): Promise<void> {
   store(SUBSCRIPTION_KEY, "");
   await subscription?.unsubscribe();
   if (id)
-    await api(
+    await primaryApi(
       `/push/subscriptions/${encodeURIComponent(id)}`,
       NoContentSchema,
       "DELETE",
@@ -172,7 +172,13 @@ export async function sync(signal?: AbortSignal): Promise<SyncResult> {
   const subscription = await currentSubscription();
   signal?.throwIfAborted();
   if (!subscription) return "none";
-  const status = await api("/push", PushStatusSchema, "GET", undefined, signal);
+  const status = await primaryApi(
+    "/push",
+    PushStatusSchema,
+    "GET",
+    undefined,
+    signal,
+  );
   if (!status.available || !status.publicKey) return "unavailable";
   signal?.throwIfAborted();
   if (!sameKey(subscription.options.applicationServerKey, status.publicKey)) {
@@ -190,7 +196,7 @@ export type TestOutcome = PushTestResult & { ownRemoved: boolean };
 // device can check what the others show in the background. When the push
 // service dropped this browser's own subscription, it is forgotten here too.
 export async function sendTest(): Promise<TestOutcome> {
-  const result = await api("/push/test", PushTestResultSchema, "POST");
+  const result = await primaryApi("/push/test", PushTestResultSchema, "POST");
   const id = savedSubscriptionId();
   const ownRemoved = !!id && result.removed.includes(id);
   if (ownRemoved) {

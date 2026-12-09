@@ -1,4 +1,5 @@
 export * from "./auth-schemas";
+export * from "./host-schemas";
 export * from "./chat-schemas";
 export * from "./session-schemas";
 export * from "./settings-schemas";

@@ -3,7 +3,7 @@
   import SettingsPageHeader from "../components/settings/SettingsPageHeader.svelte";
   import RelayManager from "../components/settings/RelayManager.svelte";
   import { setBrowserChrome } from "../platform/browser-chrome";
-  import { api } from "../platform/api";
+  import { primaryApi } from "../platform/api";
   import { NoContentSchema } from "../contracts/schemas";
   import { clearRelayAuth } from "../platform/relay-auth";
   import { relayAuth } from "../platform/relay-auth.svelte";
@@ -18,7 +18,7 @@
     logoutFailed = false;
     window.dispatchEvent(new Event("webmux:relay-revoked"));
     try {
-      await api("/relay/auth/logout", NoContentSchema, "POST");
+      await primaryApi("/relay/auth/logout", NoContentSchema, "POST");
       clearRelayAuth();
       window.dispatchEvent(new Event("webmux:auth"));
     } catch {

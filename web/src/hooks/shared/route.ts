@@ -5,6 +5,9 @@ import type {
   GitWorkbenchMode,
 } from "../../contracts/git-workbench-schemas";
 import type { FeatureID } from "../../contracts/feature-schemas";
+import { forwardAuthAction, stripHostPrefix } from "../../platform/host-path";
+
+export { forwardAuthAction };
 
 /** Only built-in route ownership; the server never supplies script locations. */
 export function routeFeature(route: Route): FeatureID | undefined {
@@ -76,7 +79,8 @@ const gitIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
 const gitCommitPattern = /^[0-9a-f]{4,64}$/i;
 
 // Unknown paths fall back to the session list; there is no 404 page.
-export function matchRoute(pathname: string): Route {
+export function matchRoute(rawPathname: string): Route {
+  const pathname = stripHostPrefix(rawPathname);
   const session = /^\/s\/([a-z2-7]{8})$/.exec(pathname);
   if (session?.[1]) return { name: "terminal", id: session[1] };
   const handoff = /^\/handoff\/([a-z2-7]{8})$/.exec(pathname);
@@ -213,11 +217,15 @@ export function buildGitRouteHref(target: GitRouteTarget): string {
   return encoded ? `${base}?${encoded}` : base;
 }
 
+const remoteForwardNextPattern = /^\/hosts\/[A-Za-z0-9_-]{1,64}\/forward\//;
+
 // The gateway address `/forward-auth?next=` returns to, or null. Like the
-// server, it admits only paths under /forward/, so the page never sends a
-// ticket toward another origin.
+// server, it admits only paths under /forward/ or /hosts/<id>/forward/, so the
+// page never sends a ticket toward another origin.
 export function forwardAuthNext(search: string): string | null {
   const next = new URLSearchParams(search).get("next");
-  if (!next?.startsWith("/forward/") || /\/\/|[\\\r\n]/.test(next)) return null;
+  if (!next || /\/\/|[\\\r\n]/.test(next)) return null;
+  if (!next.startsWith("/forward/") && !remoteForwardNextPattern.test(next))
+    return null;
   return next;
 }

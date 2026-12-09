@@ -10,6 +10,7 @@ import { store as apiStore, stored as apiStored } from "../src/platform/api";
 import { quickStartMemory } from "../src/hooks/sessions/quick-start";
 import {
   activeHostId,
+  activeHostInheritsAuth,
   clearHostStorage,
   deviceScopedKeys,
   hostNamespacePrefix,
@@ -20,6 +21,8 @@ import {
   setActiveHostId,
   store,
   stored,
+  storedRoot,
+  storeRoot,
   validateHostId,
 } from "../src/platform/storage";
 
@@ -111,11 +114,20 @@ describe("host-scoped browser storage", () => {
     expect(deviceScopedKeys.has("theme")).toBe(true);
     expect(deviceScopedKeys.has("bottomToolbar")).toBe(true);
     expect(deviceScopedKeys.has("wsCompression")).toBe(true);
+    expect(deviceScopedKeys.has("push.subscriptionId")).toBe(true);
     expect(deviceScopedKeys.has("token")).toBe(false);
+
+    storeRoot("token", "primary-tok");
+    setActiveHostId("wsl", { inheritAuth: true });
+    expect(activeHostInheritsAuth()).toBe(true);
+    expect(storedRoot("token")).toBe("primary-tok");
+    expect(stored("token")).toBe("");
+    setActiveHostId("host-b");
+    expect(activeHostInheritsAuth()).toBe(false);
 
     unsubscribe();
     setActiveHostId(null);
-    expect(observed).toEqual(["host-a", "host-b"]);
+    expect(observed).toEqual(["host-a", "host-b", "wsl", "host-b"]);
   });
 
   test("rejects malformed hostId values before touching storage", () => {

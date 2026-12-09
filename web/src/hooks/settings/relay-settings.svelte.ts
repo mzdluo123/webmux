@@ -1,6 +1,6 @@
 import { m } from "$lib/paraglide/messages.js";
 import { onMount } from "svelte";
-import { api, APIError } from "../../platform/api";
+import { APIError, primaryApi } from "../../platform/api";
 import {
   RelayStatusSchema,
   RelayPairingSchema,
@@ -124,8 +124,14 @@ export function useRelaySettings() {
     ]);
     try {
       const [status, pairing] = await Promise.all([
-        api("/relay", RelayStatusSchema, "GET", undefined, signal),
-        api("/relay/enrollments", RelayPairingSchema, "GET", undefined, signal),
+        primaryApi("/relay", RelayStatusSchema, "GET", undefined, signal),
+        primaryApi(
+          "/relay/enrollments",
+          RelayPairingSchema,
+          "GET",
+          undefined,
+          signal,
+        ),
       ]);
       if (!ticket.current()) return;
       const completed =
@@ -246,7 +252,7 @@ export function useRelaySettings() {
       return;
     await submit(
       (signal) =>
-        api(
+        primaryApi(
           "/relay/enrollments",
           RelayPairingSchema,
           method,
@@ -265,7 +271,7 @@ export function useRelaySettings() {
     if (ui.busy || ui.loading || requests.disposed) return;
     window.dispatchEvent(new Event("webmux:relay-revoked"));
     await submit(
-      (signal) => api(path, RelayStatusSchema, method, body, signal),
+      (signal) => primaryApi(path, RelayStatusSchema, method, body, signal),
       accept,
     );
   }
@@ -321,7 +327,7 @@ export function useRelaySettings() {
       try {
         await submit(
           (signal) =>
-            api(
+            primaryApi(
               "/relay/transport",
               RelayStatusSchema,
               "POST",

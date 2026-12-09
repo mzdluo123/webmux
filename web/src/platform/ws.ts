@@ -22,6 +22,7 @@ import type {
 } from "./ws-contracts";
 import {
   currentTransport,
+  primaryBrowserTransport,
   protocols,
   SOCKET_CONNECTING,
   SOCKET_OPEN,
@@ -269,7 +270,10 @@ export function connect(
     state(attempt ? "reconnecting" : "connecting");
     const target = resolveTarget();
     targetPath = target;
-    const next = currentTransport().openStream(target, {
+    const transport = options.primary
+      ? primaryBrowserTransport()
+      : currentTransport();
+    const next = transport.openStream(target, {
       token: authenticationToken(),
       compress: wsCompression(),
     });
@@ -436,7 +440,7 @@ export function connect(
   window.addEventListener("webmux:relay-revoked", revoked);
   window.addEventListener("webmux:relay-restored", restoredAuth);
   liveSockets.add(reopen);
-  handoffs.add(handoffController.handoff);
+  if (!options.primary) handoffs.add(handoffController.handoff);
   open();
   return api;
 }
