@@ -4505,5 +4505,14 @@
   "session_unread_save_failed": "更新已读状态失败：{error}",
   "session_filter_unread": "未读",
   "session_queue_empty_unread": "没有未读会话。",
-  "session_tree_unread_suffix": "{label}，{unread} 个未读"
+  "session_tree_unread_suffix": "{label}，{unread} 个未读",
+  "host_switcher_label": "切换主机",
+  "host_status_offline": "离线",
+  "host_attention_count": "{count} 项待关注",
+  "host_session_count": "{count} 个会话",
+  "host_offline_title": "主机「{name}」当前离线",
+  "host_offline_description": "无法连接到该主机的 WebMux 服务，请确认服务正在运行后重试，或切回本机主机。",
+  "host_switch_to_local": "切回本机",
+  "host_retry": "重试连接",
+  "host_other_attention_title": "其他主机有 {count} 项待关注"
 }

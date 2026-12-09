@@ -11,6 +11,7 @@
   import {
     addForward,
     forwardLink,
+    forwardPath,
     forwards,
     ignorePort,
     isIgnored,
@@ -177,9 +178,10 @@
 {/snippet}
 
 {#each announced as item (item.port)}
+  {@const href = forwardPath(item.path)}
   {#snippet done()}
     <Button
-      href={item.path}
+      {href}
       target="_blank"
       rel="noopener"
       variant="outline"
@@ -203,7 +205,7 @@
     >
   {/snippet}
   {@render strip(
-    m.s4_port_forwarded_to({ port: String(item.port), path: item.path }),
+    m.s4_port_forwarded_to({ port: String(item.port), path: href }),
     done,
   )}
 {/each}

@@ -34,6 +34,7 @@
   import { useActiveSessionRead } from "../../hooks/sessions/active-session-read.svelte";
   import { workbenchLayout } from "../../domains/workspace/workbench-layout.svelte";
   import { featureAvailable } from "../../platform/feature-host.svelte";
+  import { hostCatalog } from "../../hooks/shared/hosts.svelte";
   import type { TerminalDrafts } from "../../domains/terminal/terminal-draft.svelte";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
   import CoreShellDialogs from "./CoreShellDialogs.svelte";
@@ -352,13 +353,23 @@
       variant="ghost"
       size="icon-touch"
       aria-label={m.s1_expand_sidebar()}
-      title={m.s1_expand_sidebar()}
+      title={hostCatalog.otherAttentionCount > 0
+        ? `${m.s1_expand_sidebar()} · ${m.host_other_attention_title({ count: String(hostCatalog.otherAttentionCount) })}`
+        : m.s1_expand_sidebar()}
       onclick={() => {
         // Tablets keep the rail and show the full sidebar as a drawer.
         if (matchMedia("(max-width: 1023px)").matches)
           shellUi.drawerOpen = true;
         else shellUi.setCollapsed(false);
-      }}><IconLayoutSidebarLeftExpand aria-hidden="true" /></Button
+      }}
+      ><span class="relative inline-flex items-center justify-center"
+        ><IconLayoutSidebarLeftExpand
+          aria-hidden="true"
+        />{#if hostCatalog.otherAttentionCount > 0}<span
+            class="status-dot status-waiting absolute -top-0.5 -right-0.5"
+            aria-hidden="true"
+          ></span>{/if}</span
+      ></Button
     >
     <Button
       variant="ghost"

@@ -7,6 +7,7 @@
 
 import { m } from "$lib/paraglide/messages.js";
 import { isStandalone, popoutOffered } from "../../platform/capabilities";
+import { hostRoutePath } from "../../platform/host-path";
 import {
   CodePopoutHandshakeSchema,
   codePopoutHandshake,
@@ -92,7 +93,7 @@ export async function popOut(options: {
   shell.head.append(style);
   const frame = shell.createElement("iframe");
   frame.title = m.s5_code_workspace();
-  frame.src = `/code/${options.id}`;
+  frame.src = hostRoutePath(`/code/${options.id}`);
   shell.body.append(frame);
 
   let latest = options.snapshot;

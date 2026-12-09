@@ -5186,5 +5186,14 @@
   "session_unread_save_failed": "Failed to update read status: {error}",
   "session_filter_unread": "Unread",
   "session_queue_empty_unread": "No unread sessions.",
-  "session_tree_unread_suffix": "{label}, {unread} unread"
+  "session_tree_unread_suffix": "{label}, {unread} unread",
+  "host_switcher_label": "Switch host",
+  "host_status_offline": "Offline",
+  "host_attention_count": "{count} needing attention",
+  "host_session_count": "{count} sessions",
+  "host_offline_title": "Host \"{name}\" is offline",
+  "host_offline_description": "Unable to reach WebMux on this host. Confirm the service is running and retry, or switch back to the local host.",
+  "host_switch_to_local": "Switch to local host",
+  "host_retry": "Retry connection",
+  "host_other_attention_title": "{count} items needing attention on other hosts"
 }

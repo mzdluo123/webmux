@@ -4,7 +4,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import { forwardTicket } from "../platform/api";
   import { errorMessage } from "../platform/error";
-  import { forwardAuthNext } from "../hooks/shared/route";
+  import { forwardAuthAction, forwardAuthNext } from "../hooks/shared/route";
 
   // The gateway sends an unauthenticated tab here. With WebMux signed in,
   // the page trades a one-time ticket for the gateway cookie and returns to
@@ -28,7 +28,7 @@
     document.head.append(policy);
     const form = document.createElement("form");
     form.method = "POST";
-    form.action = "/forward/_auth";
+    form.action = forwardAuthAction(next);
     form.hidden = true;
     for (const [name, value] of [
       ["code", code],

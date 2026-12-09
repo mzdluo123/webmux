@@ -1,4 +1,5 @@
 import { navigate, replacePath } from "../../platform/api";
+import { hostRoutePath } from "../../platform/host-path";
 import type {
   GitHistoryRow,
   GitHistoryScope,
@@ -44,7 +45,7 @@ export function syncGitWorkbenchUrl(
     returnSession: state.returnSession,
     ...overrides,
   });
-  const parsed = new URL(href, location.origin);
+  const parsed = new URL(hostRoutePath(href), location.origin);
   if (
     location.pathname !== parsed.pathname ||
     location.search !== parsed.search

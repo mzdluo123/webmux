@@ -1,0 +1,160 @@
+import {
+  HostListResponseSchema,
+  HostStreamEventSchema,
+  type HostSummary,
+} from "../../contracts/schemas";
+import { navigateRaw, primaryApi } from "../../platform/api";
+import { parseHostPath } from "../../platform/host-path";
+import { activeHostId, setActiveHostId } from "../../platform/storage";
+import { setHostBaseUrl } from "../../platform/transport";
+import { connect } from "../../platform/ws";
+import type { SocketConnection } from "../../platform/ws-contracts";
+
+let localId = $state("local");
+let hosts = $state.raw<HostSummary[]>([]);
+let currentId = $state<string | null>(activeHostId());
+let stream: SocketConnection | undefined;
+let started = false;
+let wsSnapshotReceived = false;
+let loadAbort: AbortController | undefined;
+
+function applyHostUpdate(updated: HostSummary) {
+  const index = hosts.findIndex((item) => item.id === updated.id);
+  if (index === -1) {
+    hosts = [...hosts, updated];
+    return;
+  }
+  hosts = hosts.map((item, i) => (i === index ? updated : item));
+}
+
+function resolveTarget(hostId: string | null): {
+  activeId: string | null;
+  baseUrl: string | null;
+} {
+  if (!hostId || hostId === localId || hostId === "local") {
+    return { activeId: null, baseUrl: null };
+  }
+  const known = hosts.find((item) => item.id === hostId);
+  if (known?.local) {
+    return { activeId: null, baseUrl: null };
+  }
+  return {
+    activeId: hostId,
+    baseUrl: known?.baseUrl || `/hosts/${hostId}`,
+  };
+}
+
+/**
+ * Synchronizes `activeHostId` and `ClientTransport` basePath from the browser
+ * pathname (`/h/<hostId>/...` or root `/`). Returns the normalized pathname
+ * when `/h/local/...` is collapsed onto the root path.
+ */
+export function syncHostFromPath(pathname: string): string {
+  const parsed = parseHostPath(pathname);
+  if (parsed.hostId === "local" || parsed.hostId === localId) {
+    setHostBaseUrl(null);
+    setActiveHostId(null);
+    currentId = null;
+    const normalized = parsed.innerPath + location.search + location.hash;
+    history.replaceState(history.state, "", normalized);
+    return parsed.innerPath;
+  }
+  const { activeId, baseUrl } = resolveTarget(parsed.hostId);
+  setHostBaseUrl(baseUrl);
+  setActiveHostId(activeId, { inheritAuth: activeId !== null });
+  currentId = activeId;
+  return pathname;
+}
+
+/** Switches the active aggregated host and navigates to that host's workspace root. */
+export function selectHost(hostId: string | null): void {
+  const { activeId, baseUrl } = resolveTarget(hostId);
+  const targetPath = activeId ? `/h/${activeId}` : "/";
+  if (activeId === activeHostId() && location.pathname === targetPath) return;
+  setHostBaseUrl(baseUrl);
+  setActiveHostId(activeId, { inheritAuth: activeId !== null });
+  currentId = activeId;
+  navigateRaw(targetPath);
+}
+
+/** Starts loading `GET /api/hosts` and subscribing to live `GET /ws/hosts` updates. */
+export function startHostCatalog(): void {
+  if (started) return;
+  started = true;
+  wsSnapshotReceived = false;
+  loadAbort?.abort();
+  const controller = new AbortController();
+  loadAbort = controller;
+  void primaryApi(
+    "/hosts",
+    HostListResponseSchema,
+    "GET",
+    undefined,
+    controller.signal,
+  )
+    .then((response) => {
+      if (controller.signal.aborted) return;
+      localId = response.localId;
+      if (!wsSnapshotReceived) hosts = response.hosts;
+    })
+    .catch(() => undefined);
+
+  stream?.close();
+  stream = connect(
+    "/ws/hosts",
+    (data) => {
+      if (typeof data !== "string") return;
+      const event = HostStreamEventSchema.parse(JSON.parse(data));
+      wsSnapshotReceived = true;
+      if (event.type === "snapshot") {
+        hosts = event.hosts;
+      } else {
+        applyHostUpdate(event.host);
+      }
+    },
+    () => undefined,
+    () => undefined,
+    { primary: true },
+  );
+}
+
+/** Stops the live `/ws/hosts` stream and clears catalog state on auth teardown. */
+export function stopHostCatalog(): void {
+  started = false;
+  wsSnapshotReceived = false;
+  loadAbort?.abort();
+  loadAbort = undefined;
+  stream?.close();
+  stream = undefined;
+  hosts = [];
+}
+
+export const hostCatalog = {
+  get localId(): string {
+    return localId;
+  },
+  get hosts(): readonly HostSummary[] {
+    return hosts;
+  },
+  get multiHost(): boolean {
+    return hosts.length > 1;
+  },
+  get activeId(): string {
+    return currentId ?? localId;
+  },
+  get activeRemoteId(): string | null {
+    return currentId;
+  },
+  get activeHost(): HostSummary | undefined {
+    const id = currentId ?? localId;
+    return hosts.find((item) => item.id === id);
+  },
+  get otherAttentionCount(): number {
+    const id = currentId ?? localId;
+    let total = 0;
+    for (const host of hosts) {
+      if (host.id !== id) total += host.attentionCount;
+    }
+    return total;
+  },
+};

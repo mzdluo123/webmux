@@ -29,6 +29,7 @@
   import { Button } from "$lib/components/ui/button";
   import LazyPage from "./components/shared/LazyPage.svelte";
   import AppShell from "./components/shell/AppShell.svelte";
+  import HostSwitcher from "./components/shell/HostSwitcher.svelte";
   import FeaturePage from "./features/FeaturePage.svelte";
   import FeatureLoadNotices from "./features/FeatureLoadNotices.svelte";
   import SessionSwitcher from "./components/shell/SessionSwitcher.svelte";
@@ -45,6 +46,12 @@
     routeFeature,
     shellRouteFor,
   } from "./hooks/shared/route";
+  import {
+    hostCatalog,
+    selectHost,
+    syncHostFromPath,
+  } from "./hooks/shared/hosts.svelte";
+  import { stripHostPrefix } from "./platform/host-path";
   import { openSession, shellUi } from "./hooks/shared/shell.svelte";
   import { createTerminalDrafts } from "./domains/terminal/terminal-draft.svelte";
   import { activeBrowserDraftStorage } from "./domains/terminal/draft-storage";
@@ -75,19 +82,24 @@
   const sessionCache = createSessionCache();
   let uploadNotice = $state("");
 
-  function normalizeLegacyNewPath(pathname: string): string {
-    if (pathname !== "/new") return pathname;
+  function normalizeLegacyNewPath(rawPathname: string): string {
+    const pathname = syncHostFromPath(rawPathname);
+    if (stripHostPrefix(pathname) !== "/new") return pathname;
     workbenchLayout.value = "queue";
     workbenchLayout.attentionOnly = false;
     workbenchLayout.queueView = "composer";
-    history.replaceState(null, "", "/");
+    const rootPath = hostCatalog.activeRemoteId
+      ? `/h/${hostCatalog.activeRemoteId}`
+      : "/";
+    history.replaceState(null, "", rootPath);
     shellUi.requestQuickStartFocus("auto");
-    return "/";
+    return rootPath;
   }
 
   let path = $state(normalizeLegacyNewPath(location.pathname));
   let search = $state(location.search);
   const route = $derived(matchRoute(path));
+  const activeHostKey = $derived(hostCatalog.activeId);
   const contributions = $derived(featureContributions.entries);
   const requiredFeature = $derived(routeFeature(route));
   const routeUnavailable = $derived(
@@ -122,6 +134,16 @@
       uploadNotice = "";
       pendingSessionOpen = "";
       switcherInvoker = null;
+    },
+    onHostSwitched: () => {
+      switcherOpen = false;
+      sessionCache.clear();
+      drafts.clearAll();
+      sessionUnread.clearAll();
+      uploadNotice = "";
+      pendingSessionOpen = "";
+      switcherInvoker = null;
+      resetTerminalFeaturesCache();
     },
     onRebuilding: (value) => {
       if (value) {
@@ -319,6 +341,27 @@
     <main class="mx-auto max-w-xl p-6" aria-busy="true">
       <InlineNotice>{m.s1_reconnecting_capabilities()}</InlineNotice>
     </main>
+  {:else if boot.remoteHostError}
+    <main class="mx-auto max-w-xl space-y-4 p-6">
+      <HostSwitcher />
+      <h1 class="text-2xl font-semibold">
+        {m.host_offline_title({
+          name:
+            hostCatalog.activeHost?.name ??
+            hostCatalog.activeRemoteId ??
+            hostCatalog.activeId,
+        })}
+      </h1>
+      <InlineNotice tone="warning">
+        {m.host_offline_description()}
+      </InlineNotice>
+      <div class="flex flex-wrap gap-2">
+        <Button onclick={boot.retryConnection}>{m.host_retry()}</Button>
+        <Button variant="outline" onclick={() => selectHost(null)}>
+          {m.host_switch_to_local()}
+        </Button>
+      </div>
+    </main>
   {:else if routeUnavailable}
     <main class="mx-auto max-w-xl space-y-4 p-6">
       <h1 class="text-2xl font-semibold">{m.s1_feature_disabled()}</h1>
@@ -337,12 +380,14 @@
       <Button href="/">{m.s1_back_to_sessions()}</Button>
     </main>
   {:else if route.name === "settings"}
-    <LazyPage
-      load={() => import("./pages/Settings.svelte")}
-      label={m.s1_settings()}
-    >
-      {#snippet children(page)}<page.default />{/snippet}
-    </LazyPage>
+    {#key activeHostKey}
+      <LazyPage
+        load={() => import("./pages/Settings.svelte")}
+        label={m.s1_settings()}
+      >
+        {#snippet children(page)}<page.default />{/snippet}
+      </LazyPage>
+    {/key}
   {:else if route.name === "settings-relay"}
     <LazyPage
       load={() => import("./pages/RelaySettingsPage.svelte")}
@@ -353,41 +398,43 @@
   {:else if !shellRoute}
     <FeaturePage {route} {search} />
   {:else if shellRoute}
-    <AppShell
-      bind:this={shell}
-      route={shellRoute}
-      {drafts}
-      reconnection={relayReconnecting()
-        ? {
-            checking: boot.reconnectChecking,
-            returnTo: path + search + location.hash,
-            onretry: boot.retryRelayReconnect,
-          }
-        : undefined}
-    >
-      {#if loadedSessionPage && sessionCache.entries.length > 0}
-        {#each sessionCache.entries as entry (entry.id)}
-          {@render cachedSession(loadedSessionPage, entry.id)}
-        {/each}
-      {:else if sessionId}
-        <main class="mx-auto max-w-xl p-6" aria-busy={!sessionPageError}>
-          {#if sessionPageError}
-            <InlineNotice tone="warning">{sessionPageError}</InlineNotice>
-          {:else}
-            <InlineNotice
-              >{m.s1_loading_target({ label: pageLabel })}</InlineNotice
-            >
-          {/if}
-        </main>
-      {/if}
-      {#if !sessionId}
-        {#if route.name !== "sessions" || contributions.workspace}
-          <FeaturePage {route} {search} />
-        {:else}
-          <SessionList />
+    {#key activeHostKey}
+      <AppShell
+        bind:this={shell}
+        route={shellRoute}
+        {drafts}
+        reconnection={relayReconnecting()
+          ? {
+              checking: boot.reconnectChecking,
+              returnTo: path + search + location.hash,
+              onretry: boot.retryRelayReconnect,
+            }
+          : undefined}
+      >
+        {#if loadedSessionPage && sessionCache.entries.length > 0}
+          {#each sessionCache.entries as entry (entry.id)}
+            {@render cachedSession(loadedSessionPage, entry.id)}
+          {/each}
+        {:else if sessionId}
+          <main class="mx-auto max-w-xl p-6" aria-busy={!sessionPageError}>
+            {#if sessionPageError}
+              <InlineNotice tone="warning">{sessionPageError}</InlineNotice>
+            {:else}
+              <InlineNotice
+                >{m.s1_loading_target({ label: pageLabel })}</InlineNotice
+              >
+            {/if}
+          </main>
         {/if}
-      {/if}
-    </AppShell>
+        {#if !sessionId}
+          {#if route.name !== "sessions" || contributions.workspace}
+            <FeaturePage {route} {search} />
+          {:else}
+            <SessionList />
+          {/if}
+        {/if}
+      </AppShell>
+    {/key}
   {/if}
 </div>
 

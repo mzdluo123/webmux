@@ -7,6 +7,7 @@
   } from "$lib/components/ui/segmented-control";
   import { Switch } from "$lib/components/ui/switch";
   import type { ForwardOptions } from "../../contracts/schemas";
+  import { activeBasePath } from "../../platform/transport";
 
   // The compatibility options of one forward. New forwards start with every
   // rewrite on, so a Vite-like dev server works through the gateway as is.
@@ -21,7 +22,10 @@
     port: number | null;
     options: ForwardOptions;
   } = $props();
-  const base = $derived(port ? `/forward/${port}/` : "/forward/{port}/");
+  const keepBase = $derived(port ? `/forward/${port}/` : "/forward/{port}/");
+  const stripBase = $derived(
+    `${activeBasePath()}${port ? `/forward/${port}` : "/forward/{port}"}`,
+  );
   const portToken = $derived(port ? String(port) : "{port}");
   const switches = $derived([
     {
@@ -67,14 +71,14 @@
     </SegmentedControl>
     <p id={`${id}-prefix-help`} class="text-xs text-muted-foreground">
       {#if options.prefix === "keep"}
-        {m.s8_fwd_prefix_keep_before()}<code class="font-mono">{base}…</code
+        {m.s8_fwd_prefix_keep_before()}<code class="font-mono">{keepBase}…</code
         >{m.s8_fwd_prefix_keep_mid1()}<code class="font-mono"
-          >--base {base}</code
+          >--base {keepBase}</code
         >{m.s8_fwd_prefix_keep_mid2()}<code class="font-mono">basePath</code
         >{m.s8_fwd_prefix_keep_after()}
       {:else}
         {m.s8_fwd_prefix_strip_before()}<code class="font-mono"
-          >{base.slice(0, -1)}</code
+          >{stripBase}</code
         >{m.s8_fwd_prefix_strip_after()}
       {/if}
     </p>
