@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import {
   createHoverCoalescer,
+  createTabClientTracker,
   deviceLabel,
   encodeSubmission,
   newSubmissionId,
@@ -95,27 +96,55 @@ test("a reload keeps the tab identity, while a duplicated tab takes a new one", 
   expect(resolveClientId(storage, generate)).toBe("c-generated-3");
 });
 
-test("resolveClientId isolates client IDs and live markers per hostId", () => {
-  const data = new Map<string, string>();
-  const storage = {
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => void data.set(key, value),
-    removeItem: (key: string) => void data.delete(key),
-  } as Storage;
+test("tab client tracker isolates client IDs per hostId and prevents collisions when duplicating after reload on another host", () => {
+  const makeStorage = (initial: Map<string, string>) =>
+    ({
+      getItem: (key: string) => initial.get(key) ?? null,
+      setItem: (key: string, value: string) => void initial.set(key, value),
+      removeItem: (key: string) => void initial.delete(key),
+    }) as Storage;
+
+  const tabAData = new Map<string, string>();
+  const tabAStorage = makeStorage(tabAData);
   let next = 0;
   const generate = () => `c-host-${++next}`;
 
-  const localId = resolveClientId(storage, generate, null);
-  const wslId = resolveClientId(storage, generate, "wsl");
+  // Tab A visits local, then switches to wsl.
+  const tabA1 = createTabClientTracker(tabAStorage, generate);
+  const localId = tabA1.get(null);
+  const wslId = tabA1.get("wsl");
   expect(localId).toBe("c-host-1");
   expect(wslId).toBe("c-host-2");
-  expect(data.get("webmux.clientId")).toBe(localId);
-  expect(data.get("webmux.host.wsl.clientId")).toBe(wslId);
+  expect(tabAData.get("webmux.clientId")).toBe(localId);
+  expect(tabAData.get("webmux.host.wsl.clientId")).toBe(wslId);
+  expect(tabAData.get("webmux.clientLive")).toBe("1");
 
-  // Clearing only wsl's live marker preserves wslId on reload without touching local.
-  storage.removeItem("webmux.host.wsl.clientLive");
-  expect(resolveClientId(storage, generate, "wsl")).toBe(wslId);
-  expect(data.get("webmux.clientId")).toBe(localId);
+  // Tab A reloads while on wsl: pagehide clears the single tab live marker.
+  tabAStorage.removeItem("webmux.clientLive");
+  const tabA2 = createTabClientTracker(tabAStorage, generate);
+  expect(tabA2.get("wsl")).toBe(wslId);
+
+  // User duplicates Tab A while it is live on wsl -> Tab B inherits sessionStorage including live marker.
+  const tabBData = new Map(tabAData);
+  const tabB = createTabClientTracker(makeStorage(tabBData), generate);
+  const dupWslId = tabB.get("wsl");
+  expect(dupWslId).toBe("c-host-3");
+  expect(dupWslId).not.toBe(wslId);
+
+  // Both Tab A and Tab B now switch to local: Tab A reuses localId, Tab B gets a fresh non-colliding ID.
+  expect(tabA2.get(null)).toBe(localId);
+  const dupLocalId = tabB.get(null);
+  expect(dupLocalId).toBe("c-host-4");
+  expect(dupLocalId).not.toBe(localId);
+
+  // Empty hostId is rejected even after null has been cached.
+  expect(() => tabA2.get("")).toThrow(/Invalid hostId/);
+
+  // Unavailable storage gracefully falls back to per-host in-memory IDs.
+  const noStorage = createTabClientTracker(null, generate);
+  expect(noStorage.get(null)).toBe("c-host-5");
+  expect(noStorage.get("wsl")).toBe("c-host-6");
+  expect(noStorage.get("wsl")).toBe("c-host-6");
 });
 
 test("hover coalescer keeps only the latest report per frame and flushes in order", () => {

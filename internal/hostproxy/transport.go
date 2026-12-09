@@ -137,11 +137,14 @@ func hostSummaryEqual(a, b contract.HostSummary) bool {
 }
 
 func enabledFeatureIDs(caps contract.Capabilities) []string {
-	ids := make([]string, 0, len(caps.Features))
+	var ids []string
 	for _, f := range caps.Features {
 		if f.Enabled && (f.Status == "" || f.Status == "ready") && f.ID != "" {
 			ids = append(ids, f.ID)
 		}
+	}
+	if len(ids) == 0 {
+		return nil
 	}
 	slices.Sort(ids)
 	return slices.Compact(ids)

@@ -71,6 +71,7 @@ type Aggregator struct {
 	manager        *session.Manager
 	public         *transport.PublicOrigins
 	forward        *forward.Service
+	capabilitiesFn func() contract.Capabilities
 	authRequiredFn func() bool
 	onAlert        func(push.Alert)
 	log            *slog.Logger
@@ -116,6 +117,7 @@ func New(opts Options) *Aggregator {
 		manager:        opts.Manager,
 		public:         opts.Public,
 		forward:        opts.Forward,
+		capabilitiesFn: opts.Capabilities,
 		authRequiredFn: opts.AuthRequired,
 		onAlert:        opts.OnAlert,
 		log:            logger,
@@ -219,6 +221,7 @@ func (a *Aggregator) HasRemote(id string) bool {
 
 // List returns the ordered host catalog snapshot.
 func (a *Aggregator) List() contract.HostListResponse {
+	a.refreshLocalCapabilities()
 	a.mu.RLock()
 	hosts := a.snapshotLocked()
 	a.mu.RUnlock()
@@ -226,6 +229,16 @@ func (a *Aggregator) List() contract.HostListResponse {
 		LocalID: a.localID,
 		Hosts:   hosts,
 	}
+}
+
+func (a *Aggregator) refreshLocalCapabilities() {
+	if a.capabilitiesFn == nil {
+		return
+	}
+	caps := enabledFeatureIDs(a.capabilitiesFn())
+	a.updateSummary(a.localID, func(s *contract.HostSummary) {
+		s.Capabilities = caps
+	})
 }
 
 func (a *Aggregator) snapshotLocked() []contract.HostSummary {
@@ -252,6 +265,7 @@ func (a *Aggregator) ServeStream(ctx context.Context, conn hub.MessageConn) {
 		out:  make(chan contract.HostStreamEvent, subscriberQueueCapacity),
 		slow: make(chan struct{}),
 	}
+	a.refreshLocalCapabilities()
 	a.mu.Lock()
 	snapshot := a.snapshotLocked()
 	a.subscribers[sub] = struct{}{}
@@ -324,10 +338,17 @@ func (a *Aggregator) watchLocal() {
 	sessions := make(map[string]session.Info)
 	applyCounts := func() {
 		total, attention := countLocalSessions(sessions)
+		var caps []string
+		if a.capabilitiesFn != nil {
+			caps = enabledFeatureIDs(a.capabilitiesFn())
+		}
 		a.updateSummary(a.localID, func(s *contract.HostSummary) {
 			s.Online = true
 			s.SessionCount = total
 			s.AttentionCount = attention
+			if a.capabilitiesFn != nil {
+				s.Capabilities = caps
+			}
 			s.Error = ""
 		})
 	}

@@ -19,7 +19,7 @@ func TestRewriteLocation(t *testing.T) {
 		{"//example.com/", true, "//example.com/"},
 		{"next", true, "next"},
 	} {
-		if got := rewriteLocation(row.in, 5173, "/forward/5173", row.strip); got != row.want {
+		if got := rewriteLocation(row.in, 5173, "/forward/5173", "/forward/5173", row.strip); got != row.want {
 			t.Errorf("rewriteLocation(%q, strip=%v) = %q, want %q", row.in, row.strip, got, row.want)
 		}
 	}

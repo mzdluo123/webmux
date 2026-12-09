@@ -852,6 +852,40 @@ func TestMultiHostCapabilitiesSummaryAndKeepPrefixForward(t *testing.T) {
 	if viteCookie == nil || viteCookie.Path != targetPath {
 		t.Fatalf("vite_sid cookie = %+v, want Path=%q without double prefix", viteCookie, targetPath)
 	}
+
+	// 3. Stripped forward where upstream honors X-Forwarded-Prefix must not double-prefix Location.
+	stripServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.Header.Get("X-Forwarded-Prefix")+"/login", http.StatusFound)
+	}))
+	defer stripServer.Close()
+	_, stripPortStr, err := net.SplitHostPort(strings.TrimPrefix(stripServer.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stripPortNum, _ := strconv.Atoi(stripPortStr)
+	if _, err := remoteFwd.Add(t.Context(), forward.Input{
+		Port:  stripPortNum,
+		Label: "Strip",
+		Options: &forward.Options{
+			Prefix:           forward.PrefixStrip,
+			ForwardedHeaders: true,
+			RewriteResponse:  true,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stripReq, _ := http.NewRequest(http.MethodGet, primary.URL+"/hosts/wsl/forward/"+stripPortStr+"/admin", nil)
+	stripReq.AddCookie(fwdCookie)
+	stripReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	stripRes, err := noRedirect.Do(stripReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stripRes.Body.Close()
+	wantLoc := "/hosts/wsl/forward/" + stripPortStr + "/login"
+	if stripRes.StatusCode != http.StatusFound || stripRes.Header.Get("Location") != wantLoc {
+		t.Fatalf("strip redirect honoring X-Forwarded-Prefix = %d %q, want 302 %q", stripRes.StatusCode, stripRes.Header.Get("Location"), wantLoc)
+	}
 }
 
 func devPort(r *http.Request) int {
