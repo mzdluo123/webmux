@@ -72,6 +72,7 @@ MCP 会话、并发额度和 typed RPC ID 在内存管理，额度保留到响�
 | `internal/procpeek`                           | 跨平台进程树追溯、进程事实检查与监听端口扫描                                                               |
 | `internal/hub`、`internal/featurehub`         | 原始终端传输；聊天、语音流分别归属可选控制器                                                               |
 | `internal/api`、`internal/transport`          | 核心路由、认证、Origin、静态资源；共享路由贡献与传输辅助                                                   |
+| `internal/hostproxy`                          | 同源多主机聚合目录、远端会话汇总观察器、`/hosts/<id>/*` 反向代理与远端端口转发网关                         |
 | `internal/featureapi`                         | 内置功能 REST 控制器、上传解析、可选业务错误映射，不构造服务                                               |
 | `internal/files`、`internal/forward`          | 目录补全/上传；转发登记、探测与凭据（网关在 `featureapi`）                                                 |
 | `internal/workspace`                          | 仓库清单持久化、Git worktree 查询 / 创建 / 删除、发散协调恢复与三方冲突解决、启动目录协调                  |

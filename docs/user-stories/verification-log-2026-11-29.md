@@ -34,3 +34,23 @@
 
 - `go test -count=1 ./internal/threadread -run TestReaderPreservesFrozenScope` 在修复前复现分页请求携带空 `itemId`。
 - 修复后，`go test -race -count=1 ./internal/threadread ./internal/transport ./internal/handoff` 通过。分页请求省略 `itemId`，按条目补查时保留指定 ID。
+
+## 2026-12-09：同源多主机聚合与前端多主机切换（US-A12）
+
+### 范围
+
+- 新增 `US-A12`，故事总数由 268 增至 269，并更新 `docs/user-stories.md` 与 `docs/user-stories/access-and-sessions/connection-and-launch.md`。
+- 将 `docs/user-stories/coverage.md` 的 K–R 组拆分至 `docs/user-stories/coverage/operations-and-clients.md`，同步更新 `docs/architecture.md`、`docs/architecture/layers.md` 与 `docs/deployment/configuration.md`。
+- 阶段 1（后端同源聚合层）：
+  - 新增 `[[hosts]]` 回环配置校验、`GET /api/hosts`、`GET /ws/hosts` 与 `internal/hostproxy` 远端会话观察器；
+  - 实现 `/hosts/<id>/*` HTTP/WS 反向代理、下游凭据自动注入、`/local/*` 及控制面阻断、`/hosts/<id>/forward/{port}/` Cookie/前缀隔离，以及接入主入口单 Origin Web Push 的远端注意力转发。
+- 阶段 2（前端多主机切换）：
+  - 支持相对 `baseUrl`、`primaryApi` 与同源聚合认证继承、`/h/<hostId>/*` 路由前缀（本机保留 `/` 并兼容 `/h/local/...`）；
+  - 新增 `HostSwitcher` 侧栏切换器与跨主机待关注徽章、离线主机恢复视图，以及 `web/public/sw.js` 的 `hostId` 通知跳转。
+
+### 已执行验证与局限
+
+- Go 竞态与契约测试：`go test -race ./internal/config ./internal/push ./internal/hostproxy ./internal/archtest`、`go test -race ./internal/api -run "TestMultiHost|TestWireSnapshots"` 与 `go test -race ./cmd/webmux -run "TestConfig|TestServe"` 全部通过。
+- 全量静态、格式、架构与文档门禁：`make check`（含 `web build`、`format-check`、`docguard`、`persistence-check`、`check:test`、`vp lint`、`check:arch` 49/49、`go vet` 与 `golangci-lint` 0 issues）全部通过。
+- 前端单元与浏览器组件测试：`pnpm --dir web test:unit` 98/98 文件共 1345 项通过；Chromium 浏览器测试 `HostSwitcher.test.ts`（2 项）与 `AppShell.test.ts`（23 项）通过。
+- 局限：阶段 0（Windows 原生后端 `#874`）与阶段 3（`cmd/webmux-tray` 双后端联动）不在本次范围内；未执行原生 Windows + WSL 真机与实体移动设备点击验证。
