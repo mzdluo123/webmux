@@ -5,6 +5,8 @@
 
 // Same pattern as SessionInfoSchema.id in src/schemas.ts.
 const SESSION_ID = /^[a-z2-7]{8}$/;
+// Same pattern as hostIdPattern in src/platform/storage.ts.
+const HOST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // Keep in sync with internal/push/alert.go (guarded by
 // TestServiceWorkerFallback): a payload that shows nothing can make the
 // browser revoke the subscription.
@@ -18,7 +20,7 @@ function parsePush(text) {
   try {
     message = JSON.parse(text);
   } catch {
-    return { ...FALLBACK, sessionId: "" };
+    return { ...FALLBACK, sessionId: "", hostId: "" };
   }
   const n =
     message && typeof message === "object" ? message.notification : null;
@@ -31,19 +33,30 @@ function parsePush(text) {
     SESSION_ID.test(meta.sessionId)
       ? meta.sessionId
       : "";
+  const hostId =
+    meta && typeof meta.hostId === "string" && HOST_ID.test(meta.hostId)
+      ? meta.hostId
+      : "";
   return {
     title: nonEmpty(n && n.title, FALLBACK.title),
     body: nonEmpty(n && n.body, FALLBACK.body),
     tag: nonEmpty(n && n.tag, FALLBACK.tag),
     sessionId,
+    hostId,
   };
 }
 
 // The page to open for a clicked notification: only this origin, and only
-// /s/<valid id> or /. A payload's navigate URL is never followed.
+// /h/<valid hostId>/s/<valid id>, /h/<valid hostId>, /s/<valid id>, or /.
+// A payload's navigate URL is never followed.
 function clickPath(data) {
   const id = data && typeof data.sessionId === "string" ? data.sessionId : "";
-  return SESSION_ID.test(id) ? "/s/" + id : "/";
+  const hostId = data && typeof data.hostId === "string" ? data.hostId : "";
+  const validHost = HOST_ID.test(hostId);
+  const validSession = SESSION_ID.test(id);
+  if (validHost && validSession) return "/h/" + hostId + "/s/" + id;
+  if (validHost) return "/h/" + hostId;
+  return validSession ? "/s/" + id : "/";
 }
 
 // Picks the window to reuse: one already showing the target path, else any

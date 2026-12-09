@@ -249,6 +249,15 @@ func (s *Service) watch(m *session.Manager) {
 	}
 }
 
+// Notify enqueues an external attention alert (such as one observed from an
+// aggregated remote host) if push is available and the alert kind is enabled.
+func (s *Service) Notify(alert Alert) {
+	if s.Unavailable() != nil || !slices.Contains(s.cfg.Kinds, string(alert.Kind)) {
+		return
+	}
+	s.enqueue(alert)
+}
+
 func (s *Service) enqueue(alert Alert) {
 	select {
 	case s.queue <- alert:

@@ -14,6 +14,35 @@ import (
 	protocol "github.com/mzdluo123/webmux/protocol/relay"
 )
 
+func TestAuthReturnToRemoteHosts(t *testing.T) {
+	allowed := []string{
+		"/h/wsl",
+		"/h/wsl/",
+		"/h/wsl/s/abcd2345",
+		"/h/wsl/code/abcd2345",
+		"/h/wsl/git/repo1?view=log&scope=branch",
+		"/h/wsl/settings",
+	}
+	for _, dest := range allowed {
+		got, err := authReturnTo(dest)
+		if err != nil || got != dest {
+			t.Fatalf("authReturnTo(%q) = (%q, %v), want (%q, nil)", dest, got, err, dest)
+		}
+	}
+	rejected := []string{
+		"/h/wsl/api/sessions",
+		"/h/wsl/forward/3000/",
+		"/h/wsl/s/abcd2345?view=log",
+		"/h/",
+		"/h/bad%20id/s/abcd2345",
+	}
+	for _, dest := range rejected {
+		if got, err := authReturnTo(dest); err == nil {
+			t.Fatalf("authReturnTo(%q) = %q, want error", dest, got)
+		}
+	}
+}
+
 type authTestCode struct {
 	challenge string
 	redirect  string
