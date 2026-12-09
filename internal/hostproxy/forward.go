@@ -339,6 +339,7 @@ func (a *Aggregator) newForwardProxy(rh *remoteHost) *httputil.ReverseProxy {
 			pr.Out.Host = rh.target.Host
 			pr.Out.Header.Del("X-WebMux-CSRF")
 			pr.Out.Header.Del("Forwarded")
+			pr.Out.Header.Set("X-WebMux-Host-Prefix", hostPrefix)
 			for _, key := range sortedKeys(pr.Out.Header) {
 				if strings.HasPrefix(strings.ToLower(key), "x-forwarded-") {
 					pr.Out.Header.Del(key)

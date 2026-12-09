@@ -13,14 +13,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/forward"
 	"github.com/rainchan/webmux/internal/transport"
 )
 
 const (
-	forwardCookie = "webmux_forward"
-	forwardRoot   = "/forward/"
-	forwardAuth   = "/forward/_auth"
+	forwardCookie        = "webmux_forward"
+	forwardRoot          = "/forward/"
+	forwardAuth          = "/forward/_auth"
+	hostForwardPrefixHdr = "X-WebMux-Host-Prefix"
 )
 
 // gatewayText answers the gateway's own responses as plain text, so a
@@ -106,7 +108,12 @@ func (s *Server) gateway(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	stop := context.AfterFunc(life, cancel)
 	defer stop()
-	ctx = context.WithValue(ctx, gatewayKey{}, gatewayRequest{forward: f, origin: s.gatewayOrigin(r), secure: s.secureRequest(r)})
+	ctx = context.WithValue(ctx, gatewayKey{}, gatewayRequest{
+		forward:    f,
+		origin:     s.gatewayOrigin(r),
+		secure:     s.secureRequest(r),
+		hostPrefix: trustedHostForwardPrefix(r),
+	})
 	s.gatewayProxy.ServeHTTP(w, r.WithContext(ctx))
 }
 
@@ -243,8 +250,31 @@ type gatewayKey struct{}
 type gatewayRequest struct {
 	forward forward.Forward
 	// origin is the browser-facing origin of WebMux.
-	origin string
-	secure bool
+	origin     string
+	secure     bool
+	hostPrefix string
+}
+
+// trustedHostForwardPrefix reads the primary aggregator's /hosts/<id> prefix
+// when the gateway request arrives from a loopback primary instance.
+func trustedHostForwardPrefix(r *http.Request) string {
+	raw := strings.TrimSpace(r.Header.Get(hostForwardPrefixHdr))
+	if raw == "" {
+		return ""
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return ""
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		return ""
+	}
+	id, ok := strings.CutPrefix(raw, "/hosts/")
+	if !ok || !contract.ValidHostID(id) {
+		return ""
+	}
+	return "/hosts/" + id
 }
 
 // newGatewayProxy builds the gateway's reverse proxy. Its transport dials
@@ -288,12 +318,18 @@ func rewriteForward(pr *httputil.ProxyRequest) {
 	f, o := g.forward, g.forward.Options
 	port := strconv.Itoa(f.Port)
 	prefix := "/forward/" + port
+	publicPrefix := g.hostPrefix + prefix
 	pr.Out.URL.Scheme = "http"
 	pr.Out.URL.Host = net.JoinHostPort("127.0.0.1", port)
 	if o.Prefix == forward.PrefixStrip {
 		pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, prefix)
 		if raw := pr.In.URL.RawPath; raw != "" {
 			pr.Out.URL.RawPath = strings.TrimPrefix(raw, prefix)
+		}
+	} else if g.hostPrefix != "" {
+		pr.Out.URL.Path = g.hostPrefix + pr.In.URL.Path
+		if raw := pr.In.URL.RawPath; raw != "" {
+			pr.Out.URL.RawPath = g.hostPrefix + raw
 		}
 	}
 	// The outbound request keeps the browser's Host unless rewritten.
@@ -303,6 +339,7 @@ func rewriteForward(pr *httputil.ProxyRequest) {
 	}
 	stripForwardCookie(pr.Out.Header)
 	pr.Out.Header.Del("X-WebMux-CSRF")
+	pr.Out.Header.Del(hostForwardPrefixHdr)
 	// Rewrite already drops the inbound Forwarded and X-Forwarded-For/Host/
 	// Proto; the prefix header is the gateway's alone too.
 	pr.Out.Header.Del("X-Forwarded-Prefix")
@@ -313,7 +350,7 @@ func rewriteForward(pr *httputil.ProxyRequest) {
 			proto = "https"
 		}
 		pr.Out.Header.Set("X-Forwarded-Proto", proto)
-		pr.Out.Header.Set("X-Forwarded-Prefix", prefix)
+		pr.Out.Header.Set("X-Forwarded-Prefix", publicPrefix)
 	}
 	if o.RewriteOrigin {
 		local := "http://localhost:" + port
@@ -366,6 +403,7 @@ func modifyForwardResponse(res *http.Response) error {
 		return nil
 	}
 	prefix := "/forward/" + strconv.Itoa(f.Port)
+	publicPrefix := g.hostPrefix + prefix
 	strip := f.Options.Prefix == forward.PrefixStrip
 	if loc := res.Header.Get("Location"); loc != "" {
 		res.Header.Set("Location", rewriteLocation(loc, f.Port, prefix, strip))
@@ -376,7 +414,7 @@ func modifyForwardResponse(res *http.Response) error {
 	if cookies := res.Header.Values("Set-Cookie"); len(cookies) > 0 {
 		res.Header.Del("Set-Cookie")
 		for _, line := range cookies {
-			res.Header.Add("Set-Cookie", rewriteSetCookie(line, prefix))
+			res.Header.Add("Set-Cookie", rewriteSetCookie(line, prefix, publicPrefix))
 		}
 	}
 	return nil
@@ -424,7 +462,7 @@ func rewriteLocation(loc string, port int, prefix string, strip bool) string {
 
 // rewriteSetCookie scopes an upstream cookie to the forward: Domain is
 // dropped and Path gains the prefix unless it already has it.
-func rewriteSetCookie(line, prefix string) string {
+func rewriteSetCookie(line, prefix, publicPrefix string) string {
 	c, err := http.ParseSetCookie(line)
 	if err != nil {
 		return line
@@ -433,6 +471,7 @@ func rewriteSetCookie(line, prefix string) string {
 	switch {
 	case c.Path == "" || c.Path == "/":
 		c.Path = prefix + "/"
+	case publicPrefix != prefix && (c.Path == publicPrefix || strings.HasPrefix(c.Path, publicPrefix+"/")):
 	case c.Path == prefix || strings.HasPrefix(c.Path, prefix+"/"):
 	default:
 		c.Path = prefix + c.Path

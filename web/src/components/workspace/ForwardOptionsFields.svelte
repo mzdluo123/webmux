@@ -22,9 +22,8 @@
     port: number | null;
     options: ForwardOptions;
   } = $props();
-  const keepBase = $derived(port ? `/forward/${port}/` : "/forward/{port}/");
-  const stripBase = $derived(
-    `${activeBasePath()}${port ? `/forward/${port}` : "/forward/{port}"}`,
+  const base = $derived(
+    `${activeBasePath()}${port ? `/forward/${port}/` : "/forward/{port}/"}`,
   );
   const portToken = $derived(port ? String(port) : "{port}");
   const switches = $derived([
@@ -71,14 +70,14 @@
     </SegmentedControl>
     <p id={`${id}-prefix-help`} class="text-xs text-muted-foreground">
       {#if options.prefix === "keep"}
-        {m.s8_fwd_prefix_keep_before()}<code class="font-mono">{keepBase}…</code
+        {m.s8_fwd_prefix_keep_before()}<code class="font-mono">{base}…</code
         >{m.s8_fwd_prefix_keep_mid1()}<code class="font-mono"
-          >--base {keepBase}</code
+          >--base {base}</code
         >{m.s8_fwd_prefix_keep_mid2()}<code class="font-mono">basePath</code
         >{m.s8_fwd_prefix_keep_after()}
       {:else}
         {m.s8_fwd_prefix_strip_before()}<code class="font-mono"
-          >{stripBase}</code
+          >{base.slice(0, -1)}</code
         >{m.s8_fwd_prefix_strip_after()}
       {/if}
     </p>
