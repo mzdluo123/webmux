@@ -64,10 +64,63 @@ export function deviceLabel(userAgent: string, touchPoints = 0) {
   return browser ? `${device} · ${browser}` : device;
 }
 
-function clientStorageKeys(hostId: string | null) {
+const liveKey = "webmux.clientLive";
+const validClientId = /^[A-Za-z0-9_-]{8,64}$/;
+
+// Creates a per-page tab client identity tracker backed by `storage`. A single
+// tab-scoped live marker detects tab duplication once per page load so cloned
+// tabs generate fresh client IDs for every host they subsequently visit, while
+// ordinary reloads keep each host's stored client ID independently.
+export function createTabClientTracker(
+  storage: Storage | null,
+  generate: () => string,
+) {
+  const identities = new Map<string, string>();
+  let duplicated: boolean | undefined;
+
+  const ensureTabState = () => {
+    if (duplicated !== undefined) return duplicated;
+    if (!storage) {
+      duplicated = false;
+      return false;
+    }
+    try {
+      duplicated = Boolean(storage.getItem(liveKey));
+      storage.setItem(liveKey, "1");
+    } catch {
+      duplicated = false;
+    }
+    return duplicated;
+  };
+
   return {
-    clientKey: hostStorageKey("clientId", hostId),
-    liveKey: hostStorageKey("clientLive", hostId),
+    get(hostId: string | null = null): string {
+      const clientKey = hostStorageKey("clientId", hostId);
+      const cached = identities.get(clientKey);
+      if (cached) return cached;
+      const isDuplicate = ensureTabState();
+      let id: string | null = null;
+      if (storage && !isDuplicate) {
+        try {
+          const saved = storage.getItem(clientKey);
+          if (saved && validClientId.test(saved)) id = saved;
+        } catch {
+          /* storage became unavailable */
+        }
+      }
+      if (!id) {
+        id = generate();
+        if (storage) {
+          try {
+            storage.setItem(clientKey, id);
+          } catch {
+            /* storage became unavailable */
+          }
+        }
+      }
+      identities.set(clientKey, id);
+      return id;
+    },
   };
 }
 
@@ -81,41 +134,29 @@ export function resolveClientId(
   generate: () => string,
   hostId: string | null = null,
 ) {
-  const { clientKey, liveKey } = clientStorageKeys(hostId);
-  let id = storage.getItem(clientKey);
-  if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id) || storage.getItem(liveKey)) {
-    id = generate();
-    storage.setItem(clientKey, id);
-  }
-  storage.setItem(liveKey, "1");
-  return id;
+  return createTabClientTracker(storage, generate).get(hostId);
 }
 
-const identities = new Map<string, string>();
-const liveKeys = new Set<string>();
+let defaultTracker: ReturnType<typeof createTabClientTracker> | undefined;
 let lifecycleBound = false;
 
 function bindClientLifecycle() {
   if (lifecycleBound) return;
   lifecycleBound = true;
   addEventListener("pagehide", () => {
-    for (const key of liveKeys) {
-      try {
-        sessionStorage.removeItem(key);
-      } catch {
-        /* storage became unavailable */
-      }
+    try {
+      sessionStorage.removeItem(liveKey);
+    } catch {
+      /* storage became unavailable */
     }
   });
   // A page restored from the back-forward cache is live again.
   addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
-    for (const key of liveKeys) {
-      try {
-        sessionStorage.setItem(key, "1");
-      } catch {
-        /* storage became unavailable */
-      }
+    try {
+      sessionStorage.setItem(liveKey, "1");
+    } catch {
+      /* storage became unavailable */
     }
   });
 }
@@ -124,22 +165,21 @@ function bindClientLifecycle() {
 // for the active host without colliding across aggregated hosts, while another
 // tab on the same device, including a duplicated one, is a separate client.
 export function clientIdentity(hostId: string | null = activeHostId()) {
-  const scope = hostId ?? "";
-  let id = identities.get(scope);
-  if (!id) {
-    const generate = () => "c-" + randomHex(12);
-    const { liveKey } = clientStorageKeys(hostId);
+  if (!defaultTracker) {
+    let storage: Storage | null = null;
     try {
-      id = resolveClientId(sessionStorage, generate, hostId);
-      liveKeys.add(liveKey);
+      storage = sessionStorage;
       bindClientLifecycle();
     } catch {
-      id = generate();
+      storage = null;
     }
-    identities.set(scope, id);
+    defaultTracker = createTabClientTracker(
+      storage,
+      () => "c-" + randomHex(12),
+    );
   }
   return {
-    id,
+    id: defaultTracker.get(hostId),
     label: deviceLabel(navigator.userAgent, navigator.maxTouchPoints),
   };
 }

@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/forward"
 	"github.com/rainchan/webmux/internal/transport"
 )
@@ -112,7 +111,7 @@ func (s *Server) gateway(w http.ResponseWriter, r *http.Request) {
 		forward:    f,
 		origin:     s.gatewayOrigin(r),
 		secure:     s.secureRequest(r),
-		hostPrefix: trustedHostForwardPrefix(r),
+		hostPrefix: s.trustedHostForwardPrefix(r),
 	})
 	s.gatewayProxy.ServeHTTP(w, r.WithContext(ctx))
 }
@@ -255,28 +254,6 @@ type gatewayRequest struct {
 	hostPrefix string
 }
 
-// trustedHostForwardPrefix reads the primary aggregator's /hosts/<id> prefix
-// when the gateway request arrives from a loopback primary instance.
-func trustedHostForwardPrefix(r *http.Request) string {
-	raw := strings.TrimSpace(r.Header.Get(hostForwardPrefixHdr))
-	if raw == "" {
-		return ""
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return ""
-	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
-		return ""
-	}
-	id, ok := strings.CutPrefix(raw, "/hosts/")
-	if !ok || !contract.ValidHostID(id) {
-		return ""
-	}
-	return "/hosts/" + id
-}
-
 // newGatewayProxy builds the gateway's reverse proxy. Its transport dials
 // only through the forward service, so a request can reach nothing but a
 // forwarded loopback port, never through an environment proxy.
@@ -366,11 +343,6 @@ func rewriteForward(pr *httputil.ProxyRequest) {
 	}
 }
 
-func sameAuthority(origin, host string) bool {
-	u, err := url.Parse(origin)
-	return err == nil && strings.EqualFold(u.Host, host)
-}
-
 // stripForwardCookie keeps every cookie except the forwarding credential,
 // which belongs to WebMux and never reaches the dev server.
 func stripForwardCookie(h http.Header) {
@@ -406,7 +378,7 @@ func modifyForwardResponse(res *http.Response) error {
 	publicPrefix := g.hostPrefix + prefix
 	strip := f.Options.Prefix == forward.PrefixStrip
 	if loc := res.Header.Get("Location"); loc != "" {
-		res.Header.Set("Location", rewriteLocation(loc, f.Port, prefix, strip))
+		res.Header.Set("Location", rewriteLocation(loc, f.Port, prefix, publicPrefix, strip))
 	}
 	if acao := res.Header.Get("Access-Control-Allow-Origin"); acao != "" && localOrigin(acao, f.Port) {
 		res.Header.Set("Access-Control-Allow-Origin", g.origin)
@@ -418,65 +390,6 @@ func modifyForwardResponse(res *http.Response) error {
 		}
 	}
 	return nil
-}
-
-// localOrigin reports whether u names the upstream itself, as a dev server
-// sees it: localhost or 127.0.0.1 on the forwarded port.
-func localOrigin(raw string, port int) bool {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return false
-	}
-	host, p, err := net.SplitHostPort(u.Host)
-	if err != nil || p != strconv.Itoa(port) {
-		return false
-	}
-	return strings.EqualFold(host, "localhost") || host == "127.0.0.1"
-}
-
-// rewriteLocation maps a redirect to the upstream back onto the gateway. A
-// stripped forward also prefixes root-relative redirects, which would
-// otherwise leave the prefix.
-func rewriteLocation(loc string, port int, prefix string, strip bool) string {
-	u, err := url.Parse(loc)
-	if err != nil {
-		return loc
-	}
-	if u.IsAbs() {
-		if !localOrigin(loc, port) {
-			return loc
-		}
-		u.Scheme, u.Host, u.User = "", "", nil
-	} else if u.Host != "" || !strings.HasPrefix(u.Path, "/") {
-		// Scheme-relative or document-relative: leave as is.
-		return loc
-	}
-	if strip {
-		u.Path = prefix + u.Path
-		if u.RawPath != "" {
-			u.RawPath = prefix + u.RawPath
-		}
-	}
-	return u.String()
-}
-
-// rewriteSetCookie scopes an upstream cookie to the forward: Domain is
-// dropped and Path gains the prefix unless it already has it.
-func rewriteSetCookie(line, prefix, publicPrefix string) string {
-	c, err := http.ParseSetCookie(line)
-	if err != nil {
-		return line
-	}
-	c.Domain = ""
-	switch {
-	case c.Path == "" || c.Path == "/":
-		c.Path = prefix + "/"
-	case publicPrefix != prefix && (c.Path == publicPrefix || strings.HasPrefix(c.Path, publicPrefix+"/")):
-	case c.Path == prefix || strings.HasPrefix(c.Path, prefix+"/"):
-	default:
-		c.Path = prefix + c.Path
-	}
-	return c.String()
 }
 
 func forwardError(w http.ResponseWriter, r *http.Request, _ error) {
