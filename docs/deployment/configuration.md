@@ -118,6 +118,10 @@ JSON 输出契约见 [控制面 JSON 契约](../protocol/control-json.md#控制�
 | `allowed_origins` | `[]`             | 额外允许的完整 Origin，例如 `https://myhost.example`                                              |
 | `tunnel`          | 未启用           | Cloudflare Tunnel，见 [公网访问（Cloudflare Tunnel）](remote-access.md#公网访问cloudflare-tunnel) |
 | `push`            | 启用             | 注意力 Web Push，见 [手机推送（Web Push）](pwa-and-push.md#手机推送web-push)                      |
+| `hosts`           | `[]`             | 同源聚合的其他本机回环实例列表（`[[hosts]]`，每项含 `id`、`name`、`url`、`token`、`platform`）    |
+
+- `[[hosts]]` 的 `url` 仅接受本机回环地址（`127.0.0.1`、`::1` 或 `localhost`），`id` 须为 1–64 位 ASCII 字母/数字/`_`/`-` 并保留 `local` 给主实例。
+- 启用 `[[hosts]]` 后，主实例通过 `/api/hosts`、`/ws/hosts` 与 `/hosts/<id>/*` 同源聚合远端实例，代理层自动注入下游 `token` 并阻断 `/local/*` 与下游控制面；前端在侧栏显示主机切换器并通过 `/h/<id>/*` 访问远端主机。
 
 - `listen` 用于局域网或 VPN 直连时可设为 `0.0.0.0:7681`。
 - 已持久化的 `token` 可用 `webmux status --json --reveal-token` 查看。
