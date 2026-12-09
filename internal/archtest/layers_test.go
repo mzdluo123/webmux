@@ -20,6 +20,7 @@ var webmux = manifest{
 		"internal/featureapi":  controller,
 		"internal/featurehub":  controller,
 		"internal/featurewire": controller,
+		"internal/hostproxy":   controller,
 
 		// Business rules, state, filesystem and processes.
 		"internal/auth":              service,
@@ -137,7 +138,7 @@ var webmux = manifest{
 	contractAliases: map[string]string{
 		"github.com/mzdluo123/webmux/protocol/relay": "published standard-library-only child module; only types explicitly aliased by internal/contract cross the host JSON boundary",
 	},
-	wireScope: []string{"internal/api", "internal/wire", "internal/hub", "internal/transport", "internal/featureapi", "internal/featurehub", "internal/featurewire"},
+	wireScope: []string{"internal/api", "internal/wire", "internal/hub", "internal/transport", "internal/featureapi", "internal/featurehub", "internal/featurewire", "internal/hostproxy"},
 	// The controller's JSON boundary: their values are checked where they
 	// are called.
 	sinks: map[string]sink{
@@ -176,13 +177,14 @@ var webmux = manifest{
 		"internal/hybrid.ValidatePromptImages": "calculates an internal ACP request size bound; encoded text is discarded, never emitted as client JSON",
 	},
 	bodyReaders: map[string]string{
-		"internal/transport.Decode":                   "reads JSON bodies with a size limit and unknown fields rejected",
-		"internal/transport.DecodeOptional":           "reads an optional bounded JSON body before centralized decoding",
-		"internal/transport.DecodeStrict":             "reads bounded JSON bodies that also reject duplicate and case-folded keys",
-		"internal/mcphttp.readBody":                   "bounds one MCP JSON message to 64 KiB and ten seconds before strict contract DTO/framing validation",
-		"internal/api.decodeCreate":                   "reads the session create JSON body like decode, answering its failure as a create failure",
-		"internal/featureapi.receiveUpload":           "streams one multipart file upload within the upload size limit",
-		"internal/featureapi.(*Server).redeemForward": "reads the bounded gateway ticket form after host authentication",
+		"internal/transport.Decode":                      "reads JSON bodies with a size limit and unknown fields rejected",
+		"internal/transport.DecodeOptional":              "reads an optional bounded JSON body before centralized decoding",
+		"internal/transport.DecodeStrict":                "reads bounded JSON bodies that also reject duplicate and case-folded keys",
+		"internal/mcphttp.readBody":                      "bounds one MCP JSON message to 64 KiB and ten seconds before strict contract DTO/framing validation",
+		"internal/api.decodeCreate":                      "reads the session create JSON body like decode, answering its failure as a create failure",
+		"internal/featureapi.receiveUpload":              "streams one multipart file upload within the upload size limit",
+		"internal/featureapi.(*Server).redeemForward":    "reads the bounded gateway ticket form after host authentication",
+		"internal/hostproxy.(*Aggregator).redeemForward": "reads the bounded remote gateway ticket form after host authentication",
 	},
 }
 
