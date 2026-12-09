@@ -34,5 +34,8 @@ func (s *Server) coreStreams() []transport.Stream {
 			}
 			return func(conn hub.MessageConn) { hub.Settings(ctx, subscription, conn) }, subscription.Close, nil
 		}},
+		{Pattern: "GET /ws/hosts", Exposure: transport.All, Open: func(ctx context.Context, r *http.Request) (func(hub.MessageConn), func(), error) {
+			return func(conn hub.MessageConn) { s.serveHostsStream(ctx, conn) }, nil, nil
+		}},
 	}
 }

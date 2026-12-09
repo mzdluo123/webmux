@@ -8,6 +8,7 @@ import (
 
 	protocol "github.com/mzdluo123/webmux/protocol/relay"
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/hostproxy"
 	"github.com/rainchan/webmux/internal/relaysetting"
 	"github.com/rainchan/webmux/internal/transport"
 	"github.com/rainchan/webmux/internal/wire"
@@ -308,7 +309,9 @@ func (s *Server) relayCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func isRelayForwardTopNavigation(r *http.Request) bool {
-	if (r.URL.Path != "/forward" && !strings.HasPrefix(r.URL.Path, "/forward/")) || r.URL.Path == "/forward/_auth" {
+	isLocalForward := (r.URL.Path == "/forward" || strings.HasPrefix(r.URL.Path, "/forward/")) && r.URL.Path != "/forward/_auth"
+	isRemoteForward := hostproxy.IsForwardRoute(r.URL.Path) && !hostproxy.IsForwardAuthPost(r.URL.Path)
+	if !isLocalForward && !isRemoteForward {
 		return false
 	}
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
@@ -330,8 +333,9 @@ func (s *Server) withRelayBrowser(w http.ResponseWriter, r *http.Request, next h
 	if s.Relay == nil || !transport.IsTrustedRelay(r.Context()) {
 		return false
 	}
-	isForward := r.URL.Path == "/forward" || strings.HasPrefix(r.URL.Path, "/forward/")
-	if !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") && r.URL.Path != "/mcp" && !strings.HasPrefix(r.URL.Path, "/mcp/") && !isForward {
+	isForward := r.URL.Path == "/forward" || strings.HasPrefix(r.URL.Path, "/forward/") || hostproxy.IsForwardRoute(r.URL.Path)
+	isProxyControl := hostproxy.IsControlRoute(r.URL.Path)
+	if !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") && !isProxyControl && r.URL.Path != "/mcp" && !strings.HasPrefix(r.URL.Path, "/mcp/") && !isForward {
 		return false
 	}
 	relayAuthHeaders(w)
@@ -386,7 +390,7 @@ func (s *Server) withRelayBrowser(w http.ResponseWriter, r *http.Request, next h
 		} else {
 			err = s.Relay.Auth.CheckMutation(p, r.Header.Get("Origin"), r.Header.Get("X-WebMux-CSRF"))
 		}
-	} else if strings.HasPrefix(r.URL.Path, "/ws/") || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || r.Header.Get("Origin") != "" {
+	} else if isWebSocketPath(r.URL.Path) || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || r.Header.Get("Origin") != "" {
 		err = s.Relay.Auth.CheckOrigin(p, r.Header.Get("Origin"))
 	}
 	if err != nil {

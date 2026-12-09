@@ -14,6 +14,7 @@ import (
 	"github.com/rainchan/webmux/internal/auth"
 	"github.com/rainchan/webmux/internal/config"
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/hostproxy"
 	"github.com/rainchan/webmux/internal/hoststat"
 	"github.com/rainchan/webmux/internal/hub"
 	"github.com/rainchan/webmux/internal/perf"
@@ -45,6 +46,7 @@ type Deps struct {
 	Public            *transport.PublicOrigins
 	Tunnel            func() contract.TunnelStatus
 	Relay             *Relay
+	Hosts             *hostproxy.Aggregator
 	InstalledVersion  func() string
 	Guide             *agentguide.Instance
 	LocalURL          string
@@ -75,6 +77,9 @@ func (s *Server) routes(exposure transport.Exposure) *http.ServeMux {
 	if err != nil {
 		panic(err)
 	}
+	if s.Hosts != nil && exposure&transport.TCP != 0 {
+		mux.Handle("/hosts/", s.Hosts)
+	}
 	return mux
 }
 
@@ -88,6 +93,9 @@ func (s *Server) coreRoutes(registrar transport.Registrar) {
 	})
 	mux.HandleFunc("GET /api/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, s.capabilitySnapshot())
+	})
+	mux.HandleFunc("GET /api/hosts", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, s.hostsSnapshot())
 	})
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 		hostname, _ := os.Hostname()
@@ -128,7 +136,7 @@ func (s *Server) coreRoutes(registrar transport.Registrar) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// Business pages must be mounted explicitly by an enabled contribution.
 		// The shell fallback must not expose TCP-only pages on local or P2P.
-		if r.URL.Path == "/forward" || strings.HasPrefix(r.URL.Path, "/forward/") || r.URL.Path == "/forward-auth" || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+		if r.URL.Path == "/forward" || strings.HasPrefix(r.URL.Path, "/forward/") || r.URL.Path == "/forward-auth" || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") || r.URL.Path == "/hosts" || strings.HasPrefix(r.URL.Path, "/hosts/") {
 			http.NotFound(w, r)
 			return
 		}
@@ -197,7 +205,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			failure(w, http.StatusUnauthorized, errors.New("authentication required"))
 			return
 		}
-		if mcpPath || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") {
+		if mcpPath || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") || hostproxy.IsControlRoute(r.URL.Path) {
 			if r.URL.Path != "/api/relay/auth/session" && !isPublicAuthPath(r.URL.Path) {
 				if s.Auth != nil && s.Auth.State() == auth.StateStorageError {
 					failure(w, http.StatusServiceUnavailable, auth.ErrStorageUnavailable)
@@ -232,7 +240,7 @@ func (s *Server) authenticate(r *http.Request) (auth.Principal, bool) {
 	if found && strings.EqualFold(scheme, "Bearer") {
 		token = credential
 	}
-	if token == "" && strings.HasPrefix(r.URL.Path, "/ws/") {
+	if token == "" && isWebSocketPath(r.URL.Path) {
 		token = protocolToken(r)
 	}
 	if s.Auth != nil {

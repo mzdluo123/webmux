@@ -27,7 +27,9 @@ import (
 	"github.com/rainchan/webmux/internal/auth"
 	"github.com/rainchan/webmux/internal/clicmd"
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/hostproxy"
 	"github.com/rainchan/webmux/internal/perf"
+	"github.com/rainchan/webmux/internal/push"
 	"github.com/rainchan/webmux/internal/runtime"
 	"github.com/rainchan/webmux/internal/session"
 	"github.com/rainchan/webmux/internal/settings"
@@ -215,6 +217,22 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 		features.p2pControl.relayAuth = relayControl.auth
 	}
 	deps := features.bind(c.Config, m, preferences, public, guide, localOrigin(listener.Addr()))
+	hostsAgg := hostproxy.New(hostproxy.Options{
+		Config:       c.Config,
+		Manager:      m,
+		Public:       public,
+		Forward:      features.forward,
+		AuthRequired: func() bool { return authSvc.State() != auth.StateDisabled },
+		OnAlert: func(alert push.Alert) {
+			if features.push != nil {
+				features.push.Notify(alert)
+			}
+		},
+		Log: slog.Default(),
+	})
+	hostsAgg.Start(ctx)
+	defer hostsAgg.Close()
+	deps.Hosts = hostsAgg
 	deps.Auth = authSvc
 	deps.DefaultShell = agentprofile.DefaultShell(os.Getenv("SHELL"))
 	deps.InstalledVersion = update.NewInstalledVersion(version).Pending
