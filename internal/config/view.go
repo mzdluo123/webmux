@@ -34,6 +34,7 @@ func Fields(c Config) map[string]Field {
 		"relay.enabled": c.Relay.Enabled, "relay.control_endpoint": c.Relay.ControlEndpoint, "relay.control_audience": c.Relay.ControlAudience, "relay.transport": c.Relay.Transport,
 		"mcp.enabled":  c.MCP.Enabled,
 		"perf.enabled": c.Perf.Enabled, "perf.slow_ms": c.Perf.SlowMS, "perf.sample_seconds": c.Perf.SampleSeconds, "perf.max_bytes_mb": c.Perf.MaxBytesMB, "perf.retention_days": c.Perf.RetentionDays, "perf.flight_recorder": c.Perf.FlightRecorder, "perf.spike_ms": c.Perf.SpikeMS,
+		"hosts": diagnosticHosts(c.Hosts),
 	}
 	out := map[string]Field{}
 	for key, value := range values {
