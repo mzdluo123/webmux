@@ -81,6 +81,18 @@ func (a *actor) adoptProbeTitle(sid string, ans probeAnswer) {
 	a.adoptListedTitle(sid, title)
 }
 
+// needsListedTitle reports whether an unnamed terminal session for sid is still
+// showing its cwd placeholder title without any live OSC 0/2 or listed title.
+func (a *actor) needsListedTitle(sid string) bool {
+	if sid == "" || a.side != SideTUI || a.shell == nil || a.termTitle != "" {
+		return false
+	}
+	if a.title != "" && a.titleSession == sid {
+		return false
+	}
+	return a.shell.Info().PlaceholderTitle
+}
+
 // resetRecordTitle restores the recoverable record's title to the cwd basename
 // when an unnamed session clears its conversation title.
 func (a *actor) resetRecordTitle() {

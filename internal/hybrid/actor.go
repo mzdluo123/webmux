@@ -233,10 +233,7 @@ func (a *actor) stopDoneDelayTimer() {
 // stopTimers stops the probe timers and the running probes.
 func (a *actor) stopTimers() {
 	a.stopDoneDelayTimer()
-	if a.probe.timer != nil {
-		a.probe.timer.Stop()
-		a.probe.timer = nil
-	}
+	a.stopProbeTimer()
 	if a.connector.timer != nil {
 		a.connector.timer.Stop()
 		a.connector.timer = nil

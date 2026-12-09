@@ -125,6 +125,98 @@ func (s *Service) ProbeAgentOptions(ctx context.Context, in CreateInput) ([]Conf
 	return options, nil
 }
 
+// sessions runs a temporary ACP process that only initializes and lists the
+// sessions in cwd, page by page until one is session until or the pages
+// run out (at most probePages). It never loads or resumes a session, so it
+// is never a second writer. A profile connector is checked first. At most
+// maxProbes run at once, server-wide.
+func (a *actor) sessions(ctx context.Context, cwd, until string) ([]acp.SessionInfo, error) {
+	select {
+	case a.svc.probes <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	releaseProbe := true
+	defer func() {
+		if releaseProbe {
+			<-a.svc.probes
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	tools, err := a.prepareACP(ctx)
+	if err != nil {
+		return nil, err
+	}
+	argv, _ := a.cmd.ACPArgv()
+	sidecar, err := a.shell.StartSidecar(argv, a.cmd.ProtocolOnFD3(), tools.env)
+	if err != nil {
+		return nil, startFailure(a.cmd, err).err
+	}
+	link := &acpLink{sidecar: sidecar}
+	link.conn = acp.NewConn(sidecar.Stdout(), sidecar.Stdin(), acp.Options{Logger: a.svc.log})
+	stopSync := true
+	defer func() {
+		if stopSync {
+			_ = link.stop()
+		}
+	}()
+	init, err := link.conn.Initialize(ctx, acp.Implementation{Name: "webmux", Title: "WebMux", Version: a.svc.version}, nil)
+	if err == nil && init.AgentCapabilities.SessionCapabilities.List == nil {
+		err = errMissingCapability
+	}
+	if err != nil {
+		a.svc.log.Warn("hybrid probe failed", "id", a.id, "method", acp.MethodInitialize, "error", err)
+		_ = link.stop()
+		stopSync = false
+		if missing := exitedNotFound(a.cmd, sidecar); missing != nil {
+			return nil, missing.err
+		}
+		return nil, agentFailure(acp.MethodInitialize, err, sidecar).err
+	}
+	out, err := a.listSessionsOn(ctx, link.conn, sidecar, cwd, until)
+	if err != nil {
+		return nil, err
+	}
+	// When the caller is verifying a specific session ID that was found, the
+	// read-only probe never opened or locked a session and the actor stays
+	// alive; finish waiting for probe shutdown in the background so TUI resume
+	// does not stall behind graceful exit. If the session was not found, stop
+	// synchronously so an immediate retry with a candidate never sees a
+	// lingering probe process for the same session ID.
+	if until != "" && slices.ContainsFunc(out, func(s acp.SessionInfo) bool { return s.SessionID == until }) {
+		stopSync = false
+		releaseProbe = false
+		_ = link.conn.Close()
+		_ = sidecar.Stdin().Close()
+		a.subtask(func() {
+			defer func() { <-a.svc.probes }()
+			_ = link.stop()
+		})
+	}
+	return out, nil
+}
+
+// listSessionsOn paginates session/list on an already-initialized ACP
+// connection until session until is seen or probePages pages are read.
+func (a *actor) listSessionsOn(ctx context.Context, conn *acp.Conn, sidecar *session.Sidecar, cwd, until string) ([]acp.SessionInfo, error) {
+	var out []acp.SessionInfo
+	cursor := ""
+	for range probePages {
+		resp, err := conn.ListSessions(ctx, acp.ListSessionsRequest{Cwd: cwd, Cursor: cursor})
+		if err != nil {
+			a.svc.log.Warn("hybrid probe failed", "id", a.id, "method", acp.MethodSessionList, "error", err)
+			return nil, agentFailure(acp.MethodSessionList, err, sidecar).err
+		}
+		out = append(out, resp.Sessions...)
+		if resp.NextCursor == "" || (until != "" && slices.ContainsFunc(resp.Sessions, func(s acp.SessionInfo) bool { return s.SessionID == until })) {
+			break
+		}
+		cursor = resp.NextCursor
+	}
+	return out, nil
+}
+
 // applySeeds folds the chat-side values derived from the launch arguments
 // into the probed options, so a picker that has no session yet defaults to
 // what a fresh chat of this config would open with.

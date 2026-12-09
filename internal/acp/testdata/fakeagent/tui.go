@@ -262,7 +262,7 @@ func (t *tui) syncWindowTitle() {
 		return
 	}
 	want := ""
-	if t.cur != nil {
+	if t.cur != nil && !t.cfg.noOSCTitle {
 		want = t.cur.Title
 	}
 	t.windowTitle = want

@@ -149,6 +149,7 @@ func (a *actor) beginSwitch(to Side, pick string) (<-chan switchOutcome, error) 
 			return nil, &IneligibleError{Reason: reason}
 		}
 		a.switching = op
+		a.stopProbeTimer()
 		a.chat.SwitchError = ""
 		a.dirty = true
 		a.runProbe(t, func(ans probeAnswer) { a.checked(op, t, ans) })
@@ -241,7 +242,7 @@ func (a *actor) checked(op *switchOp, t target, ans probeAnswer) {
 		return
 	}
 	a.adoptProbeTitle(t.sid, ans)
-	busy := tuiBusy(a.shell.Info()) && time.Since(a.runStart) >= a.cmd.Profile.StartupQuiet
+	busy := a.tuiTurnBusy(a.shell.Info())
 	a.side = SideSwitching
 	a.setPhase(PhaseStopping)
 	if busy {
@@ -341,7 +342,8 @@ func (a *actor) switchedToACP(op *switchOp, t target, res openResult) {
 		r.Side, r.PID, r.Process = SideACP, pid, process
 		r.SetAgentSessionID(t.sid)
 	})
-	a.probe = probeState{}
+	a.stopProbeTimer()
+	a.probe = probeState{running: a.probe.running}
 	a.reconnects = 0
 	a.svc.log.Info("hybrid switch finished", "id", a.id, "side", string(SideACP))
 	a.finish(op, a.resultOn(SideACP), nil)

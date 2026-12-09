@@ -358,6 +358,11 @@ func (a *agent) serve(ctx context.Context, m rpcMessage) (any, error) {
 			return nil, ctx.Err()
 		}
 	}
+	if m.Method == acp.MethodSessionList && a.cfg.failOnceFile != "" {
+		if os.Remove(a.cfg.failOnceFile) == nil {
+			return nil, &acp.RPCError{Code: -32603, Message: "injected one-shot failure in " + m.Method}
+		}
+	}
 	a.mu.Lock()
 	code, failed := a.cfg.fails[m.Method]
 	if failed && a.cfg.failOnce {

@@ -150,7 +150,8 @@ func (a *actor) switchedToTUI(op *switchOp, sid, draft string, dropped []string)
 func (a *actor) terminalStarted(sid string) {
 	a.resumedSID = sid
 	a.runStart = time.Now()
-	a.probe = probeState{}
+	a.stopProbeTimer()
+	a.probe = probeState{running: a.probe.running}
 	pid := a.shell.Identity().PID
 	process := processIdentity(pid)
 	a.record(true, func(r *Record) { r.Side, r.PID, r.Process = SideTUI, pid, process })
