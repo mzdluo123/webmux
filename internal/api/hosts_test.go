@@ -68,6 +68,17 @@ func startTestWebMuxInstance(t *testing.T, token string, hosts []config.HostConf
 		ProjectSession: proj.Session,
 	})
 
+	capsFn := func() contract.Capabilities {
+		return contract.Capabilities{
+			Version: 1,
+			Features: []contract.FeatureStatus{
+				{ID: "workspace", Enabled: true, Status: "ready"},
+				{ID: "forward", Enabled: true, Status: "ready"},
+				{ID: "disabled_mod", Enabled: false, Status: "disabled"},
+			},
+		}
+	}
+
 	var agg *hostproxy.Aggregator
 	if len(hosts) > 0 {
 		agg = hostproxy.New(hostproxy.Options{
@@ -76,6 +87,7 @@ func startTestWebMuxInstance(t *testing.T, token string, hosts []config.HostConf
 			Config:        cfg,
 			Manager:       mgr,
 			Forward:       fwd,
+			Capabilities:  capsFn,
 			OnAlert:       onAlert,
 			Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 		})
@@ -90,6 +102,7 @@ func startTestWebMuxInstance(t *testing.T, token string, hosts []config.HostConf
 		Settings:          prefs,
 		Sessions:          ctrl,
 		Contributions:     ctrl.Contributions(),
+		Capabilities:      capsFn,
 		ProjectSession:    proj.Session,
 		SessionProjection: hub.Options{Project: proj.Session, SubscribeForwards: proj.SubscribeForwards, Forwards: proj.Forwards},
 		Hosts:             agg,
@@ -709,6 +722,135 @@ func TestMultiHostForwardStreamingAndCookieHardening(t *testing.T) {
 	}
 	if devCookie == nil || devCookie.Domain != "" || devCookie.Path != targetPath {
 		t.Fatalf("dev_sid cookie = %+v, want Domain=\"\" Path=%q", devCookie, targetPath)
+	}
+}
+
+func TestMultiHostCapabilitiesSummaryAndKeepPrefixForward(t *testing.T) {
+	t.Parallel()
+
+	var (
+		gotPath       string
+		gotFwdPrefix  string
+		gotInternalHd string
+	)
+	devServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotFwdPrefix = r.Header.Get("X-Forwarded-Prefix")
+		gotInternalHd = r.Header.Get("X-WebMux-Host-Prefix")
+		w.Header().Add("Set-Cookie", "vite_sid=ok; Path=/hosts/wsl/forward/"+strconv.Itoa(devPort(r))+"/")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("keep-ok"))
+	}))
+	defer devServer.Close()
+
+	_, devPortStr, err := net.SplitHostPort(strings.TrimPrefix(devServer.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	devPortNum, _ := strconv.Atoi(devPortStr)
+
+	const primaryToken = "primary-secret"
+	const remoteToken = "remote-secret"
+	remote, _, remoteFwd, _ := startTestWebMuxInstance(t, remoteToken, nil, nil)
+	if _, err := remoteFwd.Add(t.Context(), forward.Input{
+		Port:  devPortNum,
+		Label: "Vite",
+		Options: &forward.Options{
+			Prefix:           forward.PrefixKeep,
+			RewriteHost:      true,
+			ForwardedHeaders: true,
+			RewriteResponse:  true,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	primary, _, _, _ := startTestWebMuxInstance(t, primaryToken, []config.HostConfig{{
+		ID:       "wsl",
+		Name:     "WSL",
+		URL:      remote.URL,
+		Token:    remoteToken,
+		Platform: "wsl",
+	}}, nil)
+
+	// 1. Both local and remote hosts report enabled feature capabilities summary.
+	waitUntil(t, 5*time.Second, func() bool {
+		resp := doAuthedRequest(t, http.MethodGet, primary.URL+"/api/hosts", primaryToken, "", nil)
+		defer func() { _ = resp.Body.Close() }()
+		var list contract.HostListResponse
+		if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+			return false
+		}
+		if len(list.Hosts) != 2 {
+			return false
+		}
+		localCaps := strings.Join(list.Hosts[0].Capabilities, ",")
+		remoteCaps := strings.Join(list.Hosts[1].Capabilities, ",")
+		return list.Hosts[1].Online && localCaps == "forward,workspace" && remoteCaps == "forward,workspace"
+	})
+
+	// 2. Redeem primary forward cookie and exercise prefix=keep through primary -> downstream -> devServer.
+	ticketResp := doAuthedRequest(t, http.MethodPost, primary.URL+"/api/forwards/tickets", primaryToken, primary.URL, nil)
+	var ticket contract.ForwardTicket
+	if err := json.NewDecoder(ticketResp.Body).Decode(&ticket); err != nil {
+		t.Fatal(err)
+	}
+	_ = ticketResp.Body.Close()
+
+	targetPrefix := "/hosts/wsl/forward/" + devPortStr
+	targetPath := targetPrefix + "/"
+	noRedirect := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	form := url.Values{"code": {ticket.Code}, "next": {targetPath}}
+	redeemReq, _ := http.NewRequest(http.MethodPost, primary.URL+"/hosts/wsl/forward/_auth", strings.NewReader(form.Encode()))
+	redeemReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	redeemReq.Header.Set("Origin", primary.URL)
+	redeemReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	redeemResp, err := noRedirect.Do(redeemReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = redeemResp.Body.Close()
+	var fwdCookie *http.Cookie
+	for _, c := range redeemResp.Cookies() {
+		if c.Name == "webmux_forward" {
+			fwdCookie = c
+		}
+	}
+	if fwdCookie == nil {
+		t.Fatal("missing webmux_forward cookie")
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, primary.URL+targetPath+"assets/app.js", nil)
+	req.AddCookie(fwdCookie)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	res, err := noRedirect.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || string(body) != "keep-ok" {
+		t.Fatalf("keep-prefix forward status=%d body=%q", res.StatusCode, body)
+	}
+	if gotPath != targetPath+"assets/app.js" {
+		t.Fatalf("devServer path = %q, want %q", gotPath, targetPath+"assets/app.js")
+	}
+	if gotFwdPrefix != targetPrefix {
+		t.Fatalf("X-Forwarded-Prefix = %q, want %q", gotFwdPrefix, targetPrefix)
+	}
+	if gotInternalHd != "" {
+		t.Fatalf("internal X-WebMux-Host-Prefix leaked to devServer: %q", gotInternalHd)
+	}
+	var viteCookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "vite_sid" {
+			viteCookie = c
+		}
+	}
+	if viteCookie == nil || viteCookie.Path != targetPath {
+		t.Fatalf("vite_sid cookie = %+v, want Path=%q without double prefix", viteCookie, targetPath)
 	}
 }
 

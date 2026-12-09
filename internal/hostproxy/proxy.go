@@ -179,6 +179,7 @@ func stripInboundProxyHeaders(h http.Header) {
 	h.Del("Authorization")
 	h.Del("X-WebMux-CSRF")
 	h.Del("X-WebMux-Step-Up")
+	h.Del("X-WebMux-Host-Prefix")
 	h.Del("Forwarded")
 	for _, key := range sortedKeys(h) {
 		if strings.HasPrefix(strings.ToLower(key), "x-forwarded-") {
