@@ -1,6 +1,7 @@
 // Pure helpers for the terminal WebSocket contract in docs/protocol/websocket.md.
 import { m } from "$lib/paraglide/messages.js";
 import { randomHex } from "../../platform/ids";
+import { activeHostId, hostStorageKey } from "../../platform/storage";
 
 const encoder = new TextEncoder();
 
@@ -63,15 +64,24 @@ export function deviceLabel(userAgent: string, touchPoints = 0) {
   return browser ? `${device} · ${browser}` : device;
 }
 
-const clientKey = "webmux.clientId";
-const liveKey = "webmux.clientLive";
+function clientStorageKeys(hostId: string | null) {
+  return {
+    clientKey: hostStorageKey("clientId", hostId),
+    liveKey: hostStorageKey("clientLive", hostId),
+  };
+}
 
-// Reads this tab's client ID from session storage. Duplicating a tab copies
-// session storage, so the live marker, cleared only when a page goes away,
-// tells a copy from a reload: a copy still sees its original's marker and
+// Reads this tab's host-scoped client ID from session storage. Duplicating a
+// tab copies session storage, so the live marker, cleared only when a page goes
+// away, tells a copy from a reload: a copy still sees its original's marker and
 // takes a new ID. A tab restored after the system discarded it never cleared
 // its marker either and also takes a new ID, which only costs it control.
-export function resolveClientId(storage: Storage, generate: () => string) {
+export function resolveClientId(
+  storage: Storage,
+  generate: () => string,
+  hostId: string | null = null,
+) {
+  const { clientKey, liveKey } = clientStorageKeys(hostId);
   let id = storage.getItem(clientKey);
   if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id) || storage.getItem(liveKey)) {
     id = generate();
@@ -81,36 +91,55 @@ export function resolveClientId(storage: Storage, generate: () => string) {
   return id;
 }
 
-let identity: string | undefined;
-// One identity per tab: it survives reloads and reconnects of this tab, so
-// control and submission acknowledgements follow it, while another tab on
-// the same device, including a duplicated one, is a separate client.
-export function clientIdentity() {
-  if (!identity) {
-    const generate = () => "c-" + randomHex(12);
-    try {
-      identity = resolveClientId(sessionStorage, generate);
-      addEventListener("pagehide", () => {
-        try {
-          sessionStorage.removeItem(liveKey);
-        } catch {
-          /* storage became unavailable */
-        }
-      });
-      // A page restored from the back-forward cache is live again.
-      addEventListener("pageshow", (event) => {
-        try {
-          if (event.persisted) sessionStorage.setItem(liveKey, "1");
-        } catch {
-          /* storage became unavailable */
-        }
-      });
-    } catch {
-      identity = generate();
+const identities = new Map<string, string>();
+const liveKeys = new Set<string>();
+let lifecycleBound = false;
+
+function bindClientLifecycle() {
+  if (lifecycleBound) return;
+  lifecycleBound = true;
+  addEventListener("pagehide", () => {
+    for (const key of liveKeys) {
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        /* storage became unavailable */
+      }
     }
+  });
+  // A page restored from the back-forward cache is live again.
+  addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    for (const key of liveKeys) {
+      try {
+        sessionStorage.setItem(key, "1");
+      } catch {
+        /* storage became unavailable */
+      }
+    }
+  });
+}
+
+// One identity per (tab, host): it survives reloads and reconnects of this tab
+// for the active host without colliding across aggregated hosts, while another
+// tab on the same device, including a duplicated one, is a separate client.
+export function clientIdentity(hostId: string | null = activeHostId()) {
+  const scope = hostId ?? "";
+  let id = identities.get(scope);
+  if (!id) {
+    const generate = () => "c-" + randomHex(12);
+    const { liveKey } = clientStorageKeys(hostId);
+    try {
+      id = resolveClientId(sessionStorage, generate, hostId);
+      liveKeys.add(liveKey);
+      bindClientLifecycle();
+    } catch {
+      id = generate();
+    }
+    identities.set(scope, id);
   }
   return {
-    id: identity,
+    id,
     label: deviceLabel(navigator.userAgent, navigator.maxTouchPoints),
   };
 }

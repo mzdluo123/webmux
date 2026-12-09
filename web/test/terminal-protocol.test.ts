@@ -95,6 +95,29 @@ test("a reload keeps the tab identity, while a duplicated tab takes a new one", 
   expect(resolveClientId(storage, generate)).toBe("c-generated-3");
 });
 
+test("resolveClientId isolates client IDs and live markers per hostId", () => {
+  const data = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
+  } as Storage;
+  let next = 0;
+  const generate = () => `c-host-${++next}`;
+
+  const localId = resolveClientId(storage, generate, null);
+  const wslId = resolveClientId(storage, generate, "wsl");
+  expect(localId).toBe("c-host-1");
+  expect(wslId).toBe("c-host-2");
+  expect(data.get("webmux.clientId")).toBe(localId);
+  expect(data.get("webmux.host.wsl.clientId")).toBe(wslId);
+
+  // Clearing only wsl's live marker preserves wslId on reload without touching local.
+  storage.removeItem("webmux.host.wsl.clientLive");
+  expect(resolveClientId(storage, generate, "wsl")).toBe(wslId);
+  expect(data.get("webmux.clientId")).toBe(localId);
+});
+
 test("hover coalescer keeps only the latest report per frame and flushes in order", () => {
   let scheduled: FrameRequestCallback | undefined;
   let nextId = 0;
