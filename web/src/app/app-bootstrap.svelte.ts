@@ -1,11 +1,4 @@
-import {
-  APIError,
-  api,
-  consumeTokenFragment,
-  navigate,
-  store,
-  stored,
-} from "../platform/api";
+import { api, consumeTokenFragment, navigate } from "../platform/api";
 import {
   clearCachedStepUp,
   fetchAuthStatus,
@@ -22,49 +15,51 @@ import {
   startSettings,
   stopSettings,
 } from "../domains/settings/settings.svelte";
-import { clearHomeCache } from "../domains/workspace/home-cache";
-import { clearSessionListSnapshot } from "../hooks/sessions/session-list.svelte";
 import { prepareHostAuthentication } from "../hooks/shared/host-authentication";
 import { runOnboardingEnterTransition } from "../hooks/shared/onboarding-enter-transition";
 import { useRelayAuthRecovery } from "../hooks/shared/relay-auth-recovery.svelte";
 import type { Route } from "../hooks/shared/route";
 import {
-  resetFeatureCapabilities,
-  setFeatureCapabilities,
-} from "../platform/feature-host.svelte";
+  activeHostId,
+  activeHostInheritsAuth,
+  onActiveHostChange,
+} from "../platform/storage";
+import {
+  applyAuthStatusGate,
+  classifyDiscoveryError,
+  clearHostCapabilities,
+  clearHostRuntimeCaches,
+  hasReturningSession,
+  isAuthFlowPath,
+  isSameOriginAggregatedSwitch,
+  loadHostCapabilities,
+  probeBootstrapAuthStatus,
+  readAuthKey,
+  resolveBootstrapFailure,
+  resolvePreAuthGate,
+  routeFeatureContext,
+  writeAuthKey,
+  type BootstrapGate,
+} from "./app-bootstrap-host";
+import {
+  hostCatalog,
+  startHostCatalog,
+  stopHostCatalog,
+} from "../hooks/shared/hosts.svelte";
 import { clearRelayAuth, resetRelayAuth } from "../platform/relay-auth";
 import { relayAuth, relayBlocked } from "../platform/relay-auth.svelte";
-import { onActiveHostChange } from "../platform/storage";
 import { watchFeatureHostRefresh } from "../features/host-refresh";
-import {
-  disposeFeatureContributions,
-  loadFeatureContributions,
-} from "../features/registry.svelte";
 
 const BOOT_CONNECTED_KEY = "connected";
 
-export type BootGate =
-  | "probing"
-  | "auth"
-  | "offline"
-  | "onboarding"
-  | "pair"
-  | "storage_error";
-
-function isAuthFlowPath(pathname: string): boolean {
-  return pathname === "/onboarding" || pathname === "/pair";
-}
-
-function hasReturningSession(tokenFromFragment: boolean): boolean {
-  if (tokenFromFragment || isAuthFlowPath(location.pathname)) return false;
-  return stored(BOOT_CONNECTED_KEY) === "1" || stored("token") !== "";
-}
+export type BootGate = BootstrapGate;
 
 export interface AppBootstrapCallbacks {
   route: () => Route;
   preloadSessionPage: () => void;
   onPathNormalized: () => void;
   onClearUiForAuth: (relay: boolean) => void;
+  onHostSwitched: () => void;
   onRebuilding: (value: boolean) => void;
 }
 
@@ -76,18 +71,24 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
   let gate = $state<BootGate>("probing");
   let authStatus = $state<AuthStatus | null>(null);
   let optimisticBoot = $state(
-    hasReturningSession(location.hash.startsWith("#token=")),
+    hasReturningSession(
+      location.hash.startsWith("#token="),
+      BOOT_CONNECTED_KEY,
+    ),
   );
-  let token = $state(stored("token"));
+  let token = $state(readAuthKey("token"));
   let error = $state("");
   let authFailed = $state(false);
   let discoveryError = $state("");
   let discoveryFailureCause = $state("");
+  let remoteHostError = $state("");
 
+  let primaryAuthenticated = false;
   let submittedToken = false;
   let pendingOnboardingTransition = false;
   let bootstrapEpoch = 0;
   let bootstrapAbort: AbortController | undefined;
+  let reloadAggregated: (() => Promise<void>) | undefined;
 
   const reconnect = useRelayAuthRecovery(
     () => ready,
@@ -97,17 +98,9 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
   async function probeAuthStatus(
     signal: AbortSignal,
   ): Promise<AuthStatus | null> {
-    try {
-      const st = await fetchAuthStatus(signal);
-      authStatus = st;
-      return st;
-    } catch (err) {
-      if (err instanceof APIError && err.status === 404) {
-        authStatus = null;
-        return null;
-      }
-      throw err;
-    }
+    const st = await probeBootstrapAuthStatus(signal);
+    authStatus = st;
+    return st;
   }
 
   async function check(preferToken = false) {
@@ -123,34 +116,22 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     bootstrapAbort = controller;
     const epoch = ++bootstrapEpoch;
     try {
-      disposeFeatureContributions();
-      resetFeatureCapabilities();
+      clearHostCapabilities();
 
       // Always inspect auth status first when not on optimistic fast path, or
       // when entering /onboarding or /pair directly.
       if (!optimistic || isAuthFlowPath(location.pathname)) {
         const st = await probeAuthStatus(controller.signal);
         if (epoch !== bootstrapEpoch) return;
-        if (st?.state === "needs_onboarding") {
+        const preGate = resolvePreAuthGate(
+          st,
+          currentRoute.name,
+          BOOT_CONNECTED_KEY,
+        );
+        if (preGate) {
           optimisticBoot = false;
-          store(BOOT_CONNECTED_KEY, null);
-          gate = "onboarding";
-          error = "";
-          authFailed = false;
-          return;
-        }
-        if (st?.state === "storage_error") {
-          optimisticBoot = false;
-          store(BOOT_CONNECTED_KEY, null);
-          gate = "storage_error";
-          error = st.error ?? "";
-          authFailed = false;
-          return;
-        }
-        if (currentRoute.name === "pair" && st?.state === "ready") {
-          optimisticBoot = false;
-          gate = "pair";
-          error = "";
+          gate = preGate.gate;
+          error = preGate.error;
           authFailed = false;
           return;
         }
@@ -178,33 +159,34 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         if (relayAuth.reason === "reconnecting") reconnect.start();
         return;
       }
+      primaryAuthenticated = true;
+      startHostCatalog();
       discoveryError = "";
       discoveryFailureCause = "";
+      remoteHostError = "";
       try {
-        const capabilities = await (capabilitiesPromise ??
-          api(
-            "/capabilities",
-            CapabilitiesSchema,
-            "GET",
-            undefined,
-            controller.signal,
-          ));
-        if (epoch !== bootstrapEpoch) return;
-        setFeatureCapabilities(capabilities);
-        callbacks.onPathNormalized();
-        const latestRoute = callbacks.route();
-        if (latestRoute.name === "onboarding" || latestRoute.name === "pair") {
-          navigate("/");
-        }
-        await loadFeatureContributions({
-          forwardAuth: latestRoute.name === "forward-auth",
-          codePopout: latestRoute.name === "code",
+        const loaded = await loadHostCapabilities({
+          signal: controller.signal,
+          isCurrent: () => epoch === bootstrapEpoch,
+          existingPromise: capabilitiesPromise,
+          onNormalized: () => {
+            callbacks.onPathNormalized();
+            const latestRoute = callbacks.route();
+            if (
+              latestRoute.name === "onboarding" ||
+              latestRoute.name === "pair"
+            ) {
+              navigate("/");
+            }
+          },
+          route: callbacks.route,
         });
+        if (!loaded) return;
       } catch (discoveryFailure) {
         if (epoch !== bootstrapEpoch) return;
-        resetFeatureCapabilities();
-        disposeFeatureContributions();
-        discoveryFailureCause = errorMessage(discoveryFailure);
+        clearHostCapabilities();
+        ({ remoteHostError, discoveryFailureCause } =
+          classifyDiscoveryError(discoveryFailure));
         callbacks.onPathNormalized();
       }
       if (epoch !== bootstrapEpoch) return;
@@ -218,8 +200,8 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         submittedToken = false;
         error = "";
       };
-      store(BOOT_CONNECTED_KEY, "1");
-      startSettings();
+      writeAuthKey(BOOT_CONNECTED_KEY, "1");
+      if (!remoteHostError) startSettings();
       if (animateOnboardingEnter) {
         await runOnboardingEnterTransition(commitReady);
       } else {
@@ -229,50 +211,21 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       if (epoch === bootstrapEpoch) {
         pendingOnboardingTransition = false;
         optimisticBoot = false;
-        if (err instanceof APIError && err.status === 401) {
-          store(BOOT_CONNECTED_KEY, null);
-          try {
-            const st = await probeAuthStatus(controller.signal);
-            if (epoch !== bootstrapEpoch) return;
-            if (st?.state === "needs_onboarding") {
-              gate = "onboarding";
-              error = "";
-              authFailed = false;
-              return;
-            }
-            if (st?.state === "storage_error") {
-              gate = "storage_error";
-              error = st.error ?? "";
-              authFailed = false;
-              return;
-            }
-          } catch {
-            // Keep 401 gate below.
-          }
-          gate = callbacks.route().name === "pair" ? "pair" : "auth";
-          authFailed =
-            authStatus?.state !== "ready" &&
-            (submittedToken || token.length > 0);
-          error = authFailed ? "" : "";
-        } else if (err instanceof APIError && err.status === 503) {
-          try {
-            const st = await probeAuthStatus(controller.signal);
-            if (epoch !== bootstrapEpoch) return;
-            if (st?.state === "storage_error") {
-              gate = "storage_error";
-              error = st.error ?? "";
-              return;
-            }
-          } catch {
-            // Fall through to offline gate.
-          }
-          gate = "offline";
-          authFailed = false;
-          error = errorMessage(err);
-        } else {
-          gate = "offline";
-          authFailed = false;
-          error = errorMessage(err);
+        const resolved = await resolveBootstrapFailure({
+          err,
+          signal: controller.signal,
+          isCurrent: () => epoch === bootstrapEpoch,
+          onAuthStatus: (st) => (authStatus = st),
+          currentAuthStatus: () => authStatus,
+          routeName: callbacks.route().name,
+          submittedToken,
+          hasToken: token.length > 0,
+          connectedKey: BOOT_CONNECTED_KEY,
+        });
+        if (resolved && epoch === bootstrapEpoch) {
+          gate = resolved.gate;
+          error = resolved.error;
+          authFailed = resolved.authFailed;
         }
       }
     } finally {
@@ -284,13 +237,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     const featureRefresh = watchFeatureHostRefresh({
       ready: () => ready && !relayBlocked(),
       epoch: () => bootstrapEpoch,
-      context: () => {
-        const currentRoute = callbacks.route();
-        return {
-          forwardAuth: currentRoute.name === "forward-auth",
-          codePopout: currentRoute.name === "code",
-        };
-      },
+      context: () => routeFeatureContext(callbacks.route()),
       onRebuilding: (value) => {
         rebuildingFeatures = value;
         callbacks.onRebuilding(value);
@@ -314,39 +261,33 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       clearCachedStepUp();
       checking = false;
       error = "";
+      remoteHostError = "";
       callbacks.onClearUiForAuth(relay);
       if (relay) {
         if (relayAuth.reason === "reconnecting") reconnect.start();
         else reconnect.cancel();
         return;
       }
-      disposeFeatureContributions();
+      primaryAuthenticated = false;
+      stopHostCatalog();
       rebuildingFeatures = false;
-      resetFeatureCapabilities();
-      clearHomeCache();
-      clearSessionListSnapshot();
+      clearHostRuntimeCaches();
       ready = false;
       if (clearSavedConnection) {
-        store(BOOT_CONNECTED_KEY, null);
+        writeAuthKey(BOOT_CONNECTED_KEY, null);
         optimisticBoot = false;
         void fetchAuthStatus()
           .then((st) => {
             authStatus = st;
-            if (st.state === "needs_onboarding") {
-              gate = "onboarding";
-              authFailed = false;
-              return;
-            }
-            if (st.state === "storage_error") {
-              gate = "storage_error";
-              error = st.error ?? "";
-              authFailed = false;
-              return;
-            }
-            gate = "auth";
-            authFailed =
-              st.state !== "ready" &&
-              (wasReady || submittedToken || token.length > 0);
+            const resolved = applyAuthStatusGate(
+              st,
+              wasReady,
+              submittedToken,
+              token.length > 0,
+            );
+            gate = resolved.gate;
+            error = resolved.error;
+            authFailed = resolved.authFailed;
           })
           .catch(() => {
             gate = "auth";
@@ -355,38 +296,109 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       }
     };
 
+    const reloadAggregatedHost = async () => {
+      bootstrapAbort?.abort();
+      const controller = new AbortController();
+      bootstrapAbort = controller;
+      const epoch = ++bootstrapEpoch;
+      featureRefresh.cancel();
+      stopSettings();
+      callbacks.onHostSwitched();
+      clearHostRuntimeCaches();
+      discoveryError = "";
+      discoveryFailureCause = "";
+      remoteHostError = "";
+      rebuildingFeatures = true;
+      callbacks.onRebuilding(true);
+      try {
+        const loaded = await loadHostCapabilities({
+          signal: controller.signal,
+          isCurrent: () => epoch === bootstrapEpoch,
+          onNormalized: callbacks.onPathNormalized,
+          route: callbacks.route,
+        });
+        if (!loaded) return;
+        startSettings();
+      } catch (err) {
+        if (epoch !== bootstrapEpoch) return;
+        clearHostCapabilities();
+        ({ remoteHostError, discoveryFailureCause } =
+          classifyDiscoveryError(err));
+      } finally {
+        if (epoch === bootstrapEpoch) {
+          rebuildingFeatures = false;
+          callbacks.onRebuilding(false);
+        }
+      }
+    };
+
+    reloadAggregated = reloadAggregatedHost;
+    let lastInheritedAuth = activeHostInheritsAuth();
     const auth = () => resetAuth(true);
     window.addEventListener("webmux:auth", auth);
     window.addEventListener("webmux:relay-check", auth);
     const tokenFromFragment = consumeTokenFragment();
     if (tokenFromFragment) {
-      token = stored("token");
+      token = readAuthKey("token");
       optimisticBoot = false;
     }
     const disconnectHost = onActiveHostChange(() => {
+      const prevInherited = lastInheritedAuth;
+      lastInheritedAuth = activeHostInheritsAuth();
+      if (
+        isSameOriginAggregatedSwitch(
+          primaryAuthenticated,
+          prevInherited,
+          lastInheritedAuth,
+          activeHostId(),
+          hostCatalog.multiHost,
+        )
+      ) {
+        void reloadAggregatedHost();
+        return;
+      }
       resetRelayAuth();
       resetAuth(false);
-      token = stored("token");
+      token = readAuthKey("token");
       authStatus = null;
       authFailed = false;
       submittedToken = false;
       gate = "probing";
-      optimisticBoot = hasReturningSession(false);
+      optimisticBoot = hasReturningSession(false, BOOT_CONNECTED_KEY);
       void check();
     });
     void check(tokenFromFragment);
     return () => {
+      reloadAggregated = undefined;
       reconnect.cancel();
       disconnectHost();
+      stopHostCatalog();
       featureRefresh.dispose();
       bootstrapAbort?.abort();
       bootstrapEpoch++;
-      disposeFeatureContributions();
-      resetFeatureCapabilities();
+      clearHostCapabilities();
       stopSettings();
       window.removeEventListener("webmux:auth", auth);
       window.removeEventListener("webmux:relay-check", auth);
     };
+  }
+
+  function clearErrors() {
+    error = "";
+    authFailed = false;
+  }
+
+  async function signInWith(action: () => Promise<unknown>) {
+    checking = true;
+    clearErrors();
+    try {
+      await action();
+      token = readAuthKey("token");
+      await check(true);
+    } catch (err) {
+      error = errorMessage(err);
+      checking = false;
+    }
   }
 
   return {
@@ -426,69 +438,52 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     get discoveryFailureCause() {
       return discoveryFailureCause;
     },
+    get remoteHostError() {
+      return remoteHostError;
+    },
     get reconnectChecking() {
       return reconnect.checking;
     },
     start,
     connectWithToken() {
-      store("token", token);
-      error = "";
-      authFailed = false;
+      writeAuthKey("token", token);
+      clearErrors();
       void check(true);
     },
-    async signInWithPasskey() {
-      checking = true;
-      error = "";
-      authFailed = false;
-      try {
-        await loginWithPasskey();
-        token = stored("token");
-        await check(true);
-      } catch (err) {
-        error = errorMessage(err);
-        checking = false;
-      }
-    },
-    async signInWithRecoveryCode(code: string) {
-      checking = true;
-      error = "";
-      authFailed = false;
-      try {
-        await loginWithRecoveryCode(code);
-        token = stored("token");
-        await check(true);
-      } catch (err) {
-        error = errorMessage(err);
-        checking = false;
-      }
-    },
+    signInWithPasskey: () => signInWith(loginWithPasskey),
+    signInWithRecoveryCode: (code: string) =>
+      signInWith(() => loginWithRecoveryCode(code)),
     async completeOnboarding() {
       pendingOnboardingTransition = gate === "onboarding";
-      token = stored("token");
+      token = readAuthKey("token");
       navigate("/");
       await check(true);
     },
     openPairPage() {
-      error = "";
-      authFailed = false;
+      clearErrors();
       gate = "pair";
       if (location.pathname !== "/pair") navigate("/pair");
     },
     backToLogin() {
-      error = "";
-      authFailed = false;
+      clearErrors();
       gate = "auth";
       if (location.pathname === "/pair") navigate("/");
     },
     retryConnection() {
-      error = "";
-      authFailed = false;
+      clearErrors();
+      if (
+        primaryAuthenticated &&
+        activeHostInheritsAuth() &&
+        reloadAggregated
+      ) {
+        void reloadAggregated();
+        return;
+      }
       void check();
     },
     switchToTokenGate() {
       gate = "auth";
-      authFailed = false;
-      error = "";
+      clearErrors();
     },
     retryRelayReconnect() {
       reconnect.start();

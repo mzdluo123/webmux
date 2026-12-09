@@ -21,6 +21,7 @@
     addForward,
     changeForward,
     defaultForwardOptions,
+    forwardHref,
     forwardLink,
     forwards,
     isPromptedPort,
@@ -240,8 +241,7 @@
       {#if forwards.list.length}
         <ul class="divide-y">
           {#each forwards.list as forward (forward.port)}
-            {@const href =
-              forward.mode === "cloudflare" ? forward.previewUrl : forward.path}
+            {@const href = forwardHref(forward)}
             {@const open = editingPort === forward.port}
             {@const key = `forward:${forward.port}`}
             <li
@@ -271,9 +271,8 @@
                         ? m.s8_fwd_status_listening()
                         : m.s8_fwd_status_unreachable()}</span
                     >
-                    <span
-                      class="min-w-0 truncate font-mono"
-                      title={forward.path}>{forward.path}</span
+                    <span class="min-w-0 truncate font-mono" title={href}
+                      >{href}</span
                     >
                   </p>{:else}<span role="status" class="text-xs"
                     >{forward.previewState === "starting"

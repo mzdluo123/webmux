@@ -37,6 +37,7 @@
   import SidebarPinnedSessions from "./SidebarPinnedSessions.svelte";
   import SidebarFooter from "./SidebarFooter.svelte";
   import SidebarHeader from "./SidebarHeader.svelte";
+  import HostSwitcher from "./HostSwitcher.svelte";
   import { featureContributions } from "../../features/registry.svelte";
   import LazyDialog from "../shared/LazyDialog.svelte";
   import { m } from "$lib/paraglide/messages.js";
@@ -294,6 +295,7 @@
         }
       : undefined}
   />
+  <HostSwitcher onselect={onclose} />
   <div class="sidebar-actions flex flex-col gap-1.5 pt-1">
     <div class="flex items-center gap-1.5">
       <Button

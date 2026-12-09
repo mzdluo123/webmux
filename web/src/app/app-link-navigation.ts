@@ -1,5 +1,11 @@
 import { matchRoute } from "../hooks/shared/route";
-import { navigate } from "../platform/api";
+import { navigateRaw } from "../platform/api";
+import {
+  hostRoutePath,
+  parseHostPath,
+  stripHostPrefix,
+} from "../platform/host-path";
+import { activeHostId } from "../platform/storage";
 
 export interface AppLinkNavigationTarget {
   sessionId: () => string;
@@ -27,12 +33,21 @@ export function createAppLinkHandler(target: AppLinkNavigationTarget) {
     if (anchor.target && anchor.target !== "_self") return;
     const url = new URL(anchor.href, location.href);
     if (url.origin !== location.origin) return;
+    const inner = stripHostPrefix(url.pathname);
     const targetRoute = matchRoute(url.pathname);
-    const appRoute = url.pathname === "/" || targetRoute.name !== "sessions";
+    const appRoute = inner === "/" || targetRoute.name !== "sessions";
     if (!appRoute) return;
+    const destination = hostRoutePath(url.pathname + url.search + url.hash);
+    const destUrl = new URL(destination, location.origin);
+    const sameHost = parseHostPath(destUrl.pathname).hostId === activeHostId();
     // References to an open split pane select it without replacing the
     // layout, including when its ID is the current route's anchor.
-    if (targetRoute.name === "terminal" && !url.search && !url.hash) {
+    if (
+      sameHost &&
+      targetRoute.name === "terminal" &&
+      !url.search &&
+      !url.hash
+    ) {
       event.preventDefault();
       if (target.activateSession(targetRoute.id)) return;
       if (
@@ -42,12 +57,15 @@ export function createAppLinkHandler(target: AppLinkNavigationTarget) {
         return;
       }
       target.setPendingSessionOpen(targetRoute.id);
-      navigate(url.pathname);
+      navigateRaw(destUrl.pathname);
       return;
     }
-    if (url.pathname === location.pathname && url.search === location.search)
+    if (
+      destUrl.pathname === location.pathname &&
+      destUrl.search === location.search
+    )
       return;
     event.preventDefault();
-    navigate(url.pathname + url.search + url.hash);
+    navigateRaw(destUrl.pathname + destUrl.search + destUrl.hash);
   };
 }

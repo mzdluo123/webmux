@@ -16,7 +16,8 @@ import {
   type ListeningPort,
 } from "../../contracts/schemas";
 import { settings } from "../settings/settings.svelte";
-import { hostOrigin } from "../../platform/transport";
+import { onActiveHostChange } from "../../platform/storage";
+import { activeBasePath, hostOrigin } from "../../platform/transport";
 
 type SessionEvent = z.infer<typeof SessionEventSchema>;
 
@@ -27,6 +28,11 @@ type SessionEvent = z.infer<typeof SessionEventSchema>;
 // terminal page never prompts for a port that is already forwarded.
 let list = $state.raw<Forward[]>([]);
 let ready = $state(false);
+
+onActiveHostChange(() => {
+  list = [];
+  ready = false;
+});
 
 export const forwards = {
   get list(): readonly Forward[] {
@@ -92,9 +98,22 @@ export async function removeForward(port: number): Promise<void> {
   list = list.filter((entry) => entry.port !== port);
 }
 
+/** The host-scoped browser path for a gateway forward path. */
+export function forwardPath(path: string): string {
+  return path ? `${activeBasePath()}${path}` : "";
+}
+
+/** The browser href to open a forward (Cloudflare preview URL or host-scoped gateway path). */
+export function forwardHref(forward: Forward): string | undefined {
+  return forward.mode === "cloudflare"
+    ? forward.previewUrl
+    : forwardPath(forward.path);
+}
+
 /** The absolute address of a forward path, for sharing. */
 export function forwardLink(path: string): string {
-  return new URL(path, hostOrigin()).href;
+  if (!path) return "";
+  return `${hostOrigin()}${path}`;
 }
 
 /** Ports from 30000 up are usually ephemeral RPC or helper sockets. */

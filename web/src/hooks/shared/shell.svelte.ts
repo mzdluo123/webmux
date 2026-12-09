@@ -2,6 +2,7 @@ import { getContext, setContext } from "svelte";
 import { z } from "zod";
 import { m } from "$lib/paraglide/messages.js";
 import { navigate, store, stored } from "../../platform/api";
+import { hostRoutePath } from "../../platform/host-path";
 import { buildGitRouteHref, type GitRouteTarget } from "./route";
 import type { ArchiveSignal } from "../../domains/sessions/archive-signal";
 import type { BranchOperation } from "../../domains/workspace/branch-actions";
@@ -182,7 +183,7 @@ export function openSession(session: Pick<SessionInfo, "id">) {
 /** Opens a page of the shell (a home page or a scope) and closes the drawer. */
 export function openPage(path: string) {
   drawerOpen = false;
-  const target = new URL(path, location.origin);
+  const target = new URL(hostRoutePath(path), location.origin);
   if (
     location.pathname === target.pathname &&
     location.search === target.search &&
