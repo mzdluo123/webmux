@@ -1,4 +1,4 @@
-import { marked, type Token, type TokensList } from "marked";
+import { Marked, type Token, type TokensList } from "marked";
 import { m } from "$lib/paraglide/messages.js";
 import { highlightInto } from "./code-highlight";
 import { loadFenceLanguage } from "./code-language";
@@ -6,6 +6,7 @@ import type { CodeMarkdownState } from "../../contracts/schemas";
 import {
   resolveMarkdownReference,
   targetFailure,
+  trimAutolinkUrl,
   type MarkdownImage,
   type MarkdownWorkspace,
 } from "./markdown-link";
@@ -34,7 +35,29 @@ const imageText = (label: string, address: string) =>
     ? m.s5_markdown_image_labeled({ label, address })
     : m.s5_markdown_image_plain({ target: label || address });
 
-const messageRenderer = new marked.Renderer();
+const markdownParser = new Marked({
+  gfm: true,
+  tokenizer: {
+    url(src) {
+      const cap = this.rules.inline.url.exec(src);
+      if (!cap) return undefined;
+      if (!cap[1]) return false;
+      const trimmed = trimAutolinkUrl(cap[0], cap[1]);
+      if (!trimmed) return undefined;
+      const href = cap[1] === "www." ? `http://${trimmed}` : trimmed;
+      return {
+        type: "link",
+        raw: trimmed,
+        text: trimmed,
+        href,
+        autolink: true,
+        tokens: [{ type: "text", raw: trimmed, text: trimmed }],
+      };
+    },
+  },
+});
+
+const messageRenderer = new markdownParser.Renderer();
 // Chat messages never load images: keep the reference as text.
 messageRenderer.image = ({ href, text }) =>
   `<span class="markdown-image">${escapeHtml(imageText(text, href))}</span>`;
@@ -60,7 +83,7 @@ function renderCachedTokenHtml(
   }
   const list = Object.assign([token], { links }) as TokensList;
   const html = sanitizeMessageHtml(
-    marked.parser(list, { gfm: true, renderer: messageRenderer }),
+    markdownParser.parser(list, { renderer: messageRenderer }),
     codeLinks,
   );
   if (tokenHtmlCache.size >= MAX_TOKEN_HTML_CACHE) {
@@ -80,7 +103,7 @@ export function renderMessageBlocks(
   source: string,
   codeLinks: boolean,
 ): MarkdownBlock[] {
-  const tokens = marked.lexer(source, { gfm: true });
+  const tokens = markdownParser.lexer(source);
   const canSplitProse =
     Object.keys(tokens.links).length === 0 &&
     !tokens.some((token) => token.type === "html");
@@ -104,7 +127,7 @@ export function renderMessageBlocks(
     out.push({
       kind: "html",
       html: sanitizeMessageHtml(
-        marked.parser(list, { gfm: true, renderer: messageRenderer }),
+        markdownParser.parser(list, { renderer: messageRenderer }),
         codeLinks,
       ),
     });
@@ -152,7 +175,7 @@ export function renderMarkdownDocument(
   isCurrent: () => boolean,
 ) {
   const fragment = sanitizeDocumentFragment(
-    marked.parse(source, { async: false, gfm: true }),
+    markdownParser.parse(source, { async: false }),
   );
   const found: MarkdownPicture[] = [];
   for (const image of fragment.querySelectorAll("img")) {

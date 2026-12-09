@@ -199,6 +199,90 @@ test("chat messages open code links in the code browser while keeping unsafe lin
   expect(requests).toEqual([]);
 });
 
+test("bare autolinks stop before adjacent CJK text, full-width punctuation and delimiters", async () => {
+  watchFetch();
+  const sessionUrl = `${location.origin}/s/abcdefgh`;
+  const markdown = [
+    "- Pull Request: https://github.com/mzdluo123/webmux/pull/888（分支 `feat/multi-host-refinements`）",
+    "参考 https://example.com/a、https://example.com/b，或者打开http://127.0.0.1:7681查看。",
+    `（https://en.wikipedia.org/wiki/Foo_(bar)）与 https://example.com/c\`code\` 及 ${sessionUrl}（会话）`,
+    "[中文维基](https://zh.wikipedia.org/wiki/中文)",
+  ].join("\n\n");
+
+  const messageView = await render(CodeMarkdownPreview, {
+    text: markdown,
+    variant: "message",
+  });
+  const messageLinks = [
+    ...document.querySelectorAll<HTMLAnchorElement>(".markdown-message a"),
+  ];
+  expect(
+    messageLinks.map((a) => ({
+      href: a.getAttribute("href"),
+      text: a.textContent,
+      target: a.getAttribute("target"),
+    })),
+  ).toEqual([
+    {
+      href: "https://github.com/mzdluo123/webmux/pull/888",
+      text: "https://github.com/mzdluo123/webmux/pull/888",
+      target: "_blank",
+    },
+    {
+      href: "https://example.com/a",
+      text: "https://example.com/a",
+      target: "_blank",
+    },
+    {
+      href: "https://example.com/b",
+      text: "https://example.com/b",
+      target: "_blank",
+    },
+    {
+      href: "http://127.0.0.1:7681",
+      text: "http://127.0.0.1:7681",
+      target: "_blank",
+    },
+    {
+      href: "https://en.wikipedia.org/wiki/Foo_(bar)",
+      text: "https://en.wikipedia.org/wiki/Foo_(bar)",
+      target: "_blank",
+    },
+    {
+      href: "https://example.com/c",
+      text: "https://example.com/c",
+      target: "_blank",
+    },
+    {
+      href: "/s/abcdefgh",
+      text: sessionUrl,
+      target: null,
+    },
+    {
+      href: "https://zh.wikipedia.org/wiki/%E4%B8%AD%E6%96%87",
+      text: "中文维基",
+      target: "_blank",
+    },
+  ]);
+  const codes = [...document.querySelectorAll(".markdown-message code")].map(
+    (el) => el.textContent,
+  );
+  expect(codes).toEqual(["feat/multi-host-refinements", "code"]);
+  await messageView.unmount();
+
+  await render(CodeMarkdownPreview, {
+    text: "见 https://github.com/mzdluo123/webmux/pull/888（说明）与 [链接](https://example.com/ok)",
+    path: "README.md",
+  });
+  const docLinks = [
+    ...preview().querySelectorAll<HTMLAnchorElement>("a[href]"),
+  ];
+  expect(docLinks.map((a) => a.getAttribute("href"))).toEqual([
+    "https://github.com/mzdluo123/webmux/pull/888",
+    "https://example.com/ok",
+  ]);
+});
+
 test("chat code links report unresolvable targets in place", async () => {
   watchFetch();
   const opened: ChatCodeLink[] = [];

@@ -8,6 +8,7 @@ import {
   resolveMarkdownReference,
   resolveOutsideMarkdownReference,
   targetFailure,
+  trimAutolinkUrl,
 } from "../src/domains/code/markdown-link";
 
 const resolve = (reference: string, document = "docs/guide/intro.md") =>
@@ -237,5 +238,120 @@ describe("parseChatCodeLink", () => {
     ]) {
       expect(parseChatCodeLink(value), value).toBeNull();
     }
+  });
+});
+
+describe("trimAutolinkUrl", () => {
+  test("stops before CJK punctuation, CJK prose and non-ASCII symbols", () => {
+    expect(
+      trimAutolinkUrl(
+        "https://github.com/mzdluo123/webmux/pull/888（分支",
+        "https://",
+      ),
+    ).toBe("https://github.com/mzdluo123/webmux/pull/888");
+    expect(trimAutolinkUrl("https://example.com/a）", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a，下一个", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(
+      trimAutolinkUrl(
+        "https://example.com/a、https://example.com/b",
+        "https://",
+      ),
+    ).toBe("https://example.com/a");
+    expect(trimAutolinkUrl("https://example.com/a。", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a】", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a」", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a”", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("http://127.0.0.1:7681登录", "http://")).toBe(
+      "http://127.0.0.1:7681",
+    );
+    expect(
+      trimAutolinkUrl("https://example.com/pull/888查看详情", "https://"),
+    ).toBe("https://example.com/pull/888");
+    expect(trimAutolinkUrl("https://example.com/a\u200bbar", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a——说明", "https://")).toBe(
+      "https://example.com/a",
+    );
+  });
+
+  test("stops at non-URL ASCII delimiters and preserves balanced brackets", () => {
+    expect(trimAutolinkUrl("https://example.com/a`code`", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl('https://example.com/a"quoted"', "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a>rest", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a\\next", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a|col", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a)rest", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a]rest", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a}rest", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(
+      trimAutolinkUrl("https://en.wikipedia.org/wiki/Foo_(bar))", "https://"),
+    ).toBe("https://en.wikipedia.org/wiki/Foo_(bar)");
+    expect(
+      trimAutolinkUrl("https://example.com/search?filter[a]=1]", "https://"),
+    ).toBe("https://example.com/search?filter[a]=1");
+    expect(trimAutolinkUrl("https://example.com/api/{id}}", "https://")).toBe(
+      "https://example.com/api/{id}",
+    );
+    expect(trimAutolinkUrl("https://example.com/a(分支)", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a.(note", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a(b[c)d", "https://")).toBe(
+      "https://example.com/a",
+    );
+  });
+
+  test("strips GFM trailing punctuation and entities, and rejects empty hosts", () => {
+    expect(trimAutolinkUrl("https://example.com/a...", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("https://example.com/a?x=1&b=2", "https://")).toBe(
+      "https://example.com/a?x=1&b=2",
+    );
+    expect(
+      trimAutolinkUrl("https://example.com/a?x=1&amp;（说明）", "https://"),
+    ).toBe("https://example.com/a?x=1");
+    expect(
+      trimAutolinkUrl("https://en.wikipedia.org/wiki/O'Reilly", "https://"),
+    ).toBe("https://en.wikipedia.org/wiki/O'Reilly");
+    expect(trimAutolinkUrl("https://example.com/a'（说明）", "https://")).toBe(
+      "https://example.com/a",
+    );
+    expect(trimAutolinkUrl("www.example.com/foo（说明）", "www.")).toBe(
+      "www.example.com/foo",
+    );
+    expect(trimAutolinkUrl("www.(foo", "www.")).toBeNull();
+    expect(trimAutolinkUrl("https://（说明）", "https://")).toBeNull();
   });
 });

@@ -17,6 +17,64 @@ export type ChatCodeLinkHandler = (
 export const isExternalLink = (value: string) =>
   /^(?:https?:|mailto:)/i.test(value.trim());
 
+const autolinkHardStops = new Set(['"', "<", ">", "`", "\\", "^", "|"]);
+const autolinkOpenBrackets: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+};
+const autolinkCloseBrackets = new Set([")", "]", "}"]);
+
+/**
+ * Bounds a GFM bare URL (`http(s)://`, `ftp://`, `www.`) so adjacent CJK
+ * text/punctuation, non-RFC-3986 delimiters, unmatched brackets and trailing
+ * punctuation stay outside the link target.
+ */
+export function trimAutolinkUrl(raw: string, prefix: string): string | null {
+  const openStack: { close: string; index: number }[] = [];
+  let end = raw.length;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x20 || code >= 0x7f) {
+      end = i;
+      break;
+    }
+    const ch = raw[i]!;
+    if (autolinkHardStops.has(ch)) {
+      end = i;
+      break;
+    }
+    const close = autolinkOpenBrackets[ch];
+    if (close) {
+      openStack.push({ close, index: i });
+      continue;
+    }
+    if (autolinkCloseBrackets.has(ch)) {
+      if (
+        openStack.length > 0 &&
+        openStack[openStack.length - 1]!.close === ch
+      ) {
+        openStack.pop();
+      } else {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (openStack.length > 0) {
+    end = Math.min(end, openStack[0]!.index);
+  }
+  let url = raw.slice(0, end);
+  for (;;) {
+    const prev = url;
+    url = url.replace(/&[a-zA-Z0-9]+;$/, "");
+    url = url.replace(/[?!.,:;*_'"~]+$/, "");
+    if (url === prev) break;
+  }
+  if (url.length <= prefix.length) return null;
+  return url;
+}
+
 const sessionPathPattern = /^\/s\/[a-z2-7]{8}$/;
 
 /** Normalizes a relative or same-origin session reference to `/s/<id>`. */

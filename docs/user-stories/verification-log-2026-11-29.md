@@ -54,3 +54,21 @@
 - 全量静态、格式、架构与文档门禁：`make check`（含 `web build`、`format-check`、`docguard`、`persistence-check`、`check:test`、`vp lint`、`check:arch` 49/49、`go vet` 与 `golangci-lint` 0 issues）全部通过。
 - 前端单元与浏览器组件测试：`pnpm --dir web test:unit` 98/98 文件共 1345 项通过；Chromium 浏览器测试 `HostSwitcher.test.ts`（2 项）与 `AppShell.test.ts`（23 项）通过。
 - 局限：阶段 0（Windows 原生后端 `#874`）与阶段 3（`cmd/webmux-tray` 双后端联动）不在本次范围内；未执行原生 Windows + WSL 真机与实体移动设备点击验证。
+
+## 2026-12-09：Markdown 裸 URL 自动链接边界修正（US-Q05、US-I16）
+
+### 范围
+
+- 对应更新 `US-Q05`（`docs/user-stories/hybrid-sessions/mode-and-timeline.md`）与 `US-I16`（`docs/user-stories/code-and-worktrees.md`），不新增或重编号故事，索引与总数不变：
+  - 在 `web/src/domains/code/markdown-link.ts` 新增 `trimAutolinkUrl`，在 `web/src/domains/code/code-markdown.ts` 改用独立 `Marked` 实例自定义 GFM `url` 分词器，使聊天消息与 Markdown 文档预览共享同一套裸 URL 边界判定；
+  - 裸 URL（`http(s)://`、`ftp://`、`www.`）在相邻的非 ASCII 字符（含中文标点、全角括号、中文正文与零宽空格）、非 RFC 3986 ASCII 分隔符（`` ` ``、`"`、`<`、`>`、`\`、`^`、`|`）前截断；
+  - 同时截断未配对括号（`)`、`]`、`}` 及未闭合的 `(`、`[`、`{`）与 GFM 末尾标点/HTML 实体；保留 URL 内成对括号、显式 Markdown 链接与 `<...>` 自动链接，并恢复紧跟中文时的同源会话链接识别。
+
+### 已执行验证与局限
+
+- 前端单元测试：`pnpm --dir web test:unit` 98/98 文件共 1352 项通过（含 `test/markdown-link.test.ts` 新增 3 组 `trimAutolinkUrl` 用例）。
+- 浏览器组件测试：`pnpm --dir web exec vp test run --config vitest.browser.config.ts test/browser/CodeMarkdownPreview.test.ts test/browser/CodeMarkdownDocument.test.ts test/browser/CodePanelMarkdown.test.ts test/browser/ChatView.test.ts` 4/4 文件共 67 项通过。
+- 端到端测试：`pnpm --dir web exec playwright test test/e2e/markdown-preview.spec.ts` 2/2 通过（桌面与 iPhone SE）。
+- 静态、构建、格式与文档守卫：`pnpm --dir web check`、`check:test`、`check:storybook`、`lint`、`check:arch`（49/49）、`make build`、`make docs-check` 与 `make format-check` 全部通过。
+- 隔离实机视觉核对：分别以 `origin/main` 与本分支构建的独立 `webmux` 渲染同一 `PR-summary.md` 示例，在 `1280×900`、`768×800`、`390×844` 的深色与浅色主题采集前后对比截图（`.github/pr-assets/markdown-autolink-boundary/`），并在 `1280×720`、`390×844`、`375×667`、`320×568` 核对无横向溢出。
+- 局限：仅在无头 Linux Chromium 中核对渲染与 DOM `href`/`target`/`rel`，未在真机浏览器中实际触发新标签页跳转或鼠标悬停/触屏交互。
