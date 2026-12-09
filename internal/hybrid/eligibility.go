@@ -162,13 +162,11 @@ func (a *actor) observe() {
 	if reason == "" {
 		switch {
 		case t != a.probe.key:
-			if a.probe.timer != nil {
-				a.probe.timer.Stop()
-			}
+			a.stopProbeTimer()
 			a.probe = probeState{key: t, rawCwd: a.probe.rawCwd, cwd: a.probe.cwd, running: a.probe.running}
 			a.scheduleProbe(a.svc.timing.probeDelay)
 		case a.probe.result == probeNotListed && a.probe.timer == nil && !a.probe.running &&
-			!a.probe.sawBusy && tuiBusy(info):
+			!a.probe.sawBusy && a.tuiTurnBusy(info):
 			a.probe.sawBusy = true
 			a.probe.errRetries = 0
 			a.scheduleProbe(a.svc.timing.probeDelay)
@@ -178,7 +176,7 @@ func (a *actor) observe() {
 			a.scheduleProbe(a.svc.timing.probeDelay)
 		case a.probe.result == probeListed && a.probe.timer == nil && !a.probe.running &&
 			!tuiBusy(info) && info.LastActiveAt.After(a.probe.checked) &&
-			a.needsListedTitle(t.sid) && a.probe.titleRetries <= maxTitleProbeRetries:
+			a.needsListedTitle(t.sid) && a.probe.titleRetries < maxTitleProbeRetries:
 			a.probe.titleRetries++
 			a.scheduleProbe(a.svc.timing.probeDelay)
 		}
@@ -322,22 +320,42 @@ func (a *actor) setEligibility(reason string) {
 	}
 }
 
-// scheduleProbe checks the current target after delay.
-func (a *actor) scheduleProbe(delay time.Duration) {
+// stopProbeTimer cancels any pending debounced probe timer.
+func (a *actor) stopProbeTimer() {
 	if a.probe.timer != nil {
 		a.probe.timer.Stop()
+		a.probe.timer = nil
 	}
-	key := a.probe.key
-	a.probe.timer = time.AfterFunc(delay, func() { a.post(func() { a.probeDue(key) }) })
 }
 
-// probeDue starts the debounced probe of key unless the target moved on;
-// with one running it runs again afterwards.
-func (a *actor) probeDue(key target) {
-	if key != a.probe.key || a.side != SideTUI || a.isClosing() || a.stopped {
+// tuiTurnBusy reports whether the terminal UI is in a real turn, excluding
+// any startup quiet window configured on the agent profile.
+func (a *actor) tuiTurnBusy(info session.Info) bool {
+	return tuiBusy(info) && time.Since(a.runStart) >= a.cmd.Profile.StartupQuiet
+}
+
+// scheduleProbe checks the current target after delay.
+func (a *actor) scheduleProbe(delay time.Duration) {
+	a.stopProbeTimer()
+	key := a.probe.key
+	var timer *time.Timer
+	timer = time.AfterFunc(delay, func() { a.post(func() { a.probeDue(key, timer) }) })
+	a.probe.timer = timer
+}
+
+// probeDue starts the debounced probe of key unless the target moved on,
+// a switch is in progress, or timer was superseded; with one running it
+// runs again afterwards.
+func (a *actor) probeDue(key target, timer *time.Timer) {
+	if timer != nil {
+		if a.probe.timer != timer {
+			return
+		}
+		a.probe.timer = nil
+	}
+	if key != a.probe.key || a.side != SideTUI || a.switching != nil || a.isClosing() || a.stopped {
 		return
 	}
-	a.probe.timer = nil
 	a.probe.checked = time.Now()
 	if a.probe.running {
 		a.probe.again = true
@@ -349,7 +367,7 @@ func (a *actor) probeDue(key target) {
 
 // probed records a background probe's answer. A missing connector sends
 // the check back to condition 2 and the target is probed again once the
-// connector is found. Transient probe errors and listed-but-untitled
+// connector is found. Transient probe errors and idle listed-but-untitled
 // sessions schedule bounded follow-up probes without regressing an already
 // listed target.
 func (a *actor) probed(key target, ans probeAnswer) {
@@ -357,16 +375,18 @@ func (a *actor) probed(key target, ans probeAnswer) {
 	switch {
 	case errors.Is(ans.err, ErrConnectorMissing):
 		a.setConnector(ans.err)
+		a.stopProbeTimer()
 		a.probe.key = target{}
 	case key == a.probe.key && !errors.Is(ans.err, context.Canceled):
 		if ans.err != nil {
 			if a.probe.result != probeListed {
 				a.probe.result = probeNotListed
-				if a.probe.errRetries < maxProbeErrorRetries {
+				if !a.probe.again && a.probe.errRetries < maxProbeErrorRetries {
 					a.probe.errRetries++
 					a.scheduleProbe(2 * a.svc.timing.probeDelay)
 				}
-			} else if a.needsListedTitle(key.sid) && a.probe.titleRetries < maxTitleProbeRetries {
+			} else if !a.probe.again && a.shell != nil && !tuiBusy(a.shell.Info()) &&
+				a.needsListedTitle(key.sid) && a.probe.titleRetries < maxTitleProbeRetries {
 				a.probe.titleRetries++
 				a.scheduleProbe(2 * a.svc.timing.probeDelay)
 			}
@@ -374,7 +394,11 @@ func (a *actor) probed(key target, ans probeAnswer) {
 			a.probe.result = probeListed
 			a.probe.errRetries = 0
 			a.adoptProbeTitle(key.sid, ans)
-			if a.needsListedTitle(key.sid) && a.probe.titleRetries < maxTitleProbeRetries {
+			if a.dirty && a.shell != nil {
+				a.shell.SetOverlay(a.overlay())
+			}
+			if !a.probe.again && a.shell != nil && !tuiBusy(a.shell.Info()) &&
+				a.needsListedTitle(key.sid) && a.probe.titleRetries < maxTitleProbeRetries {
 				a.probe.titleRetries++
 				a.scheduleProbe(2 * a.svc.timing.probeDelay)
 			}
@@ -384,7 +408,8 @@ func (a *actor) probed(key target, ans probeAnswer) {
 	}
 	if a.probe.again {
 		a.probe.again = false
-		a.probeDue(a.probe.key)
+		a.stopProbeTimer()
+		a.probeDue(a.probe.key, nil)
 	}
 	a.observe()
 }

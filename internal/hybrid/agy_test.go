@@ -2,11 +2,14 @@ package hybrid
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rainchan/webmux/internal/acp"
 	"github.com/rainchan/webmux/internal/agent/agy"
@@ -277,15 +280,15 @@ func TestSessionListTitleFallbackWithoutOSC(t *testing.T) {
 func TestAgyNewSessionTitleAdoptedWhenHookOmitsTitleAndTitleArrivesLate(t *testing.T) {
 	h := newHarness(t, 0)
 	h.fast()
-	in := h.input(agy.Name, SideTUI, "FAKEAGENT_NO_OSC_TITLE=1", "FAKEAGENT_TURN_DELAY=180ms")
+	in := h.input(agy.Name, SideTUI, "FAKEAGENT_NO_OSC_TITLE=1", "FAKEAGENT_TURN_DELAY=200ms")
 	in.Name = ""
 	dir := filepath.Base(resolved(t, in.Cwd))
 	s := h.create(in)
 	id := s.Info().ID
 
-	tuiTurn(t, s, "first task")
+	tuiTurn(t, s, "first")
 	h.waitEligible(id)
-	waitTitle(t, s, "agy: first task")
+	waitTitle(t, s, "agy: first")
 	firstSID := *h.svc.Metadata(id).AgentSessionID
 
 	// /new pre-emits a fresh conversation UUID while idle (not yet listed) and
@@ -298,29 +301,80 @@ func TestAgyNewSessionTitleAdoptedWhenHookOmitsTitleAndTitleArrivesLate(t *testi
 	h.waitReason(id, ReasonNotListed)
 	waitTitle(t, s, dir)
 
-	// Start a multi-word turn: fakeagent saves the conversation immediately with
-	// an empty title and writes "agy: delayed new title" only when the turn ends,
-	// while omitting conversation_title from the title hook (matching real agy).
-	typeLine(t, s, "delayed new title")
+	// Start a ~2.2s multi-word turn: fakeagent saves the conversation immediately
+	// with an empty title and writes "agy: ..." only when the turn ends, while
+	// omitting conversation_title from the title hook (matching real agy).
+	const prompt = "delayed new title one two three four five six seven"
+	beforeTurnProbes := countCalls(t, h.store, acp.MethodSessionList)
+	typeLine(t, s, prompt)
 	// The mid-turn probe lists the new session while it is still busy and untitled.
 	h.waitEligible(id)
 	if !tuiBusy(s.Info()) {
 		t.Fatal("expected eligibility to be probed while the first turn after /new is still running")
 	}
-	// Once the turn finishes and populates the title in session/list, the bounded
+	// While the turn is still busy, titleRetries must not burn through extra probes.
+	time.Sleep(4 * h.svc.timing.probeDelay)
+	if midTurnProbes := countCalls(t, h.store, acp.MethodSessionList) - beforeTurnProbes; midTurnProbes > 1 {
+		t.Fatalf("ran %d session/list probes while turn was still busy, want at most 1", midTurnProbes)
+	}
+	// Once the turn finishes and populates the title in session/list, the post-idle
 	// title-refresh probe adopts it without regressing eligibility.
-	waitTitle(t, s, "agy: delayed new title")
-	waitFor(t, "recorded delayed /new title", func() bool { return h.record(id).Title == "agy: delayed new title" })
+	want := "agy: " + prompt
+	waitTitle(t, s, want)
+	waitFor(t, "recorded delayed /new title", func() bool { return h.record(id).Title == want })
 	if !h.chatState(id).Eligibility.Available {
 		t.Fatalf("eligibility regressed after title refresh: %+v", h.chatState(id).Eligibility)
 	}
 }
 
+func TestPostIdleDelayedTitleAdoptedWithoutNewOutput(t *testing.T) {
+	h := newHarness(t, 0)
+	h.fast()
+	h.svc.timing.probeDelay = 100 * time.Millisecond
+	in := h.input(omp.Name, SideTUI)
+	in.Name = ""
+	dir := filepath.Base(resolved(t, in.Cwd))
+	s := h.create(in)
+	id := s.Info().ID
+
+	tuiTurn(t, s, "first")
+	h.waitEligible(id)
+	waitFor(t, "idle after first turn", func() bool { return !tuiBusy(s.Info()) })
+	if got := s.Info().Title; got != dir {
+		t.Fatalf("untitled session title %q, want %q", got, dir)
+	}
+	sid := *h.svc.Metadata(id).AgentSessionID
+
+	// Populate the stored session title on disk after the turn is already idle
+	// (simulating async title generation finishing without any new PTY output).
+	recordPath := filepath.Join(h.store, "sessions", sid+".json")
+	raw, err := os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["title"] = "Async Post-Idle Title"
+	updated, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(recordPath, updated, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	waitTitle(t, s, "Async Post-Idle Title")
+	waitFor(t, "recorded async post-idle title", func() bool { return h.record(id).Title == "Async Post-Idle Title" })
+}
+
 func TestAgyNewSessionRecoversTitleAfterTransientProbeError(t *testing.T) {
 	h := newHarness(t, 0)
 	h.fast()
+	h.svc.timing.probeDelay = 120 * time.Millisecond
 	failMarker := filepath.Join(t.TempDir(), "fail-list-once")
-	in := h.input(agy.Name, SideTUI, "FAKEAGENT_NO_OSC_TITLE=1", "FAKEAGENT_FAIL_ONCE_FILE="+failMarker)
+	in := h.input(agy.Name, SideTUI, "FAKEAGENT_NO_OSC_TITLE=1", "FAKEAGENT_TURN_DELAY=1ms", "FAKEAGENT_FAIL_ONCE_FILE="+failMarker)
 	in.Name = ""
 	dir := filepath.Base(resolved(t, in.Cwd))
 	s := h.create(in)
@@ -342,10 +396,14 @@ func TestAgyNewSessionRecoversTitleAfterTransientProbeError(t *testing.T) {
 	if err := os.WriteFile(failMarker, []byte("1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tuiTurn(t, s, "after transient failure")
-	// Without any further terminal output, the bounded error retry recovers
-	// eligibility and adopts the new conversation's title.
+	// Finish a 1-word turn in ~2ms (well before the 120ms probeDelay) so the
+	// first probe after /new runs after LastActiveAt stopped advancing, hits
+	// failMarker, and can only recover via the bounded error retry.
+	tuiTurn(t, s, "recovered")
 	h.waitEligible(id)
-	waitTitle(t, s, "agy: after transient failure")
-	waitFor(t, "recorded recovered title", func() bool { return h.record(id).Title == "agy: after transient failure" })
+	if _, err := os.Stat(failMarker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failMarker was not consumed by the probe: err=%v", err)
+	}
+	waitTitle(t, s, "agy: recovered")
+	waitFor(t, "recorded recovered title", func() bool { return h.record(id).Title == "agy: recovered" })
 }
