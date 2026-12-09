@@ -176,7 +176,20 @@ func authCookie(name, value string, now, expires time.Time) AuthCookie {
 	return AuthCookie{Name: name, Value: value, Expires: expires, MaxAge: int(expires.Sub(now) / time.Second)}
 }
 
-var authAppRoute = regexp.MustCompile(`^(/|/app|/(s|code|handoff)/[a-z2-7]{8}|/git(/[A-Za-z0-9_-]{1,64}(/worktrees/[A-Za-z0-9_-]{1,64})?)?|/new|/settings(/(relay|tailscale|tunnel))?)$`)
+var (
+	authHostPrefix = regexp.MustCompile(`^/h/[A-Za-z0-9_-]{1,64}(/.*)?$`)
+	authAppRoute   = regexp.MustCompile(`^(/|/app|/(s|code|handoff)/[a-z2-7]{8}|/git(/[A-Za-z0-9_-]{1,64}(/worktrees/[A-Za-z0-9_-]{1,64})?)?|/new|/settings(/(relay|tailscale|tunnel))?)$`)
+)
+
+func authInnerRoute(path string) string {
+	if m := authHostPrefix.FindStringSubmatch(path); m != nil {
+		if m[1] == "" {
+			return "/"
+		}
+		return m[1]
+	}
+	return path
+}
 
 // authReturnTo accepts only application routes, never credentials or endpoints.
 func authReturnTo(destination string) (string, error) {
@@ -184,11 +197,15 @@ func authReturnTo(destination string) (string, error) {
 		return "/app", nil
 	}
 	u, err := url.Parse(destination)
-	if err != nil || len(destination) > protocol.MaxURLBytes || u.IsAbs() || u.Host != "" || u.User != nil || u.Opaque != "" || u.RawPath != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(destination, "\\\x00\r\n\t") || !authAppRoute.MatchString(u.Path) {
+	if err != nil || len(destination) > protocol.MaxURLBytes || u.IsAbs() || u.Host != "" || u.User != nil || u.Opaque != "" || u.RawPath != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(destination, "\\\x00\r\n\t") {
+		return "", protocol.Error{Code: protocol.Invalid}
+	}
+	innerPath := authInnerRoute(u.Path)
+	if !authAppRoute.MatchString(innerPath) {
 		return "", protocol.Error{Code: protocol.Invalid}
 	}
 	query, err := url.ParseQuery(u.RawQuery)
-	if err != nil || len(query) > 0 && u.Path != "/git" && !strings.HasPrefix(u.Path, "/git/") {
+	if err != nil || len(query) > 0 && innerPath != "/git" && !strings.HasPrefix(innerPath, "/git/") {
 		return "", protocol.Error{Code: protocol.Invalid}
 	}
 	for key, values := range query {

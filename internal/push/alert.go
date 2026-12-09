@@ -13,6 +13,8 @@ import (
 // Alert is one attention signal worth a notification. It carries no cwd,
 // command, preview or terminal text.
 type Alert struct {
+	HostID    string
+	HostName  string
 	SessionID string
 	Kind      attentionkind.Kind
 	Source    session.AttentionSource
@@ -95,6 +97,7 @@ type notification struct {
 
 type alertMeta struct {
 	V         int                     `json:"v"`
+	HostID    string                  `json:"hostId,omitempty"`
 	SessionID string                  `json:"sessionId"`
 	Kind      attentionkind.Kind      `json:"kind"`
 	Source    session.AttentionSource `json:"source"`
@@ -107,6 +110,13 @@ func payload(a Alert, origin string, includeTitle bool) ([]byte, error) {
 	title := ""
 	if includeTitle {
 		title = cleanTitle(a.Title)
+		if hostName := cleanTitle(a.HostName); a.HostID != "" && hostName != "" {
+			if title != "" {
+				title = cleanTitle(hostName + " · " + title)
+			} else {
+				title = hostName
+			}
+		}
 	}
 	if title == "" {
 		title = fallbackTitle
@@ -120,15 +130,21 @@ func payload(a Alert, origin string, includeTitle bool) ([]byte, error) {
 	if message := cleanMessage(a.Message); includeTitle && message != "" {
 		body = message
 	}
+	navigate := origin + "/s/" + a.SessionID
+	tag := "webmux-" + a.SessionID
+	if a.HostID != "" {
+		navigate = origin + "/h/" + a.HostID + "/s/" + a.SessionID
+		tag = "webmux-" + a.HostID + "-" + a.SessionID
+	}
 	return json.Marshal(notificationPayload{
 		WebPush: 8030,
 		Notification: notification{
 			Title:    title,
 			Body:     body,
-			Navigate: origin + "/s/" + a.SessionID,
-			Tag:      "webmux-" + a.SessionID,
+			Navigate: navigate,
+			Tag:      tag,
 		},
-		WebMux: alertMeta{V: 1, SessionID: a.SessionID, Kind: a.Kind, Source: a.Source, Since: a.Since},
+		WebMux: alertMeta{V: 1, HostID: a.HostID, SessionID: a.SessionID, Kind: a.Kind, Source: a.Source, Since: a.Since},
 	})
 }
 

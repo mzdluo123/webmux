@@ -232,6 +232,58 @@ func TestKindBodiesAreActionable(t *testing.T) {
 	}
 }
 
+func TestPayloadWithHostID(t *testing.T) {
+	a := Alert{
+		HostID:    "wsl",
+		HostName:  "WSL Ubuntu",
+		SessionID: "abcd2345",
+		Kind:      attentionkind.Question,
+		Source:    session.SourceAgent,
+		Since:     time.Unix(1700000000, 0).UTC(),
+		Title:     "agent task",
+	}
+	raw, err := payload(a, "https://term.example.com", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Notification struct{ Title, Navigate, Tag string }
+		WebMux       struct {
+			HostID    string `json:"hostId"`
+			SessionID string `json:"sessionId"`
+		}
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Notification.Navigate != "https://term.example.com/h/wsl/s/abcd2345" {
+		t.Fatalf("navigate = %q", got.Notification.Navigate)
+	}
+	if got.Notification.Tag != "webmux-wsl-abcd2345" {
+		t.Fatalf("tag = %q", got.Notification.Tag)
+	}
+	if got.Notification.Title != "WSL Ubuntu · agent task" {
+		t.Fatalf("title = %q", got.Notification.Title)
+	}
+	if got.WebMux.HostID != "wsl" || got.WebMux.SessionID != "abcd2345" {
+		t.Fatalf("webmux meta = %+v", got.WebMux)
+	}
+
+	rawHidden, err := payload(a, "https://term.example.com", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hidden struct {
+		Notification struct{ Title string }
+	}
+	if err := json.Unmarshal(rawHidden, &hidden); err != nil {
+		t.Fatal(err)
+	}
+	if hidden.Notification.Title != fallbackTitle {
+		t.Fatalf("includeTitle=false leaked host/session title: %q", hidden.Notification.Title)
+	}
+}
+
 func TestTestPayload(t *testing.T) {
 	raw, err := testPayload("https://term.example.com")
 	if err != nil {
