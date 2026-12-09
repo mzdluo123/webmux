@@ -35,6 +35,12 @@ const (
 	// lockReadEvery bounds how often a terminal's open files are read for
 	// its writer locks.
 	lockReadEvery = 2 * time.Second
+	// maxProbeErrorRetries bounds automatic retries after a transient probe
+	// failure when no new terminal output arrives.
+	maxProbeErrorRetries = 2
+	// maxTitleProbeRetries bounds follow-up probes after a listed target
+	// still has no OSC 0/2 or session/list title.
+	maxTitleProbeRetries = 2
 )
 
 // IneligibleError refuses a switch to chat: Reason is an eligibility code.
@@ -96,15 +102,26 @@ type probeAnswer struct {
 }
 
 // probeState is condition 5 for the terminal's current target: checked
-// after the target changes (debounced), again once the terminal is idle
-// after output since the last check while it was not listed yet (an agent
-// saves a new session with its first message), and right before a switch.
+// after the target changes (debounced), once when a not-yet-listed target
+// enters its first turn, again once the terminal is idle after output since
+// the last check while it was not listed yet (or still lacks a title), and
+// right before a switch.
 type probeState struct {
 	key     target
 	result  probeResult
 	timer   *time.Timer
 	running bool
 	again   bool
+	// sawBusy records whether the terminal entered a turn while key was
+	// not yet listed, so one mid-turn probe runs when an agent pre-emits
+	// a new conversation ID on /new before the first message.
+	sawBusy bool
+	// errRetries counts automatic retries after transient probe errors for
+	// key since the last terminal activity.
+	errRetries int
+	// titleRetries counts follow-up probes run while key is already listed
+	// but the unnamed terminal session still shows its placeholder title.
+	titleRetries int
 	// checked is when the last probe of key started.
 	checked time.Time
 	// rawCwd and cwd cache the symlink resolution of the identity's cwd.
@@ -149,10 +166,21 @@ func (a *actor) observe() {
 				a.probe.timer.Stop()
 			}
 			a.probe = probeState{key: t, rawCwd: a.probe.rawCwd, cwd: a.probe.cwd, running: a.probe.running}
-			a.scheduleProbe()
+			a.scheduleProbe(a.svc.timing.probeDelay)
+		case a.probe.result == probeNotListed && a.probe.timer == nil && !a.probe.running &&
+			!a.probe.sawBusy && tuiBusy(info):
+			a.probe.sawBusy = true
+			a.probe.errRetries = 0
+			a.scheduleProbe(a.svc.timing.probeDelay)
 		case a.probe.result == probeNotListed && a.probe.timer == nil && !a.probe.running &&
 			!tuiBusy(info) && info.LastActiveAt.After(a.probe.checked):
-			a.scheduleProbe()
+			a.probe.errRetries = 0
+			a.scheduleProbe(a.svc.timing.probeDelay)
+		case a.probe.result == probeListed && a.probe.timer == nil && !a.probe.running &&
+			!tuiBusy(info) && info.LastActiveAt.After(a.probe.checked) &&
+			a.needsListedTitle(t.sid) && a.probe.titleRetries <= maxTitleProbeRetries:
+			a.probe.titleRetries++
+			a.scheduleProbe(a.svc.timing.probeDelay)
 		}
 		reason = a.listedReason(t)
 	}
@@ -294,13 +322,13 @@ func (a *actor) setEligibility(reason string) {
 	}
 }
 
-// scheduleProbe checks the current target after the debounce delay.
-func (a *actor) scheduleProbe() {
+// scheduleProbe checks the current target after delay.
+func (a *actor) scheduleProbe(delay time.Duration) {
 	if a.probe.timer != nil {
 		a.probe.timer.Stop()
 	}
 	key := a.probe.key
-	a.probe.timer = time.AfterFunc(a.svc.timing.probeDelay, func() { a.post(func() { a.probeDue(key) }) })
+	a.probe.timer = time.AfterFunc(delay, func() { a.post(func() { a.probeDue(key) }) })
 }
 
 // probeDue starts the debounced probe of key unless the target moved on;
@@ -321,7 +349,9 @@ func (a *actor) probeDue(key target) {
 
 // probed records a background probe's answer. A missing connector sends
 // the check back to condition 2 and the target is probed again once the
-// connector is found.
+// connector is found. Transient probe errors and listed-but-untitled
+// sessions schedule bounded follow-up probes without regressing an already
+// listed target.
 func (a *actor) probed(key target, ans probeAnswer) {
 	a.probe.running = false
 	switch {
@@ -329,10 +359,27 @@ func (a *actor) probed(key target, ans probeAnswer) {
 		a.setConnector(ans.err)
 		a.probe.key = target{}
 	case key == a.probe.key && !errors.Is(ans.err, context.Canceled):
-		a.probe.result = probeNotListed
-		if ans.listed {
+		if ans.err != nil {
+			if a.probe.result != probeListed {
+				a.probe.result = probeNotListed
+				if a.probe.errRetries < maxProbeErrorRetries {
+					a.probe.errRetries++
+					a.scheduleProbe(2 * a.svc.timing.probeDelay)
+				}
+			} else if a.needsListedTitle(key.sid) && a.probe.titleRetries < maxTitleProbeRetries {
+				a.probe.titleRetries++
+				a.scheduleProbe(2 * a.svc.timing.probeDelay)
+			}
+		} else if ans.listed {
 			a.probe.result = probeListed
+			a.probe.errRetries = 0
 			a.adoptProbeTitle(key.sid, ans)
+			if a.needsListedTitle(key.sid) && a.probe.titleRetries < maxTitleProbeRetries {
+				a.probe.titleRetries++
+				a.scheduleProbe(2 * a.svc.timing.probeDelay)
+			}
+		} else if a.probe.result != probeListed {
+			a.probe.result = probeNotListed
 		}
 	}
 	if a.probe.again {
@@ -375,98 +422,6 @@ func (a *actor) listed(ctx context.Context, t target, since time.Time) probeAnsw
 		}
 	}
 	return probeAnswer{listed: len(recent) > 0, candidates: recent}
-}
-
-// sessions runs a temporary ACP process that only initializes and lists the
-// sessions in cwd, page by page until one is session until or the pages
-// run out (at most probePages). It never loads or resumes a session, so it
-// is never a second writer. A profile connector is checked first. At most
-// maxProbes run at once, server-wide.
-func (a *actor) sessions(ctx context.Context, cwd, until string) ([]acp.SessionInfo, error) {
-	select {
-	case a.svc.probes <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	releaseProbe := true
-	defer func() {
-		if releaseProbe {
-			<-a.svc.probes
-		}
-	}()
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-	tools, err := a.prepareACP(ctx)
-	if err != nil {
-		return nil, err
-	}
-	argv, _ := a.cmd.ACPArgv()
-	sidecar, err := a.shell.StartSidecar(argv, a.cmd.ProtocolOnFD3(), tools.env)
-	if err != nil {
-		return nil, startFailure(a.cmd, err).err
-	}
-	link := &acpLink{sidecar: sidecar}
-	link.conn = acp.NewConn(sidecar.Stdout(), sidecar.Stdin(), acp.Options{Logger: a.svc.log})
-	stopSync := true
-	defer func() {
-		if stopSync {
-			_ = link.stop()
-		}
-	}()
-	init, err := link.conn.Initialize(ctx, acp.Implementation{Name: "webmux", Title: "WebMux", Version: a.svc.version}, nil)
-	if err == nil && init.AgentCapabilities.SessionCapabilities.List == nil {
-		err = errMissingCapability
-	}
-	if err != nil {
-		a.svc.log.Warn("hybrid probe failed", "id", a.id, "method", acp.MethodInitialize, "error", err)
-		_ = link.stop()
-		stopSync = false
-		if missing := exitedNotFound(a.cmd, sidecar); missing != nil {
-			return nil, missing.err
-		}
-		return nil, agentFailure(acp.MethodInitialize, err, sidecar).err
-	}
-	out, err := a.listSessionsOn(ctx, link.conn, sidecar, cwd, until)
-	if err != nil {
-		return nil, err
-	}
-	// When the caller is verifying a specific session ID that was found, the
-	// read-only probe never opened or locked a session and the actor stays
-	// alive; finish waiting for probe shutdown in the background so TUI resume
-	// does not stall behind graceful exit. If the session was not found, stop
-	// synchronously so an immediate retry with a candidate never sees a
-	// lingering probe process for the same session ID.
-	if until != "" && slices.ContainsFunc(out, func(s acp.SessionInfo) bool { return s.SessionID == until }) {
-		stopSync = false
-		releaseProbe = false
-		_ = link.conn.Close()
-		_ = sidecar.Stdin().Close()
-		a.subtask(func() {
-			defer func() { <-a.svc.probes }()
-			_ = link.stop()
-		})
-	}
-	return out, nil
-}
-
-// listSessionsOn paginates session/list on an already-initialized ACP
-// connection until session until is seen or probePages pages are read.
-func (a *actor) listSessionsOn(ctx context.Context, conn *acp.Conn, sidecar *session.Sidecar, cwd, until string) ([]acp.SessionInfo, error) {
-	var out []acp.SessionInfo
-	cursor := ""
-	for range probePages {
-		resp, err := conn.ListSessions(ctx, acp.ListSessionsRequest{Cwd: cwd, Cursor: cursor})
-		if err != nil {
-			a.svc.log.Warn("hybrid probe failed", "id", a.id, "method", acp.MethodSessionList, "error", err)
-			return nil, agentFailure(acp.MethodSessionList, err, sidecar).err
-		}
-		out = append(out, resp.Sessions...)
-		if resp.NextCursor == "" || (until != "" && slices.ContainsFunc(resp.Sessions, func(s acp.SessionInfo) bool { return s.SessionID == until })) {
-			break
-		}
-		cursor = resp.NextCursor
-	}
-	return out, nil
 }
 
 // occupied reports whether another session has agent session sid open:

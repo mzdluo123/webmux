@@ -36,7 +36,7 @@
       - Claude 取自 `<CLAUDE_CONFIG_DIR>/sessions/<pid>.json`，采用前核对 PID、UUID、规范化 cwd、进程启动标识与 PID domain，失效时退回 cwd + 启动时间的 `session/list` 候选，多个候选时让用户选择；
       - Kimi 不把 OSC 7501 子记录当作会话 ID，使用 cwd + 启动时间的 `session/list` 候选，`session_` 前缀 ID 原样保留，多个候选时让用户选择；
       - 首条消息前即使已有注册 UUID，list 不含可加载会话仍不可切换；
-    - 会话列表能查到（终端未上报自身 `OSC 0/2` 标题且 `session/list` 返回非空会话标题时，同步采用为当前 agent 会话标题）；
+    - 会话列表能查到（终端未上报自身 `OSC 0/2` 标题且 `session/list` 返回非空会话标题时，同步采用为当前 agent 会话标题；`/new` 在首条消息前预上报新 ID 时，在进入首轮回合时追加一次探测；已列出但仍为目录占位标题或遇到瞬时探测错误时执行有限次补探，且已列出会话的切换资格保持可用）；
     - 未被其他会话占用；
   - 宽屏下划线平滑移向当前选择，手机菜单标记当前输入端。切换中显示进度；目标内容就绪后短暂淡入，开启减少动态效果时直接显示。
   - TUI 在回合中时先发中断键并等待空闲（Claude Code、Antigravity CLI 与 Kimi 为一次 Esc；Codex 启动阶段的“工作中”不算回合，Claude 无启动静默期），10 秒后可选继续等待、强制切换或取消（强制切换的损失说明取自服务端 `forceSwitchNote`，由各 agent 适配器提供）；

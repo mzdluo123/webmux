@@ -68,7 +68,8 @@
 
 ## Antigravity CLI（agy）
 
-- 每次启动或恢复 `agy` TUI 时，WebMux 注入会话级 `--settings` `title` 钩子：在向控制终端上报 `OSC 7501` 会话 UUID 的同时，将 `conversation_title` 作为 `OSC 2` 窗口标题写入控制终端（为空时清空上一会话标题，不向标准输出打印内容）；切换与恢复期间沿用当前 agent 会话标题，直到终端再次上报新标题。
+- 每次启动或恢复 `agy` TUI 时，WebMux 注入会话级 `--settings` `title` 钩子：在向控制终端上报 `OSC 7501` 会话 UUID 的同时，将 `conversation_title` 作为 `OSC 2` 窗口标题写入控制终端（为空时清空上一会话标题，不向标准输出打印内容）。
+- 切换与恢复期间沿用当前 agent 会话标题，直到终端再次上报新标题；若新对话（含 `/new`）的钩子未携带 `conversation_title`，WebMux 在首轮进入运行以及已列出但仍为占位标题时执行有限次 `session/list` 补探以同步会话标题。
 - agy 在后台命令完成后，可能要到下一次 prompt 才补发工具状态与结果。WebMux 在本回合新启动的进程退出且连续两次静默轮询后，自动发送英文消息，要求 agy 检查并汇报最新后台状态，通过正常 ACP 更新刷新工具行与回复。
 - 这个自动检查只用于 agy，会产生一次额外模型调用；Kimi 和其他 agent 在进程退出后直接按提醒策略完成，不额外发起回合。
 

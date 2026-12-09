@@ -2,6 +2,7 @@ package hybrid
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -271,4 +272,80 @@ func TestSessionListTitleFallbackWithoutOSC(t *testing.T) {
 	h.closeSession(id)
 	resumed := h.mustResume(id, ResumeInput{Side: SideTUI, Env: in.Env})
 	waitTitle(t, resumed, "Switched Listed")
+}
+
+func TestAgyNewSessionTitleAdoptedWhenHookOmitsTitleAndTitleArrivesLate(t *testing.T) {
+	h := newHarness(t, 0)
+	h.fast()
+	in := h.input(agy.Name, SideTUI, "FAKEAGENT_NO_OSC_TITLE=1", "FAKEAGENT_TURN_DELAY=180ms")
+	in.Name = ""
+	dir := filepath.Base(resolved(t, in.Cwd))
+	s := h.create(in)
+	id := s.Info().ID
+
+	tuiTurn(t, s, "first task")
+	h.waitEligible(id)
+	waitTitle(t, s, "agy: first task")
+	firstSID := *h.svc.Metadata(id).AgentSessionID
+
+	// /new pre-emits a fresh conversation UUID while idle (not yet listed) and
+	// clears the previous title.
+	typeLine(t, s, "/new")
+	waitFor(t, "new session ID after /new", func() bool {
+		meta := h.svc.Metadata(id)
+		return meta != nil && meta.AgentSessionID != nil && *meta.AgentSessionID != firstSID
+	})
+	h.waitReason(id, ReasonNotListed)
+	waitTitle(t, s, dir)
+
+	// Start a multi-word turn: fakeagent saves the conversation immediately with
+	// an empty title and writes "agy: delayed new title" only when the turn ends,
+	// while omitting conversation_title from the title hook (matching real agy).
+	typeLine(t, s, "delayed new title")
+	// The mid-turn probe lists the new session while it is still busy and untitled.
+	h.waitEligible(id)
+	if !tuiBusy(s.Info()) {
+		t.Fatal("expected eligibility to be probed while the first turn after /new is still running")
+	}
+	// Once the turn finishes and populates the title in session/list, the bounded
+	// title-refresh probe adopts it without regressing eligibility.
+	waitTitle(t, s, "agy: delayed new title")
+	waitFor(t, "recorded delayed /new title", func() bool { return h.record(id).Title == "agy: delayed new title" })
+	if !h.chatState(id).Eligibility.Available {
+		t.Fatalf("eligibility regressed after title refresh: %+v", h.chatState(id).Eligibility)
+	}
+}
+
+func TestAgyNewSessionRecoversTitleAfterTransientProbeError(t *testing.T) {
+	h := newHarness(t, 0)
+	h.fast()
+	failMarker := filepath.Join(t.TempDir(), "fail-list-once")
+	in := h.input(agy.Name, SideTUI, "FAKEAGENT_NO_OSC_TITLE=1", "FAKEAGENT_FAIL_ONCE_FILE="+failMarker)
+	in.Name = ""
+	dir := filepath.Base(resolved(t, in.Cwd))
+	s := h.create(in)
+	id := s.Info().ID
+
+	tuiTurn(t, s, "initial")
+	h.waitEligible(id)
+	waitTitle(t, s, "agy: initial")
+	firstSID := *h.svc.Metadata(id).AgentSessionID
+
+	typeLine(t, s, "/new")
+	waitFor(t, "new session ID after /new", func() bool {
+		meta := h.svc.Metadata(id)
+		return meta != nil && meta.AgentSessionID != nil && *meta.AgentSessionID != firstSID
+	})
+	h.waitReason(id, ReasonNotListed)
+	waitTitle(t, s, dir)
+
+	if err := os.WriteFile(failMarker, []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tuiTurn(t, s, "after transient failure")
+	// Without any further terminal output, the bounded error retry recovers
+	// eligibility and adopts the new conversation's title.
+	h.waitEligible(id)
+	waitTitle(t, s, "agy: after transient failure")
+	waitFor(t, "recorded recovered title", func() bool { return h.record(id).Title == "agy: after transient failure" })
 }
