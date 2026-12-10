@@ -1,5 +1,6 @@
 import { sync } from "../../platform/push";
 import { featureAvailable } from "../../platform/feature-host.svelte";
+import { startAttentionSound } from "../../domains/notifications/attention-sound.svelte";
 import {
   observeAttentionSnapshot,
   observeAttentionRemoved,
@@ -17,6 +18,10 @@ export function observe(event: SessionEvent) {
 }
 export function start(context: { forwardAuth: boolean; codePopout: boolean }) {
   const controller = new AbortController();
+  const stopSound =
+    !context.forwardAuth && !context.codePopout
+      ? startAttentionSound()
+      : undefined;
   if (
     !context.forwardAuth &&
     !context.codePopout &&
@@ -25,6 +30,10 @@ export function start(context: { forwardAuth: boolean; codePopout: boolean }) {
     void sync(controller.signal).catch(() => undefined);
   return () => {
     controller.abort();
-    resetAttentionToasts();
+    stopSound?.();
   };
+}
+
+export function teardown() {
+  resetAttentionToasts();
 }

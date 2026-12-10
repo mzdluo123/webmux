@@ -109,6 +109,7 @@ export async function loadFeatureContributions(
 export function disposeFeatureContributions(): void {
   generation++;
   for (const runtime of Object.values(runtimes).reverse()) runtime.dispose?.();
+  loaded.notifications?.teardown();
   runtimes = {};
   loaded = {};
   errors = {};
