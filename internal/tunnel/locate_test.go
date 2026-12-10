@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -96,7 +97,7 @@ func assertInstalled(t *testing.T, l Locator, path string) {
 	if err != nil || !bytes.Equal(data, payload) {
 		t.Fatalf("installed content %q %v", data, err)
 	}
-	if info, _ := os.Stat(path); info.Mode()&0o111 == 0 {
+	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 		t.Fatalf("installed mode %v", info.Mode())
 	}
 	entries, _ := os.ReadDir(filepath.Dir(path))
@@ -108,6 +109,9 @@ func assertInstalled(t *testing.T, l Locator, path string) {
 func TestFindPrefersExplicitPathWithoutFallback(t *testing.T) {
 	dir := t.TempDir()
 	explicit := filepath.Join(dir, "cf")
+	if runtime.GOOS == "windows" {
+		explicit = filepath.Join(dir, "cf.exe")
+	}
 	if err := os.WriteFile(explicit, payload, 0o755); err != nil {
 		t.Fatal(err)
 	}
