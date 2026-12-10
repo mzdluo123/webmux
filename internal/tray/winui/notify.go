@@ -8,12 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const (
-	nimModify = 0x00000001
-	nifInfo   = 0x00000010
-	niifInfo  = 0x00000001
-)
-
 // notifyIconData is NOTIFYICONDATAW; uTimeout and uVersion share a union.
 type notifyIconData struct {
 	Size             uint32
@@ -33,7 +27,7 @@ type notifyIconData struct {
 	BalloonIcon      windows.Handle
 }
 
-// Notifier shows balloon notifications on fyne.io/systray's own icon with
+// Notifier shows balloon notifications on the tray host's own icon with
 // Shell_NotifyIcon(NIM_MODIFY, NIF_INFO); Windows 10 and later render them
 // as toasts without an AppUserModelID.
 type Notifier struct {
@@ -48,7 +42,7 @@ func (n *Notifier) Show(title, message string) {
 		n.Logf("notification dropped (no tray window): %s", title)
 		return
 	}
-	nid := notifyIconData{Wnd: hwnd, ID: systrayIconID, Flags: nifInfo, InfoFlags: niifInfo}
+	nid := notifyIconData{Wnd: hwnd, ID: trayIconID, Flags: nifInfo, InfoFlags: niifInfo}
 	nid.Size = uint32(unsafe.Sizeof(nid))
 	copyUTF16(nid.InfoTitle[:], title)
 	copyUTF16(nid.Info[:], message)

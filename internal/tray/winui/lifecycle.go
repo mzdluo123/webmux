@@ -7,7 +7,6 @@ import (
 	"os"
 	"time"
 
-	"fyne.io/systray"
 	"golang.org/x/sys/windows"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -66,7 +65,7 @@ func (a *App) quit() {
 		}
 	}
 	a.shutdown(stop)
-	systray.Quit()
+	a.host.Quit()
 }
 
 // externalQuit serves `webmux-tray quit`: "仅退出托盘" without asking, so
@@ -75,7 +74,7 @@ func (a *App) quit() {
 func (a *App) externalQuit() {
 	a.log.Printf("quit requested by another process")
 	a.shutdown(false)
-	systray.Quit()
+	a.host.Quit()
 }
 
 func (a *App) fail(title string, err error) {
@@ -164,7 +163,7 @@ func (a *App) installed(err error) {
 // the latest release, first moving to the dev channel when asked; a
 // portable one opens the release page.
 func (a *App) updateTray() {
-	entry := a.bindings().update
+	entry := a.latestModel().UpdateEntry
 	if !entry.Show || !entry.Enabled {
 		return
 	}
