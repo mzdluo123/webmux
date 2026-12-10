@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -194,6 +195,15 @@ func nodePath(id string) (string, error) {
 			if part == "" || part == "." || part == ".." || strings.EqualFold(part, ".git") {
 				return "", problemf(ErrInvalid, "路径越界或 Git 内部路径")
 			}
+			if runtime.GOOS == "windows" {
+				if strings.ContainsAny(part, `\:`) {
+					return "", problemf(ErrInvalid, "路径越界或 Git 内部路径")
+				}
+				trimmed := strings.TrimRight(part, ". ")
+				if trimmed != part || trimmed == "" || trimmed == "." || trimmed == ".." || strings.EqualFold(trimmed, ".git") {
+					return "", problemf(ErrInvalid, "路径越界或 Git 内部路径")
+				}
+			}
 		}
 	}
 	return p, nil
@@ -258,7 +268,7 @@ func (s *Service) bind(ctx context.Context, key scopeKey) (*binding, error) {
 	root := cwd
 	b = &binding{Context: Context{ID: random(), Kind: "directory", Browse: true, Reason: "普通目录或 Git 不可用；忽略规则与差异不可用"}, timeUsed: time.Now()}
 	if out, e := git(ctx, cwd, "rev-parse", "--show-toplevel"); e == nil {
-		root = strings.TrimSuffix(string(out), "\n")
+		root = strings.TrimRight(string(out), "\r\n")
 		root, e = filepath.EvalSymlinks(root)
 		if e != nil {
 			return nil, e
@@ -272,7 +282,7 @@ func (s *Service) bind(ctx context.Context, key scopeKey) (*binding, error) {
 			if e != nil {
 				return nil, e
 			}
-			p, e := filepath.EvalSymlinks(strings.TrimSuffix(string(out), "\n"))
+			p, e := filepath.EvalSymlinks(strings.TrimRight(string(out), "\r\n"))
 			if e != nil {
 				return nil, e
 			}
@@ -365,7 +375,8 @@ func (s *Service) bindFilesystem(id string) (*binding, error) {
 	if s.manager == nil {
 		return nil, problemf(ErrNotFound, "会话不存在")
 	}
-	if _, err := s.manager.Get(id); err != nil {
+	sess, err := s.manager.Get(id)
+	if err != nil {
 		return nil, problemf(ErrNotFound, "会话不存在")
 	}
 	key := sessionScope(id, RootFilesystem)
@@ -378,7 +389,7 @@ func (s *Service) bindFilesystem(id string) (*binding, error) {
 		}
 		delete(s.roots, key)
 	}
-	root := string(os.PathSeparator)
+	root := filesystemRoot(sess.Info().Cwd)
 	identity, err := os.Lstat(root)
 	if err != nil || !identity.IsDir() {
 		return nil, problemf(ErrUnavailable, "文件系统根不可用")

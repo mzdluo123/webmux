@@ -1,3 +1,5 @@
+//go:build !windows
+
 package codeview
 
 import (
@@ -5,10 +7,77 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
+
+func fillFileID(id *identity, info os.FileInfo) {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		id.dev, id.ino = uint64(st.Dev), uint64(st.Ino)
+	}
+}
+
+func filesystemRoot(_ string) string {
+	return string(os.PathSeparator)
+}
+
+func (b *binding) isGitDirPath(rel string) bool {
+	full := filepath.Join(b.Root, rel)
+	for _, g := range b.gitDirs {
+		if full == g || strings.HasPrefix(full, g+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+type dirListing struct {
+	f *os.File
+}
+
+func (b *binding) openDir(p string) (*dirListing, error) {
+	f, err := b.open(p)
+	if err != nil {
+		return nil, err
+	}
+	return &dirListing{f: f}, nil
+}
+
+func (d *dirListing) ReadDir(n int) ([]os.DirEntry, error) {
+	return d.f.ReadDir(n)
+}
+
+func (d *dirListing) childBoundary(name string) (bool, error) {
+	return childBoundary(d.f, name)
+}
+
+func (d *dirListing) readlink(name string) (string, error) {
+	return readlinkChild(d.f, name)
+}
+
+func (d *dirListing) Close() error {
+	return d.f.Close()
+}
+
+func childBoundary(parent *os.File, name string) (bool, error) {
+	fd, e := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if e != nil {
+		return false, e
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return boundary(fd), nil
+}
+
+func readlinkChild(parent *os.File, name string) (string, error) {
+	data := make([]byte, 4096)
+	count, e := unix.Readlinkat(int(parent.Fd()), name, data)
+	if e != nil {
+		return "", e
+	}
+	return string(data[:count]), nil
+}
 
 // Open each segment relative to an already opened directory. O_NOFOLLOW and
 // O_NONBLOCK prevent symlink races and blocking special-file opens on Unix.

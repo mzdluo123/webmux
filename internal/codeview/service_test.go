@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/rainchan/webmux/internal/session"
-	"golang.org/x/sys/unix"
 )
 
 func setup(t *testing.T) (*Service, string, string) {
@@ -68,7 +67,7 @@ func TestPlainFilesBoundariesAndDetection(t *testing.T) {
 	outside := t.TempDir()
 	write(t, outside, "secret", "external")
 	os.Symlink(outside, filepath.Join(root, "link"))
-	unix.Mkfifo(filepath.Join(root, "fifo"), 0600)
+	makeFIFO(filepath.Join(root, "fifo"))
 	os.Mkdir(filepath.Join(root, "nested"), 0700)
 	os.Mkdir(filepath.Join(root, "nested/.git"), 0700)
 	c, e := s.Context(context.Background(), id, "")

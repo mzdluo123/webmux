@@ -507,7 +507,7 @@
       "count": 1,
       "owner": "read-only-codeview"
     },
-    "internal/codeview/navigation.go|*binding.directory|golang.org/x/sys/unix.Openat": {
+    "internal/codeview/root_open.go|childBoundary|golang.org/x/sys/unix.Openat": {
       "count": 1,
       "owner": "read-only-codeview"
     },
