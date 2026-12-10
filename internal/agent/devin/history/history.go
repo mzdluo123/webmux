@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -132,7 +131,7 @@ func Read(ctx context.Context, req historysource.Request) (out historysource.Doc
 	if e != nil || !before.Mode().IsRegular() {
 		return out, historysource.ErrUnavailable
 	}
-	instance := historysource.FileIdentity(before)
+	instance := historysource.PathIdentity(req.Source.Path, before)
 	if req.Cursor != "" && b.Instance != instance {
 		return out, historysource.ErrChanged
 	}
@@ -392,11 +391,10 @@ func Read(ctx context.Context, req historysource.Request) (out historysource.Doc
 }
 
 func open(ctx context.Context, path string) (*sql.DB, error) {
-	abs, e := filepath.Abs(path)
+	u, e := historysource.SQLiteFileURL(path)
 	if e != nil {
 		return nil, e
 	}
-	u := url.URL{Scheme: "file", Path: abs}
 	q := u.Query()
 	q.Set("mode", "ro")
 	q.Add("_pragma", "query_only(1)")

@@ -15,3 +15,5 @@ func fileIdentity(info os.FileInfo) string {
 	}
 	return strconv.FormatUint(uint64(stat.Dev), 10) + ":" + strconv.FormatUint(stat.Ino, 10)
 }
+
+func pathIdentity(_ string, info os.FileInfo) string { return fileIdentity(info) }

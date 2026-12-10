@@ -703,6 +703,10 @@
       "count": 1,
       "owner": "p2p-settings"
     },
+    "internal/historysource/file_windows.go|pathIdentity|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "read-only-native-history"
+    },
     "internal/statefile/lock_unix.go|createStagedFile|os.CreateTemp": {
       "count": 1,
       "owner": "atomic-publisher"
