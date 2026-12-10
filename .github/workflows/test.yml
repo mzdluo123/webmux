@@ -222,15 +222,15 @@ jobs:
           retention-days: 14
       # No Windows runner: hosted runners lack a usable WSL 2, so the Windows
       # clients are cross-compiled and vetted here and verified by hand in WSL.
-      - name: Cross-compile the Windows tray, console client and platform packages
+      - name: Cross-compile the Windows server, tray, console client and platform packages
         run: |
           for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -o /dev/null ./cmd/webmux
             CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -o /dev/null ./cmd/webmux-tray
             CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -o /dev/null ./cmd/webmux-windows
-            CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build ./internal/historysource ./internal/agent/agy/history ./internal/agent/devin/history ./internal/agent/opencode/history ./internal/statefile ./internal/worktreefs ./internal/tunnel ./internal/runtime ./internal/client ./internal/localclient
           done
-      - name: Vet the Windows clients and platform packages
-        run: GOOS=windows go vet -printf.funcs=problemf,invalidf,usagef,checkf ./cmd/webmux-tray ./cmd/webmux-windows ./internal/tray/... ./internal/wslclient/... ./internal/attach/... ./internal/clicmd/... ./internal/historysource/... ./internal/agent/agy/history/... ./internal/agent/devin/history/... ./internal/agent/opencode/history/... ./internal/statefile/... ./internal/worktreefs/... ./internal/tunnel/... ./internal/runtime/... ./internal/client/... ./internal/localclient/...
+      - name: Vet the Windows build
+        run: GOOS=windows go vet -printf.funcs=problemf,invalidf,usagef,checkf ./cmd/webmux ./cmd/webmux-tray ./cmd/webmux-windows ./internal/tray/... ./internal/wslclient/... ./internal/attach/... ./internal/clicmd/... ./internal/historysource/... ./internal/agent/agy/history/... ./internal/agent/devin/history/... ./internal/agent/opencode/history/... ./internal/statefile/... ./internal/worktreefs/... ./internal/tunnel/... ./internal/runtime/... ./internal/client/... ./internal/localclient/... ./internal/session ./internal/artifacts ./internal/workspace ./internal/codeview ./internal/update ./internal/sessioncreate ./internal/agentprofile ./cmd/internal/assemble
       - name: Warm the E2E backend build cache
         run: go build -o /dev/null ./cmd/webmux
       - name: Save Go module cache
@@ -386,6 +386,16 @@ jobs:
           go test ./internal/tray/traysys -count=1
           if ($LASTEXITCODE) { exit 1 }
           go test -v ./internal/historysource ./internal/agent/agy/history ./internal/agent/devin/history ./internal/agent/opencode/history ./internal/statefile ./internal/worktreefs ./internal/tunnel ./internal/runtime ./internal/client ./internal/localclient -count=1
+          if ($LASTEXITCODE) { exit 1 }
+          go test -v ./internal/session -run '^TestWindows' -count=1
+          if ($LASTEXITCODE) { exit 1 }
+          go test -v ./internal/artifacts -run '^TestWindows' -count=1
+          if ($LASTEXITCODE) { exit 1 }
+          go test -v ./internal/codeview -run '^TestWindows' -count=1
+          if ($LASTEXITCODE) { exit 1 }
+          go test -v ./internal/workspace -run '^TestWindows' -count=1
+          if ($LASTEXITCODE) { exit 1 }
+          go test -v ./cmd/internal/assemble -run '^TestDefaultShellCmdWindows$' -count=1
           if ($LASTEXITCODE) { exit 1 }
       - name: Build installers
         shell: pwsh
