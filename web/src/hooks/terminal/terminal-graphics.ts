@@ -315,13 +315,14 @@ export function attachTerminalGraphics(
   });
 
   const scroll = term.onScroll(() => {
+    if (rendered.size === 0 && retired.length === 0) return;
     for (const placement of rendered) {
       if (placement.buffer === term.buffer.active) placement.anchor?.sync();
     }
     schedule();
   });
   const bufferChange = term.buffer.onBufferChange((buffer) => {
-    if (disposed) return;
+    if (disposed || (rendered.size === 0 && retired.length === 0)) return;
     for (const placement of rendered) {
       if (placement.buffer.type === "alternate" && placement.buffer !== buffer)
         remove(placement);
@@ -339,10 +340,12 @@ export function attachTerminalGraphics(
     },
   );
   const resize = term.onResize(() => {
+    if (rendered.size === 0 && retired.length === 0) return;
     for (const placement of rendered) placement.anchor?.resized();
     remeasure();
   });
   const parsed = term.onWriteParsed(() => {
+    if (rendered.size === 0 && retired.length === 0) return;
     for (const placement of rendered) placement.anchor?.sync();
     schedule();
   });

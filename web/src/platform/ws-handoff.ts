@@ -5,7 +5,7 @@ import {
   type StreamPosition,
 } from "../contracts/schemas";
 import type { ConnectOptions, HandoffOptions } from "./ws-contracts";
-import { decodeTerminalFrame, InputHandoffFence } from "./ws-input-fence";
+import { InputHandoffFence } from "./ws-input-fence";
 import {
   currentTransport,
   interactiveStreamKind,
@@ -13,6 +13,8 @@ import {
   type ClientTransport,
   type TransportSocket,
 } from "./transport";
+
+const utf8Decoder = new TextDecoder();
 
 // A candidate remains a bounded replay source while staging; input stays on the
 // active socket until the candidate is ready and the input fence drains.
@@ -49,15 +51,15 @@ function stageHandoff(
     try {
       const kind = interactiveStreamKind(target);
       if (kind === "terminal") {
-        const frame = decodeTerminalFrame(event.data);
-        if (!frame) return;
+        if (typeof event.data === "string") return;
+        const frame = new Uint8Array(event.data);
         if (awaitingReset && frame[0] !== 4) {
           buffered.pop();
           return;
         }
         if (frame[0] === 4) {
           position = StreamPositionSchema.parse(
-            JSON.parse(new TextDecoder().decode(frame.subarray(1))),
+            JSON.parse(utf8Decoder.decode(frame.subarray(1))),
           );
           reset = position.mode === "reset";
           if (!reset && canHandoff && !canHandoff(position)) {
@@ -66,7 +68,7 @@ function stageHandoff(
           }
           awaitingReset = false;
           ready = !reset;
-        } else if (frame[0] === 1 && reset) ready = true;
+        } else if ((frame[0] === 1 || frame[0] === 7) && reset) ready = true;
       } else if (typeof event.data === "string") {
         const value: unknown = JSON.parse(event.data);
         ready =

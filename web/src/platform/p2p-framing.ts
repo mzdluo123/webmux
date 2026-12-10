@@ -111,19 +111,23 @@ export class StreamFrameReassembler {
       return null;
     }
 
-    let assembled: Uint8Array<ArrayBuffer>;
     if (this.chunks.length === 0) {
-      assembled = new Uint8Array(body.byteLength);
-      assembled.set(body);
-    } else {
-      assembled = new Uint8Array(this.totalBytes + body.byteLength);
-      let offset = 0;
-      for (const chunk of this.chunks) {
-        assembled.set(chunk, offset);
-        offset += chunk.byteLength;
+      this.reset();
+      if (isText) {
+        return { kind: "message", data: utf8Decoder.decode(body) };
       }
-      assembled.set(body, offset);
+      const assembled = new Uint8Array(body.byteLength);
+      assembled.set(body);
+      return { kind: "message", data: assembled.buffer };
     }
+
+    const assembled = new Uint8Array(this.totalBytes + body.byteLength);
+    let offset = 0;
+    for (const chunk of this.chunks) {
+      assembled.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    assembled.set(body, offset);
     this.reset();
 
     if (isText) {
