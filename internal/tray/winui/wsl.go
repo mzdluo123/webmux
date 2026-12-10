@@ -17,15 +17,12 @@ func (a *App) supervisor() *tray.Supervisor {
 	return a.sup
 }
 
-// onWSLReady attaches the supervisor once WSL and at least one distribution
-// become available. It is ignored if the tray is already shutting down.
-func (a *App) onWSLReady(distros []wslclient.Distro) {
+func (a *App) attachSupervisor() {
 	a.mu.Lock()
 	if a.closing || a.sup != nil {
 		a.mu.Unlock()
 		return
 	}
-	a.distros = distros
 	settings := cloneSettings(a.settings)
 	sup := tray.NewSupervisor(tray.Options{
 		Service:     a.svc,
@@ -39,6 +36,27 @@ func (a *App) onWSLReady(distros []wslclient.Distro) {
 	})
 	a.sup = sup
 	a.mu.Unlock()
+	a.kickUI()
+}
+
+// onWSLReady attaches the supervisor in WSL primary mode, or discovers and
+// syncs the optional WSL companion when Windows native is primary.
+func (a *App) onWSLReady(distros []wslclient.Distro) {
+	a.mu.Lock()
+	if a.closing {
+		a.mu.Unlock()
+		return
+	}
+	a.distros = distros
+	native := a.svc.Current().IsNative()
+	a.mu.Unlock()
+
+	if native {
+		a.syncWSLCompanion(false)
+		a.kickUI()
+		return
+	}
+	a.attachSupervisor()
 	a.probe(true)
 	a.kickUI()
 }
@@ -55,24 +73,29 @@ func (a *App) probe(force bool) {
 	a.probing = true
 	a.lastProbe = time.Now()
 	settings := a.settings
+	native := a.svc.Current().IsNative()
 	a.mu.Unlock()
 	go func() {
 		ctx := context.Background()
-		target := tray.TargetOf(settings)
 		distros, err := tray.Distros(ctx, a.o.Runner)
-		if err != nil {
+		if err != nil && !native {
 			a.log.Printf("wsl.exe --list: %v", err)
 		}
-		mode := tray.NetworkingMode(ctx, a.o.Runner, target)
-		detectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		detection := tray.DetectSystemd(detectCtx, a.o.Runner, target)
-		cancel()
+		var mode string
+		var detection tray.Detection
+		if !native {
+			target := tray.TargetOf(settings)
+			mode = tray.NetworkingMode(ctx, a.o.Runner, target)
+			detectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			detection = tray.DetectSystemd(detectCtx, a.o.Runner, target)
+			cancel()
+		}
 		a.mu.Lock()
 		a.probing = false
 		if err == nil {
 			a.distros = distros
 		}
-		if a.settings.Distro == settings.Distro {
+		if !native && a.settings.Distro == settings.Distro {
 			a.netMode = mode
 			a.detection, a.detected = detection, true
 		}

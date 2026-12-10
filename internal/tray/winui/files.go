@@ -15,6 +15,12 @@ import (
 
 func (a *App) openServiceLog() {
 	snap := a.snapshot()
+	if a.svc.Current().IsNative() {
+		if err := a.o.OpenInNotepad(snap.Status.LogFile); err != nil {
+			a.fail("无法打开 WebMux 日志", err)
+		}
+		return
+	}
 	a.mu.Lock()
 	v := view{settings: a.settings, detection: a.detection, detected: a.detected}
 	a.mu.Unlock()
@@ -33,9 +39,13 @@ func (a *App) openServiceLog() {
 
 // openJournal exports the unit's recent journal to a temporary file.
 func (a *App) openJournal() {
+	target, ok := a.svc.Current().WSLTarget()
+	if !ok {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	inv := a.svc.Current().Target.Journal()
+	inv := target.Journal()
 	res, err := a.o.Runner.Run(ctx, inv.Argv, inv.Env)
 	if err == nil && res.Code != 0 {
 		err = fmt.Errorf("journalctl: exit %d: %s", res.Code, wslclient.DecodeOutput(res.Stderr))
@@ -71,6 +81,12 @@ func (a *App) openJournal() {
 
 func (a *App) openConfig() {
 	snap := a.snapshot()
+	if a.svc.Current().IsNative() {
+		if err := a.o.OpenInNotepad(snap.Status.Config.Path); err != nil {
+			a.fail("无法打开 WebMux 配置文件", err)
+		}
+		return
+	}
 	path, err := a.o.WSLPath(a.targetDistro(), snap.Status.Config.Path)
 	if err == nil {
 		err = a.o.OpenInNotepad(path)

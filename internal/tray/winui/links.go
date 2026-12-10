@@ -129,7 +129,7 @@ func (a *App) toggleLANAccess() {
 		a.kickUI()
 		return
 	}
-	if enable {
+	if enable && !a.svc.Current().IsNative() {
 		a.checkFirewallBeforeLAN(snap)
 	}
 	addr := tray.LANListenAddress(snap, enable)
@@ -208,7 +208,7 @@ func (a *App) toggleTailscale() {
 
 // awaitTailscale follows the applied entry for up to a minute, returning
 // its last reported summary.
-func (a *App) awaitTailscale(svc *tray.WSLService) contract.TailscaleSummary {
+func (a *App) awaitTailscale(svc tray.ManagedService) contract.TailscaleSummary {
 	var last contract.TailscaleSummary
 	for range 60 {
 		time.Sleep(time.Second)

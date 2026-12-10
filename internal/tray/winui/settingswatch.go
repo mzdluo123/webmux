@@ -92,36 +92,54 @@ func (a *App) apply(next tray.Settings, fromFile bool) bool {
 	}
 	sup := a.supervisor()
 	snap := a.snapshot()
-	if sup != nil && (old.Distro != next.Distro || old.Mode != next.Mode) && snap.Actions().Stop {
+	chg := a.svc.ClassifyChange(old, next)
+	oldNative := old.ResolveBackend(a.o.NativeAvailable || old.NativeWebmux != "") == tray.BackendWindows
+	nextNative := next.ResolveBackend(a.o.NativeAvailable || next.NativeWebmux != "") == tray.BackendWindows
+	if sup != nil && chg.NeedsStop() && snap.Actions().Stop {
 		prefix := "切换启动方式需要停止 WebMux，"
-		if old.Distro != next.Distro {
+		switch {
+		case chg.BackendChanged:
+			prefix = "切换运行后端需要停止 WebMux，"
+		case chg.NativePaths:
+			prefix = "修改本地服务路径需要停止 WebMux，"
+		case chg.DistroChanged:
 			prefix = "切换发行版需要停止 WebMux，"
 		}
 		if !confirmStop(prefix, snap) {
 			if !fromFile {
 				return false
 			}
-			a.log.Printf("kept distribution and mode: the user declined to stop WebMux")
-			next.Distro, next.Mode = old.Distro, old.Mode
+			a.log.Printf("kept backend, target paths, distribution and mode: the user declined to stop WebMux")
+			next.Backend, next.Distro, next.Mode = old.Backend, old.Distro, old.Mode
+			next.NativeWebmux, next.NativeConfig, next.NativeLogFile = old.NativeWebmux, old.NativeConfig, old.NativeLogFile
+			nextNative = oldNative
+			chg = a.svc.ClassifyChange(old, next)
 		}
 	}
 	a.mu.Lock()
 	a.settings = next
-	if old.Distro != next.Distro {
+	if chg.DistroChanged || chg.BackendChanged {
 		a.netMode, a.detected = "", false
 	}
 	sup = a.sup
 	a.mu.Unlock()
 	if sup != nil {
-		// The supervisor refreshes the new distribution at once unless it
-		// first stops the instance running in the old one.
-		now := (old.Distro != next.Distro && !snap.Actions().Stop) || idle(snap)
+		now := (chg.NeedsRefresh() && !snap.Actions().Stop) || idle(snap)
 		a.svc.Retarget(next, now)
 		sup.SetSettings(next)
 	} else {
 		a.svc.Retarget(next, true)
+		if nextNative {
+			a.attachSupervisor()
+		}
 	}
-	if old.Distro != next.Distro {
+	if nextNative && a.svc.Current().IsNative() && (chg.BackendChanged || chg.NativePaths || old.WSLHost != next.WSLHost || old.Distro != next.Distro || old.WSLHostListen != next.WSLHostListen) {
+		a.syncWSLCompanion(false)
+	}
+	if !nextNative && chg.BackendChanged {
+		a.stopAndClearCompanion()
+	}
+	if !nextNative && (chg.DistroChanged || chg.BackendChanged) {
 		a.probe(true)
 	}
 	a.kickUI()
