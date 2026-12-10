@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -76,7 +75,7 @@ func Start(ctx context.Context, o Options) (*Tunnel, error) {
 	cmd := exec.CommandContext(ctx, o.Binary, args...)
 	cmd.Env = env
 	cmd.SysProcAttr = childAttr()
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.Cancel = func() error { return stopChild(cmd) }
 	cmd.WaitDelay = 5 * time.Second
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
@@ -119,9 +118,11 @@ func Start(ctx context.Context, o Options) (*Tunnel, error) {
 func withoutTunnelToken(env []string) []string {
 	out := env[:0:0]
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, "TUNNEL_TOKEN=") {
-			out = append(out, kv)
+		key, _, hasEq := strings.Cut(kv, "=")
+		if hasEq && (key == "TUNNEL_TOKEN" || (runtime.GOOS == "windows" && strings.EqualFold(key, "TUNNEL_TOKEN"))) {
+			continue
 		}
+		out = append(out, kv)
 	}
 	return out
 }

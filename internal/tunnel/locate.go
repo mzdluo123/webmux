@@ -97,10 +97,43 @@ func executable(path string) error {
 	if err != nil {
 		return err
 	}
-	if info.IsDir() || info.Mode()&0o111 == 0 {
+	if info.IsDir() || !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not an executable file", path)
+	}
+	if runtime.GOOS == "windows" {
+		if !hasWindowsExecutableExt(path) {
+			return fmt.Errorf("%s is not an executable file", path)
+		}
+		return nil
+	}
+	if info.Mode()&0o111 == 0 {
 		return fmt.Errorf("%s is not an executable file", path)
 	}
 	return nil
+}
+
+func hasWindowsExecutableExt(path string) bool {
+	ext := filepath.Ext(path)
+	if ext == "" {
+		return false
+	}
+	pathext := os.Getenv("PATHEXT")
+	if pathext == "" {
+		pathext = ".COM;.EXE;.BAT;.CMD"
+	}
+	for _, allowed := range strings.Split(pathext, ";") {
+		allowed = strings.TrimSpace(allowed)
+		if allowed == "" {
+			continue
+		}
+		if !strings.HasPrefix(allowed, ".") {
+			allowed = "." + allowed
+		}
+		if strings.EqualFold(ext, allowed) {
+			return true
+		}
+	}
+	return false
 }
 
 // download fetches the pinned asset from GitHub or a mirror.
