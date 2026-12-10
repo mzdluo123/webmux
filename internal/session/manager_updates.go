@@ -80,24 +80,28 @@ func (m *Manager) updates() {
 			return
 		case now := <-timer.C:
 			probeTick = !probeTick
-			if probeTick {
-				table := procpeek.Processes()
-				reapAdopted(table)
-				snapshot = procpeek.NewSnapshot(table)
-			}
 			m.mu.Lock()
 			list := make([]*Session, 0, len(m.sessions))
 			for _, s := range m.sessions {
 				list = append(list, s)
 			}
 			m.mu.Unlock()
+			if probeTick {
+				table := procpeek.Processes()
+				reapAdopted(table)
+				if len(list) > 0 {
+					snapshot = procpeek.NewSnapshot(table)
+				}
+			}
+			if len(list) == 0 && len(previous) == 0 {
+				continue
+			}
 			// Classify every 500 ms using the once-per-second process table.
 			// This leaves headroom for delivering the 3-second waiting signal.
 			// Classification reads /proc, so it runs without the manager lock.
 			infos := make(map[*Session]Info, len(list))
 			for _, s := range list {
-				s.evaluate(now, snapshot, m.options.IdleAfter, m.patterns)
-				infos[s] = s.Info()
+				infos[s] = s.evaluate(now, snapshot, m.options.IdleAfter, m.patterns)
 			}
 			m.mu.Lock()
 			for id, s := range m.sessions {
@@ -202,7 +206,7 @@ func (m *Manager) Rename(id, name string) (Info, error) {
 		s.info.Title = name
 	}
 	info := s.infoLocked()
-	s.broadcastLocked(s.stateLocked())
+	s.broadcastLocked(Message{Info: &info})
 	s.mu.Unlock()
 	m.publishLocked(Event{Type: "updated", Session: &info})
 	return info, nil
@@ -222,7 +226,7 @@ func (m *Manager) SetUnread(id string, unread bool) (Info, error) {
 	s.info.Unread = unread
 	info := s.infoLocked()
 	if changed {
-		s.broadcastLocked(s.stateLocked())
+		s.broadcastLocked(Message{Info: &info})
 	}
 	s.mu.Unlock()
 	if changed {

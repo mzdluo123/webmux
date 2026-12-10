@@ -119,6 +119,10 @@ func (s *Session) read(r *run) {
 		n, err := r.terminal.Read(buf)
 		if n > 0 {
 			p := buf[:n]
+			var msg Message
+			if s.subCount.Load() > 0 {
+				msg = outputMessage(p)
+			}
 			s.mu.Lock()
 			r.ring.Write(p)
 			s.osc.Feed(p, s.signals)
@@ -129,7 +133,10 @@ func (s *Session) read(r *run) {
 			// such as spinners and timers.
 			s.info.Status = s.outputStatusLocked()
 			if len(s.subs) > 0 {
-				s.broadcastLocked(outputMessage(p))
+				if len(msg.Frame) == 0 {
+					msg = outputMessage(p)
+				}
+				s.broadcastLocked(msg)
 				// After the output that toggled it, so the mode applies from there.
 				if s.preview.ColorSchemeReports() != reports {
 					s.broadcastLocked(s.controlLocked())

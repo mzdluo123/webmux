@@ -81,7 +81,7 @@ func (s *Session) statusInputLocked(now time.Time, idleAfter time.Duration, patt
 	}
 }
 
-func (s *Session) evaluate(now time.Time, snapshot procpeek.Snapshot, idleAfter time.Duration, patterns []*regexp.Regexp) {
+func (s *Session) evaluate(now time.Time, snapshot procpeek.Snapshot, idleAfter time.Duration, patterns []*regexp.Regexp) Info {
 	s.mu.Lock()
 	// Flush a throttled preview so the final chunk of a burst is not lost.
 	if s.preview.Dirty() {
@@ -89,8 +89,9 @@ func (s *Session) evaluate(now time.Time, snapshot procpeek.Snapshot, idleAfter 
 	}
 	if s.run == nil {
 		// The driver's overlay reports a shell without a run.
+		info := s.infoLocked()
 		s.mu.Unlock()
-		return
+		return info
 	}
 	in := s.statusInputLocked(now, idleAfter, patterns)
 	pid := s.run.pid()
@@ -107,17 +108,17 @@ func (s *Session) evaluate(now time.Time, snapshot procpeek.Snapshot, idleAfter 
 		// Output arrived while /proc was read; keep its running status.
 		s.info.Status = classify(in)
 	}
+	info := s.infoLocked()
 	s.mu.Unlock()
+	return info
 }
 
 // outputStatusLocked is the status right after PTY output: the output window
 // makes every heuristic report running, so only the record and attention
 // matter.
 func (s *Session) outputStatusLocked() Status {
-	now := time.Now()
 	return classify(statusInput{
-		now: now, last: now, program: s.program,
-		attention: s.info.Attention != nil, idleAfter: time.Hour,
+		program: s.program, attention: s.info.Attention != nil, idleAfter: time.Hour,
 	})
 }
 

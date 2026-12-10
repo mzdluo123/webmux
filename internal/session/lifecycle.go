@@ -289,6 +289,7 @@ func (s *Session) dropSubscribersLocked(moved *string) {
 		s.broadcastLocked(movedMessage(*moved))
 	}
 	clear(s.subs)
+	s.subCount.Store(0)
 	s.control = nil
 	s.controlSub = nil
 }
