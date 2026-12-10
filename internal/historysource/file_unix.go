@@ -17,3 +17,5 @@ func fileIdentity(info os.FileInfo) string {
 }
 
 func pathIdentity(_ string, info os.FileInfo) string { return fileIdentity(info) }
+
+func openFileIdentity(_ *os.File, info os.FileInfo) string { return fileIdentity(info) }

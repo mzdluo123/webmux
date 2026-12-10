@@ -73,7 +73,7 @@ func readJSONL(ctx context.Context, req Request, visit func([]byte, int64, int64
 	// The digest excludes append-only suffixes. Orchestration stores it with the
 	// frozen manifest and compares it on every subsequent source read.
 	sum := sha256.Sum256(data)
-	out.Generation = fileIdentity(info)
+	out.Generation = openFileIdentity(f, info)
 	out.Fingerprint = out.Generation + ":" + hex.EncodeToString(sum[:])
 	count := 0
 	for offset := 0; offset < len(data); {
