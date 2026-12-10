@@ -34,7 +34,7 @@ var (
 // Identity tells a process apart from a later one that reuses its PID.
 type Identity struct {
 	Start string `json:"start"`
-	// Exe is the executable path, compared on Linux only.
+	// Exe is the executable path, compared on Linux and Windows.
 	Exe string `json:"exe,omitempty"`
 }
 
@@ -65,12 +65,13 @@ func Dir(stateDir string) string { return filepath.Join(stateDir, "run") }
 
 func RecordPath(dir string) string { return filepath.Join(dir, recordName) }
 
-// EnsureDir creates dir as 0700 and tightens an existing one.
+// EnsureDir creates dir as private (0700 on Unix, user-only DACL on Windows)
+// and tightens an existing one.
 func EnsureDir(dir string) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	return os.Chmod(dir, 0700)
+	return tightenDir(dir)
 }
 
 // Write atomically replaces the record with a 0600 file.
@@ -141,7 +142,10 @@ func ManagerHint(launcher string) string {
 	case contract.LauncherSystemd:
 		return "systemctl --user stop webmux"
 	case contract.LauncherLaunchd:
-		return fmt.Sprintf("launchctl bootout gui/%d/com.webmux", os.Getuid())
+		if uid := os.Getuid(); uid >= 0 {
+			return fmt.Sprintf("launchctl bootout gui/%d/com.webmux", uid)
+		}
+		return "launchctl bootout com.webmux"
 	}
 	return ""
 }

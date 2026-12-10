@@ -575,11 +575,15 @@
       "count": 1,
       "owner": "push"
     },
-    "internal/runtime/lock_unix.go|AcquireLock|github.com/rainchan/webmux/internal/statefile.OpenRuntime": {
+    "internal/runtime/lock.go|AcquireLock|github.com/rainchan/webmux/internal/statefile.OpenRuntime": {
       "count": 1,
       "owner": "runtime"
     },
-    "internal/runtime/lock_unix.go|ListenSocket|os.Remove": {
+    "internal/runtime/socket_unix.go|ListenSocket|os.Remove": {
+      "count": 2,
+      "owner": "runtime"
+    },
+    "internal/runtime/socket_windows.go|ListenSocket|os.Remove": {
       "count": 2,
       "owner": "runtime"
     },
