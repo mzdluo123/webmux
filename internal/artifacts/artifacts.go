@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
-	"syscall"
 
 	"github.com/rainchan/webmux/internal/pathutil"
 	"github.com/rainchan/webmux/internal/session"
@@ -111,7 +110,7 @@ func instanceRoot(tempDir, stateDir string) (string, error) {
 		state = real
 	}
 	sum := sha256.Sum256([]byte(state))
-	name := fmt.Sprintf("%s%d-%s", rootPrefix, os.Geteuid(), hex.EncodeToString(sum[:4]))
+	name := fmt.Sprintf("%s%s-%s", rootPrefix, currentUserTag(), hex.EncodeToString(sum[:4]))
 	return filepath.Join(tmp, name), nil
 }
 
@@ -242,7 +241,8 @@ func (s *Service) Existing(id string) (string, error) {
 // fails the check is changed or removed.
 func private(p string, create bool) error {
 	if create {
-		if err := os.Mkdir(p, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		err := createPrivateDir(p)
+		if err != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
 	}
@@ -253,14 +253,7 @@ func private(p string, create bool) error {
 	if !info.IsDir() {
 		return errors.New("临时文件夹路径不是目录")
 	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || int(stat.Uid) != os.Geteuid() {
-		return errors.New("临时文件夹不属于当前用户")
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return errors.New("临时文件夹允许其他用户访问")
-	}
-	return nil
+	return verifyPrivateDir(p, info)
 }
 
 // Remove deletes session id's folder and everything in it. Failures are
