@@ -62,6 +62,9 @@ type WSLService struct {
 	Runner  Runner
 	Target  Target
 	LogFile string
+	// ListenOverride passes --listen to StartTray when running as a companion
+	// host beside Windows native webmux.exe.
+	ListenOverride string
 	// Environ is the tray's environment, used to extend WSLENV.
 	Environ []string
 	// Dial builds the bridge dialer for a target.
@@ -141,7 +144,10 @@ func (s *WSLService) Check(ctx context.Context) (BuildInfo, error) {
 	probe := s.Target.Probe()
 	res, err := s.Runner.Run(ctx, probe.Argv, probe.Env)
 	if err != nil {
-		return BuildInfo{}, fmt.Errorf("%w: %v", ErrNoWSL, err)
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return BuildInfo{}, fmt.Errorf("wsl probe: %w", err)
+		}
+		return BuildInfo{}, fmt.Errorf("%w: %w", ErrNoWSL, err)
 	}
 	if execFailure(res) {
 		return BuildInfo{}, fmt.Errorf("%w %s", ErrWebmuxMissing, s.Target.Webmux)
@@ -203,9 +209,13 @@ func (s *WSLService) Status(ctx context.Context) (contract.StatusV1, error) {
 // the PTY instance look unhealthy. Core Relay links require a matching
 // ready status from the host, independently of optional capability discovery.
 func (s *WSLService) capabilityStatus(ctx context.Context, status contract.StatusV1) contract.StatusV1 {
+	return applyCapabilityStatus(ctx, s.local(), status)
+}
+
+func applyCapabilityStatus(ctx context.Context, cli *localclient.Client, status contract.StatusV1) contract.StatusV1 {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	snapshot, err := s.local().Capabilities(ctx)
+	snapshot, err := cli.Capabilities(ctx)
 	available := func(id string) bool {
 		return err == nil && localclient.CapabilityAvailable(snapshot, id)
 	}
@@ -247,7 +257,11 @@ func (s *WSLService) capabilityStatus(ctx context.Context, status contract.Statu
 }
 
 func (s *WSLService) Watch(ctx context.Context, sessions func(SessionCounts)) error {
-	conn, err := s.local().DialWebSocket(ctx, "/ws/sessions")
+	return watchSessions(ctx, s.local(), sessions)
+}
+
+func watchSessions(ctx context.Context, cli *localclient.Client, sessions func(SessionCounts)) error {
+	conn, err := cli.DialWebSocket(ctx, "/ws/sessions")
 	if err != nil {
 		return err
 	}
@@ -284,7 +298,13 @@ func (s *WSLService) Watch(ctx context.Context, sessions func(SessionCounts)) er
 }
 
 func (s *WSLService) StartTray(context.Context) (Process, error) {
-	inv := s.Target.Serve(s.LogFile, s.Environ)
+	return s.StartTrayWithListen(s.ListenOverride)
+}
+
+// StartTrayWithListen starts WSL webmux with an explicit listen override
+// without mutating shared WSLService fields.
+func (s *WSLService) StartTrayWithListen(listen string) (Process, error) {
+	inv := s.Target.ServeListen(s.LogFile, listen, s.Environ)
 	return s.Runner.Start(inv.Argv, inv.Env)
 }
 
@@ -394,6 +414,18 @@ func (s *WSLService) SetTailscale(ctx context.Context, update contract.Tailscale
 	defer cancel()
 	return s.local().SetTailscale(ctx, update)
 }
+
+func (s *WSLService) IsNative() bool { return false }
+
+func (s *WSLService) TargetKey() string {
+	return "wsl|" + s.Target.Distro + "|" + s.Target.Webmux + "|" + s.Target.Config + "|" + s.LogFile + "|" + s.ListenOverride
+}
+
+func (s *WSLService) WSLTarget() (Target, bool) { return s.Target, true }
+
+func (s *WSLService) SetHost(context.Context, HostEntry) (bool, error) { return false, nil }
+
+func (s *WSLService) RemoveHost(context.Context, string) (bool, error) { return false, nil }
 
 // Keepalive keeps a distribution with a systemd-managed WebMux alive through
 // a detached `sleep infinity` that survives the tray. Its PID and creation

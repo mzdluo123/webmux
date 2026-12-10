@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"sync"
@@ -24,10 +25,21 @@ func (r ExecRunner) env(extra []string) []string {
 	return append(append(append([]string{}, base...), "WSL_UTF8=1"), extra...)
 }
 
+// StdinRunner is an optional Runner extension that supplies stdin without
+// placing sensitive values (such as host tokens) into process argv.
+type StdinRunner interface {
+	RunWithStdin(ctx context.Context, argv, env []string, stdin io.Reader) (Result, error)
+}
+
 func (r ExecRunner) Run(ctx context.Context, argv, env []string) (Result, error) {
+	return r.RunWithStdin(ctx, argv, env, nil)
+}
+
+func (r ExecRunner) RunWithStdin(ctx context.Context, argv, env []string, stdin io.Reader) (Result, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = r.env(env)
 	configure(cmd, false)
+	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
