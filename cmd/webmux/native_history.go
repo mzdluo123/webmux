@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"runtime"
+	"strings"
 
 	snapcompact "github.com/mzdluo123/snapcompact-go"
 
@@ -47,15 +49,39 @@ func nativeHistoryRoot(capabilities map[string]nativeHistoryCapability, agent st
 	if !ok {
 		return ""
 	}
-	getenv := func(key string) string {
+	lookup := func(key string) (string, bool) {
 		if value, exists := env[key]; exists {
+			return value, true
+		}
+		if runtime.GOOS == "windows" {
+			for k, v := range env {
+				if strings.EqualFold(k, key) {
+					return v, true
+				}
+			}
+		}
+		return "", false
+	}
+	getenv := func(key string) string {
+		if value, exists := lookup(key); exists {
 			return value
 		}
 		return os.Getenv(key)
 	}
-	home := getenv("HOME")
-	if _, explicit := env["HOME"]; !explicit && home == "" {
-		home, _ = os.UserHomeDir()
+	var home string
+	if runtime.GOOS == "windows" {
+		if value, explicit := lookup("USERPROFILE"); explicit {
+			home = value
+		} else if value, explicit := lookup("HOME"); explicit && !strings.HasPrefix(value, "/") {
+			home = value
+		} else {
+			home, _ = os.UserHomeDir()
+		}
+	} else {
+		home = getenv("HOME")
+		if _, explicit := env["HOME"]; !explicit && home == "" {
+			home, _ = os.UserHomeDir()
+		}
 	}
 	return capability.root(home, getenv)
 }

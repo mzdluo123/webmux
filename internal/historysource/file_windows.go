@@ -4,12 +4,27 @@ package historysource
 
 import (
 	"os"
+	"runtime"
 	"strconv"
 
 	"golang.org/x/sys/windows"
 )
 
 func fileIdentity(info os.FileInfo) string { return info.Name() }
+
+func openFileIdentity(f *os.File, info os.FileInfo) string {
+	if f == nil {
+		return fileIdentity(info)
+	}
+	defer runtime.KeepAlive(f)
+	var fi windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &fi); err != nil {
+		return fileIdentity(info)
+	}
+	return strconv.FormatUint(uint64(fi.VolumeSerialNumber), 10) + ":" +
+		strconv.FormatUint(uint64(fi.FileIndexHigh), 10) + ":" +
+		strconv.FormatUint(uint64(fi.FileIndexLow), 10)
+}
 
 func pathIdentity(path string, info os.FileInfo) string {
 	p, err := windows.UTF16PtrFromString(path)

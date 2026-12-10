@@ -1055,6 +1055,14 @@
       "count": 1,
       "owner": "read-only-codex-rollout"
     },
+    "internal/codexrollout/file_windows.go|OpenFile|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "read-only-codex-rollout"
+    },
+    "internal/codexrollout/file_windows.go|OpenFile|os.NewFile": {
+      "count": 1,
+      "owner": "read-only-codex-rollout"
+    },
     "internal/perf/writer.go|*Recorder.writeLoop|os.OpenFile": {
       "count": 1,
       "owner": "perf-logs"
