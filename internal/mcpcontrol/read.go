@@ -16,6 +16,7 @@ import (
 
 var generation = regexp.MustCompile(`^[0-9a-f]{16}$`)
 var decimal = regexp.MustCompile(`^(0|[1-9][0-9]{0,19})$`)
+var itemIDPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func unsigned(s string) (uint64, error) {
 	if !decimal.MatchString(s) {
@@ -76,7 +77,7 @@ func (c Client) read(ctx context.Context, raw json.RawMessage) (any, error) {
 func (c Client) readActivity(ctx context.Context, a contract.MCPSessionReadRequest) (any, error) {
 	after, e1 := unsigned(a.AfterPosition)
 	offset, e2 := unsigned(a.TextOffset)
-	if e1 != nil || e2 != nil || after > 1<<63-1 || offset > 1<<63-1 || a.Limit < 1 || a.Limit > 100 || a.MaxBytesPerItem < 4 || a.MaxBytesPerItem > 65536 || a.Limit*a.MaxBytesPerItem > 256<<10 || a.ItemID == "" && offset != 0 || a.ItemID != "" && !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(a.ItemID) {
+	if e1 != nil || e2 != nil || after > 1<<63-1 || offset > 1<<63-1 || a.Limit < 1 || a.Limit > 100 || a.MaxBytesPerItem < 4 || a.MaxBytesPerItem > 65536 || a.Limit*a.MaxBytesPerItem > 256<<10 || a.ItemID == "" && offset != 0 || a.ItemID != "" && !itemIDPattern.MatchString(a.ItemID) {
 		return nil, errors.New("invalid activity cursor or page")
 	}
 	if err := c.requireCapability(ctx, "chat.acp"); err != nil {

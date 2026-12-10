@@ -348,6 +348,8 @@ type Profile struct {
 	SessionSubcommands map[string]bool
 }
 
+var windowsExeExts = []string{".exe", ".cmd", ".bat", ".com"}
+
 // NormalizeExecutable canonicalizes an executable base name for matching. On
 // Windows it strips surrounding quotes, lowercases, and trims standard
 // executable extensions (.exe, .cmd, .bat, .com).
@@ -356,7 +358,7 @@ func NormalizeExecutable(base string) string {
 		return base
 	}
 	base = strings.ToLower(strings.Trim(base, `"`))
-	for _, ext := range []string{".exe", ".cmd", ".bat", ".com"} {
+	for _, ext := range windowsExeExts {
 		if trimmed, ok := strings.CutSuffix(base, ext); ok {
 			return trimmed
 		}

@@ -137,6 +137,8 @@ var codexModes = []struct {
 var codexChatOnly = ap.SetOf("-p", "--profile", "--enable", "--disable", "--search",
 	"--add-dir", "--oss", "--local-provider")
 
+var codexOptionAliases = map[string]string{"--model": "-m", "--sandbox": "-s", "--ask-for-approval": "-a", "--config": "-c"}
+
 // codexChatSide derives the model, reasoning effort and mode from argv,
 // and lists the options that do not reach the chat side.
 func codexChatSide(kept []ap.KeptOption) ([]ap.Seed, []string) {
@@ -144,7 +146,7 @@ func codexChatSide(kept []ap.KeptOption) ([]ap.Seed, []string) {
 	var unsupported []string
 	mode := -1
 	for _, o := range kept {
-		name := o.Canonical(map[string]string{"--model": "-m", "--sandbox": "-s", "--ask-for-approval": "-a", "--config": "-c"})
+		name := o.Canonical(codexOptionAliases)
 		switch {
 		case name == "-m":
 			seeds = append(seeds, ap.Seed{ConfigID: codexModel, Value: o.Value, Arg: o.Token})

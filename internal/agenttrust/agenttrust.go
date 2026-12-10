@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rainchan/webmux/internal/agentprofile"
 	"github.com/rainchan/webmux/internal/agentprofile/trustconfig"
 )
 
@@ -86,17 +87,7 @@ func (t *Trust) Prepare(cwd string, argv []string, env map[string]string) map[st
 }
 
 func normalizeBaseName(raw string) string {
-	base := filepath.Base(strings.Trim(raw, `"`))
-	if runtime.GOOS != "windows" {
-		return base
-	}
-	base = strings.ToLower(base)
-	for _, ext := range []string{".exe", ".cmd", ".bat", ".com"} {
-		if trimmed, ok := strings.CutSuffix(base, ext); ok {
-			return trimmed
-		}
-	}
-	return base
+	return agentprofile.NormalizeExecutable(filepath.Base(strings.Trim(raw, `"`)))
 }
 
 func mapLookupEnv(env map[string]string, key string) (string, bool) {
