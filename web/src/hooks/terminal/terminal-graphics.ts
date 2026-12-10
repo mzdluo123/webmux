@@ -87,7 +87,7 @@ export function attachTerminalGraphics(
   }
   function remeasure() {
     cachedCell = undefined;
-    schedule();
+    if (rendered.size > 0 || retired.length > 0) schedule();
   }
 
   function cursor() {
@@ -340,9 +340,10 @@ export function attachTerminalGraphics(
     },
   );
   const resize = term.onResize(() => {
+    cachedCell = undefined;
     if (rendered.size === 0 && retired.length === 0) return;
     for (const placement of rendered) placement.anchor?.resized();
-    remeasure();
+    schedule();
   });
   const parsed = term.onWriteParsed(() => {
     if (rendered.size === 0 && retired.length === 0) return;

@@ -54,7 +54,12 @@ const storedMapCache = new Map<
   { raw: string; map: Record<string, GitTargetMemory> }
 >();
 
+// Active debounced memory writers registered so cache clears cancel pending timers.
+const pendingMemoryCancels = new Set<() => void>();
+
 export function clearGitWorkbenchMemoryCache(): void {
+  for (const cancel of pendingMemoryCancels) cancel();
+  pendingMemoryCancels.clear();
   memoryCache.clear();
   storedMapCache.clear();
 }
@@ -222,20 +227,32 @@ export function createDebouncedMemoryWriter(delayMs = 250) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending:
     | {
+        host: string;
         repoId: string;
         worktreeId: string | undefined;
         patch: Partial<Omit<GitTargetMemory, "updatedAt">>;
       }
     | undefined;
 
+  const cancel = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    pending = undefined;
+    pendingMemoryCancels.delete(cancel);
+  };
+
   const flush = () => {
     if (timer !== undefined) {
       clearTimeout(timer);
       timer = undefined;
     }
+    pendingMemoryCancels.delete(cancel);
     if (!pending) return;
-    const { repoId, worktreeId, patch } = pending;
+    const { host, repoId, worktreeId, patch } = pending;
     pending = undefined;
+    if (currentHostKey() !== host) return;
     writeGitTargetMemory(repoId, worktreeId, patch);
   };
 
@@ -246,14 +263,23 @@ export function createDebouncedMemoryWriter(delayMs = 250) {
       patch: Partial<Omit<GitTargetMemory, "updatedAt">>,
     ) {
       if (!repoId) return;
+      const host = currentHostKey();
       if (
         pending &&
-        (pending.repoId !== repoId || pending.worktreeId !== worktreeId)
+        (pending.host !== host ||
+          pending.repoId !== repoId ||
+          pending.worktreeId !== worktreeId)
       ) {
         flush();
       }
-      pending = { repoId, worktreeId, patch: { ...pending?.patch, ...patch } };
+      pending = {
+        host,
+        repoId,
+        worktreeId,
+        patch: { ...pending?.patch, ...patch },
+      };
       if (timer !== undefined) clearTimeout(timer);
+      pendingMemoryCancels.add(cancel);
       timer = setTimeout(flush, delayMs);
     },
     flush,

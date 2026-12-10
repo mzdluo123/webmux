@@ -235,6 +235,7 @@ export function createGitWorkbenchController(
     );
 
     if (targetChanged) {
+      scrollMemory.flush();
       currentRepoId = params.repositoryId;
       currentWorktreeId = params.worktreeId;
       effectiveWorktreeId = undefined;
