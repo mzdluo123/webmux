@@ -46,11 +46,12 @@
     sessions.filter((session) => sessionUnread.isVisuallyUnread(session))
       .length,
   );
+  const search = $derived(query.trim().toLocaleLowerCase());
   const visible = $derived(
     sessions.filter(
       (session) =>
         (!unreadOnly || sessionUnread.isVisuallyUnread(session)) &&
-        matchesSessionQuery(session, query.trim().toLocaleLowerCase()),
+        matchesSessionQuery(session, search),
     ),
   );
   const dormant = $derived(
@@ -58,8 +59,7 @@
       ? []
       : (shell.archived?.records ?? []).filter(
           (record) =>
-            resumesOnOpen(record) &&
-            matchesSessionQuery(record, query.trim().toLocaleLowerCase()),
+            resumesOnOpen(record) && matchesSessionQuery(record, search),
         ),
   );
   $effect(() =>

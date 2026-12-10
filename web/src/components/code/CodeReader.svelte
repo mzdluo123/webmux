@@ -20,6 +20,7 @@
     bindHorizontalScrollbar,
     readerKeydown,
     releaseCodeView,
+    markViewerOptionsSynced,
     syncViewerOptions,
     watchReader,
     type CodeHorizontalTrack,
@@ -376,6 +377,7 @@
     const highlighter = acquireCodeHighlighter();
     viewer = new CodeView(options(), highlighter.pool);
     viewer.setup(host);
+    markViewerOptionsSynced(viewer);
     mounted = true;
     viewer.setItems([{ id, type: "file", file }]);
     const keydown = (event: KeyboardEvent) =>

@@ -11,7 +11,10 @@ import type {
 } from "../../contracts/schemas";
 import { deriveGitWorktreeContext } from "../../domains/workspace/git-workbench-adapter";
 import { consumeConflictResolverHandoff } from "../../domains/workspace/git-conflict-handoff";
-import { writeGitTargetMemory } from "../../domains/workspace/git-workbench-memory";
+import {
+  createDebouncedMemoryWriter,
+  writeGitTargetMemory,
+} from "../../domains/workspace/git-workbench-memory";
 import { LatestRequest } from "../shared/remote-request.svelte";
 import { buildGitRouteHref, parseGitRouteQuery } from "../shared/route";
 import {
@@ -59,8 +62,11 @@ export function createGitWorkbenchController(
   const patchView = (patch: Partial<GitWorkbenchViewState>) => {
     view = { ...view, ...patch };
   };
-  const persist = (patch: Parameters<typeof writeGitTargetMemory>[2]) =>
-    writeGitTargetMemory(currentRepoId, currentWorktreeId, patch);
+  const scrollMemory = createDebouncedMemoryWriter(250);
+  const persist = (patch: Parameters<typeof writeGitTargetMemory>[2]) => {
+    scrollMemory.flush();
+    return writeGitTargetMemory(currentRepoId, currentWorktreeId, patch);
+  };
 
   function updateUrl(
     mode: "push" | "replace",
@@ -337,6 +343,7 @@ export function createGitWorkbenchController(
     discard: sub.discard,
     logDiff: sub.logDiff,
     dispose() {
+      scrollMemory.flush();
       targetReq.dispose();
       sub.disposeAll();
     },
@@ -437,8 +444,11 @@ export function createGitWorkbenchController(
       kind: "logList" | "logDiff" | "commitList" | "commitDiff",
       top: number,
     ) {
+      if (scrollOffsets[kind] === top) return;
       scrollOffsets = { ...scrollOffsets, [kind]: top };
-      persist({ [`${kind}ScrollTop`]: top });
+      scrollMemory.schedule(currentRepoId, currentWorktreeId, {
+        [`${kind}ScrollTop`]: top,
+      });
     },
     stageOrUnstage: sub.staging.stageOrUnstage,
     stageOrUnstageGroup: sub.staging.stageOrUnstageGroup,

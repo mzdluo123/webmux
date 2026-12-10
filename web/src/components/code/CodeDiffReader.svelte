@@ -28,6 +28,7 @@
     bindHorizontalScrollbar,
     readerKeydown,
     releaseCodeView,
+    markViewerOptionsSynced,
     syncViewerOptions,
     watchReader,
     type CodeHorizontalTrack,
@@ -349,6 +350,7 @@
     viewer = new CodeView(options(), highlighter.pool);
     viewer.setup(host);
     viewer.setItems([{ id, type: "diff", fileDiff }]);
+    markViewerOptionsSynced(viewer);
     mounted = true;
     const guardExpansion = (event: Event) =>
       guardDiffExpandEvent(event, expired);

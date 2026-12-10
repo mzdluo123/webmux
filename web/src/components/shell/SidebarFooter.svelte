@@ -139,9 +139,18 @@
     if (connection !== "connected") return;
     // measureLatency reads and writes state; only `connection` may re-run
     // this, or each measurement would start the next.
-    untrack(() => void measureLatency());
-    const timer = setInterval(() => void measureLatency(), 15_000);
-    return () => clearInterval(timer);
+    if (!document.hidden) untrack(() => void measureLatency());
+    const timer = setInterval(() => {
+      if (!document.hidden) void measureLatency();
+    }, 15_000);
+    const onVisibility = () => {
+      if (!document.hidden) void measureLatency();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   });
   onMount(() => {
     const theme = new MutationObserver(() => {

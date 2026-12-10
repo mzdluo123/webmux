@@ -89,17 +89,23 @@ function counted(
   node: Omit<TreeNode, "count" | "waiting" | "unread">,
   sessions: readonly SessionInfo[],
 ): TreeNode {
+  let waiting = 0;
+  let unread = 0;
+  for (const session of sessions) {
+    const status = rowStatus(session);
+    if (
+      status === "waiting" ||
+      (status === "failed" && session.status !== "exited")
+    ) {
+      waiting++;
+    }
+    if (session.unread) unread++;
+  }
   return {
     ...node,
     count: sessions.length,
-    waiting: sessions.filter((session) => {
-      const status = rowStatus(session);
-      return (
-        status === "waiting" ||
-        (status === "failed" && session.status !== "exited")
-      );
-    }).length,
-    unread: sessions.filter((s) => s.unread).length,
+    waiting,
+    unread,
   };
 }
 
@@ -138,6 +144,22 @@ export function workbenchTree(
   // a removed or released one, sit under their repository's unavailable
   // workspaces; a live session wins over a record with its ID.
   const live = new Set(sessions.map((s) => s.id));
+  const repoIds = new Set(repositories.map((r) => r.id));
+  const sessionsByRepo = new Map<string, SessionInfo[]>();
+  const direct: SessionInfo[] = [];
+  for (const session of sessions) {
+    const repoId = session.workspace?.repositoryId;
+    if (repoId && repoIds.has(repoId)) {
+      let bucket = sessionsByRepo.get(repoId);
+      if (!bucket) {
+        bucket = [];
+        sessionsByRepo.set(repoId, bucket);
+      }
+      bucket.push(session);
+    } else {
+      direct.push(session);
+    }
+  }
   const placement = placeArchived(
     records.filter((record) => !live.has(record.id)),
     repositories.filter((repo) => repo.availability === "available"),
@@ -156,13 +178,29 @@ export function workbenchTree(
   ];
   for (const repo of repositories) {
     const key = `r:${repo.id}`;
-    const own = sessions.filter((s) => s.workspace?.repositoryId === repo.id);
+    const own = sessionsByRepo.get(repo.id) ?? [];
     const reason =
       repo.availability === "available"
         ? ""
         : repo.error || m.s8_repo_currently_unavailable();
     const children: TreeNode[] = [];
     if (!reason) {
+      const worktreeIds = new Set(repo.worktrees.map((t) => t.id));
+      const sessionsByWorktree = new Map<string, SessionInfo[]>();
+      const missing: SessionInfo[] = [];
+      for (const session of own) {
+        const wtId = session.workspace?.worktreeId;
+        if (wtId && worktreeIds.has(wtId)) {
+          let bucket = sessionsByWorktree.get(wtId);
+          if (!bucket) {
+            bucket = [];
+            sessionsByWorktree.set(wtId, bucket);
+          }
+          bucket.push(session);
+        } else {
+          missing.push(session);
+        }
+      }
       const archived = placement.repositories.get(repo.id);
       const dormant = new Map<string, ArchivedSession[]>();
       for (const [id, records] of archived?.worktrees ?? []) {
@@ -171,7 +209,7 @@ export function workbenchTree(
       }
       for (const { tree } of homeLayout(home, repo, own, dormant, pins).shown) {
         const treeKey = `w:${tree.id}`;
-        const inside = own.filter((s) => s.workspace?.worktreeId === tree.id);
+        const inside = sessionsByWorktree.get(tree.id) ?? [];
         children.push(
           counted(
             {
@@ -192,9 +230,6 @@ export function workbenchTree(
           ),
         );
       }
-      const missing = own.filter(
-        (s) => !repo.worktrees.some((t) => t.id === s.workspace?.worktreeId),
-      );
       const kept = archived?.missing ?? [];
       if (missing.length || kept.length)
         children.push(
@@ -240,11 +275,6 @@ export function workbenchTree(
       ),
     );
   }
-  const direct = sessions.filter(
-    (s) =>
-      !s.workspace ||
-      !repositories.some((r) => r.id === s.workspace?.repositoryId),
-  );
   nodes.push(
     counted(
       {

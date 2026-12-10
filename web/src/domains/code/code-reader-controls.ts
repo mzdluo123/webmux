@@ -300,6 +300,13 @@ export function releaseCodeView(
   highlighter.release();
 }
 
+const initialOptionsSynced = new WeakSet<CodeView>();
+
+/** Marks a freshly constructed CodeView so the mount-time $effect skips a duplicate render. */
+export function markViewerOptionsSynced(viewer: CodeView) {
+  initialOptionsSynced.add(viewer);
+}
+
 /** Re-renders a reader with new options and keeps its line selection. */
 export function syncViewerOptions(
   viewer: CodeView | undefined,
@@ -307,6 +314,7 @@ export function syncViewerOptions(
   onSelection?: (range: SelectedLineRange) => void,
 ) {
   if (!viewer) return;
+  if (initialOptionsSynced.delete(viewer)) return;
   const selection = viewer.getSelectedLines();
   viewer.setOptions(options);
   viewer.render();
