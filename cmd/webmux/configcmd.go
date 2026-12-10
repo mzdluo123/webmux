@@ -23,7 +23,7 @@ import (
 	"github.com/rainchan/webmux/internal/wsl"
 )
 
-const configUsage = "usage: webmux config path|show|validate|check|init|listen [--config PATH] [--json]"
+const configUsage = "usage: webmux config path|show|validate|check|init|listen|host [--config PATH] [--json]"
 
 func configCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -44,6 +44,8 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 		return configInit(args[1:], stdout, stderr)
 	case "listen":
 		return configListen(args[1:], stdout, stderr)
+	case "host":
+		return configHost(args[1:], os.Stdin, stdout, stderr)
 	}
 	_, _ = fmt.Fprintf(stderr, "webmux config: unknown subcommand %q\n%s\n", args[0], configUsage)
 	return contract.ExitUsage
