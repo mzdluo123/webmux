@@ -41,7 +41,8 @@ HOST_PLATFORMS := linux-amd64 linux-arm64 darwin-amd64 darwin-arm64
 HOST_TARS = $(addsuffix .tar.gz,$(addprefix $(ASSET_PREFIX),$(HOST_PLATFORMS)))
 FRPC_FILES = $(addprefix $(ASSET_PREFIX),frpc-pins.txt frpc-LICENSE.txt)
 RELEASE_FILES = $(addprefix $(ASSET_PREFIX),$(HOST_PLATFORMS) \
-	windows-amd64.exe windows-arm64.exe tray-windows-amd64.exe tray-windows-arm64.exe \
+	windows-amd64.exe windows-arm64.exe server-windows-amd64.exe server-windows-arm64.exe \
+	tray-windows-amd64.exe tray-windows-arm64.exe \
 	setup-windows-amd64.exe setup-windows-arm64.exe) $(HOST_TARS) $(FRPC_FILES) $(LINUX_PACKAGES)
 FRPC_PREPARE = sh .github/scripts/prepare-frpc.sh "$(GO)"
 
@@ -74,6 +75,7 @@ installer:
 		$(MAKENSIS) -V2 -INPUTCHARSET UTF8 -DVERSION=$(VERSION) -DARCH=$$arch \
 			"-DTRAY=$(abspath bin)/$(ASSET_PREFIX)tray-windows-$$arch.exe" \
 			"-DSERVER=$(abspath bin)/$(ASSET_PREFIX)linux-$$arch" \
+			"-DWINSERVER=$(abspath bin)/$(ASSET_PREFIX)server-windows-$$arch.exe" \
 			"-DICON=$(abspath internal/tray/winui/icons/running.ico)" \
 			"-DOUTFILE=$(abspath bin)/$(ASSET_PREFIX)setup-windows-$$arch.exe" \
 			deploy/windows/webmux.nsi || exit 1; \
@@ -119,6 +121,8 @@ release-hosts: web
 release-build: release-hosts
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o bin/$(ASSET_PREFIX)windows-amd64.exe ./cmd/webmux-windows
 	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 $(GO) build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o bin/$(ASSET_PREFIX)windows-arm64.exe ./cmd/webmux-windows
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o bin/$(ASSET_PREFIX)server-windows-amd64.exe ./cmd/webmux
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 $(GO) build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o bin/$(ASSET_PREFIX)server-windows-arm64.exe ./cmd/webmux
 	amd64=$$(sha256sum bin/$(ASSET_PREFIX)linux-amd64 | cut -d' ' -f1) && \
 	arm64=$$(sha256sum bin/$(ASSET_PREFIX)linux-arm64 | cut -d' ' -f1) && \
 	$(MAKE) tray TRAY_LDFLAGS="-X $(UPDATE_PKG).release=1 -X $(TRAY_PKG).linuxAMD64SHA256=$$amd64 -X $(TRAY_PKG).linuxARM64SHA256=$$arm64" && \

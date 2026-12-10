@@ -10,6 +10,8 @@
 ;            webmux-<VERSION>-tray-windows-<ARCH>.exe for a development version)
 ;   SERVER   absolute path of the Linux server for ARCH (webmux-linux-<ARCH>,
 ;            webmux-<VERSION>-linux-<ARCH> for a development version)
+;   WINSERVER optional absolute path of the Windows native server for ARCH
+;            (installed as $INSTDIR\webmux.exe alongside webmux-tray.exe)
 ;   ICON     absolute path of the installer icon
 ;   OUTFILE  absolute output path
 ;
@@ -118,6 +120,9 @@ Var TrayClosed
 ; 1 while webmux-tray.exe.old holds the installed tray, until the install
 ; succeeds.
 Var TrayBackup
+; 1 while webmux.exe.old holds the installed Windows native server, until the
+; install succeeds.
+Var ServerBackup
 ; ${BST_CHECKED} removes %APPDATA%\WebMux and %LOCALAPPDATA%\WebMux logs
 ; during uninstall. Defaults to unchecked; `/PURGE` enables it silently.
 Var Purge
@@ -131,7 +136,7 @@ Var UnfinishText
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom optionsPage optionsLeave
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "WebMux 托盘已安装并启动。$\r$\n$\r$\n首次使用时，在托盘菜单中选择“安装 WSL 中的 webmux”；安装包已内置 ${ARCH} 版服务端，WSL 为同一架构时无需联网。"
+!define MUI_FINISHPAGE_TEXT "WebMux 托盘已安装并启动。$\r$\n$\r$\n安装包支持 Windows 原生服务端（无需 WSL 即可使用），并内置 ${ARCH} 版 Linux 服务端，检测到 WSL 时可自动协同聚合或按需安装。"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -192,6 +197,7 @@ Function .onInit
   ${EndIf}
   StrCpy $TrayClosed 0
   StrCpy $TrayBackup 0
+  StrCpy $ServerBackup 0
   !if "${ARCH}" == "amd64"
     ${IfNot} ${IsNativeAMD64}
   !else
@@ -219,6 +225,10 @@ FunctionEnd
 ; closed starts it again, so the user keeps a tray; the exit code tells the
 ; caller the update failed.
 Function .onInstFailed
+  ${If} $ServerBackup == 1
+    Delete "$INSTDIR\webmux.exe"
+    Rename "$INSTDIR\webmux.exe.old" "$INSTDIR\webmux.exe"
+  ${EndIf}
   ${If} $TrayBackup == 1
     Delete "$INSTDIR\webmux-tray.exe"
     Rename "$INSTDIR\webmux-tray.exe.old" "$INSTDIR\webmux-tray.exe"
@@ -244,7 +254,7 @@ Function optionsPage
   ${NSD_CreateCheckbox} 0 0 100% 12u "开机后自动启动 WebMux（登录 Windows 时启动托盘）"
   Pop $AutostartBox
   ${NSD_SetState} $AutostartBox $Autostart
-  ${NSD_CreateLabel} 12u 14u -12u 24u "托盘启动后会按托盘设置在 WSL 中启动 WebMux。以后可在托盘菜单的“登录时自动启动”中更改。"
+  ${NSD_CreateLabel} 12u 14u -12u 24u "托盘启动后会按托盘设置启动 Windows 原生或 WSL 中的 WebMux。以后可在托盘菜单的“登录时自动启动”中更改。"
   Pop $0
   ${NSD_CreateCheckbox} 0 44u 100% 12u "允许其他设备通过托盘转发访问 WebMux（添加 Windows 防火墙规则）"
   Pop $FirewallBox
@@ -280,7 +290,7 @@ Function un.optionsPage
   ${NSD_CreateCheckbox} 0 0 100% 12u "同时删除个人配置与本地日志（%APPDATA%\WebMux、%LOCALAPPDATA%\WebMux）"
   Pop $PurgeBox
   ${NSD_SetState} $PurgeBox $Purge
-  ${NSD_CreateLabel} 12u 14u -12u 48u "不勾选时保留托盘设置（tray.json）与托盘日志（tray.log），便于以后重新安装时沿用配置。$\r$\n$\r$\n无论是否勾选，卸载都不会停止或删除 WSL 发行版内的 webmux 及其配置。"
+  ${NSD_CreateLabel} 12u 14u -12u 48u "不勾选时保留托盘设置（tray.json）与本地日志（tray.log、webmux-native.log），便于以后重新安装时沿用配置。$\r$\n$\r$\n无论是否勾选，卸载都不会停止或删除 WSL 发行版内的 webmux 及其配置。"
   Pop $0
   nsDialogs::Show
 FunctionEnd
@@ -294,11 +304,15 @@ FunctionEnd
 Function un.cleanShellTraces
   DeleteRegValue HKCU "${MUICACHE_KEY}" "$INSTDIR\webmux-tray.exe.FriendlyAppName"
   DeleteRegValue HKCU "${MUICACHE_KEY}" "$INSTDIR\webmux-tray.exe.ApplicationCompany"
+  DeleteRegValue HKCU "${MUICACHE_KEY}" "$INSTDIR\webmux.exe.FriendlyAppName"
+  DeleteRegValue HKCU "${MUICACHE_KEY}" "$INSTDIR\webmux.exe.ApplicationCompany"
   DeleteRegValue HKCU "${MUICACHE_KEY}" "$INSTDIR\uninstall.exe.FriendlyAppName"
   DeleteRegValue HKCU "${MUICACHE_KEY}" "$INSTDIR\uninstall.exe.ApplicationCompany"
   DeleteRegValue HKCU "${PCA_STORE_KEY}" "$INSTDIR\webmux-tray.exe"
+  DeleteRegValue HKCU "${PCA_STORE_KEY}" "$INSTDIR\webmux.exe"
   DeleteRegValue HKCU "${PCA_STORE_KEY}" "$INSTDIR\uninstall.exe"
   DeleteRegValue HKCU "${COMPAT_LAYERS_KEY}" "$INSTDIR\webmux-tray.exe"
+  DeleteRegValue HKCU "${COMPAT_LAYERS_KEY}" "$INSTDIR\webmux.exe"
   DeleteRegValue HKCU "${COMPAT_LAYERS_KEY}" "$INSTDIR\uninstall.exe"
 
   StrCpy $3 "$INSTDIR\webmux-tray.exe"
@@ -353,6 +367,30 @@ Section "-WebMux tray"
     StrCpy $TrayBackup 1
   ${EndIf}
   File "/oname=webmux-tray.exe" "${TRAY}"
+!ifdef WINSERVER
+  ${If} ${FileExists} "$INSTDIR\webmux.exe"
+    ClearErrors
+    nsExec::ExecToStack '"$INSTDIR\webmux.exe" stop --timeout 5s'
+    Pop $0
+    Pop $1
+    ClearErrors
+    Delete "$INSTDIR\webmux.exe.old"
+    ${If} ${FileExists} "$INSTDIR\webmux.exe.old"
+      ; A prior process with a custom config may still hold webmux.exe.old open.
+      Rename "$INSTDIR\webmux.exe.old" "$INSTDIR\webmux.exe.old.$HWNDPARENT"
+      Delete /REBOOTOK "$INSTDIR\webmux.exe.old.$HWNDPARENT"
+    ${EndIf}
+    ClearErrors
+    Rename "$INSTDIR\webmux.exe" "$INSTDIR\webmux.exe.old"
+    ${If} ${Errors}
+      Abort "无法写入安装目录 $INSTDIR"
+    ${EndIf}
+    StrCpy $ServerBackup 1
+  ${ElseIf} ${FileExists} "$INSTDIR\webmux.exe.old"
+    StrCpy $ServerBackup 1
+  ${EndIf}
+  File "/oname=webmux.exe" "${WINSERVER}"
+!endif
   WriteUninstaller "$INSTDIR\uninstall.exe"
   ${If} ${Errors}
     Abort "无法写入安装目录 $INSTDIR"
@@ -384,7 +422,12 @@ Section "-WebMux tray"
     Abort "无法写入下载缓存或注册表"
   ${EndIf}
   StrCpy $TrayBackup 0
+  StrCpy $ServerBackup 0
   Delete "$INSTDIR\webmux-tray.exe.old"
+  Delete "$INSTDIR\webmux.exe.old"
+  ${If} ${FileExists} "$INSTDIR\webmux.exe.old"
+    Delete /REBOOTOK "$INSTDIR\webmux.exe.old"
+  ${EndIf}
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" $0
 
@@ -445,6 +488,13 @@ Section "Uninstall"
   ; third-party uninstallers so RMDir "$INSTDIR" succeeds.
   SetOutPath "$TEMP"
   Call un.closeTray
+  ${If} ${FileExists} "$INSTDIR\webmux.exe"
+    ClearErrors
+    nsExec::ExecToStack '"$INSTDIR\webmux.exe" stop --timeout 5s'
+    Pop $0
+    Pop $1
+    ClearErrors
+  ${EndIf}
 
   ; Check the current and recorded paths, including rules added at runtime.
   ReadRegStr $1 HKCU "${UNINST_KEY}" "FirewallRule"
@@ -500,17 +550,29 @@ Section "Uninstall"
   ${If} $Purge == ${BST_CHECKED}
     RMDir /r "${ROAMING_DIR}"
     RMDir /r "${LOCAL_DIR}"
-    StrCpy $UnfinishText "WebMux 托盘已卸载，已删除本地托盘设置（%APPDATA%\WebMux）与托盘日志（%LOCALAPPDATA%\WebMux）。$\r$\n$\r$\nWSL 发行版中的 webmux 与配置未自动删除。若 WebMux 正在运行，它会继续在 WSL 中运行；如需一并停止并清理 WSL 侧文件，可在发行版终端执行：$\r$\nwebmux stop$\r$\nrm -rf ~/.local/bin/webmux ~/.config/webmux ~/.local/state/webmux"
+    StrCpy $UnfinishText "WebMux 已卸载，已删除本地托盘设置（%APPDATA%\WebMux）与本地日志（%LOCALAPPDATA%\WebMux）。$\r$\n$\r$\nWSL 发行版中的 webmux 与配置未自动删除。若 WSL 侧 WebMux 正在运行，可按需在发行版终端执行：$\r$\nwebmux stop$\r$\nrm -rf ~/.local/bin/webmux ~/.config/webmux ~/.local/state/webmux"
   ${Else}
     RMDir "${ROAMING_DIR}"
     RMDir "${LOCAL_DIR}"
-    StrCpy $UnfinishText "WebMux 托盘已卸载。$\r$\n$\r$\n以下内容已保留：托盘设置（%APPDATA%\WebMux）、托盘日志（%LOCALAPPDATA%\WebMux）和 WSL 中的 webmux。$\r$\n$\r$\n如果 WebMux 正在运行，它会继续在 WSL 中运行；需要停止时在 WSL 中执行 webmux stop。"
+    StrCpy $UnfinishText "WebMux 已卸载。$\r$\n$\r$\n以下内容已保留：托盘设置（%APPDATA%\WebMux）、本地日志（%LOCALAPPDATA%\WebMux）和 WSL 中的 webmux。$\r$\n$\r$\n如果 WSL 侧 WebMux 正在运行，需要停止时请在 WSL 中执行 webmux stop。"
   ${EndIf}
 
   Delete "$SMPROGRAMS\WebMux.lnk"
   Delete "$INSTDIR\webmux-tray.exe"
   Delete "$INSTDIR\webmux-tray.exe.old"
+  Delete "$INSTDIR\webmux.exe"
+  ${If} ${FileExists} "$INSTDIR\webmux.exe"
+    Delete /REBOOTOK "$INSTDIR\webmux.exe"
+  ${EndIf}
+  Delete "$INSTDIR\webmux.exe.old"
+  Delete "$INSTDIR\webmux.exe.old.*"
+  ${If} ${FileExists} "$INSTDIR\webmux.exe.old"
+    Delete /REBOOTOK "$INSTDIR\webmux.exe.old"
+  ${EndIf}
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
+  ${If} ${FileExists} "$INSTDIR\*.*"
+    RMDir /REBOOTOK "$INSTDIR"
+  ${EndIf}
   DeleteRegKey HKCU "${UNINST_KEY}"
 SectionEnd
