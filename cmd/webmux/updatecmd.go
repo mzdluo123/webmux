@@ -65,7 +65,7 @@ func installedExecutable() (string, error) {
 // the terminal reaches only webmux, which never interrupts dpkg or rpm.
 func runCombined(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = updateChildAttr()
 	return cmd.CombinedOutput()
 }
 

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -41,12 +43,27 @@ type Service struct {
 
 func New(manager *session.Manager, options Options) *Service {
 	if len(options.DefaultCmd) == 0 {
-		options.DefaultCmd = []string{"/bin/sh", "-l", "-i"}
+		options.DefaultCmd = defaultFallbackCmd()
 	} else {
 		options.DefaultCmd = slices.Clone(options.DefaultCmd)
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
 	return &Service{manager: manager, options: options, flights: make(map[string]*flight), lifetime: lifetime, cancel: cancel}
+}
+
+func defaultFallbackCmd() []string {
+	if runtime.GOOS != "windows" {
+		return []string{"/bin/sh", "-l", "-i"}
+	}
+	for _, candidate := range []string{"pwsh.exe", "powershell.exe"} {
+		if path, err := exec.LookPath(candidate); err == nil {
+			return []string{path}
+		}
+	}
+	if comspec := strings.TrimSpace(os.Getenv("COMSPEC")); comspec != "" {
+		return []string{comspec}
+	}
+	return []string{"cmd.exe"}
 }
 
 // Close stops admission, cancels creation and initial-input producers, and waits
