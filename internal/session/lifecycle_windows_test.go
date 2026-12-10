@@ -247,10 +247,10 @@ func TestWindowsBatchCommandLineSafety(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildBatchCommandLine valid: %v", err)
 	}
-	if !strings.Contains(line, `/d /s /c ""C:\Program Files\tool\run.cmd" "hello world" "--flag=1""`) {
+	if !strings.Contains(line, `/d /v:off /s /c ""C:\Program Files\tool\run.cmd" "hello world" "--flag=1""`) {
 		t.Fatalf("unexpected batch command line: %q", line)
 	}
-	for _, bad := range []string{`a" & calc.exe`, `%COMSPEC%`, "a\nb", "a\rb", "boom!"} {
+	for _, bad := range []string{`a" & calc.exe`, `%COMSPEC%`, "a\nb", "a\rb", "boom!", `C:\my dir\`} {
 		if _, err := buildBatchCommandLine(`C:\Windows\System32\cmd.exe`, `C:\tool\run.cmd`, []string{bad}); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("buildBatchCommandLine(%q) err = %v, want ErrInvalid", bad, err)
 		}

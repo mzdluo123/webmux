@@ -75,17 +75,17 @@ func encodeWindowsEnvBlock(env []string) ([]uint16, error) {
 	return buf, nil
 }
 
-// buildBatchCommandLine constructs a %COMSPEC% /d /s /c "..." command line
-// for .bat/.cmd scripts, preventing cmd.exe quote-stripping failures on spaced
-// paths and rejecting characters that cannot be safely neutralized in batch
-// argument parsing (CVE-2024-24576).
+// buildBatchCommandLine constructs a %COMSPEC% /d /v:off /s /c "..." command
+// line for .bat/.cmd scripts, preventing cmd.exe quote-stripping failures on
+// spaced paths and rejecting characters that cannot be safely neutralized in
+// batch argument parsing (CVE-2024-24576).
 func buildBatchCommandLine(comspec, script string, args []string) (string, error) {
-	if strings.ContainsAny(script, "\"%\r\n\x00") {
+	if strings.ContainsAny(script, "\"%!\r\n\x00") || strings.HasSuffix(script, `\`) {
 		return "", fmt.Errorf("%w: unsafe character in batch script path", ErrInvalid)
 	}
 	var b strings.Builder
 	b.WriteString(windows.EscapeArg(comspec))
-	b.WriteString(` /d /s /c "`)
+	b.WriteString(` /d /v:off /s /c "`)
 	b.WriteByte('"')
 	b.WriteString(script)
 	b.WriteByte('"')
@@ -95,6 +95,9 @@ func buildBatchCommandLine(comspec, script string, args []string) (string, error
 		}
 		b.WriteByte(' ')
 		if arg == "" || strings.ContainsAny(arg, " \t&|<>^();,=") {
+			if strings.HasSuffix(arg, `\`) {
+				return "", fmt.Errorf("%w: unsafe trailing backslash in batch argument", ErrInvalid)
+			}
 			b.WriteByte('"')
 			b.WriteString(arg)
 			b.WriteByte('"')
