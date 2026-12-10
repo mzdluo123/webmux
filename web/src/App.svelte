@@ -39,8 +39,6 @@
     provideSessionSwitcher,
   } from "./hooks/shared/session-switcher";
   import SessionList from "./pages/SessionList.svelte";
-  import OnboardingPage from "./pages/OnboardingPage.svelte";
-  import PairDevicePage from "./pages/PairDevicePage.svelte";
   import {
     matchRoute,
     routeFeature,
@@ -311,16 +309,30 @@
           <BootSplash />
         {/if}
       {:else if boot.gate === "onboarding"}
-        <OnboardingPage
-          authStatus={boot.authStatus}
-          oncomplete={boot.completeOnboarding}
-        />
+        <LazyPage
+          load={() => import("./pages/OnboardingPage.svelte")}
+          label={m.onboarding_page_title()}
+        >
+          {#snippet children(mod)}
+            <mod.default
+              authStatus={boot.authStatus}
+              oncomplete={boot.completeOnboarding}
+            />
+          {/snippet}
+        </LazyPage>
       {:else if boot.gate === "pair"}
-        <PairDevicePage
-          authStatus={boot.authStatus}
-          onpaired={boot.completeOnboarding}
-          onback={boot.backToLogin}
-        />
+        <LazyPage
+          load={() => import("./pages/PairDevicePage.svelte")}
+          label={m.pair_page_title()}
+        >
+          {#snippet children(mod)}
+            <mod.default
+              authStatus={boot.authStatus}
+              onpaired={boot.completeOnboarding}
+              onback={boot.backToLogin}
+            />
+          {/snippet}
+        </LazyPage>
       {:else}
         <ConnectionGate
           mode={boot.gate}

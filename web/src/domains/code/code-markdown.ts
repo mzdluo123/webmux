@@ -1,7 +1,5 @@
 import { Marked, type Token, type TokensList } from "marked";
 import { m } from "$lib/paraglide/messages.js";
-import { highlightInto } from "./code-highlight";
-import { loadFenceLanguage } from "./code-language";
 import type { CodeMarkdownState } from "../../contracts/schemas";
 import {
   resolveMarkdownReference,
@@ -215,15 +213,26 @@ export function renderMarkdownDocument(
     });
   }
   element.replaceChildren(fragment);
+  const fencedBlocks: { code: Element; language: string; plain: string }[] = [];
   for (const code of element.querySelectorAll("pre > code")) {
     const language = /(?:^|\s)language-(\S+)/.exec(code.className)?.[1];
     if (!language) continue;
-    const plain = code.textContent ?? "";
-    void loadFenceLanguage(language)
-      .then((support) => {
-        if (support && isCurrent()) highlightInto(code, plain, support);
+    fencedBlocks.push({ code, language, plain: code.textContent ?? "" });
+  }
+  if (fencedBlocks.length > 0) {
+    void Promise.all([import("./code-language"), import("./code-highlight")])
+      .then(([{ loadFenceLanguage }, { highlightInto }]) => {
+        for (const block of fencedBlocks) {
+          void loadFenceLanguage(block.language)
+            .then((support) => {
+              if (support && isCurrent()) {
+                highlightInto(block.code, block.plain, support);
+              }
+            })
+            // A grammar chunk that fails to load leaves the block as plain text.
+            .catch(() => undefined);
+        }
       })
-      // A grammar chunk that fails to load leaves the block as plain text.
       .catch(() => undefined);
   }
   return { outline, pictures: found };
@@ -290,12 +299,14 @@ export function observeMarkdownPictures(
     picture.element.setAttribute("tabindex", "0");
     picture.element.title = m.s5_open_in_code_panel({ path: result.path });
   };
+  const pictureByElement = new Map<Element, MarkdownPicture>();
+  for (const picture of list) pictureByElement.set(picture.element, picture);
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         observer.unobserve(entry.target);
-        const picture = list.find((item) => item.element === entry.target);
+        const picture = pictureByElement.get(entry.target);
         if (picture) queue.push(picture);
       }
       pump();

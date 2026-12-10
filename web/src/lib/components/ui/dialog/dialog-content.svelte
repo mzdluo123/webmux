@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from "bits-ui";
-  import { IconX } from "@tabler/icons-svelte";
+  import IconX from "~icons/tabler/x";
   import { Button } from "$lib/components/ui/button/index.js";
   import { cn, type WithoutChildrenOrChild } from "$lib/utils.js";
   import * as Dialog from "./index.js";
