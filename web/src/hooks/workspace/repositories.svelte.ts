@@ -68,10 +68,20 @@ export function createRepositories(): Repositories {
   let startup: Promise<void> | undefined;
   let generation = 0;
   let disposed = false;
+  let forceInFlight = 0;
+  let pendingStreamRefresh = false;
   let coalesceTimer: ReturnType<typeof setTimeout> | undefined;
   const abort = new AbortController();
 
   async function read(allowStale: boolean) {
+    if (!allowStale) {
+      if (coalesceTimer !== undefined) {
+        clearTimeout(coalesceTimer);
+        coalesceTimer = undefined;
+      }
+      pendingStreamRefresh = false;
+      forceInFlight++;
+    }
     const current = ++generation;
     refreshing = true;
     settled = false;
@@ -92,10 +102,15 @@ export function createRepositories(): Repositories {
     } catch (err) {
       if (!disposed && current === generation) error = errorMessage(err);
     } finally {
+      if (!allowStale) forceInFlight--;
       if (!disposed && current === generation) {
         refreshing = false;
         settled = true;
         initialSettled = true;
+      }
+      if (!disposed && forceInFlight === 0 && pendingStreamRefresh) {
+        pendingStreamRefresh = false;
+        scheduleStreamRefresh();
       }
     }
   }
@@ -113,10 +128,20 @@ export function createRepositories(): Repositories {
   }
 
   function scheduleStreamRefresh() {
-    if (disposed || coalesceTimer !== undefined) return;
+    if (disposed) return;
+    if (forceInFlight > 0) {
+      pendingStreamRefresh = true;
+      return;
+    }
+    if (coalesceTimer !== undefined) return;
     coalesceTimer = setTimeout(() => {
       coalesceTimer = undefined;
-      if (!disposed) void read(true);
+      if (disposed) return;
+      if (forceInFlight > 0) {
+        pendingStreamRefresh = true;
+        return;
+      }
+      void read(true);
     }, STREAM_COALESCE_MS);
   }
 
@@ -135,8 +160,14 @@ export function createRepositories(): Repositories {
       // A cached HTTP read can finish revalidating before the first
       // subscription opens. Catch up on that gap as well as on reconnect.
       if (state !== "connected" || generation === 0) return;
-      if (startup) void startup.then(scheduleStreamRefresh);
-      else scheduleStreamRefresh();
+      if (startup) {
+        const startGen = generation;
+        void startup.then(() => {
+          if (!disposed && generation === startGen) scheduleStreamRefresh();
+        });
+      } else {
+        scheduleStreamRefresh();
+      }
     },
     () => {
       // Explicit HTTP reads report repository errors; background stream drops retry silently.
