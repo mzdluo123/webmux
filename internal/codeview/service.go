@@ -264,7 +264,10 @@ func (s *Service) bind(ctx context.Context, key scopeKey) (*binding, error) {
 	}
 	root := cwd
 	b = &binding{Context: Context{ID: random(), Kind: "directory", Browse: true, Reason: "普通目录或 Git 不可用；忽略规则与差异不可用"}, timeUsed: time.Now()}
-	if topRaw, commonRaw, absRaw, e := revParseWorktreePaths(ctx, cwd); e == nil {
+	if insideGitDir, topRaw, commonRaw, absRaw, e := revParseWorktreePaths(ctx, cwd); e == nil {
+		if insideGitDir {
+			return nil, problemf(ErrConflict, "Git 管理目录不可作为浏览根")
+		}
 		root, e = filepath.EvalSymlinks(topRaw)
 		if e != nil {
 			return nil, e

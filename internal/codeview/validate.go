@@ -7,32 +7,39 @@ import (
 	"strings"
 )
 
-// revParseWorktreePaths resolves worktree root, common git dir, and absolute git
-// dir in a single git rev-parse invocation, falling back to separate invocations
-// only when a path contains a literal newline.
-func revParseWorktreePaths(ctx context.Context, dir string) (topRaw, commonRaw, gitDirRaw string, err error) {
-	out, e := git(ctx, dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--absolute-git-dir")
+// revParseWorktreePaths resolves inside-git-dir status, worktree root, common
+// git dir, and absolute git dir in a single git rev-parse invocation, falling
+// back to separate invocations only when a path contains a literal newline.
+func revParseWorktreePaths(ctx context.Context, dir string) (insideGitDir bool, topRaw, commonRaw, gitDirRaw string, err error) {
+	out, e := git(ctx, dir, "rev-parse", "--path-format=absolute", "--is-inside-git-dir", "--show-toplevel", "--git-common-dir", "--absolute-git-dir")
 	if e != nil {
-		return "", "", "", e
+		return false, "", "", "", e
 	}
 	parts := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
-	if len(parts) == 3 {
-		return strings.TrimRight(parts[0], "\r"), strings.TrimRight(parts[1], "\r"), strings.TrimRight(parts[2], "\r"), nil
+	if len(parts) == 4 {
+		return strings.TrimRight(parts[0], "\r") == "true", strings.TrimRight(parts[1], "\r"), strings.TrimRight(parts[2], "\r"), strings.TrimRight(parts[3], "\r"), nil
+	}
+	inside, e := git(ctx, dir, "rev-parse", "--is-inside-git-dir")
+	if e != nil {
+		return false, "", "", "", e
+	}
+	if strings.TrimSpace(string(inside)) == "true" {
+		return true, "", "", "", nil
 	}
 	top, e := git(ctx, dir, "rev-parse", "--show-toplevel")
 	if e != nil {
-		return "", "", "", e
+		return false, "", "", "", e
 	}
 	topRaw = strings.TrimRight(string(top), "\r\n")
 	common, e := git(ctx, topRaw, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if e != nil {
-		return "", "", "", e
+		return false, "", "", "", e
 	}
 	absDir, e := git(ctx, topRaw, "rev-parse", "--path-format=absolute", "--absolute-git-dir")
 	if e != nil {
-		return "", "", "", e
+		return false, "", "", "", e
 	}
-	return topRaw, strings.TrimRight(string(common), "\r\n"), strings.TrimRight(string(absDir), "\r\n"), nil
+	return false, topRaw, strings.TrimRight(string(common), "\r\n"), strings.TrimRight(string(absDir), "\r\n"), nil
 }
 
 func (s *Service) validate(ctx context.Context, b *binding) error {
@@ -59,7 +66,7 @@ func (s *Service) validate(ctx context.Context, b *binding) error {
 		return problemf(ErrConflict, "浏览根身份已失效")
 	}
 	if b.Diff {
-		topRaw, commonRaw, gitDirRaw, e := revParseWorktreePaths(ctx, b.Root)
+		_, topRaw, commonRaw, gitDirRaw, e := revParseWorktreePaths(ctx, b.Root)
 		if e != nil {
 			return e
 		}

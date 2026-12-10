@@ -5,6 +5,7 @@ package procpeek
 import (
 	"bytes"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -141,7 +142,11 @@ func parsePositiveIntString(s string) (int, bool) {
 		if c < '0' || c > '9' {
 			return 0, false
 		}
-		v = v*10 + int(c-'0')
+		d := int(c - '0')
+		if v > (math.MaxInt-d)/10 {
+			return 0, false
+		}
+		v = v*10 + d
 	}
 	return v, true
 }
@@ -159,18 +164,29 @@ func parseSignedIntBytes(b []byte) (int, bool) {
 			return 0, false
 		}
 	}
-	v := 0
+	maxVal := uint64(math.MaxInt)
+	if neg {
+		maxVal++
+	}
+	var u uint64
 	for ; i < len(b); i++ {
 		c := b[i]
 		if c < '0' || c > '9' {
 			return 0, false
 		}
-		v = v*10 + int(c-'0')
+		d := uint64(c - '0')
+		if u > (maxVal-d)/10 {
+			return 0, false
+		}
+		u = u*10 + d
 	}
 	if neg {
-		return -v, true
+		if u == uint64(math.MaxInt)+1 {
+			return math.MinInt, true
+		}
+		return -int(u), true
 	}
-	return v, true
+	return int(u), true
 }
 
 func parseUint64Bytes(b []byte) (uint64, bool) {

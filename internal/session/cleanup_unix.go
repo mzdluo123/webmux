@@ -87,7 +87,8 @@ func collectTargets(targets, checked map[int]uint64, table procpeek.Table, pid i
 		}
 		owned := pid > 0 && state.SID == pid
 		if !owned && marker != nil && state.State != 'Z' {
-			if checked == nil || checked[child] != state.Start {
+			prevStart, seen := checked[child]
+			if checked == nil || !seen || prevStart != state.Start {
 				owned = procpeek.SessionMarked(child, marker)
 				if !owned && checked != nil {
 					checked[child] = state.Start
