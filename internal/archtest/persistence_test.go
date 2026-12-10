@@ -204,7 +204,7 @@ func checkDomainWriters(actual map[string]int) []string {
 				continue
 			}
 			allowed := strings.HasPrefix(parts[2], "github.com/rainchan/webmux/internal/statefile.Open") || strings.HasPrefix(parts[2], "github.com/rainchan/webmux/internal/statefile.Read")
-			if key == "internal/runtime/lock_unix.go|ListenSocket|os.Remove" {
+			if key == "internal/runtime/socket_unix.go|ListenSocket|os.Remove" || key == "internal/runtime/socket_windows.go|ListenSocket|os.Remove" {
 				allowed = true
 			}
 			if !allowed {

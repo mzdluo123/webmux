@@ -1,14 +1,14 @@
-//go:build linux || darwin
-
 package runtime
 
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +19,8 @@ func TestRecordRoundTripPermissionsAndAtomicReplace(t *testing.T) {
 	if err := EnsureDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	if info, _ := os.Stat(dir); info.Mode().Perm() != 0700 {
-		t.Fatalf("dir mode %v", info.Mode().Perm())
+	if info, err := os.Stat(dir); err != nil || (goruntime.GOOS != "windows" && info.Mode().Perm() != 0700) {
+		t.Fatalf("dir mode %v %v", info, err)
 	}
 	first := Record{PID: 10, Identity: Identity{Start: "1"}, Listen: "127.0.0.1:7681", TokenConfigured: true, TokenFingerprint: TokenFingerprint("secret-token")}
 	if err := Write(dir, first); err != nil {
@@ -32,7 +32,7 @@ func TestRecordRoundTripPermissionsAndAtomicReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(RecordPath(dir))
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || (goruntime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatalf("record mode %v %v", info, err)
 	}
 	data, _ := os.ReadFile(RecordPath(dir))
@@ -108,7 +108,7 @@ func TestLockIsExclusiveWithinAndAcrossProcesses(t *testing.T) {
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 	buf := make([]byte, 7)
-	if _, err := out.Read(buf); err != nil || string(buf) != "locked\n" {
+	if _, err := io.ReadFull(out, buf); err != nil || string(buf) != "locked\n" {
 		t.Fatalf("child: %q %v", buf, err)
 	}
 	if _, err := AcquireLock(dir); !errors.Is(err, ErrLocked) {
@@ -140,7 +140,12 @@ func TestProcessIdentity(t *testing.T) {
 	if err := record.Alive(); !errors.Is(err, ErrNoProcess) {
 		t.Fatalf("reused PID accepted: %v", err)
 	}
-	cmd := exec.Command("true")
+	var cmd *exec.Cmd
+	if goruntime.GOOS == "windows" {
+		cmd = exec.Command("cmd", "/c", "exit", "0")
+	} else {
+		cmd = exec.Command("true")
+	}
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +164,7 @@ func TestPeerCredAndListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = listener.Close() }()
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
+	if info, err := os.Stat(path); err != nil || (goruntime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatalf("socket mode %v %v", info, err)
 	}
 	peers := PeerListener(listener)
@@ -209,6 +214,9 @@ func TestListenSocketReplacesLeftover(t *testing.T) {
 }
 
 func TestSocketPathRules(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("Unix XDG_RUNTIME_DIR socket path rules")
+	}
 	long := "/" + strings.Repeat("d", maxSocketPath)
 	env := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
@@ -263,7 +271,11 @@ func TestTokenFingerprintAndLauncher(t *testing.T) {
 
 // macOS temporary directories exceed the 104-byte socket limit when nested.
 func shortTempDir(t *testing.T) string {
-	dir, err := os.MkdirTemp("/tmp", "wm")
+	base := "/tmp"
+	if goruntime.GOOS == "windows" {
+		base = ""
+	}
+	dir, err := os.MkdirTemp(base, "wm")
 	if err != nil {
 		t.Fatal(err)
 	}
