@@ -89,10 +89,10 @@ func (m *wireMessage) isNotification() bool { return m.Method != "" && m.ID == n
 // parseMessage validates one line as a JSON-RPC 2.0 message.
 func parseMessage(line []byte) (wireMessage, error) {
 	var m wireMessage
-	if !json.Valid(line) {
-		return m, &ProtocolError{Reason: ReasonInvalidJSON, Bytes: len(line)}
-	}
 	if err := json.Unmarshal(line, &m); err != nil {
+		if !json.Valid(line) {
+			return m, &ProtocolError{Reason: ReasonInvalidJSON, Bytes: len(line)}
+		}
 		return m, &ProtocolError{Reason: ReasonInvalidMessage, Bytes: len(line)}
 	}
 	if m.JSONRPC != "2.0" {

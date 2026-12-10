@@ -36,6 +36,20 @@ func (s *Service) scanPorts(scanner *procpeek.PortScanner) {
 		roots[info.ID] = process.ProcessRoots()
 		pids = append(pids, roots[info.ID]...)
 	}
+	if len(pids) == 0 {
+		s.mu.Lock()
+		prev := s.listening
+		if len(prev) > 0 {
+			s.listening = make(map[string][]ListeningPort)
+		}
+		s.mu.Unlock()
+		for id, ports := range prev {
+			if len(ports) > 0 {
+				s.manager.Notify(id)
+			}
+		}
+		return
+	}
 	found := scanner.Scan(procpeek.NewSnapshot(procpeek.Processes()), pids)
 	next := make(map[string][]ListeningPort, len(infos))
 	for _, info := range infos {

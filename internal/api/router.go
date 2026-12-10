@@ -177,7 +177,8 @@ const chatBodyBytes = transport.InputBodyBytes
 func (s *Server) middleware(next http.Handler) http.Handler {
 	hostAllowed := hostCheck(s.Config)
 	timed := s.wrapPerf(next)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var handler http.Handler
+	handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer baseHeaders(w)()
 		if r.URL.Path == "/api/relay" || strings.HasPrefix(r.URL.Path, "/api/relay/") {
 			relayAuthHeaders(w)
@@ -191,7 +192,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 				s.relayBrowserFailure(w, r, err)
 				return
 			}
-		} else if s.withRelayBrowser(w, r, s.middleware(next)) {
+		} else if s.withRelayBrowser(w, r, handler) {
 			return
 		}
 		if !hostAllowed(r.Host) && !s.Public.HostAllowed(r.Host) {
@@ -230,6 +231,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		}
 		timed.ServeHTTP(w, r)
 	})
+	return handler
 }
 func (s *Server) authenticate(r *http.Request) (auth.Principal, bool) {
 	if _, ok := relayPrincipal(r); ok {
