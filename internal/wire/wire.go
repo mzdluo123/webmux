@@ -9,21 +9,27 @@ import (
 	"github.com/rainchan/webmux/internal/session"
 )
 
+var (
+	emptyCmd            = []string{}
+	emptyListeningPorts = []contract.ListeningPort{}
+	terminalOnlyViews   = []contract.SessionView{contract.ViewTerminal}
+)
+
 // Session projects process and terminal facts only. Optional feature projections
 // extend this result at the composition boundary.
 func Session(i session.Info) contract.SessionInfo {
 	cmd := i.Cmd
 	if cmd == nil {
-		cmd = []string{}
+		cmd = emptyCmd
 	}
 	out := contract.SessionInfo{
 		ID: i.ID, Generation: i.Generation, Title: i.Title, Cwd: i.Cwd,
 		Cmd: cmd, Status: i.Status, ExitCode: i.ExitCode, Preview: i.Preview,
 		CreatedAt: i.CreatedAt, LastActiveAt: i.LastActiveAt, Cols: i.Cols, Rows: i.Rows, Clients: i.Clients,
 		Unread:   i.Unread,
-		ConfigID: i.ConfigID, ListeningPorts: []contract.ListeningPort{},
+		ConfigID: i.ConfigID, ListeningPorts: emptyListeningPorts,
 		ParentID: i.ParentID, Labels: maps.Clone(i.Labels),
-		State: contract.SessionStateActive, Views: []contract.SessionView{contract.ViewTerminal}, View: contract.ViewTerminal,
+		State: contract.SessionStateActive, Views: terminalOnlyViews, View: contract.ViewTerminal,
 	}
 	if i.Attention != nil {
 		out.Attention = &contract.SessionAttention{Kind: i.Attention.Kind, Source: i.Attention.Source, Since: i.Attention.Since, Message: i.Attention.Message}
