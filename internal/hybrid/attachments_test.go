@@ -165,3 +165,19 @@ func TestNonImageAttachmentsStayFiles(t *testing.T) {
 		t.Fatalf("empty resource block %+v", blocks)
 	}
 }
+
+func TestFileURI(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"/tmp/hello.txt", "file:///tmp/hello.txt"},
+		{"C:/Users/me/file.txt", "file:///C:/Users/me/file.txt"},
+		{"//server/share/dir/file.txt", "file://server/share/dir/file.txt"},
+	}
+	for _, tc := range cases {
+		if got := fileURI(tc.in); got != tc.want {
+			t.Errorf("fileURI(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

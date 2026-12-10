@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -119,11 +120,11 @@ func prepareACP(ctx context.Context, cmd agentprofile.Command, shell *session.Se
 			agentPath, _ = shell.LookPath(cmd.Executable)
 		}
 	}
-	if p.Connector != nil && !strings.HasPrefix(connectorPath, "/") {
+	if p.Connector != nil && !filepath.IsAbs(connectorPath) {
 		return tools, &ConnectorMissingError{Connector: p.Connector}
 	}
 	if resolveAgent {
-		if strings.HasPrefix(agentPath, "/") {
+		if filepath.IsAbs(agentPath) {
 			if p.AgentPathEnv != "" {
 				tools.env[p.AgentPathEnv] = agentPath
 			}
