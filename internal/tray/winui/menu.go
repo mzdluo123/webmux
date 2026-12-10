@@ -90,6 +90,13 @@ type menu struct {
 
 	logs, logService, logTray *item
 	openConfig, initConfig    *item
+	backend                   *item
+	backendAuto, backendWin   *item
+	backendWSL                *item
+	wslHost                   *item
+	wslHostInfo, wslHostAuto  *item
+	wslHostOn, wslHostOff     *item
+	wslHostSync, wslHostInst  *item
 	distro, distroDefault     *item
 	distros                   []*item
 	mode, modeAuto, modeTray  *item
@@ -205,6 +212,20 @@ func buildMenu() *menu {
 	m.openConfig = add("打开 WebMux 配置文件")
 	m.initConfig = add("初始化配置（生成 Token）")
 	m.initConfig.hide()
+	m.backend = add("运行后端")
+	m.backendAuto = addSub(m.backend, "自动（优先 Windows 原生）")
+	m.backendWin = addSub(m.backend, "Windows 原生")
+	m.backendWSL = addSub(m.backend, "仅 WSL")
+	m.wslHost = add("WSL 协同主机")
+	m.wslHostInfo = addSub(m.wslHost, "")
+	m.wslHostInfo.mi.Disable()
+	m.wslHostInfo.enabled = false
+	m.wslHostAuto = addSub(m.wslHost, "自动发现并聚合")
+	m.wslHostOn = addSub(m.wslHost, "始终启动并聚合")
+	m.wslHostOff = addSub(m.wslHost, "关闭")
+	m.wslHostSync = addSub(m.wslHost, "立即同步 / 启动 WSL")
+	m.wslHostInst = addSub(m.wslHost, "安装 WSL 中的 webmux")
+	m.wslHost.hide()
 	m.distro = add("发行版")
 	m.distroDefault = addSub(m.distro, "系统默认")
 	m.distros = pool(m.distro, distroPool)

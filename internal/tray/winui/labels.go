@@ -65,7 +65,10 @@ func iconFor(s tray.State) []byte {
 type view struct {
 	settings     tray.Settings
 	settingsWarn string
+	native       bool
+	nativeAvail  bool
 	noWSL        bool
+	companion    tray.WSLCompanionSnapshot
 	distros      []wslclient.Distro
 	detection    tray.Detection
 	detected     bool

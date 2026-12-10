@@ -7,29 +7,90 @@ import (
 	"github.com/rainchan/webmux/internal/contract"
 )
 
-// TargetService is the supervisor's Service. A WSLService is bound
-// to one distribution and set of paths, while settings change at runtime:
+// TargetService is the supervisor's Service. A concrete service is bound to
+// one backend/distribution and set of paths, while settings change at runtime:
 // the supervisor stops a running instance through the old target and then
-// starts through the new one, and path changes apply at the next start. So
-// a retarget either applies now (nothing runs that the old target must
-// still reach) or waits for the next Check, which every start begins with.
+// starts through the new one, and path changes apply at the next start.
 type TargetService struct {
-	build func(Settings) *WSLService
+	build func(Settings) ManagedService
 
 	mu      sync.Mutex
-	cur     *WSLService
+	cur     ManagedService
 	pending *Settings
 }
 
+// NewTargetService wraps a WSLService builder for backward compatibility.
 func NewTargetService(build func(Settings) *WSLService, s Settings) *TargetService {
+	return NewManagedTargetService(func(cfg Settings) ManagedService { return build(cfg) }, s)
+}
+
+// NewManagedTargetService creates a TargetService that can switch between
+// Windows native and WSL backends at runtime.
+func NewManagedTargetService(build func(Settings) ManagedService, s Settings) *TargetService {
 	return &TargetService{build: build, cur: build(s)}
 }
 
-// Current is the service for wsl.exe calls outside the supervisor.
-func (t *TargetService) Current() *WSLService {
+// Current is the active backend service for calls outside the supervisor.
+func (t *TargetService) Current() ManagedService {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.cur
+}
+
+// CurrentWSL returns the active WSLService when the primary backend is WSL, or nil.
+func (t *TargetService) CurrentWSL() *WSLService {
+	ws, _ := t.Current().(*WSLService)
+	return ws
+}
+
+// IsNative reports whether the active primary backend is Windows native.
+func (t *TargetService) IsNative() bool {
+	return t.Current().IsNative()
+}
+
+// TargetChange classifies how a Settings update affects the primary service so
+// the supervisor and tray UI agree on confirmation, restarts, and rechecks.
+type TargetChange struct {
+	BackendChanged bool // resolved backend switched (windows <-> wsl)
+	NativePaths    bool // active backend is windows and native exe/config/log changed
+	DistroChanged  bool // active backend is wsl and distro changed
+	ModeChanged    bool // active backend is wsl and launch mode changed
+	BinaryChanged  bool // primary executable or target changed, requiring recheck
+}
+
+// NeedsStop reports whether applying the change must stop a running primary server.
+func (c TargetChange) NeedsStop() bool {
+	return c.BackendChanged || c.NativePaths || c.DistroChanged || c.ModeChanged
+}
+
+// NeedsRefresh reports whether a non-running primary server must reset and refresh.
+func (c TargetChange) NeedsRefresh() bool {
+	return c.BackendChanged || c.NativePaths || c.DistroChanged
+}
+
+// ClassifyChange compares old and next using TargetService's builder so both
+// supervisor and UI make identical backend/target transition decisions.
+func (t *TargetService) ClassifyChange(old, next Settings) TargetChange {
+	a := t.build(old)
+	b := t.build(next)
+	oldNative := a.IsNative()
+	nextNative := b.IsNative()
+	keyChanged := a.TargetKey() != b.TargetKey()
+	a.Close()
+	b.Close()
+
+	c := TargetChange{
+		BackendChanged: oldNative != nextNative,
+	}
+	if !c.BackendChanged && nextNative {
+		c.NativePaths = keyChanged
+	}
+	if !c.BackendChanged && !nextNative {
+		c.DistroChanged = old.Distro != next.Distro
+		c.ModeChanged = old.Mode != next.Mode
+	}
+	c.BinaryChanged = c.BackendChanged || c.NativePaths || c.DistroChanged || (!nextNative && old.Webmux != next.Webmux)
+	return c
 }
 
 func (t *TargetService) Retarget(s Settings, now bool) {
@@ -65,9 +126,10 @@ func (t *TargetService) Settle() bool {
 	return false
 }
 
-func (t *TargetService) swap(s Settings) *WSLService {
+func (t *TargetService) swap(s Settings) ManagedService {
 	next := t.build(s)
-	if t.cur.Target == next.Target && t.cur.LogFile == next.LogFile {
+	if t.cur.TargetKey() == next.TargetKey() {
+		next.Close()
 		return nil
 	}
 	old := t.cur
@@ -77,7 +139,7 @@ func (t *TargetService) swap(s Settings) *WSLService {
 
 func (t *TargetService) Check(ctx context.Context) (BuildInfo, error) {
 	t.mu.Lock()
-	var old *WSLService
+	var old ManagedService
 	if t.pending != nil {
 		old = t.swap(*t.pending)
 		t.pending = nil

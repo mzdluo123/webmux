@@ -29,6 +29,18 @@ func (a *App) shutdown(stop bool) {
 		if sup := a.supervisor(); sup != nil {
 			sup.Quit(stop)
 		}
+		a.mu.Lock()
+		comp := a.companion
+		a.companion = nil
+		a.mu.Unlock()
+		if comp != nil {
+			if stop {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				_ = comp.Stop(ctx, false)
+				cancel()
+			}
+			comp.Close()
+		}
 		close(a.done)
 		a.relays.closeAll()
 		a.svc.Close()
@@ -74,11 +86,14 @@ func (a *App) fail(title string, err error) {
 // targetDistro is the distribution name of the instance being managed, for
 // \\wsl.localhost paths.
 func (a *App) targetDistro() string {
-	if d := a.svc.Current().Target.Distro; d != "" {
-		return d
+	if t, ok := a.svc.Current().WSLTarget(); ok && t.Distro != "" {
+		return t.Distro
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.settings.Distro != "" {
+		return a.settings.Distro
+	}
 	return defaultDistro(a.distros)
 }
 
@@ -183,6 +198,7 @@ func (a *App) restartWebMux() {
 	}
 	snap := sup.Snapshot()
 	if confirmRestart("重启 WebMux ", snap) {
+		a.clearCompanionRestartPending()
 		sup.Restart()
 	}
 }

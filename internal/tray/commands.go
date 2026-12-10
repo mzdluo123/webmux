@@ -123,10 +123,30 @@ func (s *Supervisor) command(ctx context.Context, ls *loopState, c command) bool
 		if ls.Mode == old.Mode || !ls.HasStatus || ls.Status.State != contract.StateRunning {
 			ls.Mode = c.settings.Mode
 		}
-		targetChanged := old.Distro != c.settings.Distro || old.Mode != c.settings.Mode
-		if targetChanged && ls.Actions().Stop {
+		var chg TargetChange
+		if tc, ok := s.service.(interface {
+			ClassifyChange(Settings, Settings) TargetChange
+		}); ok {
+			chg = tc.ClassifyChange(old, c.settings)
+		} else {
+			isNative := false
+			if ns, ok := s.service.(interface{ IsNative() bool }); ok {
+				isNative = ns.IsNative()
+			}
+			chg.BackendChanged = old.Backend != c.settings.Backend
+			if isNative {
+				chg.NativePaths = old.NativeWebmux != c.settings.NativeWebmux ||
+					old.NativeConfig != c.settings.NativeConfig ||
+					old.NativeLogFile != c.settings.NativeLogFile
+			} else {
+				chg.DistroChanged = old.Distro != c.settings.Distro
+				chg.ModeChanged = old.Mode != c.settings.Mode
+			}
+			chg.BinaryChanged = chg.BackendChanged || chg.NativePaths || chg.DistroChanged || (!isNative && old.Webmux != c.settings.Webmux)
+		}
+		if chg.NeedsStop() && ls.Actions().Stop {
 			s.stop(ctx, ls, func() { ls.Mode = ls.Settings.Mode; ls.failures = nil; s.start(ctx, ls) })
-		} else if old.Distro != c.settings.Distro {
+		} else if chg.NeedsRefresh() {
 			ls.gen++
 			s.stopWatch(ls)
 			ls.watching = false
@@ -139,7 +159,7 @@ func (s *Supervisor) command(ctx context.Context, ls *loopState, c command) bool
 			ls.State = StateStopped
 			s.refresh(ctx, ls)
 		}
-		if old.Distro != c.settings.Distro || old.Webmux != c.settings.Webmux {
+		if chg.BinaryChanged {
 			// The verdict belonged to the previous binary.
 			if ls.Blocker != "" && ls.State == StateFailed {
 				ls.State, ls.Reason = StateStopped, ""

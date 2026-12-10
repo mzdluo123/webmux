@@ -19,6 +19,9 @@ func (a *App) inspectFirewall() tray.FirewallCheck {
 }
 
 func (a *App) currentNetMode(timeout time.Duration) string {
+	if a.svc.Current().IsNative() {
+		return ""
+	}
 	a.mu.Lock()
 	mode := a.netMode
 	noWSL := a.sup == nil
@@ -45,6 +48,9 @@ func (a *App) currentNetMode(timeout time.Duration) string {
 // forwarding binds any non-loopback address. Declining or skipping keeps the
 // user's LAN toggle in effect and surfaces a retry entry in the menu.
 func (a *App) checkFirewallBeforeLAN(snap tray.Snapshot) {
+	if a.svc.Current().IsNative() {
+		return
+	}
 	a.firewallMu.Lock()
 	defer a.firewallMu.Unlock()
 
@@ -90,6 +96,9 @@ func (a *App) checkFirewallBeforeLAN(snap tray.Snapshot) {
 }
 
 func (a *App) handleLANFirewallAction() {
+	if a.svc.Current().IsNative() {
+		return
+	}
 	a.firewallMu.Lock()
 	defer a.firewallMu.Unlock()
 

@@ -1,17 +1,23 @@
-// Command webmux-tray runs WebMux inside WSL from the Windows notification
-// area. Build it with -ldflags "-H=windowsgui".
+// Command webmux-tray runs WebMux on Windows (natively and/or inside WSL) from
+// the Windows notification area. Build it with -ldflags "-H=windowsgui".
 package main
 
 import (
+	"context"
 	"fmt"
 	stdlog "log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows"
 
+	"github.com/rainchan/webmux/internal/client"
+	"github.com/rainchan/webmux/internal/config"
 	"github.com/rainchan/webmux/internal/localclient"
+	"github.com/rainchan/webmux/internal/pathutil"
 	"github.com/rainchan/webmux/internal/tray"
 	"github.com/rainchan/webmux/internal/tray/traysys"
 	"github.com/rainchan/webmux/internal/tray/winui"
@@ -75,7 +81,11 @@ func run() error {
 	runner := tray.ExecRunner{}
 	keepalive := openKeepalive(localAppData, runner)
 	environ := os.Environ()
-	newService := func(s tray.Settings) *tray.WSLService {
+	defaultNativeExe := filepath.Join(filepath.Dir(exe), "webmux.exe")
+	hasNative := isRegularFile(defaultNativeExe)
+	defaultNativeLog := filepath.Join(localAppData, "WebMux", "webmux-native.log")
+
+	newWSLService := func(s tray.Settings) *tray.WSLService {
 		return &tray.WSLService{
 			Runner:      runner,
 			Target:      tray.TargetOf(s),
@@ -98,12 +108,55 @@ func run() error {
 		}
 	}
 
+	expandNativePath := func(p string) string {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return ""
+		}
+		if expanded, err := pathutil.Expand(p); err == nil {
+			return expanded
+		}
+		return p
+	}
+
+	newNativeService := func(s tray.Settings) *tray.NativeService {
+		nativeExe := expandNativePath(s.NativeWebmux)
+		if nativeExe == "" {
+			nativeExe = defaultNativeExe
+		}
+		nativeLog := expandNativePath(s.NativeLogFile)
+		if nativeLog == "" {
+			nativeLog = defaultNativeLog
+		}
+		nativeConfig := expandNativePath(s.NativeConfig)
+		return &tray.NativeService{
+			Runner:     runner,
+			Executable: nativeExe,
+			Config:     nativeConfig,
+			LogFile:    nativeLog,
+			Logf:       log.Printf,
+			Dial: func() localclient.Dialer {
+				return nativeSocketDialer{configPath: nativeConfig}
+			},
+		}
+	}
+
+	newService := func(s tray.Settings) tray.ManagedService {
+		exeAvail := hasNative || strings.TrimSpace(s.NativeWebmux) != ""
+		if s.ResolveBackend(exeAvail) == tray.BackendWindows {
+			return newNativeService(s)
+		}
+		return newWSLService(s)
+	}
+
 	winui.Run(winui.Options{
 		Version:          version,
 		SettingsPath:     filepath.Join(appData, "WebMux", "tray.json"),
 		Log:              log,
 		Runner:           runner,
 		NewService:       newService,
+		NewWSLService:    newWSLService,
+		NativeAvailable:  hasNative,
 		Reach:            winui.NewReacher(),
 		Instance:         instance,
 		Executable:       exe,
@@ -123,6 +176,33 @@ func run() error {
 		Releases:          func(ch update.Channel) tray.ReleaseClient { return update.Client{Channel: ch} },
 	})
 	return nil
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+type nativeSocketDialer struct {
+	configPath string
+}
+
+func (d nativeSocketDialer) DialContext(ctx context.Context) (net.Conn, error) {
+	cfgPath := config.DefaultPath()
+	explicit := false
+	if d.configPath != "" {
+		explicit = true
+		if expanded, err := pathutil.Expand(d.configPath); err == nil {
+			cfgPath = expanded
+		} else {
+			cfgPath = d.configPath
+		}
+	}
+	located := client.Locate(cfgPath, explicit)
+	if located.Socket == "" {
+		return nil, localclient.ErrNotRunning
+	}
+	return (localclient.UnixDialer{Path: located.Socket}).DialContext(ctx)
 }
 
 func openKeepalive(localAppData string, runner tray.Runner) *tray.Keepalive {

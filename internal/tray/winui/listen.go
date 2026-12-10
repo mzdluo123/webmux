@@ -85,6 +85,14 @@ func (a *App) listen() {
 	on(m.restart, a.restartWebMux)
 	on(m.openConfig, a.openConfig)
 	on(m.initConfig, a.initConfig)
+	on(m.backendAuto, func() { a.changeSettings(func(s *tray.Settings) { s.Backend = tray.BackendAuto }) })
+	on(m.backendWin, func() { a.changeSettings(func(s *tray.Settings) { s.Backend = tray.BackendWindows }) })
+	on(m.backendWSL, func() { a.changeSettings(func(s *tray.Settings) { s.Backend = tray.BackendWSL }) })
+	on(m.wslHostAuto, func() { a.changeSettings(func(s *tray.Settings) { s.WSLHost = tray.WSLHostAuto }) })
+	on(m.wslHostOn, func() { a.changeSettings(func(s *tray.Settings) { s.WSLHost = tray.WSLHostOn }) })
+	on(m.wslHostOff, func() { a.changeSettings(func(s *tray.Settings) { s.WSLHost = tray.WSLHostOff }) })
+	on(m.wslHostSync, func() { a.syncWSLCompanion(true) })
+	on(m.wslHostInst, a.installWSLCompanion)
 	on(m.distroDefault, func() { a.changeSettings(func(s *tray.Settings) { s.Distro = "" }) })
 	for i, it := range m.distros {
 		on(it, func() {
