@@ -18,6 +18,7 @@ Set-StrictMode -Version Latest
 
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\WebMux'
 $tray = Join-Path $installDir 'webmux-tray.exe'
+$winServer = Join-Path $installDir 'webmux.exe'
 $uninstaller = Join-Path $installDir 'uninstall.exe'
 $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\WebMux.lnk'
 $uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WebMux'
@@ -150,7 +151,7 @@ try {
 
   # Fresh silent install.
   Check ((Run $Setup @('/S')) -eq 0) 'silent install exits 0'
-  Check ((Test-Path $tray) -and (Test-Path $uninstaller)) 'tray and uninstaller installed'
+  Check ((Test-Path $tray) -and (Test-Path $winServer) -and (Test-Path $uninstaller)) 'tray, Windows native server and uninstaller installed'
   Check (Test-Path $shortcut) 'Start menu shortcut created'
   $u = Get-ItemProperty $uninstKey
   Check ($u.DisplayName -eq 'WebMux' -and $u.DisplayVersion -eq $Version) 'uninstall entry name and version'
@@ -286,6 +287,7 @@ try {
   Check (WaitFor { (TrayProcesses $tray).Count -eq 1 }) 'tray started after reinstall'
   Check ((Run $tray @('quit')) -eq 0) 'tray stopped before removing logs'
   Remove-Item (Join-Path $localDir 'tray.log*') -Force
+  Remove-Item (Join-Path $localDir 'webmux-native.log*') -Force -ErrorAction SilentlyContinue
   Check (-not (Test-Path (Join-Path $localDir 'tray.log')) -and (Test-Path $downloadsDir)) 'only caches remain in %LOCALAPPDATA%\WebMux'
   Check ((Run $uninstaller @('/S') $installDir) -eq 0) 'silent uninstall from $installDir CWD exits 0'
   Check (WaitFor { -not (Test-Path $uninstKey) }) 'uninstall entry removed after empty-dir check'
