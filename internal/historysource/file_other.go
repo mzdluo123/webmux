@@ -1,9 +1,9 @@
-//go:build !darwin && !linux
+//go:build !darwin && !linux && !windows
 
 package historysource
 
 import "os"
 
-// Native readers run on the supported Linux/macOS server platforms. Keeping
-// this fallback permits the separate Windows clients to cross-compile.
 func fileIdentity(info os.FileInfo) string { return info.Name() }
+
+func pathIdentity(_ string, info os.FileInfo) string { return fileIdentity(info) }

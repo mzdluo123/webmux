@@ -9,12 +9,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/rainchan/webmux/internal/historysource"
 	_ "modernc.org/sqlite"
@@ -51,11 +49,10 @@ func open(ctx context.Context, path string) (*sql.DB, os.FileInfo, error) {
 			return nil, nil, historysource.ErrLimit
 		}
 	}
-	absolute, err := filepath.Abs(path)
+	u, err := historysource.SQLiteFileURL(path)
 	if err != nil {
 		return nil, nil, historysource.ErrUnavailable
 	}
-	u := url.URL{Scheme: "file", Path: absolute}
 	db, err := sql.Open("sqlite", u.String()+"?mode=ro&_pragma=query_only(1)&_pragma=trusted_schema(0)&_pragma=busy_timeout(100)")
 	if err != nil {
 		return nil, nil, safeError(ctx, err)
@@ -108,7 +105,7 @@ func Read(ctx context.Context, req historysource.Request) (historysource.Documen
 	if err != nil {
 		return fail(err)
 	}
-	out.Generation = historysource.FileIdentity(before)
+	out.Generation = historysource.PathIdentity(req.Source.Path, before)
 	defer func() { _ = db.Close() }()
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -148,8 +145,8 @@ func Read(ctx context.Context, req historysource.Request) (historysource.Documen
 		return fail(historysource.ErrLimit)
 	}
 	hash := sha256.New()
-	if st, ok := before.Sys().(*syscall.Stat_t); ok {
-		_, _ = fmt.Fprintf(hash, "%d:%d:", st.Dev, st.Ino)
+	if out.Generation != "" {
+		_, _ = fmt.Fprintf(hash, "%s:", out.Generation)
 	}
 	_, _ = fmt.Fprintf(hash, "%d:%s:%d:%s:%d:", len(id.CascadeID), id.CascadeID, len(id.TrajectoryID), id.TrajectoryID, boundary)
 	rows, err := tx.QueryContext(ctx, `SELECT idx,step_type,status,has_subtrajectory,step_format,coalesce(metadata,x''),coalesce(step_payload,x'') FROM steps WHERE idx<=? ORDER BY idx LIMIT ?`, boundary, historysource.MaxRecords+1)
