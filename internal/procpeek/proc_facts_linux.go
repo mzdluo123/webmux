@@ -33,15 +33,8 @@ func processFacts(pid int) (ProcessFacts, bool) {
 	if err != nil {
 		return zero, false
 	}
-	end := strings.LastIndexByte(string(data), ')')
-	if end < 0 {
-		return zero, false
-	}
-	fields := strings.Fields(string(data[end+1:]))
-	if len(fields) < 20 || len(fields[0]) != 1 || fields[0][0] == 'Z' {
-		return zero, false
-	}
-	if _, err := strconv.ParseUint(fields[19], 10, 64); err != nil {
+	state, startRaw, ok := parseProcStat(data)
+	if !ok || state.State == 'Z' {
 		return zero, false
 	}
 	exe, cwd := RootProcess(pid)
@@ -53,7 +46,7 @@ func processFacts(pid int) (ProcessFacts, bool) {
 		PID:        pid,
 		Executable: exe,
 		Cwd:        cwd,
-		Start:      fields[19],
+		Start:      string(startRaw),
 		Domain:     "linux:" + machineID() + ":" + namespace,
 	}, true
 }

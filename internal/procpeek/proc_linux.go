@@ -4,49 +4,191 @@ package procpeek
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 )
+
+var sleepCommandBytes = []byte("sleep")
 
 // Processes reads the process table once per probe, not once per session.
 // Commands may include spaces or ')'.
 func Processes() Table {
-	entries, err := os.ReadDir("/proc")
+	dir, err := os.Open("/proc")
 	if err != nil {
 		return nil
 	}
-	table := make(Table)
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
-		if err != nil {
+	defer func() { _ = dir.Close() }()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return nil
+	}
+	table := make(Table, len(names))
+	var buf [1024]byte
+	for _, name := range names {
+		pid, ok := parsePositiveIntString(name)
+		if !ok {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "stat"))
-		if err != nil {
+		data, ok := readProcStatFile(name, buf[:])
+		if !ok {
 			continue
 		}
-		end := strings.LastIndexByte(string(data), ')')
-		if end < 0 {
-			continue
-		}
-		fields := strings.Fields(string(data[end+1:]))
-		if len(fields) < 20 || len(fields[0]) != 1 {
-			continue
-		}
-		ppid, err := strconv.Atoi(fields[1])
-		sid, sidErr := strconv.Atoi(fields[3])
-		start, startErr := strconv.ParseUint(fields[19], 10, 64)
-		if err == nil && sidErr == nil && startErr == nil {
-			table[pid] = State{PPID: ppid, State: fields[0][0], SID: sid, Start: start, Timer: timerProcess(data, end)}
+		if state, _, ok := parseProcStat(data); ok {
+			table[pid] = state
 		}
 	}
 	return table
 }
 
-func timerProcess(stat []byte, end int) bool {
-	return commandName(stat, end) == "sleep"
+func readProcStatFile(pidName string, buf []byte) ([]byte, bool) {
+	f, err := os.Open("/proc/" + pidName + "/stat")
+	if err != nil {
+		return nil, false
+	}
+	n := 0
+	for n < len(buf) {
+		r, readErr := f.Read(buf[n:])
+		n += r
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			_ = f.Close()
+			return nil, false
+		}
+	}
+	_ = f.Close()
+	if n == len(buf) {
+		data, err := os.ReadFile("/proc/" + pidName + "/stat")
+		if err != nil {
+			return nil, false
+		}
+		return data, true
+	}
+	return buf[:n], n > 0
+}
+
+// parseProcStat extracts state, ppid, sid, starttime and sleep-command status
+// from /proc/<pid>/stat without heap allocations.
+func parseProcStat(data []byte) (State, []byte, bool) {
+	end := bytes.LastIndexByte(data, ')')
+	if end < 0 {
+		return State{}, nil, false
+	}
+	var state State
+	var startRaw []byte
+	rest := data[end+1:]
+	i := 0
+	n := len(rest)
+	for field := 0; field <= 19; field++ {
+		for i < n && isASCIISpace(rest[i]) {
+			i++
+		}
+		if i >= n {
+			return State{}, nil, false
+		}
+		start := i
+		for i < n && !isASCIISpace(rest[i]) {
+			i++
+		}
+		tok := rest[start:i]
+		switch field {
+		case 0:
+			if len(tok) != 1 {
+				return State{}, nil, false
+			}
+			state.State = tok[0]
+		case 1:
+			ppid, ok := parseSignedIntBytes(tok)
+			if !ok {
+				return State{}, nil, false
+			}
+			state.PPID = ppid
+		case 3:
+			sid, ok := parseSignedIntBytes(tok)
+			if !ok {
+				return State{}, nil, false
+			}
+			state.SID = sid
+		case 19:
+			v, ok := parseUint64Bytes(tok)
+			if !ok {
+				return State{}, nil, false
+			}
+			state.Start = v
+			startRaw = tok
+		}
+	}
+	if open := bytes.IndexByte(data[:end], '('); open >= 0 && bytes.Equal(data[open+1:end], sleepCommandBytes) {
+		state.Timer = true
+	}
+	return state, startRaw, true
+}
+
+func isASCIISpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\v' || b == '\f'
+}
+
+func parsePositiveIntString(s string) (int, bool) {
+	if len(s) == 0 || s[0] < '0' || s[0] > '9' {
+		return 0, false
+	}
+	v := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		v = v*10 + int(c-'0')
+	}
+	return v, true
+}
+
+func parseSignedIntBytes(b []byte) (int, bool) {
+	if len(b) == 0 {
+		return 0, false
+	}
+	neg := false
+	i := 0
+	if b[0] == '-' {
+		neg = true
+		i = 1
+		if len(b) == 1 {
+			return 0, false
+		}
+	}
+	v := 0
+	for ; i < len(b); i++ {
+		c := b[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		v = v*10 + int(c-'0')
+	}
+	if neg {
+		return -v, true
+	}
+	return v, true
+}
+
+func parseUint64Bytes(b []byte) (uint64, bool) {
+	if len(b) == 0 {
+		return 0, false
+	}
+	var v uint64
+	for _, c := range b {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		d := uint64(c - '0')
+		if v > (^uint64(0)-d)/10 {
+			return 0, false
+		}
+		v = v*10 + d
+	}
+	return v, true
 }
 
 func enrichTimer(pid int, state State) State {
@@ -58,14 +200,6 @@ func enrichTimer(pid int, state State) State {
 		state.Timer = true
 	}
 	return state
-}
-
-func commandName(stat []byte, end int) string {
-	open := bytes.IndexByte(stat, '(')
-	if open < 0 || end <= open {
-		return ""
-	}
-	return string(stat[open+1 : end])
 }
 
 // SessionMarked reports whether pid's environment contains the exact entry.

@@ -28,13 +28,15 @@ type Snapshot struct {
 }
 
 func NewSnapshot(table Table) Snapshot {
-	children := make(map[int][]int, len(table))
+	children := make(map[int][]int, max(len(table)/4, 16))
 	for child, state := range table {
 		children[state.PPID] = append(children[state.PPID], child)
 	}
 	// Ascending children keep tree walks independent of map order.
 	for _, list := range children {
-		slices.Sort(list)
+		if len(list) > 1 {
+			slices.Sort(list)
+		}
 	}
 	return Snapshot{table: table, children: children}
 }
@@ -63,11 +65,11 @@ func (p Snapshot) Tree(pid int) []int {
 
 func (p Snapshot) ForegroundBlocked(pid int) bool {
 	root, ok := p.table[pid]
-	if !ok {
+	if !ok || root.State == 'R' {
 		return false
 	}
-	if root.State == 'R' {
-		return false
+	if len(p.children[pid]) == 0 {
+		return root.State == 'S'
 	}
 	seen := map[int]bool{pid: true}
 	pending := []int{pid}
@@ -79,13 +81,15 @@ func (p Snapshot) ForegroundBlocked(pid int) bool {
 		if state.State == 'R' {
 			return false
 		}
-		if len(p.children[member]) == 0 {
+		children := p.children[member]
+		if len(children) == 0 {
 			leaves++
 			if state.State != 'S' {
 				return false
 			}
+			continue
 		}
-		for _, child := range p.children[member] {
+		for _, child := range children {
 			// Process snapshots can contain cycles; visit each PID only once.
 			if !seen[child] {
 				seen[child] = true
@@ -99,33 +103,48 @@ func (p Snapshot) ForegroundBlocked(pid int) bool {
 // AwaitingInput is the user-attention half of a quiescent tree. Confirmed
 // timer leaves (sleep, nanosleep) are waiting on the clock, not the keyboard.
 func (p Snapshot) AwaitingInput(pid int) bool {
-	if !p.ForegroundBlocked(pid) {
+	root, ok := p.table[pid]
+	if !ok || root.State == 'R' {
 		return false
 	}
-	return !p.timerLeaves(pid)
-}
-
-func (p Snapshot) timerLeaves(pid int) bool {
+	if len(p.children[pid]) == 0 {
+		return root.State == 'S' && !enrichTimer(pid, root).Timer
+	}
 	seen := map[int]bool{pid: true}
 	pending := []int{pid}
-	leaves := 0
+	var leafBuf [8]int
+	leaves := leafBuf[:0]
 	for len(pending) > 0 {
 		member := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		if len(p.children[member]) == 0 {
-			leaves++
-			if !enrichTimer(member, p.table[member]).Timer {
+		state := p.table[member]
+		if state.State == 'R' {
+			return false
+		}
+		children := p.children[member]
+		if len(children) == 0 {
+			if state.State != 'S' {
 				return false
 			}
+			leaves = append(leaves, member)
+			continue
 		}
-		for _, child := range p.children[member] {
+		for _, child := range children {
 			if !seen[child] {
 				seen[child] = true
 				pending = append(pending, child)
 			}
 		}
 	}
-	return leaves > 0
+	if len(leaves) == 0 {
+		return false
+	}
+	for _, leaf := range leaves {
+		if !enrichTimer(leaf, p.table[leaf]).Timer {
+			return true
+		}
+	}
+	return false
 }
 
 func cutCString(s string) string {
