@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -149,7 +150,7 @@ func TestReadSnapshotDoesNotCreateOrChmod(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, _ := os.Stat(p)
-	if info.Mode().Perm() != 0644 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0644 {
 		t.Fatal("read changed permissions")
 	}
 	entries, _ := os.ReadDir(dir)
@@ -209,7 +210,7 @@ func TestEveryDescriptorStorageContract(t *testing.T) {
 			}
 			for _, p := range []string{d.Path, d.LockPath()} {
 				info, err := os.Stat(filepath.Join(dir, p))
-				if err != nil || info.Mode().Perm() != 0600 {
+				if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 					t.Fatalf("private file %s: %v %v", p, info, err)
 				}
 			}

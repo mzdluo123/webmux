@@ -43,8 +43,8 @@ func (e *DirSyncError) Unwrap() error { return e.Err }
 // The parent directory must already exist.
 func Write(path string, data []byte, opt Options) error {
 	return writeWithOps(path, data, opt, publicationOps{
-		create: func(dir, pattern string) (stagedFile, error) { return os.CreateTemp(dir, pattern) },
-		rename: os.Rename, link: os.Link, remove: os.Remove, syncDir: syncDir,
+		create: createStagedFile,
+		rename: renameFile, link: linkFile, remove: os.Remove, syncDir: syncDir,
 	})
 }
 
@@ -113,14 +113,4 @@ func WriteJSON(path string, v any, opt Options) error {
 		return err
 	}
 	return Write(path, data, opt)
-}
-
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	err = d.Sync()
-	_ = d.Close()
-	return err
 }
