@@ -56,14 +56,14 @@ func openStore[T any](dir string, d Descriptor, validate func(T) error) (*Handle
 	if err != nil || !info.IsDir() {
 		return fail(fault(d, h.path, "directory", IO, err))
 	}
-	if err = os.Chmod(parent, 0700); err != nil {
+	if err = tightenPrivateDir(parent); err != nil {
 		return fail(fault(d, h.path, "chmod", IO, err))
 	}
 	f, err := openPrivate(h.path+".lock", true)
 	if err != nil {
 		return fail(fault(d, h.path, "lock", IO, err))
 	}
-	if err = f.Chmod(Perm); err != nil {
+	if err = tightenPrivateOpenFile(f); err != nil {
 		_ = f.Close()
 		return fail(fault(d, h.path, "lock", IO, err))
 	}
@@ -79,7 +79,7 @@ func openStore[T any](dir string, d Descriptor, validate func(T) error) (*Handle
 	if err != nil {
 		return fail(err)
 	}
-	if err = os.Chmod(h.path, Perm); err != nil {
+	if err = tightenPrivateFile(h.path); err != nil {
 		return fail(fault(d, h.path, "chmod", IO, err))
 	}
 	return h, value, nil

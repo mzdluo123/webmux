@@ -107,7 +107,7 @@ func receiverName(expr ast.Expr) string {
 }
 
 func persistencePackage(pkg string) bool {
-	return pkg == "database/sql" || pkg == "os" || pkg == "syscall" || pkg == "golang.org/x/sys/unix" || pkg == "github.com/rainchan/webmux/internal/statefile"
+	return pkg == "database/sql" || pkg == "os" || pkg == "syscall" || pkg == "golang.org/x/sys/unix" || pkg == "golang.org/x/sys/windows" || pkg == "github.com/rainchan/webmux/internal/statefile"
 }
 
 func persistenceSymbol(pkg, name string) bool {
@@ -122,6 +122,11 @@ func persistenceSymbol(pkg, name string) bool {
 	case "syscall", "golang.org/x/sys/unix":
 		switch name {
 		case "Open", "Openat", "Creat", "Flock", "FcntlFlock", "Rename", "Renameat", "Renameat2", "Unlink", "Unlinkat", "Link", "Linkat", "Truncate":
+			return true
+		}
+	case "golang.org/x/sys/windows":
+		switch name {
+		case "CreateFile", "LockFileEx", "UnlockFileEx", "MoveFile", "MoveFileEx", "DeleteFile", "CreateHardLink":
 			return true
 		}
 	case "github.com/rainchan/webmux/internal/statefile":

@@ -699,6 +699,14 @@
       "count": 1,
       "owner": "p2p-settings"
     },
+    "internal/statefile/lock_unix.go|createStagedFile|os.CreateTemp": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_unix.go|linkFile|os.Link": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
     "internal/statefile/lock_unix.go|lockFile|syscall.Flock": {
       "count": 1,
       "owner": "atomic-publisher"
@@ -711,23 +719,59 @@
       "count": 1,
       "owner": "atomic-publisher"
     },
+    "internal/statefile/lock_unix.go|renameFile|os.Rename": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
     "internal/statefile/lock_unix.go|unlockFile|syscall.Flock": {
       "count": 1,
       "owner": "atomic-publisher"
     },
-    "internal/statefile/statefile.go|Write|os.CreateTemp": {
+    "internal/statefile/lock_windows.go|TightenPrivateSocket|golang.org/x/sys/windows.CreateFile": {
       "count": 1,
       "owner": "atomic-publisher"
     },
-    "internal/statefile/statefile.go|Write|os.Link": {
+    "internal/statefile/lock_windows.go|createStagedFile|golang.org/x/sys/windows.CreateFile": {
+      "count": 2,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|createStagedFile|os.NewFile": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|linkFile|os.Link": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|lockFile|golang.org/x/sys/windows.LockFileEx": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|openPrivate|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|openPrivate|os.NewFile": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|renameFile|os.Rename": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|setDirDACL|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|tightenPrivateFile|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "atomic-publisher"
+    },
+    "internal/statefile/lock_windows.go|unlockFile|golang.org/x/sys/windows.UnlockFileEx": {
       "count": 1,
       "owner": "atomic-publisher"
     },
     "internal/statefile/statefile.go|Write|os.Remove": {
-      "count": 1,
-      "owner": "atomic-publisher"
-    },
-    "internal/statefile/statefile.go|Write|os.Rename": {
       "count": 1,
       "owner": "atomic-publisher"
     },

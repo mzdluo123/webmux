@@ -3,8 +3,10 @@ package statefile
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -40,7 +42,7 @@ func TestWriteReplacesWithPrivateFile(t *testing.T) {
 	if err != nil || string(data) != "new" {
 		t.Fatalf("content %q %v", data, err)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != Perm {
+	if info, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != Perm) {
 		t.Fatalf("mode %v %v", info.Mode(), err)
 	}
 	if got := entries(t, dir); !slices.Equal(got, []string{"state.json"}) {
@@ -86,6 +88,9 @@ func TestFailedRenameKeepsTargetAndRemovesTemp(t *testing.T) {
 }
 
 func TestReadOnlyDirectoryFailsWithoutLeftovers(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores POSIX read-only bits on directories")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
@@ -128,7 +133,7 @@ func TestExclusiveNeverReplaces(t *testing.T) {
 	}
 	data, _ := os.ReadFile(path)
 	info, err := os.Stat(path)
-	if err != nil || string(data) != "first" || info.Mode().Perm() != Perm {
+	if err != nil || string(data) != "first" || (runtime.GOOS != "windows" && info.Mode().Perm() != Perm) {
 		t.Fatalf("published %q %v %v", data, info, err)
 	}
 	if got := entries(t, dir); !slices.Equal(got, []string{"unit"}) {
@@ -152,7 +157,12 @@ func TestReadersNeverSeePartialFile(t *testing.T) {
 				return
 			default:
 			}
-			data, err := os.ReadFile(path)
+			f, err := openPrivate(path, false)
+			var data []byte
+			if err == nil {
+				data, err = io.ReadAll(f)
+				_ = f.Close()
+			}
 			if err != nil || !bytes.Equal(data, a) && !bytes.Equal(data, b) {
 				t.Errorf("read %d bytes, err %v", len(data), err)
 				return
