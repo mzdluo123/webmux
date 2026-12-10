@@ -17,7 +17,6 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -54,7 +53,7 @@ func (d UnixDialer) DialContext(ctx context.Context) (net.Conn, error) {
 	}
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", d.Path)
-	if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
+	if isNotRunningErr(err) {
 		return nil, fmt.Errorf("%w: %v", ErrNotRunning, err)
 	}
 	return conn, err

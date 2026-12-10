@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
@@ -68,7 +69,11 @@ func writeConfig(t *testing.T, dir, content string) string {
 }
 
 func TestLocate(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := os.MkdirTemp("", "wm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "xdg"))
 
@@ -76,8 +81,9 @@ func TestLocate(t *testing.T) {
 	if target.ConfigErr != nil || target.ConfigExists || target.Config.Listen != "127.0.0.1:7681" || target.RunDir != filepath.Join(dir, "xdg", "webmux", "run") {
 		t.Fatalf("default config: %+v", target)
 	}
-	if !errors.Is(target.RecordErr, runtime.ErrNoRecord) || target.Stale() || target.Socket != filepath.Join(target.RunDir, "webmux.sock") {
-		t.Fatalf("no record: %+v", target)
+	wantSocket, _ := runtime.SocketPath(target.Config.StateDir, os.Getenv)
+	if !errors.Is(target.RecordErr, runtime.ErrNoRecord) || target.Stale() || target.Socket != wantSocket {
+		t.Fatalf("no record: %+v (want socket %q)", target, wantSocket)
 	}
 	if target := Locate(filepath.Join(dir, "absent.toml"), true); target.ConfigErr == nil {
 		t.Fatal("explicit missing config accepted")
@@ -89,7 +95,12 @@ func TestLocate(t *testing.T) {
 	if err := runtime.EnsureDir(run); err != nil {
 		t.Fatal(err)
 	}
-	exited := exec.Command("true")
+	var exited *exec.Cmd
+	if goruntime.GOOS == "windows" {
+		exited = exec.Command("cmd", "/c", "exit", "0")
+	} else {
+		exited = exec.Command("true")
+	}
 	if err := exited.Run(); err != nil {
 		t.Fatal(err)
 	}
