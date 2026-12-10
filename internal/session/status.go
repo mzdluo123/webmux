@@ -93,7 +93,7 @@ func (s *Session) evaluate(now time.Time, snapshot procpeek.Snapshot, idleAfter 
 		return
 	}
 	in := s.statusInputLocked(now, idleAfter, patterns)
-	pid := s.run.cmd.Process.Pid
+	pid := s.run.pid()
 	s.mu.Unlock()
 	// Reading /proc must not hold the session lock while output is flowing.
 	if !in.exited && in.program == nil && !in.attention && !in.structured && now.Sub(in.last) >= 2*time.Second {

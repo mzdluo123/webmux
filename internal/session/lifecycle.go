@@ -267,7 +267,7 @@ func (s *Session) EndRun(ctx context.Context) error {
 	case <-r.done:
 		return nil
 	case <-ctx.Done():
-		forceSession(r.cmd.Process.Pid, s.info.ID)
+		r.force(s.info.ID)
 		return ctx.Err()
 	}
 }
@@ -396,7 +396,7 @@ func (s *Session) awaitProcesses(ctx context.Context) {
 		select {
 		case <-r.done:
 		case <-ctx.Done():
-			forceSession(r.cmd.Process.Pid, s.info.ID)
+			r.force(s.info.ID)
 			awaitForced(r.done)
 		}
 	}

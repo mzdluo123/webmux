@@ -251,7 +251,7 @@ func (s *Session) resizeLocked(cols, rows uint16) error {
 // no synthetic input, control transfer, or transient control-grid broadcast.
 func (s *Session) repaintLocked() {
 	r := s.run
-	if s.repaintTimer != nil || s.info.ExitCode != nil || r == nil || r.terminal == nil || r.cmd == nil || r.cmd.Process == nil || s.info.Cols == 0 || s.info.Rows == 0 {
+	if s.repaintTimer != nil || s.info.ExitCode != nil || r == nil || r.terminal == nil || r.pid() <= 0 || s.info.Cols == 0 || s.info.Rows == 0 {
 		return
 	}
 	cols := s.info.Cols - 1

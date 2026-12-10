@@ -116,17 +116,6 @@ func TestCancelledPTYWriteDoesNotHoldInputGate(t *testing.T) {
 	}
 }
 
-func waitForOutput(t *testing.T, s *Session, text string) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for !strings.Contains(string(s.Buffer()), text) {
-		if time.Now().After(deadline) {
-			t.Fatalf("output %q never appeared: %q", text, s.Buffer())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
 func TestUnattendedSleepIsNotUserWait(t *testing.T) {
 	m := NewManager(Options{DefaultCwd: t.TempDir()})
 	defer func() {

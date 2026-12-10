@@ -66,7 +66,7 @@ func (s *Session) Identity() Identity {
 // runPIDLocked is the current run's root process ID, 0 without a live run.
 func (s *Session) runPIDLocked() int {
 	if r := s.run; r != nil && !r.ended() {
-		return r.cmd.Process.Pid
+		return r.pid()
 	}
 	return 0
 }
