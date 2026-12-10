@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -51,9 +50,7 @@ func document(root, p, source, oid string, data []byte) Document {
 }
 func fileIdentity(info os.FileInfo) *identity {
 	id := &identity{size: info.Size(), mtime: info.ModTime().UnixNano()}
-	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		id.dev, id.ino = uint64(st.Dev), uint64(st.Ino)
-	}
+	fillFileID(id, info)
 	return id
 }
 func (b *binding) read(p string) (Document, error) {

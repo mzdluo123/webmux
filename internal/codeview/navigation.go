@@ -10,11 +10,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"github.com/rainchan/webmux/internal/workspace"
-	"golang.org/x/sys/unix"
 )
 
 func (b *binding) listing(ctx context.Context, p string, include bool) (Listing, error) {
@@ -36,13 +36,13 @@ func (b *binding) listing(ctx context.Context, p string, include bool) (Listing,
 // before opening child directories.
 func (b *binding) directory(ctx context.Context, p string, include bool, ignored ignoredPaths) (Listing, error) {
 	r := Listing{Children: []Node{}, Complete: true, Checked: time.Now().UTC()}
-	f, e := b.open(p)
+	dir, e := b.openDir(p)
 	if e != nil {
 		return r, e
 	}
 	// Read-only descriptor cleanup cannot affect the captured contents.
-	defer func() { _ = f.Close() }()
-	entries, e := f.ReadDir(10001)
+	defer func() { _ = dir.Close() }()
+	entries, e := dir.ReadDir(10001)
 	if e != nil && e != io.EOF {
 		return r, e
 	}
@@ -81,14 +81,7 @@ func (b *binding) directory(ctx context.Context, p string, include bool, ignored
 		if isIgnored && !include {
 			continue
 		}
-		full := filepath.Join(b.Root, rel)
-		internal := false
-		for _, g := range b.gitDirs {
-			if full == g || strings.HasPrefix(full, g+"/") {
-				internal = true
-			}
-		}
-		if internal {
+		if b.isGitDirPath(rel) {
 			continue
 		}
 		kind := "file"
@@ -96,17 +89,13 @@ func (b *binding) directory(ctx context.Context, p string, include bool, ignored
 			kind = "directory"
 		} else if entry.IsDir() {
 			kind = "directory"
-			fd, e := unix.Openat(int(f.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+			isBoundary, e := dir.childBoundary(name)
 			if e != nil {
 				return r, e
 			}
-			var st unix.Stat_t
-			if unix.Fstatat(fd, ".git", &st, unix.AT_SYMLINK_NOFOLLOW) == nil {
-				kind = "boundary"
-			} else if unix.Fstatat(fd, "HEAD", &st, unix.AT_SYMLINK_NOFOLLOW) == nil && unix.Fstatat(fd, "objects", &st, unix.AT_SYMLINK_NOFOLLOW) == nil {
+			if isBoundary {
 				kind = "boundary"
 			}
-			_ = unix.Close(fd)
 		} else if entry.Type()&os.ModeSymlink != 0 {
 			kind = "symlink"
 		} else if !entry.Type().IsRegular() {
@@ -117,10 +106,8 @@ func (b *binding) directory(ctx context.Context, p string, include bool, ignored
 			n.MediaType = nodeMediaType(name)
 		}
 		if kind == "symlink" {
-			data := make([]byte, 4096)
-			count, e := unix.Readlinkat(int(f.Fd()), name, data)
-			if e == nil {
-				n.Link = string(data[:count])
+			if target, e := dir.readlink(name); e == nil {
+				n.Link = target
 			}
 		}
 		r.Children = append(r.Children, n)
@@ -337,7 +324,7 @@ func (s *Service) HostDirectory(ctx context.Context, id, cid, location, path str
 
 func locateTarget(b *binding, target string) (Location, error) {
 	resolved, e := filepath.EvalSymlinks(target)
-	if errors.Is(e, os.ErrNotExist) || errors.Is(e, unix.ENOTDIR) {
+	if errors.Is(e, os.ErrNotExist) || errors.Is(e, syscall.ENOTDIR) {
 		return Location{}, problemf(ErrNotFound, "路径不存在")
 	}
 	if errors.Is(e, os.ErrPermission) {
@@ -353,6 +340,7 @@ func locateTarget(b *binding, target string) (Location, error) {
 	if rel == "." {
 		rel = ""
 	}
+	rel = filepath.ToSlash(rel)
 	if _, e := nodePath(nodeID(rel)); e != nil {
 		return Location{}, e
 	}
