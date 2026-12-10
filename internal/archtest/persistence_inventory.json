@@ -423,6 +423,10 @@
       "count": 1,
       "owner": "user-files"
     },
+    "internal/artifacts/private_windows.go|verifyPrivateDir|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "user-files"
+    },
     "internal/artifacts/staging.go|*Service.Adopt|os.Rename": {
       "count": 1,
       "owner": "user-files"
