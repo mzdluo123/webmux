@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
+import { resetAttentionSound } from "../../src/domains/notifications/attention-sound.svelte";
 import { resetAttentionToasts } from "../../src/domains/notifications/attention-toast.svelte";
 import PushSettings from "../../src/components/settings/PushSettings.svelte";
 import type { PushSupport } from "../../src/platform/push";
@@ -10,8 +11,11 @@ afterEach(async () => {
   await cleanup();
   await userEvent.cleanup();
   localStorage.removeItem("webmux.toastNotifications");
+  localStorage.removeItem("webmux.attentionSound");
+  localStorage.removeItem("webmux.attentionSound.played");
   localStorage.removeItem("webmux.push.subscriptionId");
   resetAttentionToasts();
+  resetAttentionSound();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -67,6 +71,7 @@ const cases: {
     shows: [
       "推送需要 HTTPS 安全上下文",
       "Tailscale Serve/Funnel",
+      "页内弹窗与提示音在当前地址仍可用",
       "查看公网访问配置",
     ],
     toggle: false,
@@ -112,6 +117,12 @@ for (const row of cases) {
     await expect
       .element(page.getByRole("switch", { name: "页面内右上角弹窗提醒" }))
       .toBeChecked();
+    await expect
+      .element(page.getByText("页面提示音", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("combobox", { name: "紧急提醒", exact: true }))
+      .toBeVisible();
     expect(
       page.getByRole("switch", { name: "在本设备开启推送" }).elements(),
     ).toHaveLength(row.toggle ? 1 : 0);
