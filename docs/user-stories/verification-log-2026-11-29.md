@@ -72,3 +72,24 @@
 - 静态、构建、格式与文档守卫：`pnpm --dir web check`、`check:test`、`check:storybook`、`lint`、`check:arch`（49/49）、`make build`、`make docs-check` 与 `make format-check` 全部通过。
 - 隔离实机视觉核对：分别以 `origin/main` 与本分支构建的独立 `webmux` 渲染同一 `PR-summary.md` 示例，在 `1280×900`、`768×800`、`390×844` 的深色与浅色主题采集前后对比截图（`.github/pr-assets/markdown-autolink-boundary/`），并在 `1280×720`、`390×844`、`375×667`、`320×568` 核对无横向溢出。
 - 局限：仅在无头 Linux Chromium 中核对渲染与 DOM `href`/`target`/`rel`，未在真机浏览器中实际触发新标签页跳转或鼠标悬停/触屏交互。
+
+## 2026-12-11：页面提示音与设备本地自定义音频（US-C06、US-C12、US-C20）
+
+### 范围
+
+- 新增 `US-C20`，更新 `US-C06` 与 `US-C12`，故事总数由 269 增至 270（C 组 20 条）；
+- 同步更新 `docs/user-stories.md`、`docs/user-stories/access-and-sessions/workspace.md`、`docs/user-stories/coverage.md`、`docs/usage/attention.md`、`docs/deployment/pwa-and-push.md` 与 `docs/usage/sessions.md`：
+  - 新增 `web/src/platform/audio-playback.ts`（Web Audio 懒创建、一次性交互解锁、统一 `GainNode` 音量控制、4 种 ≤ 2 秒零网络请求内置合成音色与连点试听停止上一段）；
+  - 新增 `web/src/platform/attention-sound-store.ts`（IndexedDB 本地自定义音频 Blob 存储）；
+  - 新增 `web/src/domains/notifications/attention-sound.ts`（关注分组、Zod 校验与逐项回退、1 秒批次紧急优先、32 条去重表裁剪、上传校验）；
+  - 新增 `web/src/domains/notifications/attention-sound.svelte.ts`（跨标签页 `localStorage` + `BroadcastChannel` 按主机去重、未解锁标签页不抢占去重键、缺失回退默认音色）；
+  - 接入 `attention-toast.svelte.ts`（新关注判定后、弹窗开关前触发，支持暂缓到期唤醒）、`features/entries/notifications.ts`（随 `notifications` 功能启停）及 `platform/storage.ts`（`attentionSound` 归入 `deviceScopedKeys`，去重键按主机隔离）；
+  - 新增 `web/src/components/settings/AttentionSoundSettings.svelte` 并嵌入 `PushSettings.svelte`，补齐中英文 Paraglide 文案与 `web/stories/PushSettings.stories.ts`。
+
+### 已执行验证与局限
+
+- 全量静态、格式、架构与文档门禁：`make format`、`make check`（含 `web build`、`format-check`、`docguard`、`persistence-check`、`check:test`、`vp lint`、`check:arch` 49/49、`go vet`、`golangci-lint` 0 issues）通过。
+- 前端单元与浏览器组件全量套件：`make test-frontend` 通过（Node 单元测试 99/99 文件共 1359 项、Chromium 浏览器测试 129/129 文件共 1077 项，含新增 `attention-sound.test.ts`、`AttentionSound.test.ts`、`AttentionSoundSettings.test.ts` 与扩展的 `AttentionToasts.test.ts`、`PushSettings.test.ts`）。
+- Storybook 与端到端测试：`pnpm --dir web test:storybook` 143/143 通过；`playwright test test/e2e/push.spec.ts` 2 通过、2 按 iPhone SE iOS 规则跳过。
+- 隔离实机多视口视觉核对：分别以 `origin/main` 与本分支构建的独立 `webmux` 在 `1280×900`、`768×800`、`390×844` 的浅色与深色主题采集前后对比截图（`.github/pr-assets/attention-sound/`），在 `320×568` 核对无横向溢出，并录制上传/选择/试听/删除完整交互 GIF。
+- 局限：无头 Linux Chromium 无物理扬声器输出且 `hover` / `any-pointer: coarse` 默认未激活，实际人耳听感、真机 iOS Safari 锁屏/后台音频挂起及悬停/实体触屏交互未验证。
