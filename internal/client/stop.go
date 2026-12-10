@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"syscall"
 	"time"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -52,7 +51,10 @@ func Stop(ctx context.Context, t Target, force bool, timeout time.Duration) (con
 		if err := t.Record.Alive(); err != nil {
 			return stopResult(contract.StopNotRunning, "not running")
 		}
-		if err := syscall.Kill(t.Record.PID, syscall.SIGTERM); err != nil {
+		if err := terminateProcess(t.Record.PID, t.Record.Identity); err != nil {
+			if errors.Is(err, runtime.ErrNoProcess) {
+				return stopResult(contract.StopNotRunning, "not running")
+			}
 			return stopResult(contract.StopError, fmt.Sprintf("signal PID %d: %v", t.Record.PID, err))
 		}
 		return wait(ctx, t.Record.PID, t.Record.Identity, timeout)
@@ -84,7 +86,7 @@ func wait(ctx context.Context, pid int, identity runtime.Identity, timeout time.
 	if record.Alive() != nil {
 		return stopResult(contract.StopStopped, "stopped")
 	}
-	_ = syscall.Kill(pid, syscall.SIGKILL)
+	_ = killProcess(pid, identity)
 	return stopResult(contract.StopKilled, fmt.Sprintf("PID %d did not exit within %s and was killed", pid, timeout))
 }
 

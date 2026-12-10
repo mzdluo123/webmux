@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -125,7 +126,11 @@ func TestClientOverDialer(t *testing.T) {
 
 func TestUnixDialerReportsNotRunning(t *testing.T) {
 	// A short path: macOS rejects long socket paths with EINVAL, not ENOENT.
-	dir, err := os.MkdirTemp("/tmp", "lc")
+	base := "/tmp"
+	if runtime.GOOS == "windows" {
+		base = ""
+	}
+	dir, err := os.MkdirTemp(base, "lc")
 	if err != nil {
 		t.Fatal(err)
 	}
