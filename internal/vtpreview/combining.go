@@ -6,6 +6,8 @@ import (
 	"github.com/0magnet/xterm-go/vt"
 )
 
+var asciiCharProperties = vt.CreatePropertyValue(0, 1, false)
+
 // Limit the observer's grapheme storage before the VT library appends to a cell.
 // Repeated string concatenation otherwise makes a long combining sequence cost
 // quadratic allocations. Raw PTY output is unaffected by this approximation.
@@ -17,7 +19,12 @@ func (s *Preview) boundCombining() {
 		pending := start
 		preceding := uint32(parser.PrecedingJoinState)
 		for pos := start; pos < end; pos++ {
-			properties := vt.CharProperties(data[pos], preceding)
+			cp := data[pos]
+			if cp >= 0x20 && cp < 0x7f {
+				preceding = asciiCharProperties
+				continue
+			}
+			properties := vt.CharProperties(cp, preceding)
 			if !vt.ExtractShouldJoin(properties) {
 				preceding = properties
 				continue

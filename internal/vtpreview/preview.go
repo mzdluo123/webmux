@@ -205,46 +205,57 @@ func (s *Preview) RecoveryFrame() []byte {
 }
 
 func (s *Preview) snapshot() string {
-	var lines [maxPreviewLines]string
+	type previewRow struct {
+		line *vt.BufferLine
+		end  int
+	}
+	var rows [maxPreviewLines]previewRow
+	buffer := s.screen.Buffer()
 	n := maxPreviewLines
 	for y := s.screen.Rows() - 1; y >= 0 && n > 0; y-- {
-		if line := s.row(y); line != "" {
+		line := buffer.Lines.Get(buffer.YBase + y)
+		if line == nil {
+			continue
+		}
+		end := line.Length - 1
+		for end >= 0 {
+			if line.HasContent(end) && !unicode.IsSpace(rune(line.GetCodePoint(end))) {
+				break
+			}
+			end--
+		}
+		if end >= 0 {
 			n--
-			lines[n] = line
+			rows[n] = previewRow{line: line, end: end}
 		}
 	}
-	s.last = ""
-	if n < maxPreviewLines {
-		s.last = strings.TrimSpace(lines[maxPreviewLines-1])
+	if n == maxPreviewLines {
+		s.last = ""
+		s.text = ""
+		return ""
 	}
-	s.text = strings.Join(lines[n:], "\n")
+	var b strings.Builder
+	b.Grow((maxPreviewLines - n) * 48)
+	lastStart := 0
+	for i := n; i < maxPreviewLines; i++ {
+		if i > n {
+			b.WriteByte('\n')
+		}
+		lastStart = b.Len()
+		writePreviewRow(&b, rows[i].line, rows[i].end)
+	}
+	s.text = b.String()
+	s.last = strings.TrimSpace(s.text[lastStart:])
 	return s.text
 }
 
-// row preserves indentation and omits wide-character continuation cells.
+// writePreviewRow preserves indentation and omits wide-character continuation cells.
 // Truncation never splits a UTF-8 character or the contents of a combined cell.
-func (s *Preview) row(y int) string {
-	buffer := s.screen.Buffer()
-	line := buffer.Lines.Get(buffer.YBase + y)
-	if line == nil {
-		return ""
-	}
-	end := line.Length - 1
-	for end >= 0 {
-		if line.HasContent(end) && !unicode.IsSpace(rune(line.GetCodePoint(end))) {
-			break
-		}
-		end--
-	}
-	if end < 0 {
-		return ""
-	}
-	var buf [maxPreviewRunes * utf8.UTFMax]byte
-	text := buf[:0]
+func writePreviewRow(b *strings.Builder, line *vt.BufferLine, end int) {
 	runes := 0
 	for x := 0; x <= end && runes < maxPreviewRunes; {
 		if !line.HasContent(x) {
-			text = append(text, ' ')
+			b.WriteByte(' ')
 			runes++
 			x++
 			continue
@@ -255,15 +266,14 @@ func (s *Preview) row(y int) string {
 			if runes+n > maxPreviewRunes {
 				break
 			}
-			text = append(text, content...)
+			b.WriteString(content)
 			runes += n
 		} else {
-			text = utf8.AppendRune(text, rune(line.GetCodePoint(x)))
+			b.WriteRune(rune(line.GetCodePoint(x)))
 			runes++
 		}
 		x += max(1, line.GetWidth(x))
 	}
-	return string(text)
 }
 
 // BracketedPaste reports whether the program turned bracketed paste on. It
