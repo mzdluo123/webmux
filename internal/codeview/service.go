@@ -262,14 +262,18 @@ func (s *Service) bind(ctx context.Context, key scopeKey) (*binding, error) {
 			return nil, problemf(ErrConflict, "会话启动目录位于 Git 内部，代码浏览不可用")
 		}
 	}
-	if raw, e := git(ctx, cwd, "rev-parse", "--is-inside-git-dir"); e == nil && strings.TrimSpace(string(raw)) == "true" {
-		return nil, problemf(ErrConflict, "Git 管理目录不可作为浏览根")
-	}
 	root := cwd
 	b = &binding{Context: Context{ID: random(), Kind: "directory", Browse: true, Reason: "普通目录或 Git 不可用；忽略规则与差异不可用"}, timeUsed: time.Now()}
-	if out, e := git(ctx, cwd, "rev-parse", "--show-toplevel"); e == nil {
-		root = strings.TrimRight(string(out), "\r\n")
-		root, e = filepath.EvalSymlinks(root)
+	if topRaw, commonRaw, absRaw, e := revParseWorktreePaths(ctx, cwd); e == nil {
+		root, e = filepath.EvalSymlinks(topRaw)
+		if e != nil {
+			return nil, e
+		}
+		absGitDir, e := filepath.EvalSymlinks(absRaw)
+		if e != nil {
+			return nil, e
+		}
+		commonDir, e := filepath.EvalSymlinks(commonRaw)
 		if e != nil {
 			return nil, e
 		}
@@ -277,26 +281,18 @@ func (s *Service) bind(ctx context.Context, key scopeKey) (*binding, error) {
 		b.Diff = true
 		b.Ignore = true
 		b.Reason = ""
-		for _, arg := range []string{"--absolute-git-dir", "--git-common-dir"} {
-			out, e = git(ctx, root, "rev-parse", "--path-format=absolute", arg)
-			if e != nil {
-				return nil, e
-			}
-			p, e := filepath.EvalSymlinks(strings.TrimRight(string(out), "\r\n"))
-			if e != nil {
-				return nil, e
-			}
-			b.gitDirs = append(b.gitDirs, p)
-		}
-		b.commonDir = b.gitDirs[1]
-		b.commonIdentity, err = os.Stat(b.gitDirs[1])
+		b.gitDirs = []string{absGitDir, commonDir}
+		b.commonDir = commonDir
+		b.commonIdentity, err = os.Stat(commonDir)
 		if err != nil {
 			return nil, err
 		}
-		b.gitIdentity, err = os.Stat(b.gitDirs[0])
+		b.gitIdentity, err = os.Stat(absGitDir)
 		if err != nil {
 			return nil, err
 		}
+	} else if raw, insideErr := git(ctx, cwd, "rev-parse", "--is-inside-git-dir"); insideErr == nil && strings.TrimSpace(string(raw)) == "true" {
+		return nil, problemf(ErrConflict, "Git 管理目录不可作为浏览根")
 	}
 	s.mu.Lock()
 	resolver := s.workspace
@@ -319,15 +315,20 @@ func (s *Service) bind(ctx context.Context, key scopeKey) (*binding, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	reused := false
 	s.mu.Lock()
 	if old := s.roots[key]; old != nil {
 		old.timeUsed = time.Now()
 		b = old
+		reused = true
 	} else {
 		s.roots[key] = b
 	}
 	s.mu.Unlock()
-	return b, s.validate(ctx, b)
+	if reused {
+		return b, s.validate(ctx, b)
+	}
+	return b, nil
 }
 
 // bindArtifacts binds session id's artifacts folder: a plain directory

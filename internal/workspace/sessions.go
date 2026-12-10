@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/rainchan/webmux/internal/session"
 )
@@ -91,17 +92,35 @@ func (s *Service) association(ctx context.Context, cwd string) *Association {
 	if s.gitPath == "" {
 		return nil
 	}
-	common, err := s.common(ctx, cwd)
+	var common, path string
+	out, err := s.git(ctx, cwd, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel")
 	if err != nil {
 		return nil
 	}
-	root, err := s.git(ctx, cwd, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return nil
-	}
-	path, err := canonical(outputLine(root))
-	if err != nil {
-		return nil
+	parts := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
+	if len(parts) == 2 {
+		common, err = canonical(strings.TrimRight(parts[0], "\r"))
+		if err != nil {
+			return nil
+		}
+		path, err = canonical(strings.TrimRight(parts[1], "\r"))
+		if err != nil {
+			return nil
+		}
+	} else {
+		// Paths containing literal newlines split across extra lines; resolve separately.
+		common, err = s.common(ctx, cwd)
+		if err != nil {
+			return nil
+		}
+		root, err := s.git(ctx, cwd, "rev-parse", "--show-toplevel")
+		if err != nil {
+			return nil
+		}
+		path, err = canonical(outputLine(root))
+		if err != nil {
+			return nil
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,11 +192,16 @@ func (s *Service) reassociate(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
+	byCwd := make(map[string]*Association)
 	for _, info := range s.manager.List() {
 		if ctx.Err() != nil {
 			return
 		}
-		association := s.association(ctx, info.Cwd)
+		association, cached := byCwd[info.Cwd]
+		if !cached {
+			association = s.association(ctx, info.Cwd)
+			byCwd[info.Cwd] = association
+		}
 		// If the original checkout disappeared, retain its identity instead of
 		// silently rebinding the record to a newly created checkout at that path.
 		if current := s.Association(info.ID); current != nil && association != nil && *association != *current {

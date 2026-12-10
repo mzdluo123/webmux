@@ -7,6 +7,34 @@ import (
 	"strings"
 )
 
+// revParseWorktreePaths resolves worktree root, common git dir, and absolute git
+// dir in a single git rev-parse invocation, falling back to separate invocations
+// only when a path contains a literal newline.
+func revParseWorktreePaths(ctx context.Context, dir string) (topRaw, commonRaw, gitDirRaw string, err error) {
+	out, e := git(ctx, dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--absolute-git-dir")
+	if e != nil {
+		return "", "", "", e
+	}
+	parts := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
+	if len(parts) == 3 {
+		return strings.TrimRight(parts[0], "\r"), strings.TrimRight(parts[1], "\r"), strings.TrimRight(parts[2], "\r"), nil
+	}
+	top, e := git(ctx, dir, "rev-parse", "--show-toplevel")
+	if e != nil {
+		return "", "", "", e
+	}
+	topRaw = strings.TrimRight(string(top), "\r\n")
+	common, e := git(ctx, topRaw, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if e != nil {
+		return "", "", "", e
+	}
+	absDir, e := git(ctx, topRaw, "rev-parse", "--path-format=absolute", "--absolute-git-dir")
+	if e != nil {
+		return "", "", "", e
+	}
+	return topRaw, strings.TrimRight(string(common), "\r\n"), strings.TrimRight(string(absDir), "\r\n"), nil
+}
+
 func (s *Service) validate(ctx context.Context, b *binding) error {
 	if b.Kind == "repository" || b.Kind == "bare" {
 		if b.commonDir == "" {
@@ -31,19 +59,15 @@ func (s *Service) validate(ctx context.Context, b *binding) error {
 		return problemf(ErrConflict, "浏览根身份已失效")
 	}
 	if b.Diff {
-		top, e := git(ctx, b.Root, "rev-parse", "--show-toplevel")
+		topRaw, commonRaw, gitDirRaw, e := revParseWorktreePaths(ctx, b.Root)
 		if e != nil {
 			return e
 		}
-		actual, e := filepath.EvalSymlinks(strings.TrimSuffix(string(top), "\n"))
+		actual, e := filepath.EvalSymlinks(topRaw)
 		if e != nil || actual != b.Root {
 			return problemf(ErrConflict, "工作树根来源已改变")
 		}
-		common, e := git(ctx, b.Root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-		if e != nil {
-			return e
-		}
-		commonPath, e := filepath.EvalSymlinks(strings.TrimSuffix(string(common), "\n"))
+		commonPath, e := filepath.EvalSymlinks(commonRaw)
 		if e != nil || commonPath != b.gitDirs[1] {
 			return problemf(ErrConflict, "仓库 common directory 已改变")
 		}
@@ -51,11 +75,7 @@ func (s *Service) validate(ctx context.Context, b *binding) error {
 		if e != nil || !os.SameFile(commonInfo, b.commonIdentity) {
 			return problemf(ErrConflict, "仓库 common directory 已替换")
 		}
-		out, e := git(ctx, b.Root, "rev-parse", "--absolute-git-dir")
-		if e != nil {
-			return e
-		}
-		p, e := filepath.EvalSymlinks(strings.TrimSuffix(string(out), "\n"))
+		p, e := filepath.EvalSymlinks(gitDirRaw)
 		if e != nil || p != b.gitDirs[0] {
 			return problemf(ErrConflict, "Git 来源身份已改变")
 		}

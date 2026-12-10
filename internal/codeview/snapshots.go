@@ -1,21 +1,21 @@
 package codeview
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-func lines(text string) []string {
-	if text == "" {
-		return []string{}
+func countLines(data []byte) int {
+	if len(data) == 0 {
+		return 0
 	}
-	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	return bytes.Count(bytes.TrimSuffix(data, []byte{'\n'}), []byte{'\n'}) + 1
 }
 func document(root, p, source, oid string, data []byte) Document {
 	abs := ""
@@ -27,14 +27,14 @@ func document(root, p, source, oid string, data []byte) Document {
 	case len(data) > MaxBytes:
 		d.Kind = "too-large"
 		d.Reason = "超过 2 MiB"
-	case strings.IndexByte(string(data), 0) >= 0:
+	case bytes.IndexByte(data, 0) >= 0:
 		d.Kind = "binary"
 		d.Reason = "二进制内容"
 	case !utf8.Valid(data):
 		d.Kind = "unsupported"
 		d.Reason = "不支持的文本编码"
 	default:
-		d.Lines = len(lines(string(data)))
+		d.Lines = countLines(data)
 		if d.Lines > MaxLines {
 			d.Kind = "too-large"
 			d.Lines = 0

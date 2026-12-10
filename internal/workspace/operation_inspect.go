@@ -370,27 +370,40 @@ func (s *Service) classifyConflictSummaryKind(ctx context.Context, cwd string, i
 }
 
 func (s *Service) classifyBlobKind(ctx context.Context, cwd, oid string) string {
+	kind, _ := s.classifyBlobKindAndEmpty(ctx, cwd, oid)
+	return kind
+}
+
+func (s *Service) classifyBlobKindAndEmpty(ctx context.Context, cwd, oid string) (kind string, empty bool) {
 	sizeOut, err := ReadGit(ctx, cwd, 128, "cat-file", "-s", oid)
 	if err == nil {
-		if sz, pErr := strconv.ParseInt(strings.TrimSpace(string(sizeOut)), 10, 64); pErr == nil && sz > maxHunkFileBytes {
-			return ConflictKindTooLarge
+		if sz, pErr := strconv.ParseInt(strings.TrimSpace(string(sizeOut)), 10, 64); pErr == nil {
+			if sz == 0 {
+				return ConflictKindText, true
+			}
+			if sz > maxHunkFileBytes {
+				return ConflictKindTooLarge, false
+			}
 		}
 	}
 	raw, err := ReadGit(ctx, cwd, maxHunkFileBytes+1, "cat-file", "blob", oid)
 	if err != nil {
 		if errors.Is(err, ErrTooLarge) {
-			return ConflictKindTooLarge
+			return ConflictKindTooLarge, false
 		}
-		return ConflictKindBinary
+		return ConflictKindBinary, false
+	}
+	if len(raw) == 0 {
+		return ConflictKindText, true
 	}
 	if len(raw) > maxHunkFileBytes {
-		return ConflictKindTooLarge
+		return ConflictKindTooLarge, false
 	}
 	if bytes.IndexByte(raw, 0) >= 0 || !utf8.Valid(raw) {
-		return ConflictKindBinary
+		return ConflictKindBinary, false
 	}
 	if bytes.Count(raw, []byte("\n"))+1 > maxHunkFileLines {
-		return ConflictKindTooLarge
+		return ConflictKindTooLarge, false
 	}
-	return ConflictKindText
+	return ConflictKindText, false
 }
