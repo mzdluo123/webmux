@@ -947,35 +947,35 @@
       "count": 1,
       "owner": "git-workbench-state"
     },
-    "internal/worktreefs/write.go|RemoveEntry|golang.org/x/sys/unix.Unlinkat": {
+    "internal/worktreefs/write_unix.go|RemoveEntry|golang.org/x/sys/unix.Unlinkat": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/worktreefs/write.go|RemoveVerified|golang.org/x/sys/unix.Unlinkat": {
+    "internal/worktreefs/write_unix.go|RemoveVerified|golang.org/x/sys/unix.Unlinkat": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/worktreefs/write.go|WriteRegular|golang.org/x/sys/unix.Openat": {
+    "internal/worktreefs/write_unix.go|WriteRegular|golang.org/x/sys/unix.Openat": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/worktreefs/write.go|WriteRegular|golang.org/x/sys/unix.Renameat": {
+    "internal/worktreefs/write_unix.go|WriteRegular|golang.org/x/sys/unix.Renameat": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/worktreefs/write.go|WriteRegular|golang.org/x/sys/unix.Unlinkat": {
+    "internal/worktreefs/write_unix.go|WriteRegular|golang.org/x/sys/unix.Unlinkat": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/worktreefs/write.go|openParentDir|golang.org/x/sys/unix.Open": {
+    "internal/worktreefs/write_unix.go|openParentDir|golang.org/x/sys/unix.Open": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/worktreefs/write.go|openParentDir|golang.org/x/sys/unix.Openat": {
+    "internal/worktreefs/write_unix.go|openParentDir|golang.org/x/sys/unix.Openat": {
       "count": 2,
       "owner": "user-files"
     },
-    "internal/worktreefs/write.go|readExistingDigestAt|golang.org/x/sys/unix.Openat": {
+    "internal/worktreefs/write_unix.go|readExistingDigestAt|golang.org/x/sys/unix.Openat": {
       "count": 1,
       "owner": "read-only-codeview"
     },

@@ -134,7 +134,7 @@
   - 前端领域模型与控制器：[草稿模型](../../../../../web/src/domains/workspace/git-commit-draft-model.ts)、[审阅同步控制器](../../../../../web/src/hooks/workspace/git-review-sync.svelte.ts)、[草稿控制器](../../../../../web/src/hooks/workspace/git-commit-draft.svelte.ts)；
   - 前端组件与测试：[草稿冲突卡片](../../../../../web/src/components/workspace/GitCommitDraftConflictCard.svelte)、[协同模型单测](../../../../../web/test/git-collab.test.ts)、[跨端协同 E2E](../../../../../web/test/e2e/git-workbench-v1-collab.spec.ts)。
 - 合并、变基、遴选、还原协调恢复与三方冲突解决器：
-  - 原子写与分段合并：[工作区原子写入](../../../../../internal/worktreefs/write.go)、[三方分段合并](../../../../../internal/workspace/conflict_merge3.go)；
+  - 原子写与分段合并：[工作区原子写入（Unix）](../../../../../internal/worktreefs/write_unix.go)、[工作区原子写入（Windows）](../../../../../internal/worktreefs/write_windows.go)、[三方分段合并](../../../../../internal/workspace/conflict_merge3.go)；
   - 冲突探查与解决：[冲突探查](../../../../../internal/workspace/conflict_inspect.go)、[冲突保存与解决](../../../../../internal/workspace/conflict_resolve.go)；
   - 服务端分叉预览：[进行中状态探查](../../../../../internal/workspace/operation_inspect.go)、[分叉预览](../../../../../internal/workspace/divergence_preview.go)；
   - 服务端执行恢复：[分叉执行](../../../../../internal/workspace/divergence_execute.go)、[继续与中止恢复](../../../../../internal/workspace/operation_recovery.go)；
@@ -161,7 +161,8 @@
   - 前端远程与溯源组件：[远程管理区](../../../../../web/src/components/workspace/GitRemotesSection.svelte)、[单文件历史与 Blame 弹窗](../../../../../web/src/components/workspace/GitFileInspectorDialog.svelte)、[逐行 Blame 视图](../../../../../web/src/components/workspace/GitBlameView.svelte)；
   - 前端测试：[贮藏与 V2 模型单测](../../../../../web/test/git-stash-and-v2.test.ts)、[浏览器组件测试](../../../../../web/test/browser/GitWorkbenchStashBlame.test.ts)、[全流程 E2E](../../../../../web/test/e2e/git-workbench-stash-blame.spec.ts)。
 - 任意逐行（Sub-hunk）暂存、受控丢弃更改与三阶段 Smart Checkout：
-  - 服务端逐行合成：[逐行补丁合成](../../../../../internal/workspace/hunk_lines.go)、[真实索引写入](../../../../../internal/workspace/staging_write.go)、[工作区受控文件替换](../../../../../internal/worktreefs/write.go)；
+  - 服务端逐行合成：[逐行补丁合成](../../../../../internal/workspace/hunk_lines.go)、[真实索引写入](../../../../../internal/workspace/staging_write.go)；
+  - 工作区受控文件替换：[Unix 实现](../../../../../internal/worktreefs/write_unix.go)、[Windows 实现](../../../../../internal/worktreefs/write_windows.go)；
   - 服务端丢弃更改：[丢弃类型](../../../../../internal/workspace/discard_types.go)、[丢弃预览](../../../../../internal/workspace/discard_preview.go)、[丢弃执行与恢复快照](../../../../../internal/workspace/discard_execute.go)；
   - 服务端 Smart Checkout 预览与类型：[类型定义](../../../../../internal/workspace/smart_checkout_types.go)、[预览](../../../../../internal/workspace/smart_checkout_preview.go)；
   - 服务端 Smart Checkout 执行与对账：[三阶段执行](../../../../../internal/workspace/smart_checkout_execute.go)、[V3 账本对账](../../../../../internal/workspace/operations_v3.go)；

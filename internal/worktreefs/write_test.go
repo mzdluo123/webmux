@@ -53,3 +53,17 @@ func TestWriteRegularAndRemoveEntry(t *testing.T) {
 		t.Fatalf("RemoveEntry repeat: %v", err)
 	}
 }
+
+func TestWindowsForbiddenSegmentRules(t *testing.T) {
+	t.Parallel()
+	for _, bad := range []string{".git", ".GIT", ".git.", ".git ", ".git..", "GIT~1", "git~1", "GiT~42", "file.", "file "} {
+		if !isWindowsForbiddenSegment(bad) {
+			t.Errorf("expected %q to be rejected on Windows", bad)
+		}
+	}
+	for _, ok := range []string{"git", "git~", "git~abc", "readme.md", "file~1", ".gitignore"} {
+		if isWindowsForbiddenSegment(ok) {
+			t.Errorf("expected %q to be allowed on Windows", ok)
+		}
+	}
+}

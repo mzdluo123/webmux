@@ -1,6 +1,5 @@
-// Package worktreefs performs descriptor-relative regular file writes and
-// removals inside a verified Git worktree directory without following symlinks
-// or entering Git control directories.
+//go:build !windows
+
 package worktreefs
 
 import (
@@ -10,37 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
-	"strings"
 
 	"golang.org/x/sys/unix"
 )
-
-var (
-	// ErrInvalid marks a malformed or forbidden worktree-relative path.
-	ErrInvalid = errors.New("invalid worktree file path")
-	// ErrSymlink marks a symlink or nested Git boundary encountered along the path.
-	ErrSymlink = errors.New("worktree path traverses symlink or git boundary")
-	// ErrStale marks an unexpected on-disk file state compared to the caller's snapshot.
-	ErrStale = errors.New("worktree file changed on disk")
-)
-
-func cleanSegments(relPath string) ([]string, string, error) {
-	if relPath == "" || strings.ContainsRune(relPath, 0) || strings.HasPrefix(relPath, "/") {
-		return nil, "", fmt.Errorf("%w: empty or absolute path", ErrInvalid)
-	}
-	cleaned := path.Clean(relPath)
-	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || cleaned != relPath {
-		return nil, "", fmt.Errorf("%w: non-canonical path", ErrInvalid)
-	}
-	segs := strings.Split(cleaned, "/")
-	for _, seg := range segs {
-		if seg == "" || seg == "." || seg == ".." || strings.EqualFold(seg, ".git") {
-			return nil, "", fmt.Errorf("%w: forbidden segment", ErrInvalid)
-		}
-	}
-	return segs[:len(segs)-1], segs[len(segs)-1], nil
-}
 
 func openParentDir(rootPath string, dirs []string, createMissing bool) (int, error) {
 	fd, err := unix.Open(rootPath, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
