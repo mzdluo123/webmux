@@ -281,7 +281,7 @@ func TestWSLServiceCloseRaceAndTargetSwapOutsideLock(t *testing.T) {
 
 	currentDone := make(chan string, 1)
 	go func() {
-		currentDone <- ts.Current().Target.Distro
+		currentDone <- ts.CurrentWSL().Target.Distro
 	}()
 	select {
 	case got := <-currentDone:

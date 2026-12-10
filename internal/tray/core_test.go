@@ -393,20 +393,20 @@ func TestTargetServiceRetargets(t *testing.T) {
 	next.Distro = "Debian"
 	// While an instance runs in Ubuntu, its stop must still reach Ubuntu.
 	svc.Retarget(next, false)
-	if svc.Current().Target.Distro != "Ubuntu" {
+	if svc.CurrentWSL().Target.Distro != "Ubuntu" {
 		t.Fatal("deferred retarget applied early")
 	}
-	if _, err := svc.Check(context.Background()); err != nil || svc.Current().Target.Distro != "Debian" {
-		t.Fatalf("next start still targets %s (%v)", svc.Current().Target.Distro, err)
+	if _, err := svc.Check(context.Background()); err != nil || svc.CurrentWSL().Target.Distro != "Debian" {
+		t.Fatalf("next start still targets %s (%v)", svc.CurrentWSL().Target.Distro, err)
 	}
 	logs := next
 	logs.LogFile = "~/other.log"
 	svc.Retarget(logs, false)
-	if !svc.Settle() || svc.Current().LogFile != "~/other.log" || svc.Settle() {
+	if !svc.Settle() || svc.CurrentWSL().LogFile != "~/other.log" || svc.Settle() {
 		t.Fatal("pending path change not settled exactly once")
 	}
 	svc.Retarget(first, true)
-	if svc.Current().Target.Distro != "Ubuntu" {
+	if svc.CurrentWSL().Target.Distro != "Ubuntu" {
 		t.Fatal("immediate retarget ignored")
 	}
 }

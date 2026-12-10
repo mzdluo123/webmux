@@ -316,6 +316,9 @@ func (s *Supervisor) onInstall(ctx context.Context, ls *loopState, ev installEve
 // settles.
 func (s *Supervisor) maybeUpgrade(ctx context.Context, ls *loopState) {
 	ls.UpgradeError = ""
+	if ms, ok := s.service.(interface{ IsNative() bool }); ok && ms.IsNative() {
+		return
+	}
 	if !s.autoUpgrade || !ls.Settings.AutoUpdate || !ls.Upgradable() || ls.Installing {
 		return
 	}

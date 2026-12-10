@@ -118,7 +118,17 @@ func (t Target) Install(src string) Invocation {
 
 // Serve starts the tray-managed server, recorded as launched by the tray.
 func (t Target) Serve(logFile string, environ []string) Invocation {
-	inv := t.Command("serve", "--log-file", logFile)
+	return t.ServeListen(logFile, "", environ)
+}
+
+// ServeListen starts the tray-managed server with an optional --listen
+// override (used by the dual-backend companion to avoid loopback port clash).
+func (t Target) ServeListen(logFile, listen string, environ []string) Invocation {
+	args := []string{"serve", "--log-file", logFile}
+	if listen != "" {
+		args = append(args, "--listen", listen)
+	}
+	inv := t.Command(args...)
 	inv.Env = []string{"WEBMUX_LAUNCHER=windows-tray", "WSLENV=" + MergeWSLENV(lookupEnv(environ, "WSLENV"), "WEBMUX_LAUNCHER")}
 	return inv
 }

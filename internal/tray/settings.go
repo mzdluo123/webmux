@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,8 +29,43 @@ const (
 	ModeSystemd Mode = "systemd"
 )
 
+// Backend selects which WebMux server the tray manages as its primary entry.
+type Backend string
+
+const (
+	BackendAuto    Backend = "auto"
+	BackendWindows Backend = "windows"
+	BackendWSL     Backend = "wsl"
+)
+
+// WSLHostMode controls whether a Windows-native primary tray also discovers
+// and aggregates a WSL WebMux instance under [[hosts]].
+type WSLHostMode string
+
+const (
+	WSLHostAuto WSLHostMode = "auto"
+	WSLHostOn   WSLHostMode = "on"
+	WSLHostOff  WSLHostMode = "off"
+)
+
 // Settings never holds the WebMux token.
 type Settings struct {
+	// Backend selects "auto" (Windows native when webmux.exe is available,
+	// else WSL), "windows" (Windows native only), or "wsl" (legacy WSL primary).
+	Backend Backend `json:"backend,omitempty"`
+	// NativeWebmux is the Windows native webmux.exe path; empty defaults to
+	// webmux.exe alongside webmux-tray.exe.
+	NativeWebmux string `json:"nativeWebmux,omitempty"`
+	// NativeConfig is the Windows native config.toml path; empty uses default.
+	NativeConfig string `json:"nativeConfig,omitempty"`
+	// NativeLogFile is the Windows native server log path; empty uses default.
+	NativeLogFile string `json:"nativeLogFile,omitempty"`
+	// WSLHost controls optional WSL companion management and automatic
+	// [[hosts]] syncing when Backend resolves to Windows native.
+	WSLHost WSLHostMode `json:"wslHost,omitempty"`
+	// WSLHostListen overrides the companion WSL loopback listen address
+	// (default 127.0.0.1:7682 when the default WSL port would collide).
+	WSLHostListen string `json:"wslHostListen,omitempty"`
 	// Distro is the target WSL distribution; empty means the default one.
 	Distro string `json:"distro"`
 	Mode   Mode   `json:"mode"`
@@ -82,8 +118,36 @@ func (s Settings) Channel() (ch update.Channel, warn error) {
 	return update.ChannelStable, fmt.Errorf("updateChannel %q is not stable or dev; using stable", s.UpdateChannel)
 }
 
+// ResolveBackend resolves "auto" (or empty) to Windows native when a native
+// webmux.exe binary is available, otherwise falling back to WSL.
+func (s Settings) ResolveBackend(hasNative bool) Backend {
+	switch s.Backend {
+	case BackendWindows:
+		return BackendWindows
+	case BackendWSL:
+		return BackendWSL
+	default:
+		if hasNative {
+			return BackendWindows
+		}
+		return BackendWSL
+	}
+}
+
+// EffectiveWSLHost returns the normalized WSL companion policy.
+func (s Settings) EffectiveWSLHost() WSLHostMode {
+	switch s.WSLHost {
+	case WSLHostOn, WSLHostOff, WSLHostAuto:
+		return s.WSLHost
+	default:
+		return WSLHostAuto
+	}
+}
+
 func DefaultSettings() Settings {
 	return Settings{
+		Backend:       BackendAuto,
+		WSLHost:       WSLHostAuto,
 		Mode:          ModeAuto,
 		Webmux:        "~/.local/bin/webmux",
 		LogFile:       "~/.local/state/webmux/webmux.log",
@@ -123,8 +187,18 @@ func RecordVersion(s Settings, version string) (next Settings, updated string, f
 	return s, updated, failed, changed
 }
 
-// Validate checks values the tray passes to WSL as argv elements.
+// Validate checks values the tray passes to WSL or Windows native as argv elements.
 func (s Settings) Validate() error {
+	switch s.Backend {
+	case "", BackendAuto, BackendWindows, BackendWSL:
+	default:
+		return fmt.Errorf("backend must be auto, windows or wsl, not %q", s.Backend)
+	}
+	switch s.WSLHost {
+	case "", WSLHostAuto, WSLHostOn, WSLHostOff:
+	default:
+		return fmt.Errorf("wslHost must be auto, on or off, not %q", s.WSLHost)
+	}
 	switch s.Mode {
 	case ModeAuto, ModeTray, ModeSystemd:
 	default:
@@ -133,14 +207,38 @@ func (s Settings) Validate() error {
 	if strings.TrimSpace(s.Webmux) == "" {
 		return errors.New("webmux must name the executable inside WSL")
 	}
-	for name, value := range map[string]string{"distro": s.Distro, "webmux": s.Webmux, "config": s.Config, "logFile": s.LogFile} {
+	for name, value := range map[string]string{
+		"distro": s.Distro, "webmux": s.Webmux, "config": s.Config, "logFile": s.LogFile,
+		"nativeWebmux": s.NativeWebmux, "nativeConfig": s.NativeConfig, "nativeLogFile": s.NativeLogFile,
+		"wslHostListen": s.WSLHostListen,
+	} {
 		if strings.ContainsRune(value, 0) {
 			return fmt.Errorf("%s contains a NUL byte", name)
+		}
+	}
+	if s.WSLHostListen != "" {
+		host, port, err := net.SplitHostPort(strings.TrimSpace(s.WSLHostListen))
+		portNum, portErr := strconv.Atoi(port)
+		if err != nil || portErr != nil || portNum < 1 || portNum > 65535 {
+			return fmt.Errorf("wslHostListen %q must be loopback host:port", s.WSLHostListen)
+		}
+		ip := net.ParseIP(host)
+		if !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
+			return fmt.Errorf("wslHostListen %q must bind a loopback address", s.WSLHostListen)
 		}
 	}
 	for name, value := range map[string]string{"config": s.Config, "logFile": s.LogFile} {
 		if value != "" && !strings.HasPrefix(value, "/") && !strings.HasPrefix(value, "~/") {
 			return fmt.Errorf("%s must be an absolute WSL path or start with ~/", name)
+		}
+	}
+	for name, value := range map[string]string{
+		"nativeWebmux":  s.NativeWebmux,
+		"nativeConfig":  s.NativeConfig,
+		"nativeLogFile": s.NativeLogFile,
+	} {
+		if value != "" && !isAbsoluteNativePath(value) {
+			return fmt.Errorf("%s must be an absolute path or start with ~/", name)
 		}
 	}
 	if s.LogFile == "" {
@@ -153,6 +251,16 @@ func (s Settings) Validate() error {
 		}
 	}
 	return nil
+}
+
+func isAbsoluteNativePath(p string) bool {
+	if filepath.IsAbs(p) || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) || strings.HasPrefix(p, `\\`) {
+		return true
+	}
+	if len(p) >= 3 && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+		return true
+	}
+	return false
 }
 
 // LoadSettings returns defaults for a missing file. For an unreadable,
