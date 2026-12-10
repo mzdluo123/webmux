@@ -4,10 +4,12 @@
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import { Label } from "$lib/components/ui/label";
+  import { Separator } from "$lib/components/ui/separator";
   import { Switch } from "$lib/components/ui/switch";
   import * as Card from "$lib/components/ui/card";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
+  import AttentionSoundSettings from "./AttentionSoundSettings.svelte";
   import { APIError } from "../../platform/api";
   import {
     attentionToasts,
@@ -157,6 +159,12 @@
         {m.s2_push_toast_help()}
       </p>
     </div>
+
+    <Separator />
+
+    <AttentionSoundSettings />
+
+    <Separator />
 
     {#if loadError}
       <InlineNotice tone="danger"
