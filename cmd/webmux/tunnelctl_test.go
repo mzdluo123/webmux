@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -137,7 +136,8 @@ func (r *tunnelRun) pids(t *testing.T) []int {
 }
 
 func processGone(pid int) bool {
-	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+	_, err := runtime.ProcessIdentity(pid)
+	return errors.Is(err, runtime.ErrNoProcess)
 }
 
 func TestRuntimeTunnelStartStop(t *testing.T) {

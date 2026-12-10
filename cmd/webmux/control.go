@@ -7,8 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os/signal"
-	"syscall"
 
 	"github.com/rainchan/webmux/internal/clicmd"
 	"github.com/rainchan/webmux/internal/client"
@@ -126,7 +124,7 @@ func stopMessage(r contract.StopV1) string {
 // bridgeCommand copies bytes between stdio and one local API connection.
 // Nothing reaches stdout unless the connection succeeds.
 func bridgeCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	signal.Ignore(syscall.SIGPIPE)
+	ignoreBrokenPipe()
 	flags, path := clientFlags("bridge", stderr)
 	target, ok := parseClient(flags, path, args)
 	if !ok {

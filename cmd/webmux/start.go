@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/rainchan/webmux/internal/clicmd"
@@ -94,7 +93,7 @@ func launchDaemon(run serverRun, args []string, logPath string) (runtime.Record,
 	cmd.Env = daemonEnv(os.Environ())
 	// Keep the launcher's working directory: relative --config and relative
 	// TOML paths must resolve exactly as they did in this process.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = daemonAttr()
 	// A nil writer would discard the errors `serve` reports before it opens
 	// its log file. Capture the inherited stderr until redirectOutput replaces
 	// it, then report those bytes if the child fails to start.
@@ -185,21 +184,6 @@ func waitForDaemon(cmd *exec.Cmd, runDir, logPath string) (runtime.Record, error
 			return runtime.Record{}, fmt.Errorf("server did not start within %s; see %s", startTimeout, logPath)
 		}
 	}
-}
-
-func terminateDaemon(cmd *exec.Cmd, exited <-chan struct{}) {
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-	timer := time.NewTimer(startStopGrace)
-	defer timer.Stop()
-	select {
-	case <-exited:
-		return
-	case <-timer.C:
-	}
-	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil {
-		_ = cmd.Process.Kill()
-	}
-	<-exited
 }
 
 // logSnapshot detects whether this start produced log output, so a failure

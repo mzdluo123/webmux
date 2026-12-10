@@ -14,10 +14,8 @@ func redirectOutput(path string) error {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	for _, fd := range []int{1, 2} {
-		if err := dupTo(int(f.Fd()), fd); err != nil {
-			return err
-		}
+	if err := redirectStdIO(f); err != nil {
+		return err
 	}
 	// Rebuild the default handler on the redirected stderr.
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))

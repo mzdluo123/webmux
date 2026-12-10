@@ -1,6 +1,9 @@
 package agentprofile
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"runtime"
+)
 
 // Startup-file shells WebMux can wrap. Other shells are not wrapped.
 const (
@@ -16,8 +19,12 @@ func SupportedStartupShell(shell string) bool {
 
 // DefaultShell maps the service's $SHELL path to the startup-file shell used
 // for new presets and the editor: "bash", "zsh", or "" for a shell WebMux does
-// not wrap. An unset path keeps the historical Bash default.
+// not wrap. On Unix an unset path keeps the historical Bash default; on
+// Windows presets execute programs directly without a POSIX shell wrapper.
 func DefaultShell(path string) string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
 	if path == "" {
 		return ShellBash
 	}

@@ -387,6 +387,10 @@
       "count": 1,
       "owner": "runtime"
     },
+    "cmd/webmux/dup_windows.go|redirectStdIO|os.NewFile": {
+      "count": 2,
+      "owner": "fresh-log"
+    },
     "cmd/webmux/freshfile.go|createFresh|os.OpenFile": {
       "count": 1,
       "owner": "fresh-log"
