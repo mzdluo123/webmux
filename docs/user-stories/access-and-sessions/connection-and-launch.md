@@ -139,6 +139,7 @@
 - **US-A12 同源多主机聚合与前端主机切换**：作为在同一台机器同时运行多套 WebMux 实例（例如 Windows 原生与 WSL）的使用者，我希望通过主实例的单一入口地址与统一认证查看并切换各个本地主机，并在同一条公网入口下使用远端主机的终端、聊天、工作区、端口转发和后台推送。
   验收要点：
   - 主实例配置 `[[hosts]]`（`id`、`name`、`url`、`token`、`platform`）时，仅允许指向本机回环地址（`127.0.0.1`、`::1`、`localhost`）以防 SSRF，`id` 校验同前端命名空间规则并保留 `local` 给主实例；
+  - `webmux config host set|remove` 支持以 `--token-stdin` 经标准输入安全写入或移除 `[[hosts]]` 条目（避免下游凭据出现在命令行参数中），保留其余配置与用户自定义主机并在发布前完成完整配置校验；
   - 诊断配置与 `GET /api/hosts` 仅暴露安全元数据，不泄露下游 `token` 或内部监听地址；
   - 入口层暴露 `GET /api/hosts` 只读目录与 `GET /ws/hosts` 轻量汇总流，实时同步本机与各远端主机的在线状态、活跃会话数、待关注计数与已启用功能能力摘要；未配置额外主机时隐藏主机切换器并维持根路径 `/`；
   - 远端主机的 `/hosts/<hostId>/api/*` 与 `/hosts/<hostId>/ws/*` 由主实例经 TCP 反向代理至下游回环监听，复用主入口认证（主 Token / Passkey / Official Relay）与 Origin 校验；
@@ -152,7 +153,7 @@
 
 依据：
 
-- [主机配置校验](../../../internal/config/hosts.go)、[多主机聚合与转发](../../../internal/hostproxy/aggregator.go)、[远端反向代理](../../../internal/hostproxy/proxy.go)、[远端端口转发网关](../../../internal/hostproxy/forward.go)
+- [主机配置校验](../../../internal/config/hosts.go)、[主机配置 CLI](../../../cmd/webmux/config_host.go)、[多主机聚合与转发](../../../internal/hostproxy/aggregator.go)、[远端反向代理](../../../internal/hostproxy/proxy.go)、[远端端口转发网关](../../../internal/hostproxy/forward.go)
 - [多主机前端状态](../../../web/src/hooks/shared/hosts.svelte.ts)、[主机切换器](../../../web/src/components/shell/HostSwitcher.svelte)、[主机路由前缀](../../../web/src/platform/host-path.ts)、[推送 Service Worker](../../../web/public/sw.js)
 
 - [Passkey 认证服务](../../../internal/auth/service.go)、[WebAuthn 校验](../../../internal/auth/webauthn.go)、[认证接口](../../../internal/api/auth.go)、[认证 CLI](../../../cmd/webmux/authcmd.go)
