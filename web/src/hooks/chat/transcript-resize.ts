@@ -20,11 +20,18 @@ type TranscriptResize = {
 export function observeTranscriptResize(options: TranscriptResize) {
   let frame = 0;
   let holdFrame = 0;
+  let manualUntil = 0;
   let followEnd = untrack(options.following);
   let scrollOwner = untrack(options.scrollRoot);
   const manualEvents = ["wheel", "touchmove", "pointerdown", "keydown"];
+  const manualActive = () => performance.now() < manualUntil;
   const interrupt = (event?: Event) => {
-    if (event) options.onManualScroll();
+    if (event) {
+      options.onManualScroll();
+      // Keep concurrent ResizeObserver ticks from re-arming followEnd while a
+      // smooth wheel or touch gesture is still scrolling away from the bottom.
+      manualUntil = performance.now() + 300;
+    }
     followEnd = false;
     cancelAnimationFrame(frame);
   };
@@ -52,7 +59,7 @@ export function observeTranscriptResize(options: TranscriptResize) {
     } else {
       followEnd ||= options.following();
     }
-    if (holdFrame) followEnd = false;
+    if (holdFrame || manualActive()) followEnd = false;
     const top = target?.scrollTop ?? 0;
     const scrollHeight = target?.scrollHeight;
     const clientHeight = target?.clientHeight;
@@ -67,6 +74,7 @@ export function observeTranscriptResize(options: TranscriptResize) {
       if (
         followEnd &&
         !holdFrame &&
+        !manualActive() &&
         !movedUp &&
         !options.jumping() &&
         target === options.scrollRoot()

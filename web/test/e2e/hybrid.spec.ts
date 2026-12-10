@@ -864,9 +864,24 @@ test.describe("hybrid sessions with the fake agent", () => {
         () => getComputedStyle(document.documentElement).overflow,
       ),
     ).not.toBe("hidden");
+    // Wait for the blur-to-document-scroll handoff and compositor frame commit
+    // so upward wheel input hits the scrollable document layer at the bottom.
+    await expect
+      .poll(() => page.evaluate(() => Math.round(window.scrollY)))
+      .toBeGreaterThan(0);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    const beforeWheel = await page.evaluate(() => Math.round(window.scrollY));
     // Leave automatic following with reader input before resizing the viewport.
     await page.mouse.move(160, 240);
     await page.mouse.wheel(0, -240);
+    await expect
+      .poll(() => page.evaluate(() => Math.round(window.scrollY)))
+      .toBeLessThan(beforeWheel);
     await expect(page.getByRole("button", { name: "回到最新" })).toBeVisible();
     const readingOffset = await page.evaluate(() => window.scrollY);
     expect(readingOffset).toBeGreaterThan(0);
