@@ -18,6 +18,7 @@ export const deviceScopedKeys: ReadonlySet<string> = new Set([
   "codePanelSize",
   "wsCompression",
   "toastNotifications",
+  "attentionSound",
   "fontSize",
   "codeFontSize",
   "keyboardSizeHold",
