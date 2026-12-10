@@ -368,7 +368,9 @@ func (s *Service) readBinaryVersion(parent context.Context, env []string, binary
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, binary, "--version")
-	configureCommand(cmd)
+	if err := configureVersionCommand(cmd, binary, env); err != nil {
+		return "", false, false
+	}
 	cmd.Stdin = nil
 	cmd.Env = env
 	buf := &limitedBuffer{limit: versionOutputLimit}
@@ -382,60 +384,6 @@ func (s *Service) readBinaryVersion(parent context.Context, env []string, binary
 		return "", ctx.Err() == context.DeadlineExceeded, false
 	}
 	return agentprofile.ExtractVersion(buf.String()), false, false
-}
-
-func lookPathInEnv(file string, env []string) string {
-	if strings.ContainsRune(file, filepath.Separator) {
-		if filepath.IsAbs(file) && isExecutableFile(file) {
-			return file
-		}
-		return ""
-	}
-	pathVal := envLookup(env, "PATH")
-	for _, dir := range filepath.SplitList(pathVal) {
-		if dir == "" || !filepath.IsAbs(dir) {
-			continue
-		}
-		candidate := filepath.Join(dir, file)
-		if isExecutableFile(candidate) {
-			return candidate
-		}
-	}
-	return ""
-}
-
-func envLookup(env []string, key string) string {
-	val := ""
-	for _, kv := range env {
-		if k, v, ok := strings.Cut(kv, "="); ok && k == key {
-			val = v
-		}
-	}
-	return val
-}
-
-func setEnvVar(env []string, key, value string) []string {
-	out := make([]string, 0, len(env)+1)
-	replaced := false
-	for _, kv := range env {
-		if k, _, ok := strings.Cut(kv, "="); ok && k == key {
-			if !replaced {
-				out = append(out, key+"="+value)
-				replaced = true
-			}
-			continue
-		}
-		out = append(out, kv)
-	}
-	if !replaced {
-		out = append(out, key+"="+value)
-	}
-	return out
-}
-
-func isExecutableFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
 type limitedBuffer struct {

@@ -18,3 +18,8 @@ func configureCommand(cmd *exec.Cmd) {
 	}
 	cmd.WaitDelay = 200 * time.Millisecond
 }
+
+func configureVersionCommand(cmd *exec.Cmd, _ string, _ []string) error {
+	configureCommand(cmd)
+	return nil
+}
