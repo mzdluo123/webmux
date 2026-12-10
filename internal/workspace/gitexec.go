@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/rainchan/webmux/internal/perf"
@@ -45,14 +44,8 @@ func runGitProcess(ctx context.Context, p gitProcess) gitExit {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, p.path, p.args...)
 	cmd.Env = append(os.Environ(), p.env...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
-		return err
-	}
+	cmd.SysProcAttr = gitProcAttr()
+	cmd.Cancel = func() error { return killGitProcessGroup(cmd) }
 	cmd.Stdin = p.stdin
 	cmd.WaitDelay = time.Second
 	stderr := &boundedOutput{limit: p.stderrLimit, cancel: cancel}
@@ -61,7 +54,7 @@ func runGitProcess(ctx context.Context, p gitProcess) gitExit {
 	err := session.RunCommand(cmd)
 	perf.RecordGit(ctx, gitPerfOp(p.args), time.Since(started), err != nil)
 	if cmd.Process != nil && (ctx.Err() != nil || errors.Is(err, exec.ErrWaitDelay)) {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = killGitProcessGroup(cmd)
 	}
 	return gitExit{err: err, ctxErr: ctx.Err(), stderr: stderr.String(), stderrExceeded: stderr.exceeded}
 }

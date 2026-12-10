@@ -2,16 +2,17 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
+	"github.com/rainchan/webmux/internal/runtime"
 	"github.com/rainchan/webmux/internal/session"
 	"github.com/rainchan/webmux/internal/sessioncreate"
 )
@@ -210,7 +211,7 @@ func TestForceRemovalRequiresExplicitAuthorizationAndWaitsForPTYCleanup(t *testi
 	if item.Info().Status != session.StatusExited || !strings.Contains(string(item.Buffer()), "FINAL_DRAIN") {
 		t.Fatalf("PTY final output not drained: %q %+v", item.Buffer(), item.Info())
 	}
-	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+	if _, err := runtime.ProcessIdentity(pid); !errors.Is(err, runtime.ErrNoProcess) {
 		t.Fatalf("child process survived deletion: pid=%d err=%v", pid, err)
 	}
 	if _, err := m.Get(item.Info().ID); err != nil {
