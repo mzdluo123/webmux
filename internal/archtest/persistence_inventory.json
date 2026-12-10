@@ -619,7 +619,15 @@
       "count": 1,
       "owner": "service-definition"
     },
-    "internal/session/input_write.go|pollablePTY|os.NewFile": {
+    "internal/session/conpty_pipe_windows.go|createConPTYInputPipe|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "pty-descriptor"
+    },
+    "internal/session/pty_unix.go|pollablePTY|os.NewFile": {
+      "count": 1,
+      "owner": "pty-descriptor"
+    },
+    "internal/session/pty_windows.go|startRunTerminal|os.NewFile": {
       "count": 1,
       "owner": "pty-descriptor"
     },

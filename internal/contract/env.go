@@ -1,6 +1,9 @@
 package contract
 
-import "strings"
+import (
+	"runtime"
+	"strings"
+)
 
 // SessionIDEnv marks every session process; cleanup depends on it, so a
 // request cannot set it.
@@ -17,8 +20,12 @@ const (
 
 // ReservedEnv reports whether a create request or launch config may not set
 // name: the server sets these for every session and clients depend on them.
+// Matching is case-insensitive so Windows environments cannot shadow reserved
+// server markers with mixed-case variants.
 func ReservedEnv(name string) bool {
-	return name == SessionIDEnv || name == SocketEnv || name == BinEnv
+	return strings.EqualFold(name, SessionIDEnv) ||
+		strings.EqualFold(name, SocketEnv) ||
+		strings.EqualFold(name, BinEnv)
 }
 
 // Identity variables of the terminal or multiplexer that started a process,
@@ -42,6 +49,9 @@ var serverOwnedEnvPrefixes = []string{"WARP_", "ZELLIJ", "KITTY_", "ITERM_", "WE
 // so the session keeps the WebMux terminal identity; an explicit request
 // variable may still override them (except SessionIDEnv).
 func ServerOwnedEnv(name string) bool {
+	if runtime.GOOS == "windows" {
+		name = strings.ToUpper(name)
+	}
 	if serverOwnedEnvNames[name] {
 		return true
 	}

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -135,7 +134,7 @@ func startSidecar(cwd, path string, argv, env []string, protocolOnFD3 bool) (*Si
 	// A new session is also a new process group, and its ID lets process
 	// cleanup follow descendants without the shared session marker, which
 	// would also match the shell's PTY run.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = sidecarAttr()
 	if err = startChild(cmd); err != nil {
 		closeAll()
 		return nil, err

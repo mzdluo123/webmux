@@ -8,10 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
-	"syscall"
 	"time"
-
-	"github.com/creack/pty"
 )
 
 // run is one PTY process of a session: its output ring, generation, input
@@ -20,7 +17,7 @@ import (
 // one ended.
 type run struct {
 	cmd      *exec.Cmd
-	terminal *os.File
+	terminal ptyHandle
 	ring     *RingBuffer
 	// inputGate serializes PTY input; replyWake wakes the reply loop.
 	inputGate chan struct{}
@@ -51,29 +48,20 @@ func launchRun(id, cwd string, argv []string, cols, rows uint16, options startOp
 	if err != nil {
 		return nil, "", err
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = cwd
-	cmd.Env = sessionEnvWithVersion(os.Environ(), id, options.agentProtocol, options.env, options.terminalVersion, options.serverEnv)
-	f, err := startPTY(cmd, &pty.Winsize{Rows: rows, Cols: cols})
+	env := sessionEnvWithVersion(os.Environ(), id, options.agentProtocol, options.env, options.terminalVersion, options.serverEnv)
+	cmd, term, err := startRunTerminal(id, cwd, argv, env, cols, rows)
 	if err != nil {
 		return nil, "", err
 	}
-	pollable, err := pollablePTY(f)
-	if err != nil {
-		_ = f.Close()
-		abortRun(cmd, id)
-		return nil, "", err
-	}
-	f = pollable
 	var raw [8]byte
 	if _, err = rand.Read(raw[:]); err != nil {
-		_ = f.Close()
-		abortRun(cmd, id)
+		_ = term.Close()
+		abortRunTerminal(cmd, term, id)
 		return nil, "", err
 	}
 	r := &run{
 		cmd:         cmd,
-		terminal:    f,
+		terminal:    term,
 		ring:        ring,
 		inputGate:   make(chan struct{}, 1),
 		replyWake:   make(chan struct{}, 1),
@@ -85,13 +73,6 @@ func launchRun(id, cwd string, argv []string, cols, rows uint16, options startOp
 	r.lifetime, r.endLifetime = context.WithCancel(context.Background())
 	r.inputGate <- struct{}{}
 	return r, hex.EncodeToString(raw[:]), nil
-}
-
-func abortRun(cmd *exec.Cmd, id string) {
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	_ = cmd.Wait()
-	releaseLeader(cmd.Process.Pid)
-	cleanupProcesses(cmd.Process.Pid, id)
 }
 
 // installRunLocked makes r the current run. Run-scoped terminal state starts
@@ -114,10 +95,10 @@ func (s *Session) startRun(r *run) {
 // session in the background; cleanupDone closes when that finishes.
 func (r *run) close(id string) {
 	r.closeOnce.Do(func() {
-		_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGHUP)
+		r.hangup(id)
 		go func() {
 			defer close(r.cleanupDone)
-			cleanupProcesses(r.cmd.Process.Pid, id)
+			r.cleanup(id)
 		}()
 	})
 }
@@ -162,27 +143,8 @@ func (s *Session) read(r *run) {
 	}
 }
 
-func exitCode(cmd *exec.Cmd, err error) int {
-	if err == nil {
-		return 0
-	}
-	if cmd.ProcessState == nil {
-		// Wait failed without a status (e.g. ECHILD).
-		return -1
-	}
-	code := cmd.ProcessState.ExitCode()
-	if code < 0 {
-		if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok {
-			code = 128 + int(status.Signal())
-		}
-	}
-	return code
-}
-
 func (s *Session) wait(r *run) {
-	err := r.cmd.Wait()
-	releaseLeader(r.cmd.Process.Pid)
-	code := exitCode(r.cmd, err)
+	code := r.waitProcess()
 	// Drain final PTY bytes before publishing exit.
 	r.close(s.info.ID)
 	<-r.cleanupDone

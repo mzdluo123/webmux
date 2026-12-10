@@ -255,3 +255,14 @@ func TestPendingSubmissionForgetsDisconnectedWatchers(t *testing.T) {
 		t.Fatalf("watchers of disconnected clients: %v", record.watchers)
 	}
 }
+
+func waitForOutput(t *testing.T, s *Session, text string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !strings.Contains(string(s.Buffer()), text) {
+		if time.Now().After(deadline) {
+			t.Fatalf("output %q never appeared: %q", text, s.Buffer())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

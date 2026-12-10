@@ -1,3 +1,5 @@
+//go:build !windows
+
 package session
 
 import (
@@ -127,5 +129,31 @@ func TestSubmitUsesSessionDelay(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestCancelledInputKeepsAttention(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+	defer func() { _ = writer.Close() }()
+	s := attentionSession()
+	s.run = inputRun(t, writer)
+	feedSignals(s, agentEventOutput("permission_request"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := s.WriteContext(ctx, []byte("y")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled input returned %v", err)
+	}
+	if s.info.Attention == nil {
+		t.Fatal("cancelled input cleared attention")
+	}
+	if err := s.WriteContext(context.Background(), []byte("y")); err != nil {
+		t.Fatal(err)
+	}
+	if s.info.Attention != nil {
+		t.Fatal("written input did not clear attention")
 	}
 }

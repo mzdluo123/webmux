@@ -35,8 +35,8 @@ func (m *Manager) ProcessSession(pid int) (id string, inside bool) {
 	m.mu.Unlock()
 	for _, s := range sessions {
 		s.mu.Lock()
-		if s.run != nil && s.run.cmd != nil && s.run.cmd.Process != nil {
-			leaders[s.run.cmd.Process.Pid] = s.info.ID
+		if pid := s.run.pid(); pid > 0 {
+			leaders[pid] = s.info.ID
 		}
 		for sidecar := range s.sidecars {
 			leaders[sidecar.pid] = s.info.ID

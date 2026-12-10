@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -16,6 +17,20 @@ import (
 // package tests and embedders that do not carry build metadata.
 func sessionEnv(base []string, id string, agentProtocol bool, explicit map[string]string) []string {
 	return sessionEnvWithVersion(base, id, agentProtocol, explicit, "dev", nil)
+}
+
+func hasExplicitEnv(explicit map[string]string, name string) bool {
+	if _, ok := explicit[name]; ok {
+		return true
+	}
+	if runtime.GOOS == "windows" {
+		for k := range explicit {
+			if strings.EqualFold(k, name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sessionEnvWithVersion constructs the child process environment. WebMux is a
@@ -31,7 +46,7 @@ func sessionEnvWithVersion(base []string, id string, agentProtocol bool, explici
 		if contract.ServerOwnedEnv(name) {
 			continue
 		}
-		if _, replaced := explicit[name]; replaced {
+		if hasExplicitEnv(explicit, name) {
 			continue
 		}
 		env = append(env, entry)
@@ -44,17 +59,31 @@ func sessionEnvWithVersion(base []string, id string, agentProtocol bool, explici
 		contract.SessionIDEnv + "=" + id,
 	} {
 		name, _, _ := strings.Cut(entry, "=")
-		if _, replaced := explicit[name]; !replaced {
+		if !hasExplicitEnv(explicit, name) {
 			env = append(env, entry)
 		}
 	}
 	// WEBMUX_SOCKET and WEBMUX_BIN are reserved: a request cannot carry them.
 	env = append(env, serverEnv...)
-	if _, replaced := explicit["WARP_CLI_AGENT_PROTOCOL_VERSION"]; agentProtocol && !replaced {
+	if agentProtocol && !hasExplicitEnv(explicit, "WARP_CLI_AGENT_PROTOCOL_VERSION") {
 		env = append(env, "WARP_CLI_AGENT_PROTOCOL_VERSION=1")
 	}
-	for _, name := range slices.Sorted(maps.Keys(explicit)) {
-		env = append(env, name+"="+explicit[name])
+	if runtime.GOOS == "windows" {
+		seen := make(map[string]int, len(explicit))
+		for _, name := range slices.Sorted(maps.Keys(explicit)) {
+			upper := strings.ToUpper(name)
+			entry := name + "=" + explicit[name]
+			if idx, ok := seen[upper]; ok {
+				env[idx] = entry
+				continue
+			}
+			seen[upper] = len(env)
+			env = append(env, entry)
+		}
+	} else {
+		for _, name := range slices.Sorted(maps.Keys(explicit)) {
+			env = append(env, name+"="+explicit[name])
+		}
 	}
 	return env
 }
