@@ -194,9 +194,20 @@ func promptBlocks(text string, attachments []Attachment, caps PromptCapabilities
 	return blocks, notes, nil
 }
 
-// fileURI is the file:// URI of an absolute path.
+// fileURI is the RFC 8089 file:// URI of an absolute path, including Windows
+// drive-letter paths (file:///C:/...) and UNC paths (file://server/share/...).
 func fileURI(path string) string {
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	slashed := filepath.ToSlash(path)
+	if strings.HasPrefix(slashed, "//") {
+		rest := strings.TrimPrefix(slashed, "//")
+		if host, p, ok := strings.Cut(rest, "/"); ok && host != "" {
+			return (&url.URL{Scheme: "file", Host: host, Path: "/" + p}).String()
+		}
+	}
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed
+	}
+	return (&url.URL{Scheme: "file", Path: slashed}).String()
 }
 
 // ResolveAttachments applies the same prompt attachment limits to a handoff

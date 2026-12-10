@@ -1,6 +1,7 @@
 package hybrid
 
 import (
+	"runtime"
 	"slices"
 	"time"
 
@@ -125,8 +126,15 @@ func (a *actor) registeredSession(id session.Identity) string {
 	return r.current
 }
 
+// isWindowsShimLauncher reports whether base is a Windows command shim
+// (cmd.exe) wrapping an npm .cmd launcher such as claude.cmd -> node.exe.
+func isWindowsShimLauncher(base string) bool {
+	return runtime.GOOS == "windows" && agentprofile.NormalizeExecutable(base) == "cmd"
+}
+
 // agentProcess selects the native agent root, or exactly one native direct
-// child of an allowed launcher. Process facts never leave the service.
+// child of an allowed launcher (or a Windows cmd.exe shim tree). Process facts
+// never leave the service.
 func (a *actor) agentProcess() (agentprofile.ProcessFacts, bool) {
 	processes := a.shell.RunProcesses()
 	if len(processes) == 0 {
@@ -139,19 +147,37 @@ func (a *actor) agentProcess() (agentprofile.ProcessFacts, bool) {
 	if a.cmd.Profile.RunsProcess(root.Executable) {
 		return root, true
 	}
-	if a.cmd.Profile.Launcher == "" || root.Executable != a.cmd.Profile.Launcher {
+	if !a.cmd.Profile.MatchesLauncher(root.Executable) && !isWindowsShimLauncher(root.Executable) {
 		return agentprofile.ProcessFacts{}, false
 	}
 	var selected agentprofile.ProcessFacts
-	for _, process := range processes[1:] {
-		candidate := convert(process)
+	checkCandidate := func(candidate agentprofile.ProcessFacts) bool {
 		if !a.cmd.Profile.RunsProcess(candidate.Executable) {
-			continue
+			return true
 		}
-		if selected.PID != 0 {
-			return agentprofile.ProcessFacts{}, false
+		if selected.PID != 0 && selected.PID != candidate.PID {
+			selected = agentprofile.ProcessFacts{}
+			return false
 		}
 		selected = candidate
+		return true
+	}
+	for _, process := range processes[1:] {
+		if !checkCandidate(convert(process)) {
+			return agentprofile.ProcessFacts{}, false
+		}
+	}
+	if selected.PID == 0 && isWindowsShimLauncher(root.Executable) {
+		for _, pid := range session.ProcessTree(root.PID) {
+			if pid == root.PID {
+				continue
+			}
+			if process, ok := session.LookupProcess(pid); ok {
+				if !checkCandidate(convert(process)) {
+					return agentprofile.ProcessFacts{}, false
+				}
+			}
+		}
 	}
 	return selected, selected.PID != 0
 }
@@ -240,7 +266,20 @@ func (a *actor) agentIsRoot(id session.Identity) bool {
 	if p.RunsProcess(id.Executable) {
 		return true
 	}
-	return p.Launcher != "" && id.Executable == p.Launcher && slices.ContainsFunc(a.shell.RunChildren(), p.RunsProcess)
+	if p.MatchesLauncher(id.Executable) && slices.ContainsFunc(a.shell.RunChildren(), p.RunsProcess) {
+		return true
+	}
+	if isWindowsShimLauncher(id.Executable) {
+		for _, pid := range session.ProcessTree(id.PID) {
+			if pid == id.PID {
+				continue
+			}
+			if process, ok := session.LookupProcess(pid); ok && p.RunsProcess(process.Executable) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // tracksLocks reports that the agent's session IDs come from its writer

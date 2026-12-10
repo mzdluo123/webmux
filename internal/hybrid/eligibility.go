@@ -204,9 +204,7 @@ func (a *actor) identify() (session.Identity, agentprofile.Identity, bool) {
 	// Fallback: identify from the PTY root process executable.
 	if !known && id.PID != 0 && id.Executable != "" {
 		p := a.cmd.Profile
-		if p.RunsProcess(id.Executable) ||
-			(p.Launcher != "" && id.Executable == p.Launcher &&
-				slices.ContainsFunc(a.shell.RunChildren(), p.RunsProcess)) {
+		if a.agentIsRoot(id) {
 			fallback := agentprofile.Identity{Agent: p.Name, Cwd: id.Cwd}
 			switch {
 			case a.tracksLocks():
