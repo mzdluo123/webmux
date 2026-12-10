@@ -21,6 +21,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -66,7 +67,7 @@ func (t *Trust) Prepare(cwd string, argv []string, env map[string]string) map[st
 			Home: t.home,
 			Env:  func(key string) string { return t.env(env, key) },
 			LookupEnv: func(key string) (string, bool) {
-				if value, ok := env[key]; ok {
+				if value, ok := mapLookupEnv(env, key); ok {
 					return value, true
 				}
 				return t.lookupEnv(key)
@@ -84,14 +85,51 @@ func (t *Trust) Prepare(cwd string, argv []string, env map[string]string) map[st
 	return env
 }
 
+func normalizeBaseName(raw string) string {
+	base := filepath.Base(strings.Trim(raw, `"`))
+	if runtime.GOOS != "windows" {
+		return base
+	}
+	base = strings.ToLower(base)
+	for _, ext := range []string{".exe", ".cmd", ".bat", ".com"} {
+		if trimmed, ok := strings.CutSuffix(base, ext); ok {
+			return trimmed
+		}
+	}
+	return base
+}
+
+func mapLookupEnv(env map[string]string, key string) (string, bool) {
+	if value, ok := env[key]; ok {
+		return value, true
+	}
+	if runtime.GOOS == "windows" {
+		for k, v := range env {
+			if strings.EqualFold(k, key) {
+				return v, true
+			}
+		}
+	}
+	return "", false
+}
+
 // recognise finds the first supported agent in argv, whether it is argv[0] or
 // the program of a startup-file shell such as bash -ic 'exec -- "$@"' webmux
 // claude. It over-matches harmlessly: the directory is one the user is
 // launching a command in anyway.
 func (t *Trust) recognise(argv []string) (trustconfig.Policy, bool) {
 	for _, token := range argv {
+		// Check the full token first so Windows paths with spaces (for example
+		// `C:\Program Files\Claude\claude.exe`) are not broken by Fields.
+		if base := normalizeBaseName(token); base != "" {
+			for _, a := range t.policies {
+				if a.Match(base) {
+					return a, true
+				}
+			}
+		}
 		for _, word := range strings.Fields(token) {
-			base := filepath.Base(word)
+			base := normalizeBaseName(word)
 			for _, a := range t.policies {
 				if a.Match(base) {
 					return a, true
@@ -105,7 +143,7 @@ func (t *Trust) recognise(argv []string) (trustconfig.Policy, bool) {
 // env returns a variable from the session's environment, falling back to the
 // server's.
 func (t *Trust) env(env map[string]string, key string) string {
-	if v := env[key]; v != "" {
+	if v, ok := mapLookupEnv(env, key); ok && v != "" {
 		return v
 	}
 	return t.getenv(key)
@@ -126,7 +164,12 @@ func (t *Trust) trustable(cwd string) (string, error) {
 		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
 	dir = filepath.Clean(dir)
-	if dir == filepath.Dir(dir) || dir == home || strings.HasPrefix(home, dir+string(filepath.Separator)) {
+	home = filepath.Clean(home)
+	containsHome := dir == home || strings.HasPrefix(home, dir+string(filepath.Separator))
+	if runtime.GOOS == "windows" {
+		containsHome = strings.EqualFold(dir, home) || strings.HasPrefix(strings.ToLower(home), strings.ToLower(dir)+string(filepath.Separator))
+	}
+	if dir == filepath.Dir(dir) || containsHome {
 		return "", fmt.Errorf("refusing to trust %s: it contains the home directory", dir)
 	}
 	return dir, nil

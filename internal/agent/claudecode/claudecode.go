@@ -65,6 +65,7 @@ var profile = &ap.Profile{
 // claudeProcess also accepts the native installer's versioned binary name
 // (for example 2.1.316), which is what Linux /proc/<pid>/exe reports.
 func claudeProcess(base string) bool {
+	base = ap.NormalizeExecutable(base)
 	if base == "claude" {
 		return true
 	}

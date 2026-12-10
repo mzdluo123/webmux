@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -100,7 +101,11 @@ func identity(ctx context.Context, source historysource.Source) ([]byte, error) 
 		return nil, historysource.ErrIdentity
 	}
 	main, ok := state.Agents["main"]
-	if !ok || main.Type != "main" || main.Parent != nil || !filepath.IsAbs(main.Home) || filepath.Clean(main.Home) != home {
+	sameHome := filepath.Clean(main.Home) == home
+	if runtime.GOOS == "windows" {
+		sameHome = strings.EqualFold(filepath.Clean(main.Home), home)
+	}
+	if !ok || main.Type != "main" || main.Parent != nil || !filepath.IsAbs(main.Home) || !sameHome {
 		return nil, historysource.ErrIdentity
 	}
 	if err := ctx.Err(); err != nil {

@@ -129,6 +129,9 @@ func localizeBinding(wire, sessionID string) (bool, error) {
 	if !changed {
 		return false, nil
 	}
+	if err := input.Close(); err != nil {
+		return false, err
+	}
 	if err := temporary.Chmod(info.Mode().Perm()); err != nil {
 		return false, err
 	}

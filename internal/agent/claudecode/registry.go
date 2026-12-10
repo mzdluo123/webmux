@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -134,6 +135,9 @@ func samePath(a, b string) bool {
 	}
 	if resolved, err := filepath.EvalSymlinks(b); err == nil {
 		b = resolved
+	}
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
 	}
 	return a == b
 }
