@@ -1,5 +1,10 @@
 import { store, stored } from "../../platform/api";
 import {
+  cancelAttentionSound,
+  clearAttentionSoundState,
+  notifyAttentionSound,
+} from "./attention-sound.svelte";
+import {
   attentionKey,
   buildAttentionToast,
   cleanAttentionTitle,
@@ -76,15 +81,20 @@ export function attentionDeferred(session: SessionInfo) {
   );
 }
 
-export function wakeAttention(session: SessionInfo) {
+export function wakeAttention(session: SessionInfo, fromTimer = false) {
   if (!attentionDeferred(session)) return;
   clearDeferred(session.id);
+  if (session.status === "exited") return;
+  if (fromTimer && session.attention) {
+    notifyAttentionSound(session.id, session.attention, `wake:${Date.now()}`);
+  }
   if (enabled && session.attention)
     upsertToast(buildAttentionToast(session, session.attention));
 }
 
 export function deferAttention(session: SessionInfo, delayMs = 15 * 60_000) {
   if (!session.attention || session.status === "exited") return;
+  cancelAttentionSound(session.id);
   clearDeferred(session.id);
   removeToast(session.id);
   deferred = {
@@ -94,7 +104,7 @@ export function deferAttention(session: SessionInfo, delayMs = 15 * 60_000) {
       session,
       timer: setTimeout(() => {
         const pending = deferred[session.id];
-        if (pending) wakeAttention(pending.session);
+        if (pending) wakeAttention(pending.session, true);
       }, delayMs),
     },
   };
@@ -103,6 +113,7 @@ export function deferAttention(session: SessionInfo, delayMs = 15 * 60_000) {
 function observeSession(session: SessionInfo) {
   const attention = session.status === "exited" ? null : session.attention;
   if (!attention) {
+    cancelAttentionSound(session.id);
     clearDeferred(session.id);
     delete seen[session.id];
     removeToast(session.id);
@@ -127,6 +138,9 @@ function observeSession(session: SessionInfo) {
     return;
   }
   seen[session.id] = key;
+  if (!attentionDeferred(session)) {
+    notifyAttentionSound(session.id, attention);
+  }
   if (!enabled || attentionDeferred(session)) return;
   upsertToast(buildAttentionToast(session, attention));
 }
@@ -178,6 +192,9 @@ export function observeAttentionSnapshot(
   for (const id of Object.keys(seen)) {
     if (!activeIds[id]) observeAttentionRemoved(id);
   }
+  for (const id of Object.keys(deferred)) {
+    if (!activeIds[id]) observeAttentionRemoved(id);
+  }
   for (const item of items) {
     if (!activeIds[item.sessionId]) removeToast(item.sessionId);
   }
@@ -190,6 +207,7 @@ export function observeAttentionSession(session: SessionInfo): void {
 }
 
 export function observeAttentionRemoved(sessionId: string): void {
+  cancelAttentionSound(sessionId);
   clearDeferred(sessionId);
   delete seen[sessionId];
   removeToast(sessionId);
@@ -220,4 +238,5 @@ export function resetAttentionToasts(
   baseline = false;
   durationMs = nextDurationMs;
   enabled = readEnabled();
+  clearAttentionSoundState();
 }
