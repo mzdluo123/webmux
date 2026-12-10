@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
+import { resetAttentionSound } from "../../src/domains/notifications/attention-sound.svelte";
+import type { AttentionAudioPlayer } from "../../src/platform/audio-playback";
 import {
   attentionToasts,
   attentionDeferred,
@@ -13,6 +15,7 @@ import {
   resetAttentionToasts,
   resumeAttentionToast,
   setToastNotificationsEnabled,
+  wakeAttention,
 } from "../../src/domains/notifications/attention-toast.svelte";
 import AttentionToasts from "../../src/components/notifications/AttentionToasts.svelte";
 import type { SessionInfo } from "../../src/contracts/schemas";
@@ -37,6 +40,9 @@ function makeSession(overrides: Partial<SessionInfo> = {}): SessionInfo {
 
 beforeEach(() => {
   localStorage.removeItem("webmux.toastNotifications");
+  localStorage.removeItem("webmux.attentionSound");
+  localStorage.removeItem("webmux.attentionSound.played");
+  resetAttentionSound();
   resetAttentionToasts();
   history.replaceState(null, "", "/");
 });
@@ -45,6 +51,9 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   localStorage.removeItem("webmux.toastNotifications");
+  localStorage.removeItem("webmux.attentionSound");
+  localStorage.removeItem("webmux.attentionSound.played");
+  resetAttentionSound();
   resetAttentionToasts();
   history.replaceState(null, "", "/");
 });
@@ -285,4 +294,120 @@ test("new attention cancels snooze and resolved or removed sessions never return
   vi.advanceTimersByTime(1_000);
   expect(attentionDeferred(session)).toBe(false);
   expect(attentionToasts.list).toEqual([]);
+});
+
+test("attention sound follows new attention rules independently of toast switch", async () => {
+  vi.useFakeTimers();
+  const playTone = vi.fn(async () => true);
+  const player: AttentionAudioPlayer = {
+    ensureUnlockListeners: vi.fn(),
+    detachUnlockListeners: vi.fn(),
+    isUnlocked: () => true,
+    unlockFromGesture: vi.fn(async () => true),
+    playTone,
+    playBuffer: vi.fn(async () => true),
+    decodeAudio: vi.fn(async () => ({ duration: 1 }) as AudioBuffer),
+    stopActive: vi.fn(),
+    dispose: vi.fn(),
+  };
+  resetAttentionSound({ player, batchMs: 1000 });
+  resetAttentionToasts();
+
+  // Baseline snapshot does not play sound.
+  const initial = makeSession({
+    id: "sessaaaa",
+    status: "waiting",
+    attention: {
+      kind: "question",
+      source: "agent",
+      since: "2026-11-05T10:01:00Z",
+    },
+  });
+  observeAttentionSnapshot([initial]);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(playTone).not.toHaveBeenCalled();
+
+  // Duplicate attention key does not trigger sound.
+  observeAttentionSession({ ...initial, preview: "spinner" });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(playTone).not.toHaveBeenCalled();
+
+  // Reconnect snapshot with a brand-new attention triggers sound once even when toasts are disabled.
+  setToastNotificationsEnabled(false);
+  observeAttentionSnapshot([
+    initial,
+    makeSession({
+      id: "sessbbbb",
+      status: "waiting",
+      attention: {
+        kind: "permission",
+        source: "agent",
+        since: "2026-11-05T10:02:00Z",
+      },
+    }),
+  ]);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(attentionToasts.list).toEqual([]);
+  expect(playTone).toHaveBeenCalledTimes(1);
+  expect(playTone).toHaveBeenCalledWith("chime", 70, {
+    fromUserGesture: false,
+  });
+
+  // Snooze expiry triggers sound once after delay.
+  const snoozed = makeSession({
+    id: "sessbbbb",
+    status: "waiting",
+    attention: {
+      kind: "permission",
+      source: "agent",
+      since: "2026-11-05T10:02:00Z",
+    },
+  });
+  deferAttention(snoozed, 5_000);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(playTone).toHaveBeenCalledTimes(2);
+
+  // Manual wakeAttention does not play sound.
+  deferAttention(snoozed, 5_000);
+  wakeAttention(snoozed);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(playTone).toHaveBeenCalledTimes(2);
+
+  // Exited session with stale attention does not play sound.
+  observeAttentionSession(
+    makeSession({
+      id: "sesscccc",
+      status: "exited",
+      attention: {
+        kind: "error",
+        source: "agent",
+        since: "2026-11-05T10:03:00Z",
+      },
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(playTone).toHaveBeenCalledTimes(2);
+
+  // Resolving attention before the 1s batch settles cancels the queued sound.
+  observeAttentionSession(
+    makeSession({
+      id: "sessdddd",
+      status: "waiting",
+      attention: {
+        kind: "question",
+        source: "agent",
+        since: "2026-11-05T10:04:00Z",
+      },
+    }),
+  );
+  observeAttentionSession(
+    makeSession({
+      id: "sessdddd",
+      status: "running",
+      attention: null,
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(playTone).toHaveBeenCalledTimes(2);
 });
