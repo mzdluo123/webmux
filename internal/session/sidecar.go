@@ -121,8 +121,11 @@ func startSidecar(cwd, path string, argv, env []string, protocolOnFD3 bool) (*Si
 		closeAll()
 		return nil, err
 	}
-	cmd := exec.Command(path, argv[1:]...)
-	cmd.Args[0] = argv[0]
+	cmd, err := prepareSidecarCommand(path, argv, env, protocolOnFD3)
+	if err != nil {
+		closeAll()
+		return nil, err
+	}
 	cmd.Dir = cwd
 	cmd.Env = env
 	cmd.Stdin = stdinR
@@ -131,10 +134,6 @@ func startSidecar(cwd, path string, argv, env []string, protocolOnFD3 bool) (*Si
 		cmd.Stdout = stderrW
 		cmd.ExtraFiles = []*os.File{stdoutW}
 	}
-	// A new session is also a new process group, and its ID lets process
-	// cleanup follow descendants without the shared session marker, which
-	// would also match the shell's PTY run.
-	cmd.SysProcAttr = sidecarAttr()
 	if err = startChild(cmd); err != nil {
 		closeAll()
 		return nil, err
