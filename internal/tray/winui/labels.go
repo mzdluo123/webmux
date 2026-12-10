@@ -1,5 +1,3 @@
-//go:build windows
-
 package winui
 
 import (
@@ -13,7 +11,15 @@ import (
 
 // exposedWarning is shown with remote links when WebMux reports the shell
 // exposed without a token.
-const exposedWarning = "⚠ 未设置 Token，任何能访问该端口的人都可获得 shell"
+const (
+	exposedWarning = "⚠ 未设置 Token，任何能访问该端口的人都可获得 shell"
+	invalidSetting = "托盘设置无效，已使用默认值"
+)
+
+// remoteLink is one entry of the remote links.
+type remoteLink struct {
+	URL, Label string
+}
 
 // exposed mirrors the server's exposure warning: remote links without a
 // token. The prefix matches internal/client.ExposedWarning, which the tray
@@ -35,30 +41,6 @@ func kindLabel(kind string) string {
 		return "局域网"
 	}
 	return kind
-}
-
-// tooltip is the hover text; it never contains the token.
-func tooltip(snap tray.Snapshot) string {
-	text := "WebMux · " + tray.StateLabel(snap)
-	if tray.RunningState(snap.State) && snap.HasStatus && snap.Status.URLs.Local != "" {
-		if !snap.Degraded {
-			text += fmt.Sprintf(" · %d 个会话", snap.Sessions)
-		}
-		text += " · " + snap.Status.URLs.Local
-	}
-	return text
-}
-
-func iconFor(s tray.State) []byte {
-	switch s {
-	case tray.StateStarting, tray.StateStopping, tray.StateRestarting:
-		return iconStarting
-	case tray.StateRunning, tray.StateExternal:
-		return iconRunning
-	case tray.StateFailed, tray.StateUnreachable:
-		return iconError
-	}
-	return iconStopped
 }
 
 // view is everything render needs besides the snapshot.
@@ -98,6 +80,16 @@ func distroLabel(v view) string {
 		return "系统默认（" + name + "）"
 	}
 	return "系统默认"
+}
+
+func shortDistroLabel(v view) string {
+	if v.settings.Distro != "" {
+		return v.settings.Distro
+	}
+	if name := defaultDistro(v.distros); name != "" {
+		return name
+	}
+	return "默认"
 }
 
 // autoCurrent is the mode "自动" resolves to, or "".
