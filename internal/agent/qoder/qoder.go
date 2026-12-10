@@ -90,6 +90,7 @@ type adapter struct {
 // runsProcess reports whether base is one of executables or a versioned
 // build of one.
 func runsProcess(executables []string, base string) bool {
+	base = ap.NormalizeExecutable(base)
 	for _, exe := range executables {
 		if base == exe || strings.HasPrefix(base, exe+"-") {
 			return true

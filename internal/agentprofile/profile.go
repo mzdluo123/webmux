@@ -9,7 +9,9 @@ package agentprofile
 
 import (
 	"encoding/json"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -346,8 +348,25 @@ type Profile struct {
 	SessionSubcommands map[string]bool
 }
 
+// NormalizeExecutable canonicalizes an executable base name for matching. On
+// Windows it strips surrounding quotes, lowercases, and trims standard
+// executable extensions (.exe, .cmd, .bat, .com).
+func NormalizeExecutable(base string) string {
+	if runtime.GOOS != "windows" {
+		return base
+	}
+	base = strings.ToLower(strings.Trim(base, `"`))
+	for _, ext := range []string{".exe", ".cmd", ".bat", ".com"} {
+		if trimmed, ok := strings.CutSuffix(base, ext); ok {
+			return trimmed
+		}
+	}
+	return base
+}
+
 // RunsAs reports whether executable base name base runs this agent.
 func (p *Profile) RunsAs(base string) bool {
+	base = NormalizeExecutable(base)
 	if len(p.Executables) == 0 {
 		return base == p.Name
 	}
@@ -356,10 +375,17 @@ func (p *Profile) RunsAs(base string) bool {
 
 // RunsProcess reports whether a running native process belongs to this agent.
 func (p *Profile) RunsProcess(base string) bool {
+	base = NormalizeExecutable(base)
 	if p.ProcessExecutable != nil {
 		return p.ProcessExecutable(base)
 	}
 	return p.RunsAs(base)
+}
+
+// MatchesLauncher reports whether base matches this profile's configured
+// launcher executable (for example "node" or "node.exe" on Windows).
+func (p *Profile) MatchesLauncher(base string) bool {
+	return p.Launcher != "" && NormalizeExecutable(base) == NormalizeExecutable(p.Launcher)
 }
 
 // SetOf builds a set of names.

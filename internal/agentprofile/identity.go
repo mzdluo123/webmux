@@ -2,6 +2,7 @@ package agentprofile
 
 import (
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -271,7 +272,11 @@ func (l LockLayout) Sessions(paths []string, getenv func(string) string, userHom
 	}
 	var ids []string
 	for _, path := range paths {
-		if filepath.Dir(path) != dir {
+		sameDir := filepath.Dir(path) == dir
+		if runtime.GOOS == "windows" {
+			sameDir = strings.EqualFold(filepath.Dir(path), dir)
+		}
+		if !sameDir {
 			continue
 		}
 		id, ok := strings.CutSuffix(filepath.Base(path), l.Suffix)

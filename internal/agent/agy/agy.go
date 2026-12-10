@@ -4,6 +4,7 @@
 package agy
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 
@@ -40,7 +41,7 @@ var profile = &ap.Profile{
 	},
 	BackgroundStatusPrompt: BackgroundStatusPrompt,
 	ResumeFlag:             "--conversation",
-	TUIInject:              []string{"--settings", TUISettingsJSON},
+	TUIInject:              tuiInject(),
 	InitialPrompt:          initialPrompt,
 	Positional:             ap.PositionalPrompt,
 	Options:                options(),
@@ -48,6 +49,13 @@ var profile = &ap.Profile{
 	Subcommands: ap.SetOf("acp", "agent", "agents", "changelog", "help",
 		"install", "mcp", "mic-serve", "models", "plugin", "plugins",
 		"remote-control", "update"),
+}
+
+func tuiInject() []string {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	return []string{"--settings", TUISettingsJSON}
 }
 
 func options() map[string]ap.Option {
