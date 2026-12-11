@@ -191,14 +191,22 @@ const (
 
 // StopV1 is printed by `webmux stop --json`.
 type StopV1 struct {
-	V       int    `json:"v"`
-	Result  string `json:"result"`
-	Message string `json:"message,omitempty"`
+	V                 int    `json:"v"`
+	Result            string `json:"result"`
+	Message           string `json:"message,omitempty"`
+	PreservedSessions int    `json:"preservedSessions,omitempty"`
 }
 
 // ShutdownRequest is the optional body of POST /local/v1/shutdown.
 type ShutdownRequest struct {
-	Force bool `json:"force"`
+	Force        bool `json:"force"`
+	KillSessions bool `json:"killSessions,omitempty"`
+}
+
+// ShutdownResponse is the body of POST /local/v1/shutdown.
+type ShutdownResponse struct {
+	OK                bool `json:"ok"`
+	PreservedSessions int  `json:"preservedSessions,omitempty"`
 }
 
 // TokenResponse is the body of GET /local/v1/token.

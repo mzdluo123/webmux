@@ -4,12 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	_ "embed"
+	"sync"
 )
 
-// Assets contains production resources built by pnpm before go build. The ZIP
-// filesystem decompresses files on demand instead of expanding the whole app
-// at startup. internal/api caches each requested file after its first read.
-var Assets = embeddedAssets()
+// Assets returns production resources built by pnpm before go build. Opening
+// the embedded ZIP is deferred until first use so internal subcommands such as
+// ptyd do not parse frontend assets at package init time.
+var Assets = sync.OnceValue(embeddedAssets)
 
 //go:embed dist/embed.zip
 var archive []byte

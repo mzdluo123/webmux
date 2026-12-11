@@ -223,7 +223,7 @@ func TestPublicOriginWebSocketHandshake(t *testing.T) {
 }
 
 func TestStaticFontFilesAreTypedAndImmutable(t *testing.T) {
-	root, err := fs.Sub(assets.Assets, "dist")
+	root, err := fs.Sub(assets.Assets(), "dist")
 	if err != nil {
 		t.Fatal(err)
 	}

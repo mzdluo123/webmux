@@ -53,3 +53,41 @@ func TestExplicitDefaultStillHasTOMLSource(t *testing.T) {
 		t.Fatal("CLI precedence lost")
 	}
 }
+
+func TestPTYBackendConfigAndDiagnostic(t *testing.T) {
+	dir := t.TempDir()
+	def, err := Load(filepath.Join(dir, "missing.toml"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := def.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := Fields(def)["pty_backend"]; got.Value != DefaultPTYBackend() || got.Source != "default" {
+		t.Fatalf("default pty_backend field = %+v", got)
+	}
+
+	inprocPath := filepath.Join(dir, "inproc.toml")
+	if err := os.WriteFile(inprocPath, []byte("pty_backend = 'inproc'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(inprocPath, true)
+	if err != nil || c.Validate() != nil {
+		t.Fatalf("load/validate inproc: %v", err)
+	}
+	if got := Fields(c)["pty_backend"]; got.Value != PTYBackendInproc || got.Source != "toml" {
+		t.Fatalf("toml pty_backend field = %+v", got)
+	}
+
+	badPath := filepath.Join(dir, "bad.toml")
+	if err := os.WriteFile(badPath, []byte("pty_backend = 'tmux'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bad, err := Load(badPath, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bad.Validate(); err == nil {
+		t.Fatal("expected invalid pty_backend error")
+	}
+}

@@ -18,8 +18,9 @@ import (
 )
 
 // The inventory is fixed by the embedded build. Request paths and query strings
-// never add entries, and each file's representations are initialized once.
-var staticBuild, staticBuildErr = embeddedStaticFiles()
+// never add entries, and each file's representations are initialized once on
+// first HTTP static request rather than during package init.
+var loadStaticBuild = sync.OnceValues(embeddedStaticFiles)
 
 type staticFiles struct {
 	root  fs.FS
@@ -39,7 +40,7 @@ type staticAsset struct {
 }
 
 func embeddedStaticFiles() (*staticFiles, error) {
-	root, err := fs.Sub(assets.Assets, "dist")
+	root, err := fs.Sub(assets.Assets(), "dist")
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +125,7 @@ func compressibleStaticType(contentType string) bool {
 }
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
+	staticBuild, staticBuildErr := loadStaticBuild()
 	if staticBuildErr != nil {
 		http.Error(w, "frontend build unavailable", http.StatusServiceUnavailable)
 		return
