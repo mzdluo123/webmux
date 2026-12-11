@@ -380,8 +380,22 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 	}
 
 	transformAttrs := s.batchTransformAttributes(ctx, loc.Path, attrPaths)
+	var wtRoot *os.Root
+	defer func() {
+		if wtRoot != nil {
+			_ = wtRoot.Close()
+		}
+	}()
 	for _, item := range pending {
 		item.hints.transformAttrs = transformAttrs
+		if item.area == StageAreaUnstaged {
+			if wtRoot == nil {
+				if r, oErr := openWorktreeRoot(loc.Path); oErr == nil {
+					wtRoot = r
+				}
+			}
+			item.hints.root = wtRoot
+		}
 		diff, dErr := s.inspectFileWithHintsLocked(ctx, loc, headOID, item.area, item.relPath, item.oldPath, item.statusHint, item.hints)
 		if dErr != nil {
 			return StagingOverview{}, dErr
