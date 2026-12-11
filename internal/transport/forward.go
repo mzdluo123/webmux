@@ -24,7 +24,10 @@ func ParseForwardPort(raw string) (int, bool) {
 		}
 	}
 	port, err := strconv.Atoi(raw)
-	return port, err == nil && port >= 1 && port <= 65535
+	if err != nil || port < 1 || port > 65535 {
+		return 0, false
+	}
+	return port, true
 }
 
 // IsForwardNavigation recognizes a browser top-level page load for port-forward
