@@ -7,6 +7,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/rainchan/webmux/internal/runtime"
 	"golang.org/x/sys/windows"
 )
 
@@ -178,9 +179,8 @@ func killIfMatches(pid uint32, path string, owner *windows.SID) error {
 		return nil // other users' and protected processes
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
-	buf := make([]uint16, windows.MAX_LONG_PATH)
-	size := uint32(len(buf))
-	if windows.QueryFullProcessImageName(h, 0, &buf[0], &size) != nil || !SamePath(windows.UTF16ToString(buf[:size]), path) {
+	exe, err := runtime.QueryProcessImageName(h)
+	if err != nil || !SamePath(exe, path) {
 		return nil
 	}
 	var token windows.Token

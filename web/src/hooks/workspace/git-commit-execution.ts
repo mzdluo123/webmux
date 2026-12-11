@@ -12,20 +12,13 @@ import {
   mapGitOperationToCommitOutcome,
 } from "../../domains/workspace/git-operations-model";
 import { writeGitTargetMemory } from "../../domains/workspace/git-workbench-memory";
-import { errorMessage } from "../../platform/error";
+import { errorMessage, isAbortError } from "../../platform/error";
 import type { GitCommitOptionsController } from "./git-commit-options.svelte";
 import type { GitOperationsController } from "./git-operations-controller.svelte";
 import {
   performGitCommitExecution,
   requestCommitPreviewModel,
 } from "./git-workbench-actions";
-
-function isAbortError(err: unknown): boolean {
-  return (
-    (err instanceof DOMException && err.name === "AbortError") ||
-    (err instanceof Error && err.name === "AbortError")
-  );
-}
 
 export async function runSyncCommitPreflight(options: {
   repoId: string;

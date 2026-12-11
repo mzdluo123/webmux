@@ -1,18 +1,11 @@
 import { tick } from "svelte";
 import { animate } from "motion/mini";
+import { reducedMotionPreferred } from "../../platform/browser-chrome";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 let activeTransition: ViewTransition | undefined;
-
-function reducedMotionPreferred(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia(REDUCED_MOTION_QUERY).matches
-  );
-}
 
 function isVisibleElement(node: Element | null): node is HTMLElement {
   if (!(node instanceof HTMLElement)) return false;

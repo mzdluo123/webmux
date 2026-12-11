@@ -3,19 +3,16 @@
 package procpeek
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"unsafe"
 
+	"github.com/rainchan/webmux/internal/runtime"
 	"golang.org/x/sys/windows"
 )
 
-const (
-	statusStillActive = 259
-	maxLongPathUTF16  = 32768
-)
+const statusStillActive = 259
 
 // State describes a process entry in a Windows process snapshot.
 type State struct {
@@ -187,18 +184,8 @@ func (Snapshot) ForegroundBlocked(int) bool { return false }
 func (Snapshot) AwaitingInput(int) bool     { return false }
 
 func queryImagePath(h windows.Handle) (string, bool) {
-	for n := 260; n <= maxLongPathUTF16; n *= 2 {
-		buf := make([]uint16, n)
-		size := uint32(len(buf))
-		err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size)
-		if err == nil && size > 0 {
-			return windows.UTF16ToString(buf[:size]), true
-		}
-		if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
-			return "", false
-		}
-	}
-	return "", false
+	full, err := runtime.QueryProcessImageName(h)
+	return full, err == nil && full != ""
 }
 
 func queryProcessImageAndStart(pid int) (exe string, startNS int64, hasStart bool, ok bool) {

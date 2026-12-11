@@ -43,15 +43,62 @@ func wrapFileReadError(relPath string, err error) error {
 	return problemf(ErrInternal, "读取文件 %s 失败: %v", relPath, err)
 }
 
+func openWorktreeRoot(rootPath string) (*os.Root, error) {
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		return nil, problemf(ErrUnavailable, "无法打开工作树目录: %v", err)
+	}
+	return root, nil
+}
+
+// worktreeFileScanner lazily opens and reuses a single *os.Root handle across
+// a batch of worktree file scans while preserving ctx.Err() precedence.
+type worktreeFileScanner struct {
+	svc      *Service
+	rootPath string
+	root     *os.Root
+}
+
+func (w *worktreeFileScanner) close() {
+	if w.root != nil {
+		_ = w.root.Close()
+		w.root = nil
+	}
+}
+
+func (w *worktreeFileScanner) scan(ctx context.Context, relPath, indexMode string) (worktreeFileScan, error) {
+	if err := ctx.Err(); err != nil {
+		return worktreeFileScan{}, wrapFileReadError(relPath, err)
+	}
+	if w.root == nil {
+		r, err := openWorktreeRoot(w.rootPath)
+		if err != nil {
+			return worktreeFileScan{}, err
+		}
+		w.root = r
+	}
+	return w.svc.scanWorktreeFileWithRoot(ctx, w.root, w.rootPath, relPath, indexMode)
+}
+
 func (s *Service) scanWorktreeFile(ctx context.Context, rootPath, relPath, indexMode string) (worktreeFileScan, error) {
 	if err := ctx.Err(); err != nil {
 		return worktreeFileScan{}, wrapFileReadError(relPath, err)
 	}
-	root, err := os.OpenRoot(rootPath)
+	root, err := openWorktreeRoot(rootPath)
 	if err != nil {
-		return worktreeFileScan{}, problemf(ErrUnavailable, "无法打开工作树目录: %v", err)
+		return worktreeFileScan{}, err
 	}
 	defer func() { _ = root.Close() }()
+	return s.scanWorktreeFileWithRoot(ctx, root, rootPath, relPath, indexMode)
+}
+
+func (s *Service) scanWorktreeFileWithRoot(ctx context.Context, root *os.Root, rootPath, relPath, indexMode string) (worktreeFileScan, error) {
+	if err := ctx.Err(); err != nil {
+		return worktreeFileScan{}, wrapFileReadError(relPath, err)
+	}
+	if root == nil {
+		return s.scanWorktreeFile(ctx, rootPath, relPath, indexMode)
+	}
 
 	fsRel := filepath.FromSlash(relPath)
 	info, err := root.Lstat(fsRel)

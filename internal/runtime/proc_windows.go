@@ -51,7 +51,7 @@ func ProcessIdentity(pid int) (Identity, error) {
 	if err := windows.GetProcessTimes(h, &created, &exited, &kernel, &user); err != nil {
 		return Identity{}, fmt.Errorf("%w: PID %d: %w", ErrNoProcess, pid, err)
 	}
-	exe, err := queryProcessImageName(h)
+	exe, err := QueryProcessImageName(h)
 	if err != nil {
 		return Identity{}, fmt.Errorf("read executable of PID %d: %w", pid, err)
 	}
@@ -61,7 +61,9 @@ func ProcessIdentity(pid int) (Identity, error) {
 	}, nil
 }
 
-func queryProcessImageName(h windows.Handle) (string, error) {
+// QueryProcessImageName returns the full Win32 executable path of handle h,
+// growing the UTF-16 buffer up to windows.MAX_LONG_PATH only when needed.
+func QueryProcessImageName(h windows.Handle) (string, error) {
 	for n := uint32(windows.MAX_PATH); ; n *= 2 {
 		if n > windows.MAX_LONG_PATH {
 			n = windows.MAX_LONG_PATH

@@ -53,8 +53,16 @@ export function resetBrowserChrome() {
     document.title = chromeTitle(title, false);
 }
 
+export function reducedMotionPreferred(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 function prefersReducedMotion() {
-  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return reducedMotionPreferred();
 }
 
 function watchMotion() {

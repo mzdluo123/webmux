@@ -4,7 +4,7 @@
 import { locale } from "$lib/locale";
 import { m } from "$lib/paraglide/messages.js";
 import { api } from "../../platform/api";
-import { errorMessage } from "../../platform/error";
+import { errorMessage, isAbortError } from "../../platform/error";
 import type { WorktreePreset } from "../sessions/worktree-preset";
 import {
   BranchesSchema,
@@ -167,9 +167,7 @@ export function resolveRefreshedLocalHead(
   return data?.branches.find((item) => item.name === branchName)?.head ?? "";
 }
 
-export function isAbortError(err: unknown): boolean {
-  return err instanceof DOMException && err.name === "AbortError";
-}
+export { isAbortError };
 
 export function resolveSelectedStartBranchState(
   name: string,

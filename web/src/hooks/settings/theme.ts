@@ -5,6 +5,7 @@ import {
   type Theme,
 } from "../../contracts/schemas";
 import { api } from "../../platform/api";
+import { reducedMotionPreferred } from "../../platform/browser-chrome";
 import { resolveStorageKey, store, stored } from "../../platform/storage";
 
 type ThemePreference = "system" | Theme;
@@ -22,14 +23,6 @@ function systemPrefersLight(): boolean {
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-color-scheme: light)").matches
-  );
-}
-
-function reducedMotionPreferred(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
 

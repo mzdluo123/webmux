@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"os"
 	"strings"
 	"unicode/utf8"
 )
@@ -113,6 +114,7 @@ type stagingInspectHints struct {
 	oldHeadMode    string
 	oldHeadOID     string
 	transformAttrs map[string]bool
+	root           *os.Root
 }
 
 func (s *Service) inspectFileLocked(ctx context.Context, loc WorktreeLocation, headOID string, area StageArea, relPath, oldPath, statusHint string) (StagingFileDiff, error) {
@@ -146,7 +148,7 @@ func (s *Service) inspectFileWithHintsLocked(ctx context.Context, loc WorktreeLo
 	if area == StageAreaUnstaged {
 		id.BaseOID = idxEntry.oid
 		id.BaseMode = idxEntry.mode
-		wtScan, err = s.scanWorktreeFile(ctx, loc.Path, relPath, idxEntry.mode)
+		wtScan, err = s.scanWorktreeFileWithRoot(ctx, hints.root, loc.Path, relPath, idxEntry.mode)
 		if err != nil {
 			return StagingFileDiff{}, err
 		}

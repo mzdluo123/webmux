@@ -63,6 +63,8 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 	if len(data) == 0 {
 		return files, nil
 	}
+	scanner := worktreeFileScanner{svc: s, rootPath: loc.Path}
+	defer scanner.close()
 	records := bytes.Split(bytes.TrimSuffix(data, []byte{0}), []byte{0})
 	for i := 0; i < len(records); i++ {
 		rec := string(records[i])
@@ -79,7 +81,7 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 			if relPath == "" {
 				continue
 			}
-			wtScan, _ := s.scanWorktreeFile(ctx, loc.Path, relPath, "conflict")
+			wtScan, _ := scanner.scan(ctx, relPath, "conflict")
 			files = append(files, ReviewFileState{
 				Scope:          ReviewScopeUncommitted,
 				Area:           ReviewAreaUnstaged,
@@ -126,7 +128,7 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 				})
 			}
 			if len(xy) == 2 && xy[1] != '.' {
-				wtScan, wtErr := s.scanWorktreeFile(ctx, loc.Path, relPath, indexMode)
+				wtScan, wtErr := scanner.scan(ctx, relPath, indexMode)
 				if wtErr != nil {
 					return nil, wtErr
 				}
@@ -146,7 +148,7 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 			if relPath == "" {
 				continue
 			}
-			wtScan, wtErr := s.scanWorktreeFile(ctx, loc.Path, relPath, "")
+			wtScan, wtErr := scanner.scan(ctx, relPath, "")
 			if wtErr != nil {
 				return nil, wtErr
 			}
@@ -238,6 +240,9 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 		return nil, "", "", err
 	}
 
+	scanner := worktreeFileScanner{svc: s, rootPath: loc.Path}
+	defer scanner.close()
+
 	dropIndices := make(map[int]bool)
 	recreatedScans := make(map[string]worktreeFileScan)
 	err = ReadGitRecords(ctx, loc.Path, func(untrackedPath string) error {
@@ -247,7 +252,7 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 		}
 		if idx, wasDeleted := deletedIdxByPath[untrackedPath]; wasDeleted {
 			prev := raw[idx]
-			wtScan, wtErr := s.scanWorktreeFile(ctx, loc.Path, untrackedPath, prev.oldMode)
+			wtScan, wtErr := scanner.scan(ctx, untrackedPath, prev.oldMode)
 			if wtErr != nil {
 				return wtErr
 			}
@@ -319,7 +324,7 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 		wtScan, cached := recreatedScans[item.newPath]
 		if !cached {
 			var wtErr error
-			wtScan, wtErr = s.scanWorktreeFile(ctx, loc.Path, item.newPath, indexMode)
+			wtScan, wtErr = scanner.scan(ctx, item.newPath, indexMode)
 			if wtErr != nil {
 				return nil, "", "", wtErr
 			}

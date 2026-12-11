@@ -1,5 +1,6 @@
 import { m } from "$lib/paraglide/messages.js";
 import { api, uploadForm } from "../../platform/api";
+import { throwAbortError } from "../../platform/error";
 import {
   resolveUploadTree,
   type DroppedSource,
@@ -21,7 +22,7 @@ interface CodeUploadProgress {
 }
 
 function throwCancelled(): never {
-  throw new DOMException(m.s1_upload_cancelled(), "AbortError");
+  throwAbortError(m.s1_upload_cancelled());
 }
 
 function buildUploadQuery(contextId: string, nodeId: string) {
