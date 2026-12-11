@@ -2,73 +2,17 @@ package contract
 
 import "time"
 
-// Git workbench read-only shapes for /api/repositories/{id}/git/*.
+// Git workbench read-only shapes for /api/repositories/{id}/git/* share the
+// exact wire representation of the corresponding Code* types.
 
-type GitContext struct {
-	ID     string `json:"contextId"`
-	Root   string `json:"rootPath"`
-	Kind   string `json:"rootKind"`
-	Browse bool   `json:"browseAvailable"`
-	Diff   bool   `json:"diffAvailable"`
-	Ignore bool   `json:"ignoreAvailable"`
-	Reason string `json:"reason"`
-	Write  bool   `json:"writableAvailable"`
-}
-
-type GitDocument struct {
-	NodeID        string `json:"nodeId"`
-	Path          string `json:"path"`
-	Absolute      string `json:"absolutePath"`
-	Source        string `json:"source"`
-	OID           string `json:"oid"`
-	Version       string `json:"contentVersion"`
-	Kind          string `json:"kind"`
-	Text          string `json:"text"`
-	Lines         int    `json:"lineCount"`
-	Referenceable bool   `json:"referenceable"`
-	Reason        string `json:"reason"`
-	MediaType     string `json:"mediaType"`
-	Size          int64  `json:"size"`
-	Downloadable  bool   `json:"downloadable"`
-}
-
-type GitFile struct {
-	Snapshot string      `json:"snapshotId"`
-	Document GitDocument `json:"document"`
-	Checked  time.Time   `json:"checkedAt"`
-}
-
-type GitChange struct {
-	NodeID        string `json:"nodeId"`
-	ID            string `json:"changeId"`
-	Group         string `json:"group"`
-	OldPath       string `json:"oldPath"`
-	NewPath       string `json:"newPath"`
-	Status        string `json:"status"`
-	OldOID        string `json:"oldOid"`
-	NewOID        string `json:"newOid"`
-	OldMode       string `json:"oldMode"`
-	NewMode       string `json:"newMode"`
-	ReviewVersion string `json:"reviewVersion,omitempty"`
-}
-
-type GitChanges struct {
-	Next    string      `json:"nextCursor"`
-	Total   int         `json:"total"`
-	Entries []GitChange `json:"entries"`
-	Version string      `json:"contentVersion"`
-	Checked time.Time   `json:"checkedAt"`
-}
-
-type GitDiff struct {
-	Snapshot string      `json:"snapshotId"`
-	Old      GitDocument `json:"old"`
-	New      GitDocument `json:"new"`
-	Kind     string      `json:"kind"`
-	Reason   string      `json:"reason"`
-	Checked  time.Time   `json:"checkedAt"`
-	Change   GitChange   `json:"change"`
-}
+type (
+	GitContext  = CodeContext
+	GitDocument = CodeDocument
+	GitFile     = CodeFile
+	GitChange   = CodeChange
+	GitChanges  = CodeChanges
+	GitDiff     = CodeDiff
+)
 
 // GitCompare answers GET /api/repositories/{id}/git/compare with the changed
 // file page and, when path or changeId is supplied, the frozen file diff.
