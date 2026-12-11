@@ -316,6 +316,7 @@ func (s *Session) resetRunStateLocked() {
 	s.turnStartedAt = time.Now()
 	s.structured = false
 	s.replies = nil
+	s.hasReplies.Store(false)
 }
 
 // MoveClients ends every terminal connection with Moved while the run goes

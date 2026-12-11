@@ -153,6 +153,7 @@ func (s *Session) queueReplyLocked(reply []byte) {
 		return
 	}
 	s.replies = append(s.replies, reply)
+	s.hasReplies.Store(true)
 	select {
 	case s.run.replyWake <- struct{}{}:
 	default:
@@ -169,6 +170,9 @@ func (s *Session) flushRepliesGated(ctx context.Context, r *run) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if !s.hasReplies.Load() {
+		return nil
+	}
 	s.mu.Lock()
 	if s.run != r {
 		s.mu.Unlock()
@@ -176,6 +180,7 @@ func (s *Session) flushRepliesGated(ctx context.Context, r *run) error {
 	}
 	replies := s.replies
 	s.replies = nil
+	s.hasReplies.Store(false)
 	s.mu.Unlock()
 	for i, reply := range replies {
 		n, err := s.writeGated(ctx, r, inputReply, reply)
@@ -189,6 +194,7 @@ func (s *Session) flushRepliesGated(ctx context.Context, r *run) error {
 			if len(s.replies) > maxPendingReplies {
 				s.replies = s.replies[:maxPendingReplies]
 			}
+			s.hasReplies.Store(len(s.replies) > 0)
 			s.mu.Unlock()
 			select {
 			case r.replyWake <- struct{}{}:

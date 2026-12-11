@@ -112,32 +112,38 @@ func (v *activeView) filter(e contract.SessionEvent) contract.SessionEvent {
 }
 
 func (v *activeView) event(e contract.SessionEvent) (contract.SessionEvent, bool) {
+	out, ok, _ := v.eventDetail(e)
+	return out, ok
+}
+
+func (v *activeView) eventDetail(e contract.SessionEvent) (contract.SessionEvent, bool, bool) {
 	switch e.Type {
 	case "snapshot":
-		return v.filter(e), true
+		return v.filter(e), true, false
 	case "removed":
 		if v.hidden[e.ID] {
 			delete(v.hidden, e.ID)
-			return e, false
+			return e, false, false
 		}
-		return e, true
+		return e, true, true
 	}
 	if e.Session == nil {
-		return e, true
+		return e, true, true
 	}
 	id := e.Session.ID
 	switch {
 	case !active(*e.Session) && v.hidden[id]:
-		return e, false
+		return e, false, false
 	case !active(*e.Session):
 		v.hidden[id] = true
 		if e.Type == "created" {
-			return e, false
+			return e, false, false
 		}
-		return contract.SessionEvent{Type: "removed", ID: id}, true
+		return contract.SessionEvent{Type: "removed", ID: id}, true, false
 	case v.hidden[id]:
 		delete(v.hidden, id)
 		e.Type = "created"
+		return e, true, false
 	}
-	return e, true
+	return e, true, true
 }

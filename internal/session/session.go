@@ -148,6 +148,7 @@ type Session struct {
 	pendingAttention   *Attention
 	doneDelayTimer     *time.Timer
 	replies            [][]byte
+	hasReplies         atomic.Bool
 	// identity holds the current run's identity signals, owned by mu.
 	identity Identity
 	preview  Preview

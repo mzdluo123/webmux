@@ -239,6 +239,7 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 	}
 
 	dropIndices := make(map[int]bool)
+	recreatedScans := make(map[string]worktreeFileScan)
 	err = ReadGitRecords(ctx, loc.Path, func(untrackedPath string) error {
 		untrackedPath = strings.TrimSuffix(untrackedPath, "/")
 		if untrackedPath == "" {
@@ -264,6 +265,8 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 			if isRegularGitMode(prev.oldMode) != isRegularGitMode(wtScan.mode) || (!isRegularGitMode(prev.oldMode) && prev.oldMode != wtScan.mode) {
 				status = "T"
 			}
+			wtScan.raw = nil
+			recreatedScans[untrackedPath] = wtScan
 			raw[idx] = rawTaskItem{
 				oldPath: prev.oldPath,
 				newPath: untrackedPath,
@@ -313,9 +316,13 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 		} else if item.newMode == "000000" {
 			indexMode = item.oldMode
 		}
-		wtScan, wtErr := s.scanWorktreeFile(ctx, loc.Path, item.newPath, indexMode)
-		if wtErr != nil {
-			return nil, "", "", wtErr
+		wtScan, cached := recreatedScans[item.newPath]
+		if !cached {
+			var wtErr error
+			wtScan, wtErr = s.scanWorktreeFile(ctx, loc.Path, item.newPath, indexMode)
+			if wtErr != nil {
+				return nil, "", "", wtErr
+			}
 		}
 		status := item.status
 		if item.newMode == "000000" {

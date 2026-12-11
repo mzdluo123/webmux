@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"strings"
+	"sync"
 )
 
 type StageArea string
@@ -204,7 +205,15 @@ func (s *Service) resolveCommitReadOnly(ctx context.Context, cwd, rev string) (s
 	return oid, nil
 }
 
+var emptyTreeOIDCache sync.Map
+
 func (s *Service) emptyTreeOID(ctx context.Context, cwd string) (string, error) {
+	_, commonDir, ok := worktreeCommonDir(cwd)
+	if ok && commonDir != "" {
+		if cached, found := emptyTreeOIDCache.Load(commonDir); found {
+			return cached.(string), nil
+		}
+	}
 	out, err := ReadGitInput(ctx, cwd, 128, bytes.NewReader(nil), "hash-object", "-t", "tree", "--stdin")
 	if err != nil {
 		return "", err
@@ -212,6 +221,9 @@ func (s *Service) emptyTreeOID(ctx context.Context, cwd string) (string, error) 
 	oid := strings.TrimSpace(string(out))
 	if !isObjectID(oid) {
 		return "", problemf(ErrInternal, "无法计算空树对象 ID")
+	}
+	if ok && commonDir != "" {
+		emptyTreeOIDCache.Store(commonDir, oid)
 	}
 	return oid, nil
 }
@@ -248,6 +260,23 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 	if len(data) == 0 {
 		return out, nil
 	}
+	type pendingInspect struct {
+		area       StageArea
+		relPath    string
+		oldPath    string
+		statusHint string
+		hints      stagingInspectHints
+	}
+	var pending []pendingInspect
+	var attrPaths []string
+	seenAttr := make(map[string]struct{})
+	addAttrPath := func(p string) {
+		if _, exists := seenAttr[p]; !exists {
+			seenAttr[p] = struct{}{}
+			attrPaths = append(attrPaths, p)
+		}
+	}
+
 	records := bytes.Split(bytes.TrimSuffix(data, []byte{0}), []byte{0})
 	for i := 0; i < len(records); i++ {
 		rec := string(records[i])
@@ -282,6 +311,10 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 				continue
 			}
 			xy := fields[1]
+			headMode := normalizeGitMode(fields[3])
+			indexMode := normalizeGitMode(fields[4])
+			headOID := normalizeGitOID(fields[6])
+			indexOID := normalizeGitOID(fields[7])
 			relPath := strings.TrimSuffix(fields[limit-1], "/")
 			oldPath := ""
 			if rec[0] == '2' && i+1 < len(records) {
@@ -291,33 +324,44 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 			if relPath == "" {
 				continue
 			}
+			// Intent-to-add entries (`git add -N`, xy[1]=='A') report zeroed index
+			// mode/OID in porcelain v2 while `git ls-files --stage` exposes the
+			// empty-blob entry; fall back to readIndexEntry so identity matches.
+			intentToAdd := len(xy) == 2 && xy[1] == 'A'
+			idxKnown := indexStageEntry{mode: indexMode, oid: indexOID}
 			if len(xy) == 2 && xy[0] != '.' {
-				diff, dErr := s.inspectFileLocked(ctx, loc, headOID, StageAreaStaged, relPath, oldPath, string(xy[0]))
-				if dErr != nil {
-					return StagingOverview{}, dErr
+				h := stagingInspectHints{
+					hasIndex: !intentToAdd,
+					index:    idxKnown,
 				}
-				out.Staged = append(out.Staged, StagingEntry{
-					Path:               relPath,
-					OldPath:            oldPath,
-					Area:               StageAreaStaged,
-					Status:             string(xy[0]),
-					HunkStageAvailable: diff.HunkStageAvailable,
-					DegradeReason:      diff.DegradeReason,
-					Identity:           diff.Identity,
+				if rec[0] == '1' {
+					h.hasHead = true
+					h.headMode = headMode
+					h.headOID = headOID
+				} else {
+					h.hasOldHead = true
+					h.oldHeadMode = headMode
+					h.oldHeadOID = headOID
+				}
+				addAttrPath(relPath)
+				pending = append(pending, pendingInspect{
+					area:       StageAreaStaged,
+					relPath:    relPath,
+					oldPath:    oldPath,
+					statusHint: string(xy[0]),
+					hints:      h,
 				})
 			}
 			if len(xy) == 2 && xy[1] != '.' {
-				diff, dErr := s.inspectFileLocked(ctx, loc, headOID, StageAreaUnstaged, relPath, "", string(xy[1]))
-				if dErr != nil {
-					return StagingOverview{}, dErr
-				}
-				out.Unstaged = append(out.Unstaged, StagingEntry{
-					Path:               relPath,
-					Area:               StageAreaUnstaged,
-					Status:             string(xy[1]),
-					HunkStageAvailable: diff.HunkStageAvailable,
-					DegradeReason:      diff.DegradeReason,
-					Identity:           diff.Identity,
+				addAttrPath(relPath)
+				pending = append(pending, pendingInspect{
+					area:       StageAreaUnstaged,
+					relPath:    relPath,
+					statusHint: string(xy[1]),
+					hints: stagingInspectHints{
+						hasIndex: !intentToAdd,
+						index:    idxKnown,
+					},
 				})
 			}
 		case '?':
@@ -325,18 +369,36 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 			if relPath == "" {
 				continue
 			}
-			diff, dErr := s.inspectFileLocked(ctx, loc, headOID, StageAreaUnstaged, relPath, "", "?")
-			if dErr != nil {
-				return StagingOverview{}, dErr
-			}
-			out.Unstaged = append(out.Unstaged, StagingEntry{
-				Path:               relPath,
-				Area:               StageAreaUnstaged,
-				Status:             "?",
-				HunkStageAvailable: diff.HunkStageAvailable,
-				DegradeReason:      diff.DegradeReason,
-				Identity:           diff.Identity,
+			addAttrPath(relPath)
+			pending = append(pending, pendingInspect{
+				area:       StageAreaUnstaged,
+				relPath:    relPath,
+				statusHint: "?",
+				hints:      stagingInspectHints{hasIndex: true},
 			})
+		}
+	}
+
+	transformAttrs := s.batchTransformAttributes(ctx, loc.Path, attrPaths)
+	for _, item := range pending {
+		item.hints.transformAttrs = transformAttrs
+		diff, dErr := s.inspectFileWithHintsLocked(ctx, loc, headOID, item.area, item.relPath, item.oldPath, item.statusHint, item.hints)
+		if dErr != nil {
+			return StagingOverview{}, dErr
+		}
+		entry := StagingEntry{
+			Path:               item.relPath,
+			OldPath:            item.oldPath,
+			Area:               item.area,
+			Status:             item.statusHint,
+			HunkStageAvailable: diff.HunkStageAvailable,
+			DegradeReason:      diff.DegradeReason,
+			Identity:           diff.Identity,
+		}
+		if item.area == StageAreaStaged {
+			out.Staged = append(out.Staged, entry)
+		} else {
+			out.Unstaged = append(out.Unstaged, entry)
 		}
 	}
 	return out, nil

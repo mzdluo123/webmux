@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const chatSearchLimit = 30
@@ -133,22 +134,98 @@ func (l *chatLog) searchMessages(ctx context.Context, sessionID, query string) (
 }
 
 func matchExcerpt(text, query string) (string, bool) {
+	if isASCII(query) && isASCII(text) {
+		i := indexASCIICaseInsensitive(text, query)
+		if i < 0 {
+			return "", false
+		}
+		start := max(0, i-45)
+		end := min(len(text), i+len(query)+90)
+		return formatExcerpt(text[start:end], start > 0, end < len(text)), true
+	}
 	// Rune offsets stay valid even when lowercasing changes the byte length.
 	lower := strings.ToLower(text)
 	i := strings.Index(lower, query)
 	if i < 0 {
 		return "", false
 	}
-	left := len([]rune(lower[:i]))
-	runes := []rune(text)
-	start := max(0, left-45)
-	end := min(len(runes), left+len([]rune(query))+90)
+	left := utf8.RuneCountInString(lower[:i])
+	startRune := max(0, left-45)
+	endRune := left + utf8.RuneCountInString(query) + 90
+	byteStart, byteEnd, hasMore := sliceRuneWindow(text, startRune, endRune)
+	return formatExcerpt(text[byteStart:byteEnd], startRune > 0, hasMore), true
+}
+
+func formatExcerpt(window string, hasPrefix, hasSuffix bool) string {
 	prefix, suffix := "", ""
-	if start > 0 {
+	if hasPrefix {
 		prefix = "…"
 	}
-	if end < len(runes) {
+	if hasSuffix {
 		suffix = "…"
 	}
-	return prefix + strings.Join(strings.Fields(string(runes[start:end])), " ") + suffix, true
+	return prefix + strings.Join(strings.Fields(window), " ") + suffix
+}
+
+func sliceRuneWindow(s string, startRune, endRune int) (byteStart, byteEnd int, hasMore bool) {
+	byteStart = len(s)
+	runeIdx := 0
+	for i := range s {
+		if runeIdx == startRune {
+			byteStart = i
+		}
+		if runeIdx == endRune {
+			return byteStart, i, true
+		}
+		runeIdx++
+	}
+	if startRune >= runeIdx {
+		return len(s), len(s), false
+	}
+	return byteStart, len(s), false
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func indexASCIICaseInsensitive(s, lowerNeedle string) int {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return 0
+	}
+	if n > len(s) {
+		return -1
+	}
+	first := lowerNeedle[0]
+	limit := len(s) - n
+	for i := 0; i <= limit; i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != first {
+			continue
+		}
+		match := true
+		for j := 1; j < n; j++ {
+			sc := s[i+j]
+			if sc >= 'A' && sc <= 'Z' {
+				sc += 'a' - 'A'
+			}
+			if sc != lowerNeedle[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return i
+		}
+	}
+	return -1
 }

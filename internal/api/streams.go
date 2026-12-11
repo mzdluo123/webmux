@@ -11,7 +11,7 @@ import (
 func (s *Server) coreStreams() []transport.Stream {
 	return []transport.Stream{
 		{Pattern: "GET /ws/sessions", Exposure: transport.All, Open: func(ctx context.Context, r *http.Request) (func(hub.MessageConn), func(), error) {
-			return func(conn hub.MessageConn) { hub.List(ctx, s.Manager, conn, s.SessionProjection) }, nil, nil
+			return func(conn hub.MessageConn) { s.listBroker.Serve(ctx, conn) }, nil, nil
 		}},
 		{Pattern: "GET /ws/s/{id}", Exposure: transport.All, Open: func(ctx context.Context, r *http.Request) (func(hub.MessageConn), func(), error) {
 			item, err := s.Manager.Get(r.PathValue("id"))
