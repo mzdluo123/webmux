@@ -1,7 +1,7 @@
 import { m } from "$lib/paraglide/messages.js";
 import type { ChatAttachment } from "../../contracts/schemas";
 import { uploadFile } from "../../platform/api";
-import { errorMessage } from "../../platform/error";
+import { errorMessage, throwAbortError } from "../../platform/error";
 import { createUploadDir } from "../../platform/upload-dir";
 import {
   captureDroppedSource,
@@ -83,7 +83,7 @@ interface UploadRun {
 }
 
 function throwCancelled(): never {
-  throw new DOMException(m.s1_upload_cancelled(), "AbortError");
+  throwAbortError(m.s1_upload_cancelled());
 }
 
 async function finishUploadedPath(
