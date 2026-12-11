@@ -1,46 +1,61 @@
 # Tasks
 
-## 1. 协议与会话后端抽象（Phase 0）
+## 1. 共享内核、协议与会话后端抽象（Phase 0）
 
-- [ ] 1.1 新增 `internal/ptyproto`（v1 定长二进制帧头、控制/数据帧编解码、未知字段兼容与长度校验）并登记到 `internal/archtest/layers_test.go` 的 `shared` 层。
-  验证：运行 `go test -race ./internal/ptyproto ./internal/archtest`，编解码、fuzz 样本与分层守卫通过。
-- [ ] 1.2 在 `internal/session` 抽取内部 `runBackend` 接口并将现有进程内 PTY 逻辑重构为 `localBackend`，保持既有行为不变。
+- [ ] 1.1 抽取 `internal/ptycore`（`shared` 层，仅依赖 stdlib、`creack/pty`、`x/sys/unix`、`internal/procpeek`），并登记至 `layers_test.go` 与 `persistence_inventory.json`。
+  迁入按需倍增 `RingBuffer`（初始 64 KiB、上限 `ScrollbackBytes`）、PTY 启动与 `pollablePTY`/`writeTerminal`、`cleanupProcesses`/`reapAdopted`、轻量 `OSC 7501;?` + 初始 `DA1` 扫描器与 `submissionLog`。
+  验证：运行 `go test -race ./internal/ptycore ./internal/session ./internal/archtest` 与 `make persistence-check` 通过。
+- [ ] 1.2 新增 `internal/ptyproto`（`shared` 层）并登记至 `layers_test.go`。
+  集中承载全部 `v1` 二进制帧头与容错 JSON 编解码（规避 `service` 层 R9 违规）、启动 `stdin` 规格与 `stdout` 回执结构体，以及可供 `session` 和 `client` 层共用的轻客户端。
+  验证：运行 `go test -race ./internal/ptyproto ./internal/archtest`，编解码、未知字段兼容、fuzz 样本与分层守卫通过。
+- [ ] 1.3 在 `internal/session` 抽取内部 `runBackend` 接口并将现有进程内 PTY 逻辑重构为 `localBackend`，使 `AttachClient`/`ReadOutput`/`Buffer` 支持锁外拉取快照与锁内偏移拼接。
   验证：运行 `go test -race ./internal/session`，全部重连、输入取消、退出排空及跨平台构建测试通过。
-- [ ] 1.3 在 `internal/config` 与 `cmd/internal/assemble` 新增 `pty_backend`（`"sidecar"` / `"inproc"`，Linux/macOS 默认 `"sidecar"`，Windows 固定 `"inproc"`）。
-  验证：运行 `go test -race ./internal/config ./cmd/internal/assemble`，默认值与非法值拒绝测试通过。
+- [ ] 1.4 在 `internal/config`（含 `view.go` 白名单诊断投影）与 `cmd/internal/assemble` 新增 `pty_backend`（`"sidecar"` / `"inproc"`，Linux/macOS 默认 `"sidecar"`，Windows 固定 `"inproc"`）。
+  验证：运行 `go test -race ./internal/config ./cmd/internal/assemble`，`TestDiagnosticFieldsCoverConfiguration`、默认值与非法值拒绝测试通过。
+- [ ] 1.5 将 `web/embed.go` 的 `Assets` 与 `internal/api/static.go` 的 `staticBuild` 改为 `sync.OnceValues` 懒加载，避免 `ptyd` 在包级 `init()` 解析前端 ZIP。
+  验证：运行 `go test -race ./internal/api ./cmd/webmux`，静态资源访问与单测全部通过。
 
 ## 2. 轻量每会话 Sidecar（`internal/ptyd` 与 `webmux ptyd`）
 
-- [ ] 2.1 在 `internal/runtime` 新增运行时 PTY 套接字目录解析与 `sun_path` 超长回退（`$XDG_RUNTIME_DIR/webmux/<stateHash>/p/`），并在 `persistence_inventory.json` 与 `docs/persistence.md` 登记 `<state_dir>/run/pty/` 例外。
+- [ ] 2.1 在 `internal/runtime` 新增纯路径解析函数（不含文件写删以符合 `checkDomainWriters`），并在 `persistence_inventory.json` 与 `docs/persistence.md` 正文登记 `pty-sidecar-runtime` 例外。
+  按目录级统一判定 `<state_dir>/run/pty/`、`$XDG_RUNTIME_DIR/webmux/<stateHash>/p/` 与 macOS 经 `0700`/属主校验的 `$TMPDIR`/`/tmp/webmux-<uid>/<stateHash>/p/`，例外涵盖套接字与纯文本 `.pid` 文件。
   验证：运行 `go test -race ./internal/runtime && make persistence-check` 通过。
-- [ ] 2.2 实现 `internal/ptyd` 核心托管服务（单 PTY、`setsid`、Linux `PR_SET_CHILD_SUBREAPER`、2 MiB `RingBuffer`、绝对 `Offset`、`inputGate` 10 秒超时、`submissionLog` 256 条/30 分钟、离线 `OSC 7501;?` 应答、退出排空与 24 小时驻留超时），并登记至 `layers_test.go` 的 `service` 层。
-  验证：运行 `go test -race ./internal/ptyd ./internal/archtest`，离线输出、离线退出、重复提交去重与超时清理测试通过。
-- [ ] 2.3 实现 `internal/ptyd` Unix 套接字服务端（`0700` 目录、`0600` 套接字、`PeerCred` 同 UID 校验、拒绝当前会话进程树与 `WEBMUX_SESSION_ID` 连接、单主控 PID/Identity 互斥、原子 `AttachStream` 捕获）。
-  验证：运行 `go test -race ./internal/ptyd`，跨 UID/会话内连接被拒及双主控互斥测试通过。
-- [ ] 2.4 在 `cmd/webmux/dispatch.go` 最早分支接入隐藏子命令 `webmux ptyd`（跳过业务服务与前端初始化，设置 `GOGC=50` 与 `GOMEMLIMIT`），保持顶层 `webmux help` 不暴露该子命令。
+- [ ] 2.2 实现 `internal/ptyd` 核心托管服务并登记至 `layers_test.go`（`service` 层）与 `boundaries_test.go`（每文件 ≤ 499 行）。
+  覆盖私有 `stdin` JSON 启动、自身目录不绑定会话 `cwd`、`stdout` 单行就绪回执后重定向 `0/1/2` 至 `/dev/null`、Linux `PR_SET_CHILD_SUBREAPER`、信号处理（忽略 `SIGPIPE`/`SIGHUP`、捕获 `SIGTERM` 清理）与 15 秒首次握手超时。
+  同时实现独立写者有界背压（`sentOffset` 游标 + 写超时踢断慢主控）、按 `programStatus`/`everAttached` 应答 `OSC 7501;?` 与初始 `DA1`、`repaint` 100ms 定时器、`lastActiveAt`、轻量侧信道摘要与 24 小时无主控退出驻留超时。
+  验证：运行 `go test -race ./internal/ptyd ./internal/archtest`，离线输出、慢主控断开、离线退出、重复提交去重与超时清理测试通过。
+- [ ] 2.3 实现 `internal/ptyd` Unix 套接字服务端与安全握手。
+  覆盖 `<id>.sock` `0600`、目录 `0700`、`.pid` 标记、内核 `PeerCred` 同 UID 校验、拒绝 `peerPID <= 0` 或自身 PID、拒绝本会话进程树及被 `ptyd` 收养孤儿、Linux 拒绝任意非空 `WEBMUX_SESSION_ID`、现算 `ProcessIdentity` 单主控互斥与原子 `AttachStream` 捕获。
+  验证：运行 `go test -race ./internal/ptyd`，跨 UID、跨会话、孤儿进程连接被拒与双主控互斥测试通过。
+- [ ] 2.4 在 `cmd/webmux/dispatch.go` 构造 `commandRegistry()` 之前拦截隐藏子命令 `webmux ptyd`，并保持顶层 `webmux help` 不暴露该内部子命令。
   验证：运行 `go test -race ./cmd/webmux -run TestDispatch`，分发与帮助输出测试通过。
 
-## 3. 主服务 `ptydBackend`、启动接管与功能协同
+## 3. 主服务 `ptydBackend`、两阶段启动接管与功能协同
 
 - [ ] 3.1 在 `internal/session` 实现 `ptydBackend` 与 `Manager.ReattachAll(ctx)`。
-  覆盖 `systemd-run --user --scope` 逃逸与 `setsid` 回退、握手元数据同步、流式输出、输入取消、resize/repaint、显式关闭/移除、2 秒单连接超时、死套接字清理、无副作用重演 `OSCScanner`/`vtpreview.Preview` 与 `ChildPID` 上报。
-  验证：运行 `go test -race ./internal/session`，创建、接管、无缺口 `append` 续接与 `ContainsProcess` 测试通过。
-- [ ] 3.2 调整 `cmd/webmux/main.go` 与 `local.go` 启动和停服时序，并扩展停服契约与 CLI。
-  启动先持 `run/server.json.lock` 再在开放监听前执行 `ReattachAll`（锁冲突降级实例跳过接管）；默认 `SIGTERM`/停服执行 `Detach` 保活 `ptyd`；在 `contract`/`api`/`client`/`cmd/webmux` 增加 `killSessions` 与 `webmux stop --kill-sessions`（含 `preservedSessions` 及离线残留清理）并更新 wire 快照。
-  验证：运行 `go test -race ./internal/api ./internal/client ./cmd/webmux` 通过。
-- [ ] 3.3 适配启动协同：`artifacts.Sweep` 在 `ReattachAll` 后保留已接管普通会话目录；`workspace` 为已接管会话按 `Cwd` 重建工作树关联；`hybrid` 启动孤儿清理跳过已被 `Manager` 接管的存活会话 ID。
+  派生侧设 `SysProcAttr{Setsid: true}` + `startChild`/`cmd.Wait()` 防僵尸 + 注入 `GOMAXPROCS=1`/`GOGC=50`/`GOMEMLIMIT`；仅处于 `.service` cgroup 时经无超时 `systemd-run --user --scope --quiet --collect` 逃逸并快速回退 `setsid`。
+  实现运行期慢主控断连自动重连、2 秒单连接超时与 `Busy` 重试、死 `.sock`/`.pid` 清理、先恢复侧信道摘要再以只读处理器（禁用探针/DA1/通知/`DoneDelay`）重建 `vtpreview.Preview`、12–15 秒控制权宽限期，并将 `ptydPID` 与 `ChildPID` 一并注入 `ProcessSession`。
+  验证：运行 `go test -race ./internal/session`，创建、接管、运行期重连、宽限期、无缺口 `append` 续接与孤儿 `ContainsProcess` 测试通过。
+- [ ] 3.2 重构 `cmd/webmux/main.go` 与 `local.go` 为两阶段 `localRuntime`，并扩展停服契约、CLI 与托盘。
+  Phase A 在 `features.open` 前取 `run/server.json.lock`（绑非零端口遇 `ErrLocked` 重试 1–2 秒）、设 `WEBMUX_SOCKET` 并执行 `ReattachAll`（中途失败时 `defer` 发送 `Detach`）；Phase B 在 `api.NewBridge` 后开放监听并写 `server.json`。
+  默认 `SIGTERM`/停服先标 `detaching` 保活 `Controller` 并等 `DetachAck`（1 秒上限）；`KillSessions=true` 并行关闭全部 `ptyd`（10 秒预算）。
+  在 `contract`/`api`/`client`/`cmd/webmux`（含 `commands.go`、`servicecmd.go`）新增 `killSessions`、`preservedSessions`、`webmux stop --kill-sessions`（含 409 提示、信号回退及离线清理）并更新 wire 快照；`internal/tray` 停止/退出/切发行版显式传 `killSessions: true`。
+  验证：运行 `go test -race ./internal/api ./internal/client ./internal/tray ./cmd/webmux` 通过。
+- [ ] 3.3 适配跨功能启动协同：仅持锁主实例执行 `artifacts.Start` 初始清扫并保留已接管普通会话目录（降级实例跳过清扫）；导出 `(*workspace.Service).Reassociate(ctx)` 在开放监听前同步恢复工作树关联；`hybrid.records.recoverAfterRestart` 新增 `skip` 跳过已接管会话 ID（降级实例跳过清理）。
   验证：运行 `go test -race ./internal/artifacts ./internal/workspace ./internal/hybrid` 通过。
 
 ## 4. 服务管理器模板与隔离配置
 
-- [ ] 4.1 更新 `internal/service/render.go`、`deploy/linux/webmux.service` 与 `deploy/webmux.service`：Linux systemd 用户单元改为 `KillMode=process` 并增加 `RestartForceExitStatus=75`，macOS LaunchAgent 增加 `<key>AbandonProcessGroup</key><true/>`。
-  验证：运行 `go test -race ./internal/service ./cmd/webmux`，渲染结果与服务命令测试通过。
+- [ ] 4.1 更新 `internal/service/render.go`、`deploy/linux/webmux.service`、`deploy/webmux.service` 与 `deploy/com.webmux.plist`：Linux 单元改为 `KillMode=process`，macOS 模板加 `<key>AbandonProcessGroup</key><true/>`。
+  修改 `internal/service/service.go` 的 macOS 重启在已加载时使用 `launchctl kickstart -k`（或 `bootout` 后轮询 `launchctl print` 至退出码 113 再 `bootstrap`）。
+  验证：运行 `go test -race ./internal/service ./cmd/webmux`，渲染结果、macOS 重启等待与服务命令测试通过。
 
 ## 5. 端到端集成验证与文档同步
 
-- [ ] 5.1 新增跨进程重启集成测试（`SIGTERM` 重启、`SIGKILL` 崩溃重启、离线子进程退出、跨重启重复提交、重启后会话内进程请求 `/local/v1/token` 返回 403、`webmux stop --kill-sessions`、`inproc` 回退）与 10 会话 `ptyd` 内存和吞吐基线测试。
+- [ ] 5.1 新增跨进程重启集成测试（独立 `t.TempDir()`，剥离 `WEBMUX_SESSION_ID`，`t.Cleanup` 以 `KillSessions=true` 回收）与 10 会话 `ptyd` RSS/吞吐基线测试。
+  覆盖 `SIGTERM` 紧邻重启、`SIGKILL` 崩溃重启、离线子进程退出、超 2 MiB 卷绕侧信道恢复、跨重启重复提交去重、观察端抢先重连控制权宽限期、重启后会话内及孤儿进程访问 `/local/v1/token` 返回 403、跨会话连他人 `ptyd` 被拒、降级实例不误删 `artifacts`、`webmux stop --kill-sessions` 及 `inproc` 回退。
   验证：运行 `go test -race ./cmd/webmux -run TestPTYSidecar` 全部通过。
-- [ ] 5.2 新增 Playwright 端到端测试：浏览器附着运行长任务的普通终端，重启隔离的 `webmux serve` 后验证首帧列表完整、终端走 `append` 增量续接无清屏、控制权/自定义标题/工作区代码浏览保持正常。
+- [ ] 5.2 新增 Playwright 端到端测试：浏览器附着运行长任务的普通终端，重启隔离的 `webmux serve` 后验证首帧列表完整含工作树归属、终端走 `append` 增量续接无清屏、原控制端回归不丢控制权、无历史推送误报且代码工作区与上传目录正常。
   验证：运行对应 `playwright test` 用例通过。
-- [ ] 5.3 同步受影响的用户故事（US-D03、US-K05–US-K07、US-K21、US-M07、US-M08）与架构/服务说明，运行 `make format && make check && make test-fast` 与 `openspec validate pty-sidecar-persistence --strict`。
+- [ ] 5.3 同步受影响的用户故事（US-D03、US-K05–US-K07、US-K21、US-M07、US-M08）与架构/服务/持久化说明，运行 `make format && make check && make test-fast` 与 `openspec validate pty-sidecar-persistence --strict`。
   验证：全部格式、架构、持久化、文档与测试门禁绿灯通过。
