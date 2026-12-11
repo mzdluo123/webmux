@@ -5,10 +5,119 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
+
+type configFileStamp struct {
+	exists bool
+	modNS  int64
+	size   int64
+}
+
+type gitOverridesKey struct {
+	commonDir string
+	gitDir    string
+	local     configFileStamp
+	worktree  configFileStamp
+	globalEnv string
+	global    configFileStamp
+	xdgGlobal configFileStamp
+	systemEnv string
+	noSystem  string
+	system    configFileStamp
+	home      string
+	xdgHome   string
+}
+
+type cachedGitOverrides struct {
+	key       gitOverridesKey
+	overrides []string
+	rawLen    int
+	storedAt  time.Time
+}
+
+const (
+	gitOverridesCacheTTL     = 5 * time.Second
+	gitOverridesCacheMaxSize = 128
+)
+
+var (
+	gitOverridesMu    sync.RWMutex
+	gitOverridesCache = make(map[string]cachedGitOverrides)
+)
+
+func statConfigFile(path string) configFileStamp {
+	if path == "" {
+		return configFileStamp{}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return configFileStamp{}
+	}
+	return configFileStamp{exists: true, modNS: info.ModTime().UnixNano(), size: info.Size()}
+}
+
+func resolveGitOverridesKey(cwd string) (string, gitOverridesKey, bool) {
+	if os.Getenv("GIT_CONFIG_PARAMETERS") != "" || os.Getenv("GIT_CONFIG_COUNT") != "" || os.Getenv("GIT_CONFIG") != "" {
+		return "", gitOverridesKey{}, false
+	}
+	gitDir, commonDir, ok := worktreeCommonDir(cwd)
+	if !ok || commonDir == "" {
+		return "", gitOverridesKey{}, false
+	}
+	home := os.Getenv("HOME")
+	xdgHome := os.Getenv("XDG_CONFIG_HOME")
+	globalEnv := os.Getenv("GIT_CONFIG_GLOBAL")
+	systemEnv := os.Getenv("GIT_CONFIG_SYSTEM")
+	noSystem := os.Getenv("GIT_CONFIG_NOSYSTEM")
+
+	var globalStamp, xdgStamp configFileStamp
+	if globalEnv != "" {
+		globalStamp = statConfigFile(globalEnv)
+	} else {
+		if home != "" {
+			globalStamp = statConfigFile(filepath.Join(home, ".gitconfig"))
+		}
+		xdgBase := xdgHome
+		if xdgBase == "" && home != "" {
+			xdgBase = filepath.Join(home, ".config")
+		}
+		if xdgBase != "" {
+			xdgStamp = statConfigFile(filepath.Join(xdgBase, "git", "config"))
+		}
+	}
+	var systemStamp configFileStamp
+	if noSystem == "" {
+		sysPath := systemEnv
+		if sysPath == "" {
+			sysPath = "/etc/gitconfig"
+		}
+		systemStamp = statConfigFile(sysPath)
+	}
+
+	cacheID := commonDir + "\x00" + gitDir
+	key := gitOverridesKey{
+		commonDir: commonDir,
+		gitDir:    gitDir,
+		local:     statConfigFile(filepath.Join(commonDir, "config")),
+		worktree:  statConfigFile(filepath.Join(gitDir, "config.worktree")),
+		globalEnv: globalEnv,
+		global:    globalStamp,
+		xdgGlobal: xdgStamp,
+		systemEnv: systemEnv,
+		noSystem:  noSystem,
+		system:    systemStamp,
+		home:      home,
+		xdgHome:   xdgHome,
+	}
+	return cacheID, key, true
+}
 
 // ReadGit is a bounded, noninteractive, read-only runner shared by code views.
 // It never refreshes the index or invokes user diff/textconv helpers.
@@ -65,25 +174,51 @@ func (s *streamOutput) Write(p []byte) (int, error) {
 	return n, err
 }
 func readGitOverrides(ctx context.Context, cwd string, limit int, args ...string) ([]string, error) {
+	if len(args) == 0 || (args[0] != "diff" && args[0] != "diff-tree" && args[0] != "diff-index" && args[0] != "log" && args[0] != "status" && args[0] != "blame") {
+		return nil, nil
+	}
+	cacheID, key, cacheable := resolveGitOverridesKey(cwd)
+	if cacheable {
+		now := time.Now()
+		gitOverridesMu.RLock()
+		entry, found := gitOverridesCache[cacheID]
+		gitOverridesMu.RUnlock()
+		if found && entry.key == key && now.Sub(entry.storedAt) <= gitOverridesCacheTTL && entry.rawLen <= limit {
+			return entry.overrides, nil
+		}
+	}
+	// Even raw/status/log/diff-tree/blame comparisons can run clean/process or
+	// textconv helpers. Disable configured drivers for this command without
+	// changing repository config.
+	names, e := readGitCommand(ctx, cwd, limit, nil, nil, "config", "--null", "--name-only", "--get-regexp", `^(filter\..*\.(clean|smudge|process|required)|diff\..*\.textconv)$`)
+	if e != nil {
+		return nil, e
+	}
 	overrides := []string{}
-	if len(args) > 0 && (args[0] == "diff" || args[0] == "diff-tree" || args[0] == "diff-index" || args[0] == "log" || args[0] == "status" || args[0] == "blame") {
-		// Even raw/status/log/diff-tree/blame comparisons can run clean/process or
-		// textconv helpers. Disable configured drivers for this command without
-		// changing repository config.
-		names, e := readGitCommand(ctx, cwd, limit, nil, nil, "config", "--null", "--name-only", "--get-regexp", `^(filter\..*\.(clean|smudge|process|required)|diff\..*\.textconv)$`)
-		if e != nil {
-			return nil, e
+	for keyName := range strings.SplitSeq(string(names), "\x00") {
+		if keyName == "" {
+			continue
 		}
-		for _, key := range strings.Split(string(names), "\x00") {
-			if key == "" {
-				continue
-			}
-			value := ""
-			if strings.HasSuffix(key, ".required") {
-				value = "false"
-			}
-			overrides = append(overrides, "-c", key+"="+value)
+		value := ""
+		if strings.HasSuffix(keyName, ".required") {
+			value = "false"
 		}
+		overrides = append(overrides, "-c", keyName+"="+value)
+	}
+	if cacheable {
+		stored := slices.Clip(overrides)
+		gitOverridesMu.Lock()
+		if len(gitOverridesCache) >= gitOverridesCacheMaxSize {
+			clear(gitOverridesCache)
+		}
+		gitOverridesCache[cacheID] = cachedGitOverrides{
+			key:       key,
+			overrides: stored,
+			rawLen:    len(names),
+			storedAt:  time.Now(),
+		}
+		gitOverridesMu.Unlock()
+		return stored, nil
 	}
 	return overrides, nil
 }

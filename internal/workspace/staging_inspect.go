@@ -103,10 +103,32 @@ func (s *Service) readHeadTreeEntry(ctx context.Context, cwd, headOID, relPath s
 	return "", "", nil
 }
 
+type stagingInspectHints struct {
+	hasIndex       bool
+	index          indexStageEntry
+	hasHead        bool
+	headMode       string
+	headOID        string
+	hasOldHead     bool
+	oldHeadMode    string
+	oldHeadOID     string
+	transformAttrs map[string]bool
+}
+
 func (s *Service) inspectFileLocked(ctx context.Context, loc WorktreeLocation, headOID string, area StageArea, relPath, oldPath, statusHint string) (StagingFileDiff, error) {
-	idxEntry, err := s.readIndexEntry(ctx, loc.Path, relPath)
-	if err != nil {
-		return StagingFileDiff{}, err
+	return s.inspectFileWithHintsLocked(ctx, loc, headOID, area, relPath, oldPath, statusHint, stagingInspectHints{})
+}
+
+func (s *Service) inspectFileWithHintsLocked(ctx context.Context, loc WorktreeLocation, headOID string, area StageArea, relPath, oldPath, statusHint string, hints stagingInspectHints) (StagingFileDiff, error) {
+	var idxEntry indexStageEntry
+	var err error
+	if hints.hasIndex {
+		idxEntry = hints.index
+	} else {
+		idxEntry, err = s.readIndexEntry(ctx, loc.Path, relPath)
+		if err != nil {
+			return StagingFileDiff{}, err
+		}
 	}
 	if idxEntry.conflicted {
 		return StagingFileDiff{
@@ -132,19 +154,29 @@ func (s *Service) inspectFileLocked(ctx context.Context, loc WorktreeLocation, h
 		id.TargetSHA256 = wtScan.sum
 	} else {
 		if oldPath != "" {
-			oldMode, oldOID, hErr := s.readHeadTreeEntry(ctx, loc.Path, headOID, oldPath)
+			if hints.hasOldHead {
+				id.OldBaseMode = hints.oldHeadMode
+				id.OldBaseOID = hints.oldHeadOID
+			} else {
+				oldMode, oldOID, hErr := s.readHeadTreeEntry(ctx, loc.Path, headOID, oldPath)
+				if hErr != nil {
+					return StagingFileDiff{}, hErr
+				}
+				id.OldBaseMode = oldMode
+				id.OldBaseOID = oldOID
+			}
+		}
+		if hints.hasHead {
+			id.BaseMode = hints.headMode
+			id.BaseOID = hints.headOID
+		} else {
+			hMode, hOID, hErr := s.readHeadTreeEntry(ctx, loc.Path, headOID, relPath)
 			if hErr != nil {
 				return StagingFileDiff{}, hErr
 			}
-			id.OldBaseMode = oldMode
-			id.OldBaseOID = oldOID
+			id.BaseMode = hMode
+			id.BaseOID = hOID
 		}
-		hMode, hOID, hErr := s.readHeadTreeEntry(ctx, loc.Path, headOID, relPath)
-		if hErr != nil {
-			return StagingFileDiff{}, hErr
-		}
-		id.BaseMode = hMode
-		id.BaseOID = hOID
 		id.TargetMode = idxEntry.mode
 		id.TargetOID = idxEntry.oid
 	}
@@ -159,7 +191,7 @@ func (s *Service) inspectFileLocked(ctx context.Context, loc WorktreeLocation, h
 		replacedByDir:     wtScan.replacedByDir,
 	}
 
-	if reason := s.degradeStructuralReason(ctx, loc.Path, relPath, oldPath, statusHint, id, wtScan); reason != "" {
+	if reason := s.degradeStructuralReason(ctx, loc.Path, relPath, oldPath, statusHint, id, wtScan, hints.transformAttrs); reason != "" {
 		out.HunkStageAvailable = false
 		out.DegradeReason = reason
 		return out, nil
@@ -240,7 +272,7 @@ func isRegularGitMode(mode string) bool {
 	return mode == "100644" || mode == "100755"
 }
 
-func (s *Service) degradeStructuralReason(ctx context.Context, cwd, relPath, oldPath, statusHint string, id StageFileIdentity, wtScan worktreeFileScan) string {
+func (s *Service) degradeStructuralReason(ctx context.Context, cwd, relPath, oldPath, statusHint string, id StageFileIdentity, wtScan worktreeFileScan, transformAttrs map[string]bool) string {
 	if oldPath != "" || strings.HasPrefix(statusHint, "R") || strings.HasPrefix(statusHint, "C") {
 		return "重命名或复制条目仅支持整文件操作"
 	}
@@ -256,7 +288,13 @@ func (s *Service) degradeStructuralReason(ctx context.Context, cwd, relPath, old
 	if id.Area == StageAreaStaged && id.TargetMode == "" {
 		return "已暂存删除条目仅支持整文件取消暂存"
 	}
-	if s.hasTransformAttributes(ctx, cwd, relPath) {
+	var hasTransform bool
+	if transformAttrs != nil {
+		hasTransform = transformAttrs[relPath]
+	} else {
+		hasTransform = s.hasTransformAttributes(ctx, cwd, relPath)
+	}
+	if hasTransform {
 		return "配置了 filter 或 working-tree-encoding 属性，仅支持整文件操作"
 	}
 	return ""
@@ -276,6 +314,30 @@ func degradeContentReason(baseBytes, targetBytes []byte) (string, bool) {
 		return "文件行数超过分块上限，仅支持整文件操作", false
 	}
 	return "", false
+}
+
+func (s *Service) batchTransformAttributes(ctx context.Context, cwd string, relPaths []string) map[string]bool {
+	result := make(map[string]bool, len(relPaths))
+	if len(relPaths) == 0 {
+		return result
+	}
+	var input strings.Builder
+	for _, p := range relPaths {
+		input.WriteString(p)
+		input.WriteByte(0)
+	}
+	out, err := ReadGitInput(ctx, cwd, maxWorkspaceGitOutput, strings.NewReader(input.String()), "check-attr", "-z", "--stdin", "filter", "working-tree-encoding")
+	if err != nil || len(out) == 0 {
+		return nil
+	}
+	fields := bytes.Split(bytes.TrimSuffix(out, []byte{0}), []byte{0})
+	for i := 0; i+2 < len(fields); i += 3 {
+		val := string(fields[i+2])
+		if val != "unspecified" && val != "unset" && val != "" {
+			result[string(fields[i])] = true
+		}
+	}
+	return result
 }
 
 func (s *Service) hasTransformAttributes(ctx context.Context, cwd, relPath string) bool {
