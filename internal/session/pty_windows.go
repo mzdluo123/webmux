@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/rainchan/webmux/internal/pathutil"
 	"golang.org/x/sys/windows"
 )
 
@@ -167,7 +168,7 @@ func spawnConPTYProcess(hpc windows.Handle, resolved string, argv []string, cwd 
 	var rawCmdLine string
 	ext := filepath.Ext(resolved)
 	if strings.EqualFold(ext, ".bat") || strings.EqualFold(ext, ".cmd") {
-		comspec := envValue(env, "COMSPEC")
+		comspec := pathutil.EnvValue(env, "COMSPEC")
 		if comspec == "" {
 			comspec = os.Getenv("COMSPEC")
 		}

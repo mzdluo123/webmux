@@ -9,11 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rainchan/webmux/internal/pathutil"
 	"golang.org/x/sys/windows"
 )
 
 func resolveWindowsComspec(env []string) (string, error) {
-	for _, candidate := range []string{envValue(env, "COMSPEC"), os.Getenv("COMSPEC")} {
+	for _, candidate := range []string{pathutil.EnvValue(env, "COMSPEC"), os.Getenv("COMSPEC")} {
 		if candidate != "" && filepath.IsAbs(candidate) {
 			return candidate, nil
 		}
