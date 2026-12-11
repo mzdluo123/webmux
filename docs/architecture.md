@@ -7,7 +7,8 @@ WebMux 是运行在单台 Linux / macOS 机器上的单用户 Web 终端。核�
 **非目标**
 
 - 多机网关、多用户或权限体系：以启动服务的系统用户身份运行。
-- 服务重启后的会话存活：普通会话只在内存中，重启即结束。混合会话通过 `hybrid-sessions.json` 记录原生身份、目录和恢复参数；交接范围与操作结果保存在当前进程。
+- 跨机器重启的会话持久化：Linux/macOS/WSL 2 上普通 PTY 默认由同二进制隐藏子命令 `webmux ptyd` 托管，可跨 `webmux serve` 重启、升级与崩溃存活（Windows 或 `pty_backend = "inproc"` 保持进程内托管），宿主机重启后仍需重新启动。
+- 混合会话通过 `hybrid-sessions.json` 记录原生身份、目录和恢复参数；交接范围与操作结果保存在当前进程。
 
 - 进程沙箱：命令以服务用户身份执行，不做隔离。
 - 依赖或兼容 tmux。
@@ -48,68 +49,71 @@ MCP 会话、并发额度和 typed RPC ID 在内存管理，额度保留到响�
 
 ## 模块划分
 
-| 包                                            | 职责                                                                                                       |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `cmd/webmux`                                  | 子命令分发、配置加载、显式依赖注入、信号处理与优雅退出                                                     |
-| `internal/settings`                           | 服务端偏好、修订号、原子订阅与有界事件队列                                                                 |
-| `internal/jsonutil`                           | 无业务依赖的严格 JSON 与必需字段检查                                                                       |
-| `internal/runtime`                            | 运行时记录、实例锁、进程身份、本机套接字与对端凭据                                                         |
-| `internal/hoststat`                           | 主机负载、内存与交换空间读取（Linux、macOS），供 `/api/health` 使用                                        |
-| `internal/contract`                           | 线上 REST/WS/本机类型；仅显式审查的 Relay DTO 别名依赖公开协议子模块，其余依赖保持共享层边界               |
-| `internal/wire`、`internal/featurewire`       | 核心 DTO 转换；可选业务转换与统一 `Projection` 分别归属两包                                                |
-| `internal/pathutil`, `internal/attentionkind` | 共享的路径展开与注意力种类，供 Service、配置与客户端共用                                                   |
-| `internal/localclient`                        | 经任意拨号器访问 HTTP/WS API 的客户端，可交叉编译到 Windows                                                |
-| `internal/sessionobserve`                     | CLI 与 MCP 共用的聊天/会话订阅、精确回合选择、队列消失、请求与退出事实；不负责输出格式或取消任务           |
-| `internal/mcpprotocol`                        | 传输无关的 MCP 注册表、每连接初始化状态与分派；工具在握手锁外执行，控制和冻结历史工具集保持独立            |
-| `internal/mcpstdio`                           | 64 KiB 有界逐行 MCP framing；不持有工具定义或业务等待逻辑                                                  |
-| `internal/mcphttp`                            | Controller 层：JSON-only TCP MCP framing、内存会话、显式取消与有界并发；复用共享协议注册表                 |
-| `internal/client`                             | CLI 侧的实例定位、链接推导、`status`/`stop` 退回逻辑                                                       |
-| `internal/relay`                              | 服务器外的宿主出站连接器：受信 TLS、Ed25519、双角色 WSS/smux、固定 mTLS 回环及有界 RPC，不构造服务         |
-| `internal/relaysetting`                       | 宿主 Relay 设置与身份持久化、浏览器会话/PKCE/CSRF、所有者 ICE 与加入式撤权；服务不信任代理身份头           |
-| `internal/config`                             | TOML 解析、默认值与校验                                                                                    |
-| `internal/session`                            | PTY 生命周期、环形缓冲、OSC 标题、状态协调、进程组清理                                                     |
-| `internal/vtpreview`                          | 纯无状态 ANSI/VT 终端预览模拟与安全回放快照提取                                                            |
-| `internal/procpeek`                           | 跨平台进程树追溯、进程事实检查与监听端口扫描                                                               |
-| `internal/hub`、`internal/featurehub`         | 原始终端传输；聊天、语音流分别归属可选控制器                                                               |
-| `internal/api`、`internal/transport`          | 核心路由、认证、Origin、静态资源；共享路由贡献与传输辅助                                                   |
-| `internal/hostproxy`                          | 同源多主机聚合目录、远端会话汇总观察器、`/hosts/<id>/*` 反向代理与远端端口转发网关                         |
-| `internal/featureapi`                         | 内置功能 REST 控制器、上传解析、可选业务错误映射，不构造服务                                               |
-| `internal/files`、`internal/forward`          | 目录补全/上传；转发登记、探测与凭据（网关在 `featureapi`）                                                 |
-| `internal/workspace`                          | 仓库清单持久化、Git worktree 查询 / 创建 / 删除、发散协调恢复与三方冲突解决、启动目录协调                  |
-| `internal/worktreefs`                         | 工作树边界安全原子文件覆盖与删除辅助（`os.OpenRoot` 防符号链接逃逸 + 同目录临时文件原子替换）              |
-| `internal/launch`                             | 启动配置持久化（`launch-configs.json`）、独立文件锁、校验与不可用状态                                      |
-| `internal/agenttrust`                         | 启动前的 cwd 信任范围政策、单锁协调与安全原子文件编辑；cmd 显式注入各 agent 的信任能力（`agent_pretrust`） |
-| `internal/tunnelsettings`                     | 隧道设置持久化、独立文件锁、校验与故障关闭                                                                 |
-| `internal/tailscale`                          | Tailscale CLI 定位、状态/入口解析、Serve/Funnel 精确应用与移除、WSL/Windows provider 检测                  |
-| `internal/tailscalesettings`                  | Tailscale 网页设置持久化、独立文件锁、校验与故障关闭                                                       |
-| `internal/voicesettings`                      | 语音识别网页设置持久化、独立文件锁、校验与故障关闭                                                         |
-| `internal/p2p`                                | WebRTC DataChannel 直连引擎（单端口 UDP 复用、UPnP/NAT-PMP/PCP 端口映射、流分片与 RPC 承载、`nop2p` 裁剪） |
-| `internal/p2psettings`                        | P2P 直连网页设置持久化（`p2p-settings.json`）、独立文件锁、校验与故障关闭                                  |
-| `internal/wsl`                                | 共享的 WSL 判定与 `wslinfo --networking-mode` 探测                                                         |
-| `internal/codeview`                           | 只读文件浏览、Git 修改列表、内容快照与变化检测；根内文件操作与目录 ZIP                                     |
-| `internal/push`                               | Web Push 订阅存储、注意力提醒与出站推送                                                                    |
-| `internal/archtest`                           | 只含测试：分层清单与架构规则 R0–R11                                                                        |
-| `internal/docguard`                           | 只含测试：文档与 spec 的行数、体积、目录扇出与树状组织规则                                                 |
-| `internal/wslclient`                          | Windows 客户端共用：`wsl.exe --exec webmux bridge` 拨号器、目标发行版解析、Windows→WSL 路径换算            |
-| `internal/attach`                             | 原生终端附着核心（帧、控制权、尺寸、分离键、退出码）与 Unix / Windows 控制台适配                           |
-| `internal/clicmd`, `cmd/webmux-windows`       | 跨平台客户端共享 CLI 命令实现集合（会话、工作区、聊天、启动等）；Windows 控制台客户端入口                  |
-| `internal/tray`                               | 托盘平台无关核心：设置、`wsl.exe` argv、启动方式、状态机、转发判定与菜单视图                               |
-| `internal/tray/traysys`                       | 托盘系统管理操作：防火墙规则、登录自启动项、单实例与进程管理、安装程序启动                                 |
-| `internal/tray/forward`                       | 托盘转发：同源校验后把请求中转到 WebMux 的 TCP 监听                                                        |
-| `internal/tray/winui`, `cmd/webmux-tray`      | Windows 托盘通知区界面、菜单渲染、通知与剪贴板（`//go:build windows`）                                     |
-| `internal/handoff`                            | 短期历史预览、预算、原子消费与普通 prompt 单次发送                                                         |
-| `internal/historysource`                      | 原生来源、规范记录、冻结边界与诊断值；有界只读文件证据                                                     |
-| `internal/historyimport`                      | 显式 reader 选择、精确原生身份解析与进程内冻结范围校验                                                     |
-| `internal/historyprojection`                  | 仅从冻结导出映射到独立 snapcompact-go 核心；文本/图片预算独立于格式解析                                    |
-| `internal/hybrid`                             | 混合会话：每会话一个 actor、记录持久化、聊天事件规范化、切换与恢复                                         |
-| `internal/artifacts`                          | 会话交互产物目录（系统临时目录下的私有文件夹，含 `uploads/`）的创建与清理                                  |
-| `internal/settingsstore`                      | 隧道与 Tailscale 设置共用的打开、读取、提交与 fail-closed 骨架                                             |
-| `internal/acp`                                | 只依赖标准库的 ACP v1 客户端与协议边界                                                                     |
-| `internal/agentprofile`                       | agent 中立的命令、档案、注册表接口与 steering 核心；`agents` 显式汇总注册表                                |
-| `internal/agent/<name>`                       | 具体 agent 的适配器、历史读取、根目录、信任政策与元数据；`agent/agenttest` 提供契约测试                    |
-| `internal/tunnel`                             | Cloudflare 隧道：cloudflared 定位、下载与子进程管理                                                        |
-| `internal/service`                            | 当前用户的 systemd --user / launchd 服务渲染与管理                                                         |
-| `web/`                                        | Svelte 5 前端，构建后通过 `go:embed` 嵌入二进制                                                            |
+| 包                                            | 职责                                                                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `cmd/webmux`                                  | 子命令分发、配置加载、显式依赖注入、信号处理与优雅退出                                                           |
+| `internal/settings`                           | 服务端偏好、修订号、原子订阅与有界事件队列                                                                       |
+| `internal/jsonutil`                           | 无业务依赖的严格 JSON 与必需字段检查                                                                             |
+| `internal/runtime`                            | 运行时记录、实例锁、进程身份、本机套接字与对端凭据                                                               |
+| `internal/hoststat`                           | 主机负载、内存与交换空间读取（Linux、macOS），供 `/api/health` 使用                                              |
+| `internal/contract`                           | 线上 REST/WS/本机类型；仅显式审查的 Relay DTO 别名依赖公开协议子模块，其余依赖保持共享层边界                     |
+| `internal/wire`、`internal/featurewire`       | 核心 DTO 转换；可选业务转换与统一 `Projection` 分别归属两包                                                      |
+| `internal/pathutil`, `internal/attentionkind` | 共享的路径展开与注意力种类，供 Service、配置与客户端共用                                                         |
+| `internal/localclient`                        | 经任意拨号器访问 HTTP/WS API 的客户端，可交叉编译到 Windows                                                      |
+| `internal/sessionobserve`                     | CLI 与 MCP 共用的聊天/会话订阅、精确回合选择、队列消失、请求与退出事实；不负责输出格式或取消任务                 |
+| `internal/mcpprotocol`                        | 传输无关的 MCP 注册表、每连接初始化状态与分派；工具在握手锁外执行，控制和冻结历史工具集保持独立                  |
+| `internal/mcpstdio`                           | 64 KiB 有界逐行 MCP framing；不持有工具定义或业务等待逻辑                                                        |
+| `internal/mcphttp`                            | Controller 层：JSON-only TCP MCP framing、内存会话、显式取消与有界并发；复用共享协议注册表                       |
+| `internal/client`                             | CLI 侧的实例定位、链接推导、`status`/`stop` 退回逻辑                                                             |
+| `internal/relay`                              | 服务器外的宿主出站连接器：受信 TLS、Ed25519、双角色 WSS/smux、固定 mTLS 回环及有界 RPC，不构造服务               |
+| `internal/relaysetting`                       | 宿主 Relay 设置与身份持久化、浏览器会话/PKCE/CSRF、所有者 ICE 与加入式撤权；服务不信任代理身份头                 |
+| `internal/config`                             | TOML 解析、默认值与校验                                                                                          |
+| `internal/ptycore`                            | 共享层：按需倍增环形缓冲、PTY 启动与写超时、进程组/孤儿清理、轻量探针扫描与提交去重日志                          |
+| `internal/ptyproto`                           | 共享层：Sidecar v1 二进制帧与容错 JSON 编解码、启动规格/回执及 Unix 套接字轻客户端（供 `session`/`client` 共用） |
+| `internal/ptyd`                               | 轻量每会话 PTY Sidecar 托管进程：同 UID `PeerCred` 与跨会话隔离、独立写者有界背压、侧信道摘要与 24h 退出驻留     |
+| `internal/session`                            | PTY 生命周期、`localBackend`/`ptydBackend` 双后端、两阶段接管与 15 秒控制权宽限、环形缓冲、OSC 标题与状态协调    |
+| `internal/vtpreview`                          | 纯无状态 ANSI/VT 终端预览模拟与安全回放快照提取                                                                  |
+| `internal/procpeek`                           | 跨平台进程树追溯、进程事实检查与监听端口扫描                                                                     |
+| `internal/hub`、`internal/featurehub`         | 原始终端传输；聊天、语音流分别归属可选控制器                                                                     |
+| `internal/api`、`internal/transport`          | 核心路由、认证、Origin、静态资源；共享路由贡献与传输辅助                                                         |
+| `internal/hostproxy`                          | 同源多主机聚合目录、远端会话汇总观察器、`/hosts/<id>/*` 反向代理与远端端口转发网关                               |
+| `internal/featureapi`                         | 内置功能 REST 控制器、上传解析、可选业务错误映射，不构造服务                                                     |
+| `internal/files`、`internal/forward`          | 目录补全/上传；转发登记、探测与凭据（网关在 `featureapi`）                                                       |
+| `internal/workspace`                          | 仓库清单持久化、Git worktree 查询 / 创建 / 删除、发散协调恢复与三方冲突解决、启动目录协调                        |
+| `internal/worktreefs`                         | 工作树边界安全原子文件覆盖与删除辅助（`os.OpenRoot` 防符号链接逃逸 + 同目录临时文件原子替换）                    |
+| `internal/launch`                             | 启动配置持久化（`launch-configs.json`）、独立文件锁、校验与不可用状态                                            |
+| `internal/agenttrust`                         | 启动前的 cwd 信任范围政策、单锁协调与安全原子文件编辑；cmd 显式注入各 agent 的信任能力（`agent_pretrust`）       |
+| `internal/tunnelsettings`                     | 隧道设置持久化、独立文件锁、校验与故障关闭                                                                       |
+| `internal/tailscale`                          | Tailscale CLI 定位、状态/入口解析、Serve/Funnel 精确应用与移除、WSL/Windows provider 检测                        |
+| `internal/tailscalesettings`                  | Tailscale 网页设置持久化、独立文件锁、校验与故障关闭                                                             |
+| `internal/voicesettings`                      | 语音识别网页设置持久化、独立文件锁、校验与故障关闭                                                               |
+| `internal/p2p`                                | WebRTC DataChannel 直连引擎（单端口 UDP 复用、UPnP/NAT-PMP/PCP 端口映射、流分片与 RPC 承载、`nop2p` 裁剪）       |
+| `internal/p2psettings`                        | P2P 直连网页设置持久化（`p2p-settings.json`）、独立文件锁、校验与故障关闭                                        |
+| `internal/wsl`                                | 共享的 WSL 判定与 `wslinfo --networking-mode` 探测                                                               |
+| `internal/codeview`                           | 只读文件浏览、Git 修改列表、内容快照与变化检测；根内文件操作与目录 ZIP                                           |
+| `internal/push`                               | Web Push 订阅存储、注意力提醒与出站推送                                                                          |
+| `internal/archtest`                           | 只含测试：分层清单与架构规则 R0–R11                                                                              |
+| `internal/docguard`                           | 只含测试：文档与 spec 的行数、体积、目录扇出与树状组织规则                                                       |
+| `internal/wslclient`                          | Windows 客户端共用：`wsl.exe --exec webmux bridge` 拨号器、目标发行版解析、Windows→WSL 路径换算                  |
+| `internal/attach`                             | 原生终端附着核心（帧、控制权、尺寸、分离键、退出码）与 Unix / Windows 控制台适配                                 |
+| `internal/clicmd`, `cmd/webmux-windows`       | 跨平台客户端共享 CLI 命令实现集合（会话、工作区、聊天、启动等）；Windows 控制台客户端入口                        |
+| `internal/tray`                               | 托盘平台无关核心：设置、`wsl.exe` argv、启动方式、状态机、转发判定与菜单视图                                     |
+| `internal/tray/traysys`                       | 托盘系统管理操作：防火墙规则、登录自启动项、单实例与进程管理、安装程序启动                                       |
+| `internal/tray/forward`                       | 托盘转发：同源校验后把请求中转到 WebMux 的 TCP 监听                                                              |
+| `internal/tray/winui`, `cmd/webmux-tray`      | Windows 托盘通知区界面、菜单渲染、通知与剪贴板（`//go:build windows`）                                           |
+| `internal/handoff`                            | 短期历史预览、预算、原子消费与普通 prompt 单次发送                                                               |
+| `internal/historysource`                      | 原生来源、规范记录、冻结边界与诊断值；有界只读文件证据                                                           |
+| `internal/historyimport`                      | 显式 reader 选择、精确原生身份解析与进程内冻结范围校验                                                           |
+| `internal/historyprojection`                  | 仅从冻结导出映射到独立 snapcompact-go 核心；文本/图片预算独立于格式解析                                          |
+| `internal/hybrid`                             | 混合会话：每会话一个 actor、记录持久化、聊天事件规范化、切换与恢复                                               |
+| `internal/artifacts`                          | 会话交互产物目录（系统临时目录下的私有文件夹，含 `uploads/`）的创建与清理                                        |
+| `internal/settingsstore`                      | 隧道与 Tailscale 设置共用的打开、读取、提交与 fail-closed 骨架                                                   |
+| `internal/acp`                                | 只依赖标准库的 ACP v1 客户端与协议边界                                                                           |
+| `internal/agentprofile`                       | agent 中立的命令、档案、注册表接口与 steering 核心；`agents` 显式汇总注册表                                      |
+| `internal/agent/<name>`                       | 具体 agent 的适配器、历史读取、根目录、信任政策与元数据；`agent/agenttest` 提供契约测试                          |
+| `internal/tunnel`                             | Cloudflare 隧道：cloudflared 定位、下载与子进程管理                                                              |
+| `internal/service`                            | 当前用户的 systemd --user / launchd 服务渲染与管理                                                               |
+| `web/`                                        | Svelte 5 前端，构建后通过 `go:embed` 嵌入二进制                                                                  |
 
 Kimi 的 `agent_pretrust` 由 `internal/agenttrust` 向会话环境注入进程级目录信任；Devin 则写入 `$XDG_DATA_HOME/devin/cli/trusted_workspaces.json`。
 Agent 信任预写与专属提交延迟仅在选择 `launch` 时装配；核心普通 argv 不要求该功能。PTY 的 `agent_protocol`、`bell_attention`、`program_status` 则是核心识别配置，与聊天、推送功能是否选择无关。

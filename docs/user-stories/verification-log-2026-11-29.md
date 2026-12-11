@@ -93,3 +93,25 @@
 - Storybook 与端到端测试：`pnpm --dir web test:storybook` 143/143 通过；`playwright test test/e2e/push.spec.ts` 2 通过、2 按 iPhone SE iOS 规则跳过。
 - 隔离实机多视口视觉核对：分别以 `origin/main` 与本分支构建的独立 `webmux` 在 `1280×900`、`768×800`、`390×844` 的浅色与深色主题采集前后对比截图（`.github/pr-assets/attention-sound/`），在 `320×568` 核对无横向溢出，并录制上传/选择/试听/删除完整交互 GIF。
 - 局限：无头 Linux Chromium 无物理扬声器输出且 `hover` / `any-pointer: coarse` 默认未激活，实际人耳听感、真机 iOS Safari 锁屏/后台音频挂起及悬停/实体触屏交互未验证。
+
+## 2026-12-11：轻量每会话 PTY Sidecar 跨重启保活（US-D03、US-K05–US-K07、US-K21、US-M07、US-M08）
+
+### 范围
+
+- 更新 `US-D03`、`US-K05`–`US-K07`、`US-K21`、`US-M07`、`US-M08` 以及 `docs/user-stories.md`、`docs/overview.md`、`docs/architecture.md`、`docs/persistence.md`、`docs/deployment/services.md` 与 `docs/deployment/configuration.md`，故事编号与总数（270）保持不变：
+  - 抽取共享内核 `internal/ptycore` 与协议层 `internal/ptyproto`，实现轻量每会话托管进程 `internal/ptyd` 与隐藏子命令 `webmux ptyd`；
+  - 新增 `pty_backend`（`"sidecar"` / `"inproc"`，Linux/macOS 默认 `"sidecar"`，Windows 固定 `"inproc"`），并将前端嵌入资源改为 `sync.OnceValue(s)` 懒加载；
+  - 在 `internal/session` 实现 `runBackend` / `ptydBackend` 与 `Manager.ReattachAll`（含 15 秒控制权宽限、只读预览重建、运行期自动重连、停服前同步刷写侧信道摘要及 `ptydPID`+`ChildPID` 进程树识别）；
+  - 重构 `cmd/webmux` 两阶段 `localRuntime` 与跨功能启动协同（持锁主实例在开放监听前完成接管与 `workspace.Reassociate`，降级实例回退 `inproc` 并跳过 `artifacts` 初始清扫与 `hybrid` 孤儿清理）；
+  - 扩展停服契约（`killSessions`、`preservedSessions`）、`webmux stop --kill-sessions`（含在线/离线清理）与托盘停止/重启分离，更新 Linux `KillMode=process`、macOS `AbandonProcessGroup` 与 `launchctl bootout` 卸载轮询。
+
+### 已执行验证与局限
+
+- Go 竞态测试：`internal/ptycore`、`internal/ptyproto`、`internal/runtime`、`internal/config`、`cmd/internal/assemble`、`internal/ptyd`、`internal/session`（含 `TestPtyd` 5x 压力回归）全部通过。
+- 服务与集成竞态测试：`internal/api`、`internal/client`、`internal/localclient`、`internal/tray`、`internal/service`、`internal/artifacts`、`internal/workspace`、`internal/hybrid`、`cmd/webmux` 通过。
+- 跨进程重启与基线测试：`go test -race ./cmd/webmux -run TestPTYSidecar` 7/7 通过，10 会话 `ptyd` 平均 RSS 24.60 MiB、4 MiB 输出吞吐 21.66 MiB/s。
+- 跨平台编译：`GOOS=windows GOARCH=amd64 go build`（`cmd/webmux`、`cmd/webmux-tray`、`cmd/webmux-windows`）与 `GOOS=darwin GOARCH=arm64 go build ./cmd/webmux` 通过。
+- 端到端测试：`playwright test test/e2e/pty-sidecar-restart.spec.ts --project=chromium-desktop` 1/1 通过（首帧列表含工作树归属、`append` 增量续接、原控制端保留、无历史提醒误报、代码与上传目录完好）。
+- 回归端到端测试：`playwright test test/e2e/worktrees.spec.ts --project=chromium-desktop -g "external"` 2/2 通过。
+- 静态、格式、架构、持久化、文档与 OpenSpec 门禁：`make format`、`make check`、`openspec validate pty-sidecar-persistence --strict` 通过（`golangci-lint` 0 issues、`check:arch` 49/49、`docguard` 与 `persistence-check` 全绿）。
+- 局限：真实 macOS launchd 与真实 systemd `--user` 会话内 cgroup 逃逸仅在单元测试与模拟夹具中验证，未在物理 macOS 宿主机或带用户级 systemd 守护进程的机器上实测。

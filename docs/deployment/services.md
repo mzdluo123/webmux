@@ -20,7 +20,7 @@ webmux service uninstall
 - `install` 写入用户服务定义并立即启用、启动；缺少默认配置时与首次 `serve` 共用同一生成逻辑，创建带随机 token 的 0600 配置后重新读取并校验。显式 `--config PATH` 指定的文件必须已经存在且有效，不会自动创建。
 - 服务使用当前可执行文件和配置文件的绝对路径，不复制二进制。移动二进制后，需在新位置执行 `service install --force` 更新定义。
 - 已有服务定义需要 `service install --force` 才能替换，并会重启服务。`service install --dry-run` 只输出服务定义，不写文件、不创建配置、不操作服务；可与 `--config` 配合使用。
-- `stop`、`restart`、覆盖安装和卸载会结束当前所有终端会话，滚屏不会在重启后恢复。`uninstall` 保留二进制、配置、日志和状态目录。
+- 在 Linux 与 macOS 默认 `pty_backend = "sidecar"` 下，`stop`、`restart` 与覆盖安装仅分离并重启主服务，运行中的普通 PTY Sidecar 保持存活并在服务重新启动后自动接管；需要一并结束所有存活会话时执行 `webmux stop --kill-sessions`。`uninstall` 保留二进制、配置、日志和状态目录。
 - 安装会保存当前 PATH 中的绝对目录，并补充常见 agent 安装目录，只保存 PATH、shell、locale 和 `XDG_STATE_HOME` 等指定环境变量。更新 agent 安装路径后可重新执行 `install --force`。
 - 服务工作目录为用户主目录；配置中的 `default_cwd`、`state_dir` 建议使用绝对路径或支持的 `~` 路径；自定义启动命令的可执行程序使用绝对路径或 PATH 中的命令名，避免依赖安装时的工作目录。
 - Linux 需要可用的 systemd 用户管理器；macOS 需要已登录的 GUI 会话。服务启用成功不代表 HTTP 端口已成功监听，遇到端口冲突等启动失败时查看 `status` 和 `logs`。
@@ -50,7 +50,7 @@ journalctl --user -u webmux -f
 loginctl enable-linger "$USER"
 ```
 
-服务使用 `KillMode=mixed`：WebMux 先自行清理会话，超时后由 systemd 清理整个 cgroup。
+服务使用 `KillMode=process`：systemd 仅向主服务进程 `webmux serve` 发送停止信号，并在 `.service` cgroup 内通过 `systemd-run --user --scope --collect` 逃逸运行每个 `webmux ptyd` Sidecar，使普通终端会话在服务重启或升级期间保持存活。
 
 ## launchd 用户代理（macOS）
 
@@ -74,6 +74,7 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.webmux.plist
 
 - launchd 不展开 `~` 和 `$HOME`，plist 中必须使用绝对路径。
 - plist 设置了 `LANG=en_US.UTF-8`；缺少 UTF-8 locale 时中文会显示为转义字符。
+- plist 设置了 `<key>AbandonProcessGroup</key><true/>`，使 `launchctl bootout` 或重启主服务时 `webmux ptyd` Sidecar 保持存活；`webmux service restart` 与 `install --force` 会在 `bootout` 后轮询 `launchctl print` 至退出码 113 再 `bootstrap`，规避重载竞态。
 - 代理在用户登录后运行，`KeepAlive` 在异常退出后重启。
 - 系统睡眠会暂停所有会话进程；长时间运行 agent 时可使用 `caffeinate` 防止睡眠。
 

@@ -38,20 +38,20 @@
   - 提醒集成方式见 [使用指南](../../usage/attention.md)。
 - **US-K05 安装后台用户服务**：作为部署者，我希望以当前用户安装并启动后台服务，以便不需要一直开着前台终端。
   验收要点：
-  - `service install` 使用 Linux systemd 用户服务或 macOS LaunchAgent，无需 sudo；
+  - `service install` 使用 Linux systemd 用户服务（`KillMode=process`）或 macOS LaunchAgent（`AbandonProcessGroup=true`），无需 sudo；
   - 引用二进制和配置的绝对路径；
   - 默认配置缺失时与首次 `serve` 共用生成逻辑，创建后重新读取并校验，显式配置必须已存在且有效；
-  - 保留必要 PATH 与运行环境。
+  - 保留必要 PATH 与运行环境，停止或重启主服务时由平台隔离机制保活运行中的 PTY Sidecar。
 - **US-K06 预览与更新服务定义**：作为部署者，我希望先预览服务定义，并明确覆盖旧定义，以便检查安装位置与启动参数。
   验收要点：
   - `service install --dry-run` 只打印定义，不写文件或创建配置；
   - 定义输出失败时返回错误；
-  - 已有定义须 `--force` 替换并重启；
+  - 已有定义须 `--force` 替换并重启，重启过程默认保留存活的普通 PTY Sidecar（macOS 在 `bootout` 后轮询 `launchctl print` 至退出码 113 再 `bootstrap`）；
   - 二进制移动后可重新安装更新路径。
 - **US-K07 启停、诊断与卸载**：作为部署者，我希望用统一命令管理后台服务并查看日志，以便维护和排查故障。
   验收要点：
   - 提供 start、stop、restart、status、logs、logs --follow/-f、uninstall；
-  - 停止、重启、卸载会结束会话；
+  - Linux/macOS 默认 `pty_backend = "sidecar"` 下，服务 `stop` 与 `restart` 仅分离主服务，普通 PTY Sidecar 保持存活并在下次启动自动接管；需要一并结束所有存活会话时使用 `webmux stop --kill-sessions`；
   - 卸载保留二进制、配置、日志与状态目录；
   - 服务启用不等于端口已监听，应结合状态和日志诊断。
 - **US-K08 保存仓库清单**：作为部署者，我希望指定状态目录并保护其内容，以便重启或升级后仍保留项目登记。
@@ -166,7 +166,8 @@
   - 未选择功能不打开、加锁、补种、迁移或清扫其存储，不启动对应恢复、探测与 worker；已有文件、数据库与配置原样保留；
   - 共享设置保留未启用功能字段，核心设置修改不覆盖它们，API 不允许修改未启用字段；
   - 仅启用 `files` 而未启用 `chat` 时，对无法确认归属的历史上传保守保留，不借缺少聊天记录删除未知文件；
-  - 退出先关闭准入并等待在途创建、恢复、交接与可选生产者退出，再停止 PTY，最后关闭存储；不在关闭后启动新会话或 actor。
+  - 持锁主实例在开放监听前执行两阶段接管：先获取 `run/server.json.lock`、通过 `ReattachAll` 接管存活 `ptyd` 并同步恢复工作树关联，再开放 HTTP/WS 与本机 API；降级非持锁实例回退进程内后端并跳过 `artifacts` 初始清扫与 `hybrid` 孤儿清理；
+  - 退出先关闭准入并等待在途创建、恢复、交接与可选生产者退出；默认停服或 `SIGTERM` 标记 `detaching` 并发送 `Detach` 保活 Sidecar（1 秒上限），仅在显式 `--kill-sessions` 时并行终止全部 Sidecar，最后关闭存储。
 
 依据：
 
@@ -184,5 +185,6 @@
 - [功能选择](../../../internal/config/features.go)、[固定目录与依赖](../../../internal/builtin/catalog.go)、[装配](../../../cmd/webmux/feature_assembly.go)、[启动](../../../cmd/webmux/feature_start.go)。
 - [能力状态](../../../cmd/webmux/feature_capabilities.go)、[能力接口](../../../internal/api/capabilities.go)、[路由贡献](../../../cmd/webmux/feature_bind.go)、[共享传输](../../../internal/transport/routes.go)。
 - [前端能力宿主](../../../web/src/platform/feature-host.svelte.ts)、[动态入口](../../../web/src/features/registry.svelte.ts)、[核心创建](../../../internal/sessioncreate/service.go)。
+- [PTY Sidecar 托管](../../../internal/ptyd/)、[共享 PTY 内核](../../../internal/ptycore/)、[Sidecar 协议](../../../internal/ptyproto/)。
 
 配置诊断依据：[来源投影](../../../internal/config/view.go)、[只读与活快照](../../../cmd/webmux/configview.go)、[诊断测试](../../../cmd/webmux/configview_test.go)、[共享存储](../../../internal/statefile/store.go)。

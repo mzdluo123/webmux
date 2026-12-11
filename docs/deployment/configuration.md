@@ -6,15 +6,16 @@
 
 ## 常改的配置项
 
-| 键                   | 默认值                   | 作用                                                 |
-| -------------------- | ------------------------ | ---------------------------------------------------- |
-| `listen`             | `127.0.0.1:7681`         | 监听地址；局域网或 VPN 直连改为 `0.0.0.0:7681`       |
-| `token`              | 首次启动自动生成         | 访问用的共享 Token；规则见 [访问与安全](#访问与安全) |
-| `allowed_origins`    | `[]`                     | 经反向代理或自定义域名访问时，额外允许的完整 Origin  |
-| `scrollback_bytes`   | `2097152`                | 每会话保留的原始终端字节数                           |
-| `idle_after_seconds` | `30`                     | 多少秒没有等待特征就判定为空闲                       |
-| `default_cwd`        | `~`                      | 新建会话的默认目录                                   |
-| `state_dir`          | `$XDG_STATE_HOME/webmux` | 服务端状态目录，见 [状态目录](#状态目录)             |
+| 键                   | 默认值                        | 作用                                                            |
+| -------------------- | ----------------------------- | --------------------------------------------------------------- |
+| `listen`             | `127.0.0.1:7681`              | 监听地址；局域网或 VPN 直连改为 `0.0.0.0:7681`                  |
+| `token`              | 首次启动自动生成              | 访问用的共享 Token；规则见 [访问与安全](#访问与安全)            |
+| `allowed_origins`    | `[]`                          | 经反向代理或自定义域名访问时，额外允许的完整 Origin             |
+| `scrollback_bytes`   | `2097152`                     | 每会话保留的原始终端字节数                                      |
+| `pty_backend`        | `sidecar`（Windows `inproc`） | 普通 PTY 托管后端：`sidecar`（跨重启保活）或 `inproc`（进程内） |
+| `idle_after_seconds` | `30`                          | 多少秒没有等待特征就判定为空闲                                  |
+| `default_cwd`        | `~`                           | 新建会话的默认目录                                              |
+| `state_dir`          | `$XDG_STATE_HOME/webmux`      | 服务端状态目录，见 [状态目录](#状态目录)                        |
 
 - 配置只在启动时读取；修改后需重启服务。
 - 全部 13 项内置功能默认随服务启动，配置文件已关闭 `[features]` 开关（见 [内置功能选择](#内置功能选择)）。
@@ -58,17 +59,17 @@ curl -H 'Authorization: Bearer YOUR_TOKEN' http://127.0.0.1:7681/api/health
 - 客户端子命令都接受 `--config`，按与服务相同的规则找到状态目录、运行时记录与本机套接字。
 - `webmux start` 在不改变前台默认语义的前提下后台启动，可用 `webmux stop` 停止。
 
-| 命令                                                      | 说明                                                                                                                               |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `webmux serve [--log-file PATH]`                          | 启动服务；`--log-file` 把标准输出与标准错误写入文件（0600），旧文件保留为 `.1`，启动方关闭管道后服务照常运行                       |
-| `webmux start [--log-file PATH]`                          | 后台启动并按 `serve` 规则加载配置；默认日志为 `<state_dir>/webmux.log`；等待就绪后输出 PID、本机链接与日志路径；已运行时可重复执行 |
-| `webmux status [--json] [--reveal-token]`                 | 优先经本机 API，退回运行时记录 + TCP 健康检查；退出码 0 健康、3 未运行、1 其他；只有 `--json --reveal-token` 输出 Token            |
-| `webmux stop [--timeout 15s] [--force] [--json]`          | 优先经本机 API 停止，卡死时退回 SIGTERM，超时 SIGKILL；systemd / launchd 实例需 `--force`；没有记录时不向任何进程发信号            |
-| `webmux bridge`                                           | 把本机套接字桥接到标准输入输出，供 Windows 客户端经 `wsl.exe --exec webmux bridge` 使用                                            |
-| `webmux config path\|show\|validate\|check\|init\|listen` | 见下表                                                                                                                             |
-| `webmux perf report [--since 2h] [--top 10] [--json]`     | 汇总 `state_dir/perf/` 中的前后端慢操作、资源峰值、会话占用与 FlightRecorder 快照                                                  |
-| `webmux version [--json]`                                 | 输出版本号；`--json` 另含控制契约版本                                                                                              |
-| `webmux help`                                             | 显示全部命令                                                                                                                       |
+| 命令                                                               | 说明                                                                                                                                                              |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `webmux serve [--log-file PATH]`                                   | 启动服务；`--log-file` 把标准输出与标准错误写入文件（0600），旧文件保留为 `.1`，启动方关闭管道后服务照常运行                                                      |
+| `webmux start [--log-file PATH]`                                   | 后台启动并按 `serve` 规则加载配置；默认日志为 `<state_dir>/webmux.log`；等待就绪后输出 PID、本机链接与日志路径；已运行时可重复执行                                |
+| `webmux status [--json] [--reveal-token]`                          | 优先经本机 API，退回运行时记录 + TCP 健康检查；退出码 0 健康、3 未运行、1 其他；只有 `--json --reveal-token` 输出 Token                                           |
+| `webmux stop [--kill-sessions] [--timeout 15s] [--force] [--json]` | 优先经本机 API 停止，默认以分离模式保活 Sidecar 并报告 `preservedSessions`；传入 `--kill-sessions` 在线或离线终止全部存活会话；systemd / launchd 实例需 `--force` |
+| `webmux bridge`                                                    | 把本机套接字桥接到标准输入输出，供 Windows 客户端经 `wsl.exe --exec webmux bridge` 使用                                                                           |
+| `webmux config path\|show\|validate\|check\|init\|listen`          | 见下表                                                                                                                                                            |
+| `webmux perf report [--since 2h] [--top 10] [--json]`              | 汇总 `state_dir/perf/` 中的前后端慢操作、资源峰值、会话占用与 FlightRecorder 快照                                                                                 |
+| `webmux version [--json]`                                          | 输出版本号；`--json` 另含控制契约版本                                                                                                                             |
+| `webmux help`                                                      | 显示全部命令                                                                                                                                                      |
 
 | `config` 子命令 | 作用                                                               |
 | --------------- | ------------------------------------------------------------------ |
