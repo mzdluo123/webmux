@@ -41,11 +41,11 @@
   验收要点：
   - 设置写入 `%APPDATA%\WebMux\tray.json`（含 `backend`、`nativeWebmux`、`nativeConfig`、`nativeLogFile`、`wslHost`、`wslHostListen`、`distro`、`mode` 等字段），保存后自动重载；
   - 无效文件提示并使用默认值，不覆盖文件；
-  - 提供“运行后端”与“WSL 协同主机”子菜单，Windows 原生模式下直接以记事本打开本地配置与日志，WSL 模式下经 `\\wsl.localhost` 或 `journalctl` 打开；
+  - 提供“运行环境”（含运行后端、WSL 协同主机、WSL 发行版与启动方式）与“托盘与更新”分组子菜单，Windows 原生模式下直接以记事本打开本地配置与日志，WSL 模式下经 `\\wsl.localhost` 或 `journalctl` 打开；
   - 配置缺失才提供初始化，已有配置不被自动改写。
 - **US-O06 查看状态和日志**：作为 Windows 使用者，我希望托盘图标、菜单和日志解释运行问题，以便判断该重启还是修正配置。
   验收要点：
-  - 区分运行、启动、停止和错误；
+  - 区分运行、启动、停止和错误，并在原生现代风格托盘菜单顶部以状态卡片、圆角提示条与分组控制栏（启动/停止/重启）呈现，自动跟随 Windows 深浅色主题、强调色与 Per-Monitor DPI，支持键盘导航、动态子菜单、长列表滚动及资源管理器重启后恢复图标；
   - 提示 WSL 缺失、版本不兼容（见 US-O11）、配置及健康错误；
   - 可打开服务日志或 systemd journal 和托盘日志；
   - 托盘日志轮转且不记录 token。
@@ -143,6 +143,6 @@ Windows 原生终端客户端复用 US-M01–US-M06：提供 run、attach、ls�
 - [Windows CLI](../../../cmd/webmux-windows/main_windows.go)、[WSL 桥接与路径](../../../internal/wslclient/)、[托盘服务与安装](../../../internal/tray/)
 - [托盘自更新](../../../internal/tray/selfupdate.go)、[安装版识别与启动安装程序](../../../internal/tray/traysys/install_windows.go)、[自动更新说明](../../deployment/updates.md)
 - [防火墙检测与规则管理](../../../internal/tray/traysys/firewall.go)、[网卡类别检测](../../../internal/tray/traysys/network_windows.go)、[托盘防火墙评估](../../../internal/tray/firewall.go)、[托盘防火墙交互](../../../internal/tray/winui/firewall.go)
-- [兼容判定](../../../internal/tray/compat.go)、[会话确认](../../../internal/tray/sessions.go)、[托盘菜单](../../../internal/tray/winui/menu.go)、[转发](../../../internal/tray/forward/)
+- [兼容判定](../../../internal/tray/compat.go)、[会话确认](../../../internal/tray/sessions.go)、[现代原生托盘菜单](../../../internal/tray/winui/menu_model.go)、[Win32 托盘宿主与弹窗](../../../internal/tray/winui/menu_popup_windows.go)、[转发](../../../internal/tray/forward/)
 - [敏感剪贴板](../../../internal/tray/winui/clipboard.go)、[退出请求](../../../internal/tray/traysys/quit.go)、[单实例与退出事件](../../../internal/tray/traysys/instance_windows.go)
 - [安装程序脚本](../../../deploy/windows/webmux.nsi)、[安装程序冒烟](../../../.github/scripts/windows-installer-smoke.ps1)、[Windows 部署](../../deployment/windows-wsl.md)。

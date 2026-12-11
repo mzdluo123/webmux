@@ -385,6 +385,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           go test ./internal/tray/traysys -count=1
           if ($LASTEXITCODE) { exit 1 }
+          go test ./internal/tray/winui -count=1
+          if ($LASTEXITCODE) { exit 1 }
           go test -v ./internal/historysource ./internal/agent/agy/history ./internal/agent/devin/history ./internal/agent/opencode/history ./internal/statefile ./internal/worktreefs ./internal/tunnel ./internal/runtime ./internal/client ./internal/localclient -count=1
           if ($LASTEXITCODE) { exit 1 }
           go test -v ./internal/session -run '^TestWindows' -count=1

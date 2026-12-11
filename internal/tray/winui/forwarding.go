@@ -132,3 +132,18 @@ func (r *relays) any() bool {
 func (r *relays) closeAll() {
 	r.reconcile(nil, "")
 }
+
+// reconcileForward listens on all candidate Windows addresses while LAN access
+// is enabled and NAT forwarding is needed, following address, port and
+// condition changes.
+func (a *App) reconcileForward(snap tray.Snapshot, v view) {
+	want := map[string]string{}
+	target := ""
+	if host, port, ok := tray.ForwardTarget(snap.Status); ok && snap.LANEnabled() && v.plan.Needed && v.plan.Blocked == "" && snap.HasStatus {
+		target = net.JoinHostPort(host, port)
+		for _, c := range v.plan.Candidates {
+			want[c.Address] = net.JoinHostPort(c.Address, port)
+		}
+	}
+	a.relays.reconcile(want, target)
+}

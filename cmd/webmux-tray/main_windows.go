@@ -76,7 +76,7 @@ func run() error {
 		return err
 	}
 	defer func() { _ = log.Close() }()
-	stdlog.SetOutput(log) // fyne.io/systray reports errors through package log
+	stdlog.SetOutput(log)
 
 	runner := tray.ExecRunner{}
 	keepalive := openKeepalive(localAppData, runner)
@@ -169,6 +169,7 @@ func run() error {
 			return tray.FirewallApplyResult(traysys.ApplyFirewall(path, allow, clearBlocks))
 		},
 		AdapterCategories: adapterCategories,
+		SystemTheme:       systemTheme,
 		OpenURL:           traysys.OpenURL,
 		OpenInNotepad:     traysys.OpenInNotepad,
 		WSLPath:           traysys.WSLPath,
@@ -250,4 +251,9 @@ func adapterCategories() map[string]tray.NetworkCategory {
 		out[name] = tray.NetworkCategory(cat)
 	}
 	return out
+}
+
+func systemTheme() (dark bool, accentRGB uint32, hasAccent bool) {
+	pref := traysys.SystemTheme()
+	return pref.Dark, pref.AccentRGB, pref.HasAccent
 }
