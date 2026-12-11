@@ -58,11 +58,9 @@ func (r *records) recoverAfterRestartWithSkip(now time.Time, skip func(id string
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := r.commitLocked(next); err != nil {
-		return err
-	}
-	r.list = next
-	return nil
+	return r.commitMutationLocked(next, func() {
+		r.applyRecoveryLocked(next)
+	})
 }
 
 // close writes any pending change and releases the file lock.
@@ -78,12 +76,15 @@ func (r *records) close() {
 		r.pending.Stop()
 		r.pending = nil
 	}
+	// Mark closed before releasing mu for the final flush so no concurrent
+	// coalesced update can slip in after the final snapshot is captured.
+	r.closed = true
 	if r.dirty && r.broken == nil {
-		if err := r.commitLocked(r.list); err != nil {
+		snapshot := cloneRecordSlice(r.list)
+		if err := r.commitSnapshotLocked(snapshot, r.rev); err != nil {
 			r.log.Error("hybrid records final write failed; changes are not persisted", "error", err)
 		}
 	}
-	r.closed = true
 	r.mu.Unlock()
 	r.store.Close()
 }
@@ -114,11 +115,17 @@ func (r *records) markReleased(ids []string, rel Release) error {
 		rec.ResumeOnOpen = false
 		next[i] = rec
 	}
-	if err := r.commitLocked(next); err != nil {
-		return err
-	}
-	r.list = next
-	return nil
+	return r.commitMutationLocked(next, func() {
+		for _, id := range ids {
+			if idx := r.index(id); idx >= 0 {
+				rec := r.list[idx].clone()
+				at := rel
+				rec.Released = &at
+				rec.ResumeOnOpen = false
+				r.list[idx] = rec
+			}
+		}
+	})
 }
 
 // clearReleased removes the release mark releaseID from every record that
@@ -145,10 +152,18 @@ func (r *records) clearReleased(releaseID string) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	if err := r.commitLocked(next); err != nil {
+	if err := r.commitMutationLocked(next, func() {
+		for i, rec := range r.list {
+			if rec.Released == nil || rec.Released.ID != releaseID {
+				continue
+			}
+			rec = rec.clone()
+			rec.Released = nil
+			r.list[i] = rec
+		}
+	}); err != nil {
 		return nil, err
 	}
-	r.list = next
 	return ids, nil
 }
 
@@ -170,7 +185,7 @@ func (r *records) scheduleLocked() {
 }
 
 func (r *records) scheduleAfterLocked(delay time.Duration) {
-	if r.pending != nil || !r.dirty {
+	if r.closed || r.pending != nil || !r.dirty {
 		return
 	}
 	r.pending = time.AfterFunc(delay, func() {
@@ -179,10 +194,11 @@ func (r *records) scheduleAfterLocked(delay time.Duration) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.pending = nil
-		if r.unavailableLocked() != nil {
+		if r.unavailableLocked() != nil || !r.dirty {
 			return
 		}
-		if err := r.commitLocked(r.list); err != nil {
+		snapshot := cloneRecordSlice(r.list)
+		if err := r.commitSnapshotLocked(snapshot, r.rev); err != nil {
 			// Memory is now ahead of the disk. Say so, and keep trying while
 			// the failure can pass (a full disk); an uncertain commit
 			// already froze the store inside statefile.
@@ -191,25 +207,120 @@ func (r *records) scheduleAfterLocked(delay time.Duration) {
 	})
 }
 
-// commitLocked commits one write transaction. writeMu excludes other
-// mutations; mu is released during filesystem I/O and held on return.
+// commitLocked writes list to disk for seedRecords tests; mu is released
+// during filesystem I/O and held on return.
 func (r *records) commitLocked(list []Record) error {
+	return r.commitSnapshotLocked(list, r.rev)
+}
+
+// commitSnapshotLocked persists a point-in-time snapshot captured at
+// targetRev. writeMu excludes concurrent commits; mu is released during I/O
+// so readers and coalesced updates never wait on fsync.
+func (r *records) commitSnapshotLocked(snapshot []Record, targetRev uint64) error {
 	if r.pending != nil {
 		r.pending.Stop()
 		r.pending = nil
 	}
-	wasDirty := r.dirty
-	r.dirty = true
 	r.mu.Unlock()
-	err := r.commitStore(storedRecords{V: recordsVersion, Records: list})
+	err := r.commitStore(storedRecords{V: recordsVersion, Records: snapshot})
 	r.mu.Lock()
 	if err != nil {
-		r.dirty = wasDirty
-		if wasDirty && retryable(err) {
+		r.dirty = r.rev > r.persistedRev
+		if r.dirty && retryable(err) {
 			r.scheduleAfterLocked(retryDelay)
 		}
 		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	r.dirty = false
+	if targetRev > r.persistedRev {
+		r.persistedRev = targetRev
+	}
+	r.dirty = r.rev > r.persistedRev
+	if r.dirty {
+		r.scheduleLocked()
+	}
 	return nil
+}
+
+// commitMutationLocked persists a durable mutation snapshot while allowing
+// concurrent coalesced updates under mu. When no coalesced update occurred
+// during I/O, snapshot becomes r.list directly; otherwise apply replays only
+// the durable delta onto the latest r.list and keeps the coalesced updates
+// dirty so the timer flushes the merged state.
+func (r *records) commitMutationLocked(snapshot []Record, apply func()) error {
+	baseRev := r.rev
+	if r.pending != nil {
+		r.pending.Stop()
+		r.pending = nil
+	}
+	r.mu.Unlock()
+	err := r.commitStore(storedRecords{V: recordsVersion, Records: snapshot})
+	r.mu.Lock()
+	if err != nil {
+		r.dirty = r.rev > r.persistedRev
+		if r.dirty && retryable(err) {
+			r.scheduleAfterLocked(retryDelay)
+		}
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if r.rev == baseRev {
+		r.list = snapshot
+		r.rev++
+		r.persistedRev = r.rev
+		r.dirty = false
+		return nil
+	}
+	apply()
+	r.rev++
+	if baseRev > r.persistedRev {
+		r.persistedRev = baseRev
+	}
+	r.dirty = true
+	r.scheduleLocked()
+	return nil
+}
+
+func (r *records) applyAddLocked(rec Record, evicted []Record) {
+	if len(evicted) > 0 {
+		drop := make(map[string]struct{}, len(evicted))
+		for _, ev := range evicted {
+			drop[ev.ID] = struct{}{}
+		}
+		r.list = slices.DeleteFunc(r.list, func(item Record) bool {
+			_, ok := drop[item.ID]
+			return ok
+		})
+	}
+	if r.index(rec.ID) < 0 {
+		r.list = append(r.list, rec.clone())
+	}
+}
+
+func (r *records) applyRecoveryLocked(recovered []Record) {
+	byID := make(map[string]Record, len(recovered))
+	for _, rec := range recovered {
+		byID[rec.ID] = rec
+	}
+	for i, cur := range r.list {
+		rec, ok := byID[cur.ID]
+		if !ok {
+			continue
+		}
+		updated := cur.clone()
+		updated.PID = rec.PID
+		updated.Process = rec.Process
+		updated.State = rec.State
+		updated.InterruptedAt = rec.InterruptedAt
+		updated.UpdatedAt = rec.UpdatedAt
+		updated.Activity = rec.Activity
+		updated.ResumeOnOpen = rec.ResumeOnOpen
+		r.list[i] = updated
+	}
+}
+
+func cloneRecordSlice(list []Record) []Record {
+	out := make([]Record, len(list))
+	for i, rec := range list {
+		out[i] = rec.clone()
+	}
+	return out
 }
