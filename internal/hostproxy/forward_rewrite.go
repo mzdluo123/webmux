@@ -3,8 +3,9 @@ package hostproxy
 import (
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
+
+	"github.com/rainchan/webmux/internal/transport"
 )
 
 func isDownstreamForwardAuthChallenge(res *http.Response) bool {
@@ -79,33 +80,15 @@ func rewriteRemoteForwardSetCookie(line, hostPrefix, portPrefix string) string {
 }
 
 func sameAuthority(origin, host string) bool {
-	u, err := url.Parse(origin)
-	return err == nil && strings.EqualFold(u.Host, host)
+	return transport.SameAuthority(origin, host)
 }
 
 func parseForwardPort(raw string) (int, bool) {
-	if raw == "" || raw[0] == '0' {
-		return 0, false
-	}
-	port, err := strconv.Atoi(raw)
-	if err != nil || port < 1 || port > 65535 {
-		return 0, false
-	}
-	return port, true
+	return transport.ParseForwardPort(raw)
 }
 
 func isForwardNavigation(r *http.Request) bool {
-	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-		return false
-	}
-	switch strings.ToLower(r.Header.Get("Sec-Fetch-Dest")) {
-	case "iframe", "frame", "embed", "object":
-		return false
-	}
-	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
-		return mode == "navigate"
-	}
-	return strings.Contains(r.Header.Get("Accept"), "text/html")
+	return transport.IsForwardNavigation(r)
 }
 
 func redirectRemoteForwardAuth(w http.ResponseWriter, r *http.Request, confirm bool) {
@@ -117,9 +100,5 @@ func redirectRemoteForwardAuth(w http.ResponseWriter, r *http.Request, confirm b
 }
 
 func validRemoteForwardNext(next, prefix string) bool {
-	if !strings.HasPrefix(next, prefix) || strings.Contains(next, "//") || strings.ContainsAny(next, "\\\r\n") {
-		return false
-	}
-	u, err := url.Parse(next)
-	return err == nil && u.Scheme == "" && u.Host == "" && u.User == nil
+	return transport.ValidForwardNext(next, prefix)
 }

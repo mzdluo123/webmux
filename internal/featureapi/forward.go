@@ -133,21 +133,9 @@ func (s *Server) forwardSourceAllowed(r *http.Request, site string) bool {
 	return safe || origin != "" || site == "same-origin"
 }
 
-// isNavigation recognizes a browser's top-level page load. Browsers send
-// Sec-Fetch-* only to trustworthy origins (HTTPS, localhost); on plain HTTP
-// to a LAN or VPN address a page load is a GET/HEAD that accepts HTML.
+// isNavigation delegates to transport.IsForwardNavigation.
 func isNavigation(r *http.Request) bool {
-	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-		return false
-	}
-	switch strings.ToLower(r.Header.Get("Sec-Fetch-Dest")) {
-	case "iframe", "frame", "embed", "object":
-		return false
-	}
-	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
-		return mode == "navigate"
-	}
-	return strings.Contains(r.Header.Get("Accept"), "text/html")
+	return transport.IsForwardNavigation(r)
 }
 
 // forwardAuthPage guards the SPA route /forward-auth, which redeems a ticket
@@ -193,11 +181,7 @@ func (s *Server) forwardAuthorized(r *http.Request) bool {
 // validForwardNext admits only gateway paths, so the exchange cannot
 // redirect off the WebMux origin.
 func validForwardNext(next string) bool {
-	if !strings.HasPrefix(next, forwardRoot) || strings.Contains(next, "//") || strings.ContainsAny(next, "\\\r\n") {
-		return false
-	}
-	u, err := url.Parse(next)
-	return err == nil && u.Scheme == "" && u.Host == "" && u.User == nil
+	return transport.ValidForwardNext(next, forwardRoot)
 }
 
 // redeemForward exchanges a one-time ticket, posted by WebMux's own page,
