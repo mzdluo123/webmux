@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash"
 
 	"github.com/rainchan/webmux/internal/historysource"
 )
@@ -178,14 +180,63 @@ func documentHash(doc historysource.Document) (string, error) {
 	return hashValue(doc)
 }
 
+type hashLimitWriter struct {
+	h          hash.Hash
+	limit      int
+	written    int
+	hasPending bool
+	pending    [1]byte
+}
+
+func (w *hashLimitWriter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if w.hasPending {
+		if w.written >= w.limit {
+			return 0, historysource.ErrLimit
+		}
+		_, _ = w.h.Write(w.pending[:])
+		w.written++
+	}
+	if len(p) > 1 {
+		body := p[:len(p)-1]
+		if w.written+len(body) > w.limit {
+			return 0, historysource.ErrLimit
+		}
+		_, _ = w.h.Write(body)
+		w.written += len(body)
+	}
+	w.pending[0] = p[len(p)-1]
+	w.hasPending = true
+	return len(p), nil
+}
+
+func (w *hashLimitWriter) finish() error {
+	if w.hasPending && w.pending[0] != '\n' {
+		if w.written >= w.limit {
+			return historysource.ErrLimit
+		}
+		_, _ = w.h.Write(w.pending[:])
+		w.written++
+	}
+	w.hasPending = false
+	return nil
+}
+
 func hashValue(value any) (string, error) {
-	data, err := json.Marshal(value)
-	if err != nil {
+	w := &hashLimitWriter{
+		h:     sha256.New(),
+		limit: historysource.MaxBytes * 2,
+	}
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		if errors.Is(err, historysource.ErrLimit) {
+			return "", historysource.ErrLimit
+		}
 		return "", fmt.Errorf("encode frozen history identity: %w", err)
 	}
-	if len(data) > historysource.MaxBytes*2 {
-		return "", historysource.ErrLimit
+	if err := w.finish(); err != nil {
+		return "", err
 	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	return hex.EncodeToString(w.h.Sum(nil)), nil
 }
