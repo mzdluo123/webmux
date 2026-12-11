@@ -14,10 +14,13 @@
 
 ## 会话与终端
 
+- [pty-sidecar-persistence](../openspec/specs/pty-sidecar-persistence/spec.md)：每会话轻量 `webmux ptyd` 托管，使普通终端跨越服务重启与升级保持存活
 - [terminal-control](../openspec/specs/terminal-control/spec.md)：多设备同时打开同一会话时的唯一控制端与接管
 - [terminal-stream-resume](../openspec/specs/terminal-stream-resume/spec.md)：按输出 offset 与运行代际增量续接终端输出
 - [terminal-buffer-find](../openspec/specs/terminal-buffer-find/spec.md)：在保留的终端输出中查找、跳转与复制
 - [terminal-header](../openspec/specs/terminal-header/spec.md)：终端页顶栏在桌面与手机上的信息与操作收纳
+- [terminal-side-panel](../openspec/specs/terminal-side-panel/spec.md)：会话工作区顶栏的文件入口与布局菜单入口
+- [session-panel-workbench](../openspec/specs/session-panel-workbench/spec.md)：会话与 Git 工作台的多窗格自由停靠、边栏收起与手机单栏布局
 - [terminal-input-composer](../openspec/specs/terminal-input-composer/spec.md)：统一的草稿模式输入入口
 - [terminal-draft-persistence](../openspec/specs/terminal-draft-persistence/spec.md)：草稿在刷新、关页与认证失效后的本机恢复
 - [terminal-draft-scratch](../openspec/specs/terminal-draft-scratch/spec.md)：每个会话的草稿暂存区
@@ -46,6 +49,7 @@
 - [quick-start-chat](../openspec/specs/quick-start-chat/spec.md)：一次发送即在新 worktree 中启动聊天会话
 - [new-session-dialog](../openspec/specs/new-session-dialog/spec.md)：项目优先创建与直接目录兼容契约
 - [workspace-return-cache](../openspec/specs/workspace-return-cache/spec.md)：返回首页时先显示缓存列表再后台刷新
+- [session-switch-cache](../openspec/specs/session-switch-cache/spec.md)：会话页 LRU 缓存池、前后台隔离与三态后台增量刷新
 
 ## Shell 工具（`webmux` 命令）
 
@@ -150,6 +154,7 @@
 - [official-relay-pairing](../openspec/specs/official-relay-pairing/spec.md)：全新配对、机器身份、可恢复授权与页内设置
 - [official-relay-node-management](../openspec/specs/official-relay-node-management/spec.md)：官方 Relay 节点登记与管理
 - [official-relay-service](../openspec/specs/official-relay-service/spec.md)：独立 Relay 服务仓库的控制面与数据面契约
+- [official-relay-transport-selection](../openspec/specs/official-relay-transport-selection/spec.md)：官方 Relay 按宿主显式选择 WSS/TCP 与 QUIC/UDP 数据协议及试连切换
 
 ## Windows（WSL）
 
