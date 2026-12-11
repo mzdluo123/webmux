@@ -22,7 +22,21 @@ const (
 	frpBridgeSockets = 96
 	frpBridgeBurst   = 32
 	frpBridgeRate    = 2 * frpBridgeSockets
+	frpCopyBufSize   = 32 * 1024
 )
+
+var frpCopyPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, frpCopyBufSize)
+		return &b
+	},
+}
+
+func copyWithPool(dst io.Writer, src io.Reader) {
+	bp := frpCopyPool.Get().(*[]byte)
+	defer frpCopyPool.Put(bp)
+	_, _ = io.CopyBuffer(dst, src, *bp)
+}
 
 type frpBridge struct {
 	access     *frpAccess
@@ -172,11 +186,11 @@ func (b *frpBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = front.SetDeadline(time.Time{})
 	finished := make(chan struct{})
 	go func() {
-		_, _ = io.Copy(back, buffered.Reader)
+		copyWithPool(back, buffered.Reader)
 		_ = back.Close()
 		close(finished)
 	}()
-	_, _ = io.Copy(front, back)
+	copyWithPool(front, back)
 	_ = front.Close()
 	_ = back.Close()
 	<-finished
