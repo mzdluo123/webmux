@@ -92,6 +92,7 @@ func (l *peerListener) Accept() (net.Conn, error) {
 			_ = conn.Close()
 			continue
 		}
-		return &PeerConn{Conn: conn, PID: pid}, nil
+		id, idErr := ProcessIdentity(pid)
+		return &PeerConn{Conn: conn, PID: pid, Identity: id, IdentityFailed: idErr != nil}, nil
 	}
 }
