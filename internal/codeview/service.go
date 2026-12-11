@@ -122,6 +122,7 @@ func (s *Service) Close() {
 		clear(s.snapshots)
 		s.bytes = 0
 		s.mu.Unlock()
+		workspace.CloseCatFilePool()
 	})
 }
 func (s *Service) sweep() {

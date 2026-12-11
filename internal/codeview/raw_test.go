@@ -277,6 +277,7 @@ func TestRawCancellationStopsGit(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer tr.Close()
+	before := gitChildren(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	w := &hookWriter{hook: cancel}
@@ -288,8 +289,12 @@ func TestRawCancellationStopsGit(t *testing.T) {
 	if w.n >= len(data) {
 		t.Fatal("cancelled transfer read everything")
 	}
+	if n := gitChildren(t); n > before {
+		t.Fatalf("%d git processes leaked (before=%d, after=%d)", n-before, before, n)
+	}
+	s.Close()
 	if n := gitChildren(t); n != 0 {
-		t.Fatalf("%d git processes leaked", n)
+		t.Fatalf("%d git processes survived Service.Close", n)
 	}
 }
 

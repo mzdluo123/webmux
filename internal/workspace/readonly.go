@@ -165,6 +165,9 @@ func ReadGit(ctx context.Context, cwd string, limit int, args ...string) ([]byte
 func ReadGitInput(ctx context.Context, cwd string, limit int, input io.Reader, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	if data, err, handled := tryReadGitCatFile(ctx, cwd, limit, input, args); handled {
+		return data, err
+	}
 	overrides, err := readGitOverrides(ctx, cwd, limit, args...)
 	if err != nil {
 		return nil, err
