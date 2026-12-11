@@ -13,7 +13,7 @@ import {
 } from "./relay-auth";
 import { createManagedHandoff } from "./ws-handoff";
 import { InputHandoffFence } from "./ws-input-fence";
-import { recordWsMessage } from "./perf";
+import { isPerfActive, normalizePath, recordWsMessage } from "./perf";
 import type {
   Connection,
   ConnectOptions,
@@ -77,6 +77,7 @@ export function connect(
   const id = nextManagedStreamID();
   const resolveTarget = () => (typeof path === "string" ? path : path());
   let targetPath = resolveTarget();
+  let normalizedTargetPath = normalizePath(targetPath);
   const ownerStream = relayOwnerAuthenticated() || relayAuthStatus().relay;
   let relaySuspended = relayAuthStatus().relay && !relayOwnerAuthenticated();
   let clientSuspended = false;
@@ -125,6 +126,7 @@ export function connect(
       const previous = socket;
       socket = next;
       targetPath = target;
+      normalizedTargetPath = normalizePath(target);
       if (previous) {
         previous.onopen = null;
         previous.onmessage = null;
@@ -195,11 +197,13 @@ export function connect(
       resumeTimer = undefined;
       const receipt = inputFence.receive(event.data);
       if (receipt === "handoff") return;
-      const started = performance.now();
-      const bytes =
-        typeof event.data === "string"
+      const trackPerf = isPerfActive();
+      const started = trackPerf ? performance.now() : 0;
+      const bytes = trackPerf
+        ? typeof event.data === "string"
           ? event.data.length
-          : event.data.byteLength;
+          : event.data.byteLength
+        : 0;
       try {
         onMessage(event.data);
       } catch (error) {
@@ -211,7 +215,14 @@ export function connect(
         next.close(1002, "Invalid server message");
         return;
       } finally {
-        recordWsMessage(targetPath, bytes, performance.now() - started);
+        if (trackPerf) {
+          recordWsMessage(
+            normalizedTargetPath,
+            bytes,
+            performance.now() - started,
+            true,
+          );
+        }
       }
       if (
         (receipt === "confirm" || hadResumeTimer) &&
@@ -270,6 +281,7 @@ export function connect(
     state(attempt ? "reconnecting" : "connecting");
     const target = resolveTarget();
     targetPath = target;
+    normalizedTargetPath = normalizePath(target);
     const transport = options.primary
       ? primaryBrowserTransport()
       : currentTransport();
