@@ -139,6 +139,11 @@ func TestUnixDialerReportsNotRunning(t *testing.T) {
 	if _, err := client.Status(context.Background()); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("missing socket: %v", err)
 	}
+	// Missing parent directory: Windows AF_UNIX dial returns WSAENETDOWN.
+	missingParent := New(UnixDialer{Path: filepath.Join(dir, "missing-run", "missing.sock")})
+	if _, err := missingParent.Status(context.Background()); !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("missing parent dir socket: %v", err)
+	}
 	if _, err := New(UnixDialer{}).Status(context.Background()); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("empty path: %v", err)
 	}
