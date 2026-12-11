@@ -50,7 +50,7 @@ export function createChatSocket(
   // The first events frame after a snapshot is the backlog.
   let backlog = true;
   let pendingEvents: ChatEvent[] = [];
-  let pendingLive: ChatEvent[] = [];
+  let pendingGeneration: string | undefined;
   let flushFrame: number | undefined;
 
   function cancelFlush() {
@@ -64,16 +64,19 @@ export function createChatSocket(
     cancelFlush();
     if (!pendingEvents.length) return;
     const items = pendingEvents;
-    const live = pendingLive;
+    const generation = pendingGeneration;
     pendingEvents = [];
-    pendingLive = [];
-    model = applyFrame(model, { type: "events", items });
-    if (live.length) onLive(live);
+    pendingGeneration = undefined;
+    model = applyFrame(model, { type: "events", generation, items });
+    onLive(items);
   }
 
   function scheduleFlush() {
     if (flushFrame !== undefined) return;
-    if (typeof requestAnimationFrame !== "function") {
+    if (
+      typeof requestAnimationFrame !== "function" ||
+      (typeof document !== "undefined" && document.hidden)
+    ) {
       flushPending();
       return;
     }
@@ -103,15 +106,26 @@ export function createChatSocket(
           throw new Error(m.s3_chat_frame_must_be_json());
         const frame = ChatFrameSchema.parse(JSON.parse(data));
         if (frame.type === "events") {
-          if (backlog) {
+          if (
+            backlog ||
+            frame.more ||
+            (frame.generation && frame.generation !== model.generation)
+          ) {
             flushPending();
             model = applyFrame(model, frame);
+            if (!backlog && frame.items?.length) onLive(frame.items);
             backlog = false;
             return;
           }
           if (frame.items?.length) {
+            if (
+              pendingEvents.length &&
+              pendingGeneration !== frame.generation
+            ) {
+              flushPending();
+            }
+            pendingGeneration = frame.generation;
             pendingEvents.push(...frame.items);
-            pendingLive.push(...frame.items);
             scheduleFlush();
           }
           return;
@@ -165,7 +179,7 @@ export function createChatSocket(
     dispose() {
       cancelFlush();
       pendingEvents = [];
-      pendingLive = [];
+      pendingGeneration = undefined;
       suspended = false;
       socket?.close();
       socket = undefined;
