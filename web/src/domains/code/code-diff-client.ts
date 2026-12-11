@@ -14,8 +14,56 @@ import {
   type GitStagingHunk,
 } from "../../contracts/schemas";
 
-// One job per active document. Terminating the Worker cancels synchronous
-// jsdiff work too, and prevents obsolete results from reaching the document.
+const WORKER_IDLE_MS = 30_000;
+let idleWorker: Worker | undefined;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+function acquireDiffWorker(): Worker {
+  if (idleWorker) {
+    const worker = idleWorker;
+    idleWorker = undefined;
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+    return worker;
+  }
+  return new Worker(new URL("./code-diff.worker.ts", import.meta.url), {
+    type: "module",
+  });
+}
+
+function releaseDiffWorker(worker: Worker, reusable: boolean) {
+  worker.onmessage = null;
+  worker.onerror = null;
+  worker.onmessageerror = null;
+  if (!reusable || idleWorker) {
+    worker.terminate();
+    return;
+  }
+  idleWorker = worker;
+  idleTimer = setTimeout(() => {
+    idleTimer = undefined;
+    if (idleWorker === worker) {
+      idleWorker = undefined;
+      worker.terminate();
+    }
+  }, WORKER_IDLE_MS);
+}
+
+/** Terminates any parked idle diff worker (used in tests and cleanup). */
+export function resetDiffWorkerPool() {
+  if (idleTimer !== undefined) {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
+  idleWorker?.terminate();
+  idleWorker = undefined;
+}
+
+// One job per active document. Normal completions park the Worker for reuse;
+// aborts, timeouts, and errors terminate it immediately so synchronous jsdiff
+// work stops and obsolete results never reach the document.
 export function calculateDiff(
   snapshotId: string,
   old: string,
@@ -29,23 +77,18 @@ export function calculateDiff(
     }
     let worker: Worker;
     try {
-      worker = new Worker(new URL("./code-diff.worker.ts", import.meta.url), {
-        type: "module",
-      });
+      worker = acquireDiffWorker();
     } catch {
       reject(new Error(m.s5_diff_unable_to_start()));
       return;
     }
     let settled = false;
-    const finish = (result?: DiffResult, error?: unknown) => {
+    const finish = (result?: DiffResult, error?: unknown, reusable = false) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
-      worker.onmessage = null;
-      worker.onerror = null;
-      worker.onmessageerror = null;
-      worker.terminate();
+      releaseDiffWorker(worker, reusable);
       if (error) reject(error);
       else resolve(result!);
     };
@@ -66,7 +109,7 @@ export function calculateDiff(
         finish(undefined, new Error(m.s5_diff_snapshot_mismatch()));
         return;
       }
-      finish(reply.data.result);
+      finish(reply.data.result, undefined, true);
     };
     worker.onerror = (event) => {
       event.preventDefault();

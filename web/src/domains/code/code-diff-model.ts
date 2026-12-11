@@ -22,7 +22,7 @@ const content = z.discriminatedUnion("type", [
 
 // A Worker boundary is a data boundary too. Validate the renderer's model
 // before passing it to the view, just as we validate the API snapshot.
-export const FileDiffSchema = z.object({
+const FileDiffSchema = z.object({
   name: z.string(),
   prevName: z.string().optional(),
   type: z.enum(["change", "rename-pure", "rename-changed", "new", "deleted"]),
