@@ -91,6 +91,7 @@ func (m *Manager) UpdateLabels(id string, set map[string]string, remove []string
 	s.info.Labels = next
 	info := s.infoLocked()
 	s.broadcastLocked(Message{Info: &info})
+	s.scheduleSideSyncLocked(false)
 	s.mu.Unlock()
 	m.publishLocked(Event{Type: "updated", Session: &info})
 	return info, nil
@@ -117,6 +118,7 @@ func (m *Manager) SetParent(id, parent string) {
 	s.info.ParentID = parent
 	info := s.infoLocked()
 	s.broadcastLocked(Message{Info: &info})
+	s.scheduleSideSyncLocked(false)
 	s.mu.Unlock()
 	m.publishLocked(Event{Type: "updated", Session: &info})
 }

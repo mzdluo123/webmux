@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rainchan/webmux/internal/pathutil"
@@ -38,8 +39,15 @@ type Options struct {
 	// DisableProgramStatus ignores OSC 7501 and leaves its query unanswered.
 	DisableProgramStatus bool
 	// Executable is the running server's executable, advertised to every
-	// session as WEBMUX_BIN; empty advertises nothing.
+	// session as WEBMUX_BIN and used to spawn webmux ptyd Sidecars; empty
+	// advertises nothing and forces in-process PTY hosting.
 	Executable string
+	// StateDir is the server state directory used to derive runtime PTY
+	// socket paths when PTYBackend is "sidecar".
+	StateDir string
+	// PTYBackend selects "sidecar" or "inproc". Empty defaults to "inproc"
+	// so direct unit tests stay in-process unless sidecar is configured.
+	PTYBackend string
 	// PreLaunch, when set, runs once for every session about to start a
 	// command, with the resolved launch directory, the argv and the session's
 	// explicit environment. It prepares the command's surroundings (for
@@ -86,7 +94,14 @@ type Manager struct {
 	// reserved reports IDs random generation must skip (SetIDReserver).
 	reserved func(id string) bool
 	// socket is the local API socket advertised as WEBMUX_SOCKET (SetSocket).
-	socket string
+	socket          string
+	sidecarDisabled atomic.Bool
+}
+
+// DisableSidecar forces in-process PTY hosting for subsequent session creations
+// (used when a degraded server cannot acquire the state directory's runtime lock).
+func (m *Manager) DisableSidecar() {
+	m.sidecarDisabled.Store(true)
 }
 
 // Error kinds are translated by the owning controller.
@@ -251,6 +266,13 @@ func (m *Manager) resolveCreate(in *CreateInput) (string, error) {
 	return cwd, nil
 }
 
+func (m *Manager) useSidecar() bool {
+	if m.sidecarDisabled.Load() {
+		return false
+	}
+	return m.options.PTYBackend == "sidecar" && m.options.StateDir != "" && m.options.Executable != ""
+}
+
 func (m *Manager) startOptions(in CreateInput) startOptions {
 	cols, rows, _ := requestedSize(in.Cols, in.Rows)
 	var submitDelay time.Duration
@@ -283,6 +305,9 @@ func (m *Manager) startOptions(in CreateInput) startOptions {
 		serverEnv:       m.serverEnv(),
 		cols:            cols,
 		rows:            rows,
+		useSidecar:      m.useSidecar(),
+		stateDir:        m.options.StateDir,
+		executable:      m.options.Executable,
 	}
 }
 
@@ -437,5 +462,18 @@ func (m *Manager) Remove(id string) error {
 	}
 	delete(m.sessions, id)
 	m.publishLocked(Event{Type: "removed", ID: id})
+	s.mu.Lock()
+	var backend runBackend
+	if s.run != nil {
+		backend = s.run.backend
+	}
+	s.mu.Unlock()
+	if backend != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = backend.Remove(ctx)
+		}()
+	}
 	return nil
 }

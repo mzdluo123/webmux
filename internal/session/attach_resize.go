@@ -17,10 +17,20 @@ func (s *Session) Attach() (*Subscriber, error) {
 // A shell without a run has no terminal to attach to: ErrNoRun.
 func (s *Session) AttachClient(o AttachOptions) (*Subscriber, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.run == nil {
+	r := s.run
+	gen := s.info.Generation
+	if r == nil {
+		s.mu.Unlock()
 		return nil, ErrNoRun
 	}
+	if r.backend != nil {
+		backend := r.backend
+		alreadyTruncated := r.ringStart > 0
+		r.attachingCount.Add(1)
+		s.mu.Unlock()
+		return s.attachBackendClient(o, r, backend, gen, alreadyTruncated)
+	}
+	defer s.mu.Unlock()
 	if o.Client == "" {
 		o.Client = randomClientID()
 	}
@@ -30,6 +40,7 @@ func (s *Session) AttachClient(o AttachOptions) (*Subscriber, error) {
 		s.setControlLocked(sub)
 	} else if s.control.ClientID == sub.client {
 		// A reconnect supersedes the connection it replaces.
+		s.cancelControlGraceLocked()
 		s.controlSub = sub
 		if s.control.Label != sub.label {
 			s.control.Label = sub.label
@@ -67,7 +78,7 @@ func (s *Session) replayLocked(sub *Subscriber, resume *ResumePoint, held []Mess
 	start, end := ring.Range()
 	position := Position{Generation: s.info.Generation, Mode: "reset", Start: start, End: end, Truncated: start > 0}
 	if resume != nil && resume.Generation == s.info.Generation {
-		if tail, ok := ring.sinceWithPrefix([]byte{0}, resume.Offset); ok {
+		if tail, ok := ring.SinceWithPrefix([]byte{0}, resume.Offset); ok {
 			position.Mode, position.Start = "append", resume.Offset
 			s.sendLocked(sub, positionMessage(position))
 			if len(tail) > 1 {
@@ -86,7 +97,7 @@ func (s *Session) replayLocked(sub *Subscriber, resume *ResumePoint, held []Mess
 			s.sendLocked(sub, frameMessage(s.preview.RecoveryFrame()))
 		} else {
 			s.sendLocked(sub, positionMessage(position))
-			s.sendLocked(sub, frameMessage(ring.snapshotWithPrefix([]byte{1})))
+			s.sendLocked(sub, frameMessage(ring.SnapshotWithPrefix([]byte{1})))
 		}
 	}
 	s.sendLocked(sub, s.stateLocked())
@@ -110,16 +121,23 @@ func (s *Session) replayLocked(sub *Subscriber, resume *ResumePoint, held []Mess
 // one would leave a draft locked.
 func (s *Session) Replay(sub *Subscriber) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.run == nil {
-		// A run that ended for a switch already released its subscribers.
+		s.mu.Unlock()
 		return
 	}
 	if _, ok := s.subs[sub]; !ok {
-		// MoveClients released this subscriber while the run goes on; its
-		// queue still holds Moved, which the connection must receive.
+		s.mu.Unlock()
 		return
 	}
+	if s.run.backend != nil {
+		r, backend := s.run, s.run.backend
+		alreadyTruncated := r.ringStart > 0
+		r.attachingCount.Add(1)
+		s.mu.Unlock()
+		s.replayBackendClient(sub, r, backend, alreadyTruncated)
+		return
+	}
+	defer s.mu.Unlock()
 	var statuses []Message
 	for {
 		select {
@@ -154,11 +172,17 @@ func (s *Session) Detach(sub *Subscriber) {
 	}
 	// Another connection of the same client takes over; otherwise control is
 	// not handed to the remaining observers: their layout must not change
-	// because another device went away. The next input claims it.
+	// because another device went away. During graceful detach shutdown, keep
+	// s.control intact so ptyd retains the original controller across restart.
+	if s.run != nil && s.run.detaching {
+		s.controlSub = heir
+		return
+	}
 	s.controlSub = heir
 	if heir == nil {
 		s.control = nil
 		s.broadcastLocked(s.controlLocked())
+		s.scheduleSideSyncLocked(false)
 		return
 	}
 	// The promoted connection's earlier resizes were refused; the control
@@ -190,25 +214,54 @@ func (s *Session) ResizeScript(in ScriptResize) error {
 	}
 	cols, rows := uint16(in.Cols), uint16(in.Rows)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.run == nil {
+		s.mu.Unlock()
 		return ErrNoRun
 	}
 	if s.info.ExitCode != nil {
+		s.mu.Unlock()
 		return ErrExited
 	}
-	if s.control == nil || s.controlSub == nil {
-		return s.resizeLocked(cols, rows)
+	var tempController *Controller
+	if s.control == nil || (s.controlSub == nil && s.controlGraceTimer == nil) {
+		// Allowed without taking control.
+	} else {
+		if !in.Take {
+			s.mu.Unlock()
+			return fmt.Errorf("%w (a browser or attached client controls it; take control for the resize with take, or webmux resize --take)", ErrNotController)
+		}
+		s.cancelControlGraceLocked()
+		tempController = &Controller{ClientID: serverClientPrefix + randomClientID(), Label: in.Label, Since: time.Now()}
+		s.control, s.controlSub = tempController, nil
+		s.broadcastLocked(s.controlLocked())
 	}
-	if !in.Take {
-		return fmt.Errorf("%w (a browser or attached client controls it; take control for the resize with take, or webmux resize --take)", ErrNotController)
+	if s.run.backend != nil {
+		backend := s.run.backend
+		changed := cols != s.info.Cols || rows != s.info.Rows
+		if changed {
+			s.applyLogicalSizeLocked(cols, rows)
+		}
+		s.mu.Unlock()
+		var err error
+		if changed {
+			err = backend.Resize(cols, rows)
+		}
+		if tempController != nil {
+			s.mu.Lock()
+			if s.control == tempController {
+				s.control = nil
+				s.broadcastLocked(s.controlLocked())
+			}
+			s.mu.Unlock()
+		}
+		return err
 	}
-	controller := &Controller{ClientID: serverClientPrefix + randomClientID(), Label: in.Label, Since: time.Now()}
-	s.control, s.controlSub = controller, nil
-	s.broadcastLocked(s.controlLocked())
 	err := s.resizeLocked(cols, rows)
-	s.control = nil
-	s.broadcastLocked(s.controlLocked())
+	if tempController != nil {
+		s.control = nil
+		s.broadcastLocked(s.controlLocked())
+	}
+	s.mu.Unlock()
 	return err
 }
 
@@ -220,11 +273,37 @@ func (s *Session) ResizeFrom(sub *Subscriber, cols, rows uint16) error {
 		return fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.controlSub != sub {
+		s.mu.Unlock()
 		return ErrNotController
 	}
-	return s.resizeLocked(cols, rows)
+	if s.run != nil && s.run.backend != nil {
+		backend := s.run.backend
+		changed := cols != s.info.Cols || rows != s.info.Rows
+		if changed {
+			s.applyLogicalSizeLocked(cols, rows)
+		}
+		s.mu.Unlock()
+		if !changed {
+			return nil
+		}
+		return backend.Resize(cols, rows)
+	}
+	err := s.resizeLocked(cols, rows)
+	s.mu.Unlock()
+	return err
+}
+
+func (s *Session) applyLogicalSizeLocked(cols, rows uint16) {
+	if s.repaintTimer != nil {
+		s.repaintTimer.Stop()
+		s.repaintTimer = nil
+	}
+	s.info.Cols = cols
+	s.info.Rows = rows
+	s.info.Preview = s.preview.Resize(cols, rows)
+	// Observers follow the controller's grid instead of fitting their own.
+	s.broadcastLocked(s.controlLocked())
 }
 
 func (s *Session) resizeLocked(cols, rows uint16) error {
@@ -235,15 +314,7 @@ func (s *Session) resizeLocked(cols, rows uint16) error {
 	// restoring immediately would coalesce the recovery width change away.
 	err := s.resizePTYLocked(cols, rows)
 	if err == nil {
-		if s.repaintTimer != nil {
-			s.repaintTimer.Stop()
-			s.repaintTimer = nil
-		}
-		s.info.Cols = cols
-		s.info.Rows = rows
-		s.info.Preview = s.preview.Resize(cols, rows)
-		// Observers follow the controller's grid instead of fitting their own.
-		s.broadcastLocked(s.controlLocked())
+		s.applyLogicalSizeLocked(cols, rows)
 	}
 	return err
 }
@@ -253,7 +324,15 @@ func (s *Session) resizeLocked(cols, rows uint16) error {
 // no synthetic input, control transfer, or transient control-grid broadcast.
 func (s *Session) repaintLocked() {
 	r := s.run
-	if s.repaintTimer != nil || s.info.ExitCode != nil || r == nil || r.terminal == nil || r.pid() <= 0 || s.info.Cols == 0 || s.info.Rows == 0 {
+	if s.info.ExitCode != nil || r == nil || s.info.Cols == 0 || s.info.Rows == 0 {
+		return
+	}
+	if r.backend != nil {
+		backend := r.backend
+		go func() { _ = backend.Repaint() }()
+		return
+	}
+	if s.repaintTimer != nil || r.terminal == nil || r.pid() <= 0 {
 		return
 	}
 	cols := s.info.Cols - 1

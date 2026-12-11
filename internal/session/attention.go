@@ -153,6 +153,7 @@ func (s *Session) commitOrScheduleAttentionLocked(next *Attention, now time.Time
 		if s.run != nil {
 			s.info.Status = s.outputStatusLocked()
 		}
+		s.scheduleSideSyncLocked(false)
 		if len(s.subs) > 0 {
 			s.broadcastLocked(s.stateLocked())
 		}

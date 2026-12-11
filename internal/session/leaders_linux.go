@@ -3,66 +3,12 @@
 package session
 
 import (
-	"os"
 	"os/exec"
-	"sync"
-	"syscall"
 
-	"github.com/creack/pty"
 	"github.com/rainchan/webmux/internal/procpeek"
+	"github.com/rainchan/webmux/internal/ptycore"
 )
 
-var leaderMu sync.Mutex
-var managedLeaders = make(map[int]struct{})
-
-// Registration and reaping share a lock so a very short-lived command cannot
-// become an unregistered zombie between Start returning and publishing its PID.
-func startPTY(cmd *exec.Cmd, size *pty.Winsize) (*os.File, error) {
-	leaderMu.Lock()
-	defer leaderMu.Unlock()
-	f, err := pty.StartWithSize(cmd, size)
-	if err == nil {
-		managedLeaders[cmd.Process.Pid] = struct{}{}
-	}
-	return f, err
-}
-
-func releaseLeader(pid int) {
-	leaderMu.Lock()
-	delete(managedLeaders, pid)
-	leaderMu.Unlock()
-}
-
-// A zombie has no usable environ. Reap adopted children regardless of terminal
-// SID or environment marker, but never take a managed leader's Wait result.
-func reapAdopted(table procpeek.Table) {
-	self := os.Getpid()
-	var zombies []int
-	for pid, state := range table {
-		if state.PPID == self && state.State == 'Z' {
-			zombies = append(zombies, pid)
-		}
-	}
-	if len(zombies) == 0 {
-		return
-	}
-	leaderMu.Lock()
-	defer leaderMu.Unlock()
-	for _, pid := range zombies {
-		if _, managed := managedLeaders[pid]; managed {
-			continue
-		}
-		var status syscall.WaitStatus
-		_, _ = syscall.Wait4(pid, &status, syscall.WNOHANG, nil)
-	}
-}
-
-func startChild(cmd *exec.Cmd) error {
-	leaderMu.Lock()
-	defer leaderMu.Unlock()
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	managedLeaders[cmd.Process.Pid] = struct{}{}
-	return nil
-}
+func releaseLeader(pid int)          { ptycore.ReleaseLeader(pid) }
+func reapAdopted(t procpeek.Table)   { ptycore.ReapAdopted(t) }
+func startChild(cmd *exec.Cmd) error { return ptycore.StartChild(cmd) }

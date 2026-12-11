@@ -68,7 +68,7 @@ func (s *Session) waitQuiet(ctx context.Context) error {
 		r := s.run
 		var written uint64
 		if r != nil {
-			_, written = r.ring.Range()
+			_, written = r.ringRange()
 		}
 		last := s.info.LastActiveAt
 		s.mu.Unlock()
