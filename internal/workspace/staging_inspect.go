@@ -96,7 +96,7 @@ func (s *Service) readHeadTreeEntry(ctx context.Context, cwd, headOID, relPath s
 			continue
 		}
 		parts := strings.Fields(meta)
-		if len(parts) == 3 {
+		if len(parts) == 3 && parts[1] != "tree" {
 			return parts[0], parts[2], nil
 		}
 	}

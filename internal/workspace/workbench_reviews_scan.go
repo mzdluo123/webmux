@@ -265,6 +265,7 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 			if isRegularGitMode(prev.oldMode) != isRegularGitMode(wtScan.mode) || (!isRegularGitMode(prev.oldMode) && prev.oldMode != wtScan.mode) {
 				status = "T"
 			}
+			wtScan.raw = nil
 			recreatedScans[untrackedPath] = wtScan
 			raw[idx] = rawTaskItem{
 				oldPath: prev.oldPath,

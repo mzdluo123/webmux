@@ -20,15 +20,22 @@ type configFileStamp struct {
 	size   int64
 }
 
+type extraConfigFile struct {
+	path  string
+	stamp configFileStamp
+}
+
 type gitOverridesKey struct {
 	commonDir string
 	gitDir    string
 	local     configFileStamp
 	worktree  configFileStamp
 	globalEnv string
+	globalSet bool
 	global    configFileStamp
 	xdgGlobal configFileStamp
 	systemEnv string
+	systemSet bool
 	noSystem  string
 	system    configFileStamp
 	home      string
@@ -36,10 +43,11 @@ type gitOverridesKey struct {
 }
 
 type cachedGitOverrides struct {
-	key       gitOverridesKey
-	overrides []string
-	rawLen    int
-	storedAt  time.Time
+	key        gitOverridesKey
+	extraFiles []extraConfigFile
+	overrides  []string
+	rawLen     int
+	storedAt   time.Time
 }
 
 const (
@@ -63,8 +71,31 @@ func statConfigFile(path string) configFileStamp {
 	return configFileStamp{exists: true, modNS: info.ModTime().UnixNano(), size: info.Size()}
 }
 
+func isGitEnvBoolTrue(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func extraFilesUnchanged(files []extraConfigFile) bool {
+	for _, f := range files {
+		if statConfigFile(f.path) != f.stamp {
+			return false
+		}
+	}
+	return true
+}
+
 func resolveGitOverridesKey(cwd string) (string, gitOverridesKey, bool) {
-	if os.Getenv("GIT_CONFIG_PARAMETERS") != "" || os.Getenv("GIT_CONFIG_COUNT") != "" || os.Getenv("GIT_CONFIG") != "" {
+	if os.Getenv("GIT_CONFIG_PARAMETERS") != "" ||
+		os.Getenv("GIT_CONFIG_COUNT") != "" ||
+		os.Getenv("GIT_CONFIG") != "" ||
+		os.Getenv("GIT_DIR") != "" ||
+		os.Getenv("GIT_COMMON_DIR") != "" ||
+		os.Getenv("GIT_WORK_TREE") != "" {
 		return "", gitOverridesKey{}, false
 	}
 	gitDir, commonDir, ok := worktreeCommonDir(cwd)
@@ -73,13 +104,15 @@ func resolveGitOverridesKey(cwd string) (string, gitOverridesKey, bool) {
 	}
 	home := os.Getenv("HOME")
 	xdgHome := os.Getenv("XDG_CONFIG_HOME")
-	globalEnv := os.Getenv("GIT_CONFIG_GLOBAL")
-	systemEnv := os.Getenv("GIT_CONFIG_SYSTEM")
+	globalEnv, globalSet := os.LookupEnv("GIT_CONFIG_GLOBAL")
+	systemEnv, systemSet := os.LookupEnv("GIT_CONFIG_SYSTEM")
 	noSystem := os.Getenv("GIT_CONFIG_NOSYSTEM")
 
 	var globalStamp, xdgStamp configFileStamp
-	if globalEnv != "" {
-		globalStamp = statConfigFile(globalEnv)
+	if globalSet {
+		if globalEnv != "" {
+			globalStamp = statConfigFile(globalEnv)
+		}
 	} else {
 		if home != "" {
 			globalStamp = statConfigFile(filepath.Join(home, ".gitconfig"))
@@ -93,12 +126,14 @@ func resolveGitOverridesKey(cwd string) (string, gitOverridesKey, bool) {
 		}
 	}
 	var systemStamp configFileStamp
-	if noSystem == "" {
-		sysPath := systemEnv
-		if sysPath == "" {
-			sysPath = "/etc/gitconfig"
+	if !isGitEnvBoolTrue(noSystem) {
+		if systemSet {
+			if systemEnv != "" {
+				systemStamp = statConfigFile(systemEnv)
+			}
+		} else {
+			systemStamp = statConfigFile("/etc/gitconfig")
 		}
-		systemStamp = statConfigFile(sysPath)
 	}
 
 	cacheID := commonDir + "\x00" + gitDir
@@ -108,9 +143,11 @@ func resolveGitOverridesKey(cwd string) (string, gitOverridesKey, bool) {
 		local:     statConfigFile(filepath.Join(commonDir, "config")),
 		worktree:  statConfigFile(filepath.Join(gitDir, "config.worktree")),
 		globalEnv: globalEnv,
+		globalSet: globalSet,
 		global:    globalStamp,
 		xdgGlobal: xdgStamp,
 		systemEnv: systemEnv,
+		systemSet: systemSet,
 		noSystem:  noSystem,
 		system:    systemStamp,
 		home:      home,
@@ -183,21 +220,46 @@ func readGitOverrides(ctx context.Context, cwd string, limit int, args ...string
 		gitOverridesMu.RLock()
 		entry, found := gitOverridesCache[cacheID]
 		gitOverridesMu.RUnlock()
-		if found && entry.key == key && now.Sub(entry.storedAt) <= gitOverridesCacheTTL && entry.rawLen <= limit {
+		if found && entry.key == key && now.Sub(entry.storedAt) <= gitOverridesCacheTTL && entry.rawLen <= limit && extraFilesUnchanged(entry.extraFiles) {
 			return entry.overrides, nil
 		}
 	}
 	// Even raw/status/log/diff-tree/blame comparisons can run clean/process or
 	// textconv helpers. Disable configured drivers for this command without
-	// changing repository config.
-	names, e := readGitCommand(ctx, cwd, limit, nil, nil, "config", "--null", "--name-only", "--get-regexp", `^(filter\..*\.(clean|smudge|process|required)|diff\..*\.textconv)$`)
+	// changing repository config. Also match include/includeIf directives so
+	// dynamic or indirect config files bypass caching.
+	names, e := readGitCommand(ctx, cwd, limit, nil, nil, "config", "--null", "--show-origin", "--name-only", "--get-regexp", `^(filter\..*\.(clean|smudge|process|required)|diff\..*\.textconv|include(\.[^.]+)?\.path|includeif\..*\.path)$`)
 	if e != nil {
 		return nil, e
 	}
 	overrides := []string{}
-	for keyName := range strings.SplitSeq(string(names), "\x00") {
+	seenExtra := make(map[string]struct{})
+	var extraFiles []extraConfigFile
+	parts := strings.Split(string(names), "\x00")
+	for i := 0; i+1 < len(parts); i += 2 {
+		origin := parts[i]
+		keyName := parts[i+1]
 		if keyName == "" {
 			continue
+		}
+		lowerKey := strings.ToLower(keyName)
+		if strings.HasPrefix(lowerKey, "include.") || strings.HasPrefix(lowerKey, "includeif.") {
+			cacheable = false
+			continue
+		}
+		if cacheable {
+			if rawPath, ok := strings.CutPrefix(origin, "file:"); ok {
+				p := rawPath
+				if !filepath.IsAbs(p) {
+					p = filepath.Join(cwd, p)
+				}
+				if _, seen := seenExtra[p]; !seen {
+					seenExtra[p] = struct{}{}
+					extraFiles = append(extraFiles, extraConfigFile{path: p, stamp: statConfigFile(p)})
+				}
+			} else {
+				cacheable = false
+			}
 		}
 		value := ""
 		if strings.HasSuffix(keyName, ".required") {
@@ -212,10 +274,11 @@ func readGitOverrides(ctx context.Context, cwd string, limit int, args ...string
 			clear(gitOverridesCache)
 		}
 		gitOverridesCache[cacheID] = cachedGitOverrides{
-			key:       key,
-			overrides: stored,
-			rawLen:    len(names),
-			storedAt:  time.Now(),
+			key:        key,
+			extraFiles: extraFiles,
+			overrides:  stored,
+			rawLen:     len(names),
+			storedAt:   time.Now(),
 		}
 		gitOverridesMu.Unlock()
 		return stored, nil

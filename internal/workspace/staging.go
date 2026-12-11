@@ -324,10 +324,14 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 			if relPath == "" {
 				continue
 			}
+			// Intent-to-add entries (`git add -N`, xy[1]=='A') report zeroed index
+			// mode/OID in porcelain v2 while `git ls-files --stage` exposes the
+			// empty-blob entry; fall back to readIndexEntry so identity matches.
+			intentToAdd := len(xy) == 2 && xy[1] == 'A'
 			idxKnown := indexStageEntry{mode: indexMode, oid: indexOID}
 			if len(xy) == 2 && xy[0] != '.' {
 				h := stagingInspectHints{
-					hasIndex: true,
+					hasIndex: !intentToAdd,
 					index:    idxKnown,
 				}
 				if rec[0] == '1' {
@@ -355,7 +359,7 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 					relPath:    relPath,
 					statusHint: string(xy[1]),
 					hints: stagingInspectHints{
-						hasIndex: true,
+						hasIndex: !intentToAdd,
 						index:    idxKnown,
 					},
 				})
