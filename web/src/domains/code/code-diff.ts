@@ -1,14 +1,51 @@
 import { createTwoFilesPatch } from "diff";
 import { processFile } from "@pierre/diffs";
 import { m } from "$lib/paraglide/messages.js";
-import { FileDiffSchema, type DiffResult } from "./code-diff-model";
+import type { DiffResult } from "./code-diff-model";
 
 const DIFF_BUDGET_MS = 250;
 const MAX_DIFF_LINES = 20_000;
 const MAX_DIFF_BYTES = 2 * 1024 * 1024;
 
-function lineCount(text: string): number {
-  return text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
+function exceedsLineLimit(text: string, limit: number): boolean {
+  if (!text) return false;
+  let lines = 1;
+  let pos = 0;
+  const end = text.endsWith("\n") ? text.length - 1 : text.length;
+  while (pos < end) {
+    const nl = text.indexOf("\n", pos);
+    if (nl === -1 || nl >= end) break;
+    lines++;
+    if (lines > limit) return true;
+    pos = nl + 1;
+  }
+  return false;
+}
+
+function exceedsUtf8ByteLimit(text: string, limit: number): boolean {
+  if (text.length * 3 <= limit) return false;
+  if (text.length > limit) return true;
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+    if (bytes > limit) return true;
+  }
+  return false;
 }
 
 // Only the Worker imports this module in the app. Parsing and the bounded
@@ -19,10 +56,10 @@ export function computeDiff(
   budget = DIFF_BUDGET_MS,
 ): DiffResult {
   if (
-    lineCount(oldText) > MAX_DIFF_LINES ||
-    lineCount(newText) > MAX_DIFF_LINES ||
-    new TextEncoder().encode(oldText).length > MAX_DIFF_BYTES ||
-    new TextEncoder().encode(newText).length > MAX_DIFF_BYTES
+    exceedsLineLimit(oldText, MAX_DIFF_LINES) ||
+    exceedsLineLimit(newText, MAX_DIFF_LINES) ||
+    exceedsUtf8ByteLimit(oldText, MAX_DIFF_BYTES) ||
+    exceedsUtf8ByteLimit(newText, MAX_DIFF_BYTES)
   ) {
     return {
       kind: "limited",
@@ -49,5 +86,11 @@ export function computeDiff(
     disableLineMatching: true,
     throwOnError: true,
   });
-  return { kind: "ready", fileDiff: FileDiffSchema.parse(fileDiff) };
+  if (!fileDiff || fileDiff.isPartial) {
+    throw new Error(m.s5_diff_failed_view_full());
+  }
+  return {
+    kind: "ready",
+    fileDiff: fileDiff as Extract<DiffResult, { kind: "ready" }>["fileDiff"],
+  };
 }

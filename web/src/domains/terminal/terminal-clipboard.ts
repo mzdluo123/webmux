@@ -1,6 +1,7 @@
 // OSC 52 is the copy sequence xterm.js and its clipboard addon deliver to
 // custom handlers: the payload after "52;", not the ESC introducer.
 const browserClipboardTargets = new Set(["c", "p", "s"]);
+const fatalUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 // Returns the text an application asked to copy, or undefined when the
 // sequence is a query, another selection, or not valid UTF-8 base64.
@@ -31,5 +32,5 @@ function decodeOsc52Payload(payload: string): string {
   );
   const binary = atob(padded);
   const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return fatalUtf8Decoder.decode(bytes);
 }

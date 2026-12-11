@@ -54,7 +54,8 @@ export function useLayoutRowsMotion(
       return;
     }
     if (reduced().matches || !node.getClientRects().length) return cancel();
-    const from = visibleRows(node, selector);
+    const from: Record<string, DOMRect> = Object.create(null);
+    for (const row of visibleRows(node, selector)) from[row.key] = row.box;
     cancel();
     const current = generation;
     void tick().then(() => {
@@ -67,7 +68,7 @@ export function useLayoutRowsMotion(
         : [{ node, key: "", box: node.getBoundingClientRect() }];
       const controls: ReturnType<typeof animate>[] = [];
       for (const [index, { node: target, key, box }] of targets.entries()) {
-        const before = from.find((row) => row.key === key)?.box;
+        const before = from[key];
         const x = before ? before.left - box.left : 0;
         const y = before ? before.top - box.top : 7;
         if (before && Math.abs(x) < 1 && Math.abs(y) < 1) continue;

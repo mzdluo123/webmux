@@ -165,9 +165,18 @@ export function recordSessionSwitch(
   });
 }
 
-export function recordWsMessage(path: string, bytes: number, handleMs: number) {
+export function isPerfActive(): boolean {
+  return active;
+}
+
+export function recordWsMessage(
+  path: string,
+  bytes: number,
+  handleMs: number,
+  preNormalized = false,
+) {
   if (!active) return;
-  const op = normalizePath(path);
+  const op = preNormalized ? path : normalizePath(path);
   const acc = wsWindow.get(op) ?? { frames: 0, bytes: 0, totalMs: 0, maxMs: 0 };
   acc.frames += 1;
   acc.bytes += bytes;

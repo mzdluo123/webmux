@@ -144,11 +144,11 @@
       }
       return [];
     };
-    return find(fullTree, []);
+    return new Set(find(fullTree, []));
   });
   function isOpen(node: TreeNode) {
     if (!node.children.length || node.reason) return false;
-    if (forced.includes(node.key)) return true;
+    if (forced.has(node.key)) return true;
     // Default folds reveal live and waiting-to-resume sessions.
     return effective.open[node.key] ?? defaultNodeOpen(node);
   }
@@ -246,9 +246,9 @@
   }
 </script>
 
-{#snippet chevron(node: TreeNode)}
+{#snippet chevron(node: TreeNode, open: boolean)}
   {#if node.kind !== "session" && node.children.length && !node.reason}
-    {@const label = isOpen(node)
+    {@const label = open
       ? m.s1_collapse_node({ label: node.label })
       : m.s1_expand_node({ label: node.label })}
     <!-- Keyboard users fold with the arrow keys, so this is not a tab stop. -->
@@ -260,9 +260,9 @@
       tabindex={-1}
       aria-label={label}
       title={label}
-      onclick={() => setOpen(node, !isOpen(node))}
+      onclick={() => setOpen(node, !open)}
       ><IconChevronRight
-        class={`transition-transform motion-reduce:transition-none ${isOpen(node) ? "rotate-90" : ""}`}
+        class={`transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         aria-hidden="true"
       /></Button
     >
@@ -293,7 +293,7 @@
     data-layout-row={sessionId ? undefined : node.key}
     class={`flex items-center ${node.level === 3 ? "pl-8" : node.level === 2 ? "pl-4" : ""}`}
   >
-    {@render chevron(node)}
+    {@render chevron(node, open)}
     <div class="group/row relative min-w-0 flex-1">
       <ListButton
         variant="file-tree-overlay"

@@ -29,6 +29,9 @@ export interface P2PTransportOptions {
   onChannelFailure?: () => void;
 }
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+
 function stripCompressionQuery(path: string): string {
   const [base = "", search = ""] = path.split("?");
   const params = new URLSearchParams(search);
@@ -51,7 +54,7 @@ async function serializeBody(
   headers: Record<string, string>,
 ) {
   if (body === undefined || body === null) return new Uint8Array(0);
-  if (typeof body === "string") return new TextEncoder().encode(body);
+  if (typeof body === "string") return utf8Encoder.encode(body);
   if (body instanceof Uint8Array) return new Uint8Array(body);
   if (body instanceof ArrayBuffer) return new Uint8Array(body.slice(0));
   const response = new Response(body);
@@ -169,7 +172,7 @@ export function createP2PTransport(
       const chunk =
         event.data instanceof ArrayBuffer
           ? new Uint8Array(event.data)
-          : new TextEncoder().encode(String(event.data));
+          : utf8Encoder.encode(String(event.data));
       if (chunk.byteLength === 0) {
         const body = new Uint8Array(bytes);
         let offset = 0;
@@ -309,7 +312,7 @@ export function createP2PTransport(
         );
         let parsed: unknown = null;
         if (response.body.byteLength > 0) {
-          const text = new TextDecoder().decode(response.body);
+          const text = utf8Decoder.decode(response.body);
           try {
             parsed = JSON.parse(text);
           } catch {
@@ -429,7 +432,7 @@ function adaptStreamDataChannel(
     const raw =
       event.data instanceof ArrayBuffer
         ? event.data
-        : new TextEncoder().encode(String(event.data)).buffer;
+        : utf8Encoder.encode(String(event.data)).buffer;
     const decoded = reassembler.feed(raw);
     if (!decoded) return;
     if (decoded.kind === "message") {

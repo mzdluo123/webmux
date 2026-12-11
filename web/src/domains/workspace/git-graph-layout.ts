@@ -118,13 +118,12 @@ export function computeGitGraphLayout(
   const openLanes = new Map<number, { targetOid: string; inList: boolean }>();
 
   return rows.map((row, index) => {
-    for (const [lane, state] of openLanes) {
-      if (
-        !state.inList &&
-        lane !== row.lane &&
-        !row.activeLanes.includes(lane)
-      ) {
-        openLanes.delete(lane);
+    if (openLanes.size > 0) {
+      const activeSet = new Set(row.activeLanes);
+      for (const [lane, state] of openLanes) {
+        if (!state.inList && lane !== row.lane && !activeSet.has(lane)) {
+          openLanes.delete(lane);
+        }
       }
     }
 

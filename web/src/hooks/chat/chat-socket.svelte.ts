@@ -49,11 +49,48 @@ export function createChatSocket(
   let suspended = false;
   // The first events frame after a snapshot is the backlog.
   let backlog = true;
+  let pendingEvents: ChatEvent[] = [];
+  let pendingGeneration: string | undefined;
+  let flushFrame: number | undefined;
+
+  function cancelFlush() {
+    if (flushFrame !== undefined) {
+      cancelAnimationFrame(flushFrame);
+      flushFrame = undefined;
+    }
+  }
+
+  function flushPending() {
+    cancelFlush();
+    if (!pendingEvents.length) return;
+    const items = pendingEvents;
+    const generation = pendingGeneration;
+    pendingEvents = [];
+    pendingGeneration = undefined;
+    model = applyFrame(model, { type: "events", generation, items });
+    onLive(items);
+  }
+
+  function scheduleFlush() {
+    if (
+      typeof requestAnimationFrame !== "function" ||
+      (typeof document !== "undefined" && document.hidden)
+    ) {
+      flushPending();
+      return;
+    }
+    if (flushFrame !== undefined) return;
+    flushFrame = requestAnimationFrame(() => {
+      flushFrame = undefined;
+      flushPending();
+    });
+  }
 
   function open() {
     if (socket) return;
     socket = connect(
       () => {
+        flushPending();
         const query = new SvelteURLSearchParams();
         const point = resumePoint(model);
         if (point) {
@@ -68,12 +105,32 @@ export function createChatSocket(
         if (typeof data !== "string")
           throw new Error(m.s3_chat_frame_must_be_json());
         const frame = ChatFrameSchema.parse(JSON.parse(data));
-        model = applyFrame(model, frame);
         if (frame.type === "events") {
-          if (!backlog && frame.items?.length) onLive(frame.items);
-          backlog = false;
+          if (frame.generation && frame.generation !== model.generation) {
+            return;
+          }
+          if (backlog || frame.more) {
+            flushPending();
+            model = applyFrame(model, frame);
+            if (!backlog && frame.items?.length) onLive(frame.items);
+            backlog = false;
+            return;
+          }
+          if (frame.items?.length) {
+            if (
+              pendingEvents.length &&
+              pendingGeneration !== frame.generation
+            ) {
+              flushPending();
+            }
+            pendingGeneration = frame.generation;
+            pendingEvents.push(...frame.items);
+            scheduleFlush();
+          }
           return;
         }
+        flushPending();
+        model = applyFrame(model, frame);
         if (frame.type === "backfill") return;
         if (frame.type === "snapshot") backlog = true;
         state = frame.state;
@@ -104,10 +161,12 @@ export function createChatSocket(
     },
     open,
     reconnect() {
+      flushPending();
       suspended = false;
       socket?.reconnect();
     },
     suspend() {
+      flushPending();
       suspended = true;
       socket?.suspend();
     },
@@ -117,6 +176,9 @@ export function createChatSocket(
       socket?.resume();
     },
     dispose() {
+      cancelFlush();
+      pendingEvents = [];
+      pendingGeneration = undefined;
       suspended = false;
       socket?.close();
       socket = undefined;

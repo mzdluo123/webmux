@@ -67,19 +67,28 @@ export type MarkdownBlock =
 const MAX_TOKEN_HTML_CACHE = 256;
 const tokenHtmlCache = new Map<string, string>();
 
-function renderCachedTokenHtml(
-  token: Token,
+function renderCachedRunHtml(
+  run: Token[],
   links: TokensList["links"],
   codeLinks: boolean,
+  cacheable: boolean,
 ): string {
-  const key = `${codeLinks ? "1" : "0"}\0${token.raw}`;
+  if (!cacheable) {
+    const list = Object.assign(run, { links }) as TokensList;
+    return sanitizeMessageHtml(
+      markdownParser.parser(list, { renderer: messageRenderer }),
+      codeLinks,
+    );
+  }
+  const raw = run.length === 1 ? run[0]!.raw : run.map((t) => t.raw).join("");
+  const key = `${codeLinks ? "1" : "0"}\0${raw}`;
   const cached = tokenHtmlCache.get(key);
   if (cached !== undefined) {
     tokenHtmlCache.delete(key);
     tokenHtmlCache.set(key, cached);
     return cached;
   }
-  const list = Object.assign([token], { links }) as TokensList;
+  const list = Object.assign(run, { links }) as TokensList;
   const html = sanitizeMessageHtml(
     markdownParser.parser(list, { renderer: messageRenderer }),
     codeLinks,
@@ -94,45 +103,69 @@ function renderCachedTokenHtml(
 
 // Prose between fenced code blocks is rendered (and sanitized) as before;
 // the code blocks themselves stay plain text next to their copy buttons.
-// When no reference-link definitions or raw HTML tags span tokens, each
-// top-level prose token is sanitized and cached independently so streaming
-// appends only re-parse and update the trailing block.
+// When no reference-link definitions exist, each prose token prior to any raw
+// HTML token in a prose run is sanitized and cached independently so streaming
+// appends only re-parse and update the trailing block, even when an earlier
+// prose segment contains raw HTML.
 export function renderMessageBlocks(
   source: string,
   codeLinks: boolean,
 ): MarkdownBlock[] {
   const tokens = markdownParser.lexer(source);
-  const canSplitProse =
-    Object.keys(tokens.links).length === 0 &&
-    !tokens.some((token) => token.type === "html");
+  const noLinkDefs = Object.keys(tokens.links).length === 0;
   const out: MarkdownBlock[] = [];
-  if (canSplitProse) {
-    for (const token of tokens) {
-      if (token.type === "space") continue;
-      if (token.type === "code") {
-        out.push({ kind: "code", code: token.text });
-        continue;
-      }
-      const html = renderCachedTokenHtml(token, tokens.links, codeLinks);
-      if (html) out.push({ kind: "html", html });
-    }
-    return out;
-  }
   let run: Token[] = [];
+  let runHasHtml = false;
   const flush = () => {
     if (!run.length) return;
-    const list = Object.assign(run, { links: tokens.links }) as TokensList;
+    if (noLinkDefs && !runHasHtml) {
+      for (const token of run) {
+        if (token.type === "space") continue;
+        const html = renderCachedRunHtml(
+          [token],
+          tokens.links,
+          codeLinks,
+          true,
+        );
+        if (html) out.push({ kind: "html", html });
+      }
+      run = [];
+      return;
+    }
+    if (noLinkDefs) {
+      let idx = 0;
+      while (idx < run.length && run[idx]!.type !== "html") {
+        const token = run[idx]!;
+        if (token.type !== "space") {
+          const html = renderCachedRunHtml(
+            [token],
+            tokens.links,
+            codeLinks,
+            true,
+          );
+          if (html) out.push({ kind: "html", html });
+        }
+        idx++;
+      }
+      const tail = idx > 0 ? run.slice(idx) : run;
+      if (tail.length) {
+        const html = renderCachedRunHtml(tail, tokens.links, codeLinks, true);
+        if (html) out.push({ kind: "html", html });
+      }
+      run = [];
+      runHasHtml = false;
+      return;
+    }
     out.push({
       kind: "html",
-      html: sanitizeMessageHtml(
-        markdownParser.parser(list, { renderer: messageRenderer }),
-        codeLinks,
-      ),
+      html: renderCachedRunHtml(run, tokens.links, codeLinks, false),
     });
     run = [];
+    runHasHtml = false;
   };
   for (const token of tokens) {
     if (token.type !== "code") {
+      if (token.type === "html") runHasHtml = true;
       run.push(token);
       continue;
     }

@@ -58,24 +58,37 @@ export function unknownWorkspaces(
   return [...unknown];
 }
 
+function indexRepositoryWorktrees(repositories: readonly Repository[]) {
+  const byRepo = new Map<
+    string,
+    { repo: Repository; worktrees: Map<string, Worktree> }
+  >();
+  for (const repo of repositories) {
+    const worktrees = new Map<string, Worktree>();
+    for (const tree of repo.worktrees) worktrees.set(tree.id, tree);
+    byRepo.set(repo.id, { repo, worktrees });
+  }
+  return byRepo;
+}
+
 export function filterVisibleSessions(
   scopedSessions: readonly SessionInfo[],
   repositories: readonly Repository[],
   statusFilter: StatusFilter,
   search: string,
 ): SessionInfo[] {
-  const reposById = search ? indexRepositories(repositories) : undefined;
+  const indexed = search ? indexRepositoryWorktrees(repositories) : undefined;
   return scopedSessions.filter((session) => {
     if (!matchesStatusFilter(session.status, statusFilter, session.unread))
       return false;
     if (!search) return true;
-    const repository = session.workspace
-      ? reposById?.get(session.workspace.repositoryId)
+    const entry = session.workspace
+      ? indexed?.get(session.workspace.repositoryId)
       : undefined;
-    const tree = repository?.worktrees.find(
-      (worktree) => worktree.id === session.workspace?.worktreeId,
-    );
-    return matchesSessionQuery(session, search, repository?.name, tree?.branch);
+    const tree = session.workspace
+      ? entry?.worktrees.get(session.workspace.worktreeId)
+      : undefined;
+    return matchesSessionQuery(session, search, entry?.repo.name, tree?.branch);
   });
 }
 
@@ -91,21 +104,21 @@ export function filterVisibleArchiveIds(
   if (!filtering) return undefined;
   if (statusFilter !== "all" && statusFilter !== "archived")
     return new Set<string>();
-  const reposById = search ? indexRepositories(repositories) : undefined;
+  const indexed = search ? indexRepositoryWorktrees(repositories) : undefined;
   return new Set(
     recoverable
       .filter((record) => {
         if (!search) return true;
-        const repository = record.workspace
-          ? reposById?.get(record.workspace.repositoryId)
+        const entry = record.workspace
+          ? indexed?.get(record.workspace.repositoryId)
           : undefined;
-        const tree = repository?.worktrees.find(
-          (worktree) => worktree.id === record.workspace?.worktreeId,
-        );
+        const tree = record.workspace
+          ? entry?.worktrees.get(record.workspace.worktreeId)
+          : undefined;
         return matchesArchivedQuery(
           record,
           search,
-          repository?.name,
+          entry?.repo.name,
           tree?.branch,
         );
       })
@@ -152,12 +165,15 @@ export function deriveRepositoryExpanded(
   sessions: readonly SessionInfo[],
   placement: ReturnType<typeof placeArchived>,
 ): Record<string, boolean> {
+  const activeRepos = new Set<string>();
+  for (const session of sessions) {
+    if (session.workspace) activeRepos.add(session.workspace.repositoryId);
+  }
   return Object.fromEntries(
     repositories.map((repo) => [
       repo.id,
       expansionOverrides[repo.id] ??
-        (sessions.some((s) => s.workspace?.repositoryId === repo.id) ||
-          placement.repositories.has(repo.id)),
+        (activeRepos.has(repo.id) || placement.repositories.has(repo.id)),
     ]),
   );
 }
@@ -182,17 +198,20 @@ export function reconcileSelectedRepository(input: {
   )
     return;
   if (!input.repositoryChoice) {
-    input.select(
-      input.repositories.length > 1
-        ? ((
-            input.repositories.find((repo) =>
-              input.list.some(
-                (session) => session.workspace?.repositoryId === repo.id,
-              ),
-            ) ?? input.repositories[0]
-          )?.id ?? "all")
-        : "all",
-    );
+    if (input.repositories.length > 1) {
+      const activeRepos = new Set<string>();
+      for (const session of input.list) {
+        if (session.workspace) activeRepos.add(session.workspace.repositoryId);
+      }
+      input.select(
+        (
+          input.repositories.find((repo) => activeRepos.has(repo.id)) ??
+          input.repositories[0]
+        )?.id ?? "all",
+      );
+    } else {
+      input.select("all");
+    }
   } else if (
     input.repositoryChoice !== "all" &&
     input.repositoryChoice !== "direct" &&

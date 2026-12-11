@@ -42,11 +42,13 @@ export const CodeUsageSchema = z.object({
   bytes: z.number().int().nonnegative(),
   limited: z.boolean(),
 });
+const utf8Encoder = new TextEncoder();
+
 // File operation bodies are validated before any request is sent.
 export const CodeNameSchema = z
   .string()
   .min(1)
-  .refine((name) => new TextEncoder().encode(name).length <= 255, {
+  .refine((name) => utf8Encoder.encode(name).length <= 255, {
     error: () => m.s1_schema_name_too_long(),
   })
   .refine((name) => name !== "." && name !== "..", {

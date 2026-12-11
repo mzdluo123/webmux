@@ -160,6 +160,16 @@ export function placeArchived(
     { worktrees: Map<string, ArchivedSession[]>; missing: ArchivedSession[] }
   >();
   const direct: ArchivedSession[] = [];
+  const repoIds = new Set<string>();
+  const worktreesByKey = new Map<string, Worktree>();
+  const worktreePaths: { tree: Worktree; base: string }[] = [];
+  for (const repo of repositories) {
+    repoIds.add(repo.id);
+    for (const tree of repo.worktrees) {
+      worktreesByKey.set(`${repo.id}\0${tree.id}`, tree);
+      worktreePaths.push({ tree, base: trimmed(tree.path) });
+    }
+  }
   const repositoryOf = (id: string) => {
     let entry = placed.get(id);
     if (!entry) {
@@ -179,16 +189,33 @@ export function placeArchived(
     else entry.worktrees.set(worktreeId, [record]);
   };
   for (const record of records) {
-    const tree = recordWorktree(record, repositories);
+    const recorded = record.workspace;
+    let tree: Worktree | undefined;
+    if (recorded) {
+      tree = worktreesByKey.get(
+        `${recorded.repositoryId}\0${recorded.worktreeId}`,
+      );
+    } else {
+      const target = trimmed(record.cwd);
+      let bestLength = -1;
+      for (const candidate of worktreePaths) {
+        if (
+          candidate.base.length > bestLength &&
+          (target === candidate.base ||
+            target.startsWith(
+              candidate.base === "/" ? "/" : `${candidate.base}/`,
+            ))
+        ) {
+          tree = candidate.tree;
+          bestLength = candidate.base.length;
+        }
+      }
+    }
     if (tree) {
       toWorktree(tree.repositoryId, tree.id, record);
       continue;
     }
-    const recorded = record.workspace;
-    if (
-      recorded &&
-      repositories.some((repo) => repo.id === recorded.repositoryId)
-    ) {
+    if (recorded && repoIds.has(recorded.repositoryId)) {
       repositoryOf(recorded.repositoryId).missing.push(record);
       continue;
     }

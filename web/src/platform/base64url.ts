@@ -6,6 +6,8 @@ const byteArray = Uint8Array as typeof Uint8Array & {
   fromBase64?(value: string): Uint8Array<ArrayBuffer>;
 };
 
+const utf8Encoder = new TextEncoder();
+
 export function encodeBase64UrlBytes(input: ArrayBuffer | Uint8Array): string {
   const bytes: Base64Bytes =
     input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -21,7 +23,7 @@ export function encodeBase64UrlBytes(input: ArrayBuffer | Uint8Array): string {
 }
 
 export function encodeBase64Url(text: string): string {
-  return encodeBase64UrlBytes(new TextEncoder().encode(text));
+  return encodeBase64UrlBytes(utf8Encoder.encode(text));
 }
 
 export function decodeBase64Url(value: string): Uint8Array<ArrayBuffer> {
