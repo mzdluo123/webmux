@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"runtime"
-	"strconv"
 	"strings"
 )
 
@@ -147,10 +145,8 @@ func (s *Service) createWorktreeWithCheck(ctx context.Context, repositoryID stri
 		return Worktree{}, err
 	}
 	argv := []string{"worktree", "add", "--no-guess-remote"}
-	checkoutFiles := true
 	switch {
 	case req.Mode == "orphan" || (req.Mode == "new" && req.Base == "" && isUnbornRepo):
-		checkoutFiles = false
 		argv = append(argv, "--orphan", "-b", req.Branch, "--", path)
 	case req.Mode == "new":
 		if check.base == "" || strings.HasPrefix(check.base, "-") || strings.ContainsRune(check.base, '\x00') {
@@ -166,16 +162,6 @@ func (s *Service) createWorktreeWithCheck(ctx context.Context, repositoryID stri
 		argv = append(argv, "-b", req.Branch, "--", path, outputLine(oid))
 	default:
 		argv = append(argv, "--", path, req.Branch)
-	}
-	// Let Git apply its own file-count threshold and any explicit worker setting.
-	if workers := min(8, runtime.GOMAXPROCS(0)); workers > 1 && checkoutFiles {
-		_, configured, err := s.configValue(ctx, r.entry.AnchorPath, "checkout.workers")
-		if err != nil {
-			return Worktree{}, err
-		}
-		if !configured {
-			argv = append([]string{"-c", "checkout.workers=" + strconv.Itoa(workers)}, argv...)
-		}
 	}
 	if err := s.beginStart(path); err != nil {
 		return Worktree{}, err

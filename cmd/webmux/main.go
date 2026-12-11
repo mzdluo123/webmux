@@ -176,14 +176,25 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 	features := &featureServices{agents: registry, authReady: authSvc.Ready}
 	var server *http.Server
 	var rt *localRuntime
+	var killSessions atomic.Bool
 	defer func() {
-		// Stop all writers and their processes before releasing any backing
-		// store. This path also releases a partially constructed feature graph.
+		// Preserve Sidecar sessions on default detach shutdown; kill all
+		// sessions only when explicitly requested via --kill-sessions.
+		kill := killSessions.Load()
+		if !kill {
+			m.MarkDetaching()
+		}
 		cancel()
-		features.stop()
 		shutdown, cancelShutdown := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancelShutdown()
-		m.Shutdown(shutdown)
+		if !kill {
+			// Detach Sidecars first so TimeoutStopSec never kills serve before
+			// FrameDetach reaches ptyd, while leaving hybrid shells open until
+			// features.stop() closes the chat service cleanly.
+			m.DetachSidecars(shutdown)
+		}
+		features.stop()
+		m.ShutdownWithOptions(shutdown, session.ShutdownOptions{KillSessions: kill})
 		if server != nil {
 			if shutdownErr := server.Shutdown(shutdown); shutdownErr != nil {
 				_ = server.Close()
@@ -191,20 +202,26 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 			}
 		}
 		if rt != nil {
-			rt.close(shutdown)
+			rt.stopServer(shutdown)
 		}
 		features.release()
 		authSvc.Close()
 		preferences.Close()
+		// Release run/server.json.lock strictly last so a restarting serve
+		// never races on auth/settings/workspace state files.
+		if rt != nil {
+			rt.releaseLock()
+		}
 	}()
 	public := &transport.PublicOrigins{}
 	guide := &agentguide.Instance{
 		Guide:   agentguide.New(clicmd.Directory(commandRegistry())),
 		Version: version, LocalURL: localOrigin(listener.Addr()), Bin: serverExecutable(),
 	}
+	rt = acquireRuntime(ctx, c, m, guide)
 	var localAPI atomic.Pointer[localRuntime]
 	var bridge transport.Bridge
-	if err := features.open(ctx, c, m, preferences, public, listener.Addr(), guide, localAPI.Load, &bridge, out); err != nil {
+	if err := features.open(ctx, c, m, preferences, public, listener.Addr(), guide, rt, localAPI.Load, &bridge, out); err != nil {
 		return err
 	}
 	relayControl, err := newRelayController(ctx, c.Config, public)
@@ -252,7 +269,15 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 	}
 	bridge = api.NewBridge(deps)
 	relayControl.setOriginHandler(bridge.HTTPHandler)
-	rt = startRuntime(ctx, c, listener.Addr(), deps, cancel, features, features.accessProviders())
+	shutdownFn := func(kill bool) {
+		if kill {
+			killSessions.Store(true)
+		} else {
+			m.MarkDetaching()
+		}
+		cancel()
+	}
+	rt.publish(ctx, c, listener.Addr(), deps, shutdownFn, features, features.accessProviders())
 	localAPI.Store(rt)
 	server = &http.Server{
 		Handler:           bridge.HTTPHandler,

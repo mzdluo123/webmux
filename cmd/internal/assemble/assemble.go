@@ -30,6 +30,8 @@ import (
 func SessionOptions(c config.Config, registry *agentprofile.Registry) session.Options {
 	options := session.Options{
 		ScrollbackBytes:      c.ScrollbackBytes,
+		StateDir:             c.StateDir,
+		PTYBackend:           c.EffectivePTYBackend(),
 		DefaultCwd:           c.DefaultCwd,
 		IdleAfter:            time.Duration(c.IdleAfterSeconds) * time.Second,
 		PromptPatterns:       c.PromptPatterns,

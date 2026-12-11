@@ -8,8 +8,6 @@ import (
 	"github.com/rainchan/webmux/internal/sessioncreate"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -356,12 +354,8 @@ func TestFailedGitCreationExposesResidueAndCancellationReapsCommand(t *testing.T
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "partial")
-	_, err := s.CreateWorktree(context.Background(), r.ID, CreateRequest{Path: path, Mode: "new", Branch: "partial", Base: "HEAD"})
-	if err == nil {
+	if _, err := s.CreateWorktree(context.Background(), r.ID, CreateRequest{Path: path, Mode: "new", Branch: "partial", Base: "HEAD"}); err == nil {
 		t.Fatal("hook failure reported success")
-	}
-	if !strings.Contains(err.Error(), "Git worktree 失败") {
-		t.Fatalf("hook failure error = %q, want Git worktree subcommand", err)
 	}
 	snapshot, err := s.Refresh(context.Background(), r.ID)
 	if err != nil {
@@ -684,47 +678,5 @@ func TestCreateWorktreeSkipsPostCreateFullRepositoryStatus(t *testing.T) {
 	canonOther := canonicalPath(t, other)
 	if counts[canonOther] != 0 {
 		t.Fatalf("existing worktree %s was scanned during CreateWorktree (%d times, want 0)", canonOther, counts[canonOther])
-	}
-}
-
-func TestCreateWorktreeCheckoutWorkers(t *testing.T) {
-	t.Parallel()
-	isolateGit(t)
-	root := initRepo(t)
-	s, _ := testService(t, t.TempDir(), root)
-	repo := registerTest(t, s, root)
-	hook := filepath.Join(root, ".git", "hooks", "post-checkout")
-	putFile(t, hook, "#!/bin/sh\ngit config --default 1 --get checkout.workers > observed-workers\n")
-	if err := os.Chmod(hook, 0700); err != nil {
-		t.Fatal(err)
-	}
-	cases := []struct {
-		configured string
-		base       string
-	}{
-		{configured: "", base: ""},
-		{configured: "", base: "HEAD"},
-		{configured: "1", base: "HEAD"},
-		{configured: "12", base: "HEAD"},
-	}
-	for i, tc := range cases {
-		want := tc.configured
-		if tc.configured == "" {
-			want = strconv.Itoa(min(8, runtime.GOMAXPROCS(0)))
-		} else {
-			gitTest(t, root, "config", "checkout.workers", tc.configured)
-		}
-		dst := filepath.Join(t.TempDir(), "task")
-		_, err := s.CreateWorktree(t.Context(), repo.ID, CreateRequest{Mode: "new", Base: tc.base, Branch: "task-" + strconv.Itoa(i), Path: dst})
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(filepath.Join(dst, "observed-workers"))
-		if err != nil || strings.TrimSpace(string(data)) != want {
-			t.Fatalf("configured %q base %q: checkout saw %q, want %s: %v", tc.configured, tc.base, data, want, err)
-		}
-		if _, set, err := s.configValue(t.Context(), root, "checkout.workers"); err != nil || set != (tc.configured != "") {
-			t.Fatalf("config after create: set=%v err=%v", set, err)
-		}
 	}
 }

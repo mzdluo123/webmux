@@ -219,3 +219,39 @@ func TestClientCloseClosesInFlightConnsAndPreventsPoolLeak(t *testing.T) {
 		t.Fatalf("Status after Retire = %v, want net.ErrClosed", err)
 	}
 }
+
+func TestShutdownWithOptionsFallsBackOnHTTP400ForOlderServer(t *testing.T) {
+	type legacyShutdownReq struct {
+		Force bool `json:"force"`
+	}
+	attempts := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+contract.PathShutdown, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		var req legacyShutdownReq
+		if err := dec.Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(contract.ErrorResponse{Error: err.Error()})
+			return
+		}
+		if !req.Force {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(contract.ShutdownResponse{OK: true})
+	})
+
+	client := New(serve(t, mux))
+	defer client.Retire()
+
+	resp, err := client.ShutdownWithOptions(t.Context(), contract.ShutdownRequest{Force: true, KillSessions: true})
+	if err != nil {
+		t.Fatalf("ShutdownWithOptions fallback failed: %v", err)
+	}
+	if !resp.OK || attempts != 2 {
+		t.Fatalf("resp=%+v attempts=%d, want OK=true attempts=2", resp, attempts)
+	}
+}

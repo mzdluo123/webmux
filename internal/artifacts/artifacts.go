@@ -114,18 +114,33 @@ func instanceRoot(tempDir, stateDir string) (string, error) {
 	return filepath.Join(tmp, name), nil
 }
 
+// StartOptions controls startup cleanup behavior.
+type StartOptions struct {
+	// SkipInitialSweep disables clearStaging and startup/reconcile sweeps so a
+	// degraded secondary instance never removes live session artifacts owned by
+	// the primary lock-holding instance.
+	SkipInitialSweep bool
+}
+
 // Start drops files staged by quick starts before this start, sweeps
 // folders left by sessions that no longer exist, then deletes each removed
 // session's folder as the manager reports it. retain keeps a folder whose
 // session left the manager but may come back.
 func (s *Service) Start(retain func(id string) bool) {
+	s.StartWithOptions(retain, StartOptions{})
+}
+
+// StartWithOptions starts watching the manager with optional sweep control.
+func (s *Service) StartWithOptions(retain func(id string) bool, opts StartOptions) {
 	s.mu.Lock()
 	s.retain = retain
 	s.mu.Unlock()
-	s.clearStaging()
-	s.Sweep(retain)
+	if !opts.SkipInitialSweep {
+		s.clearStaging()
+		s.Sweep(retain)
+	}
 	s.wg.Add(1)
-	go s.watch(retain)
+	go s.watch(retain, !opts.SkipInitialSweep)
 }
 
 // Close stops watching the manager. Folders are kept.
@@ -134,12 +149,12 @@ func (s *Service) Close() {
 	s.wg.Wait()
 }
 
-func (s *Service) watch(retain func(string) bool) {
+func (s *Service) watch(retain func(string) bool, allowSweep bool) {
 	defer s.wg.Done()
 	first := true
 	for {
 		sub := s.manager.Subscribe()
-		if !first {
+		if !first && allowSweep {
 			// Events were dropped while disconnected: reconcile instead.
 			s.Sweep(retain)
 		}

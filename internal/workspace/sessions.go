@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/rainchan/webmux/internal/session"
 )
@@ -186,22 +187,69 @@ func (s *Service) commitAssociation(info session.Info, association *Association,
 		s.manager.Notify(info.ID)
 	}
 }
+
+// Reassociate resolves repository and worktree associations for every session
+// currently registered in the manager (for example Sidecar sessions reattached
+// before listeners open).
+func (s *Service) Reassociate(ctx context.Context) {
+	s.reassociate(ctx)
+}
+
 func (s *Service) reassociate(ctx context.Context) {
 	if s.manager == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	byCwd := make(map[string]*Association)
-	for _, info := range s.manager.List() {
+	list := s.manager.List()
+	if len(list) == 0 {
+		return
+	}
+	uniqueCwds := make([]string, 0, len(list))
+	seen := make(map[string]struct{}, len(list))
+	for _, info := range list {
+		if _, ok := seen[info.Cwd]; !ok {
+			seen[info.Cwd] = struct{}{}
+			uniqueCwds = append(uniqueCwds, info.Cwd)
+		}
+	}
+	byCwd := make(map[string]*Association, len(uniqueCwds))
+	if len(uniqueCwds) == 1 {
+		byCwd[uniqueCwds[0]] = s.association(ctx, uniqueCwds[0])
+	} else {
+		var mu sync.Mutex
+		workers := min(len(uniqueCwds), 6)
+		jobs := make(chan string, len(uniqueCwds))
+		for _, cwd := range uniqueCwds {
+			jobs <- cwd
+		}
+		close(jobs)
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for cwd := range jobs {
+					if ctx.Err() != nil {
+						return
+					}
+					assoc := s.association(ctx, cwd)
+					mu.Lock()
+					byCwd[cwd] = assoc
+					mu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	for _, info := range list {
 		if ctx.Err() != nil {
 			return
 		}
-		association, cached := byCwd[info.Cwd]
-		if !cached {
-			association = s.association(ctx, info.Cwd)
-			byCwd[info.Cwd] = association
-		}
+		association := byCwd[info.Cwd]
 		// If the original checkout disappeared, retain its identity instead of
 		// silently rebinding the record to a newly created checkout at that path.
 		if current := s.Association(info.ID); current != nil && association != nil && *association != *current {

@@ -21,8 +21,12 @@ type Local struct {
 	Configuration func() contract.Configuration
 	// Status describes the running instance; record and localApi are true.
 	Status func() contract.StatusV1
-	// Shutdown takes the SIGTERM path. It runs after the 202 is flushed.
-	Shutdown func()
+	// Shutdown takes the SIGTERM path (or kills all sessions when killSessions
+	// is true). It runs after the 202 is flushed.
+	Shutdown func(killSessions bool)
+	// PreservedSessions reports how many live Sidecar sessions will survive a
+	// detach shutdown. Nil reports 0.
+	PreservedSessions func() int
 	// InSession reports whether a peer PID runs inside a WebMux session.
 	InSession func(pid int) bool
 	// Tunnel starts (true) or stops (false) the Cloudflare Tunnel and returns
@@ -35,11 +39,22 @@ type Local struct {
 
 type peerKey struct{}
 
-// LocalConnContext stores the peer PID of a runtime.PeerConn; use it as the
-// local http.Server's ConnContext.
+type peerIdentityKey struct{}
+
+type peerIdentityRecord struct {
+	identity runtime.Identity
+	failed   bool
+}
+
+// LocalConnContext stores the peer PID and initial process identity of a
+// runtime.PeerConn; use it as the local http.Server's ConnContext.
 func LocalConnContext(ctx context.Context, c net.Conn) context.Context {
 	if peer, ok := c.(*runtime.PeerConn); ok {
-		return context.WithValue(ctx, peerKey{}, peer.PID)
+		ctx = context.WithValue(ctx, peerKey{}, peer.PID)
+		ctx = context.WithValue(ctx, peerIdentityKey{}, peerIdentityRecord{
+			identity: peer.Identity,
+			failed:   peer.IdentityFailed,
+		})
 	}
 	return ctx
 }
@@ -83,14 +98,24 @@ func NewLocal(d Deps, local Local) http.Handler {
 			return
 		}
 		if hint := runtime.ManagerHint(d.Launcher); hint != "" && !req.Force {
-			failure(w, http.StatusConflict, fmt.Errorf("WebMux is managed by %s; use `%s` (or --force)", d.Launcher, hint))
+			if req.KillSessions {
+				failure(w, http.StatusConflict, fmt.Errorf("WebMux is managed by %s; use `%s` (or --force --kill-sessions)", d.Launcher, hint))
+			} else {
+				failure(w, http.StatusConflict, fmt.Errorf("WebMux is managed by %s; use `%s` (or --force)", d.Launcher, hint))
+			}
 			return
 		}
-		reply(w, http.StatusAccepted, contract.Ack{OK: true})
+		preserved := 0
+		if !req.KillSessions && local.PreservedSessions != nil {
+			preserved = local.PreservedSessions()
+		}
+		reply(w, http.StatusAccepted, contract.ShutdownResponse{OK: true, PreservedSessions: preserved})
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
-		local.Shutdown()
+		if local.Shutdown != nil {
+			local.Shutdown(req.KillSessions)
+		}
 	})
 	mux.HandleFunc("GET "+contract.PathToken, func(w http.ResponseWriter, r *http.Request) {
 		if local.fromSession(r) {
@@ -242,11 +267,23 @@ func NewLocal(d Deps, local Local) http.Handler {
 	})
 }
 
-// fromSession fails closed: a peer without a known PID counts as inside.
+// fromSession fails closed: a peer without a known PID, or whose process
+// exited or changed identity since Accept, counts as inside.
 func (l Local) fromSession(r *http.Request) bool {
 	pid, ok := r.Context().Value(peerKey{}).(int)
 	if !ok || pid <= 0 {
 		return true
+	}
+	if rec, ok := r.Context().Value(peerIdentityKey{}).(peerIdentityRecord); ok {
+		if rec.failed {
+			return true
+		}
+		if rec.identity.Start != "" {
+			cur, err := runtime.ProcessIdentity(pid)
+			if err != nil || cur.Start != rec.identity.Start || (rec.identity.Exe != "" && cur.Exe != rec.identity.Exe) {
+				return true
+			}
+		}
 	}
 	return l.InSession != nil && l.InSession(pid)
 }

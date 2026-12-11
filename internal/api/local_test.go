@@ -12,6 +12,7 @@ import (
 
 	"github.com/rainchan/webmux/internal/config"
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/runtime"
 	"github.com/rainchan/webmux/internal/session"
 )
 
@@ -57,10 +58,12 @@ func TestLocalShutdownAndTokenPolicy(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			stopped := false
+			var gotKill bool
 			handler := NewLocal(testDeps(t, testServices{Config: config.Config{Token: row.token}, Manager: m, Workspace: testWorkspace(t, m, t.TempDir()), Launcher: row.launcher}), Local{
-				Status:    func() contract.StatusV1 { return contract.StatusV1{V: 1} },
-				Shutdown:  func() { stopped = true },
-				InSession: func(pid int) bool { return inside[pid] },
+				Status:            func() contract.StatusV1 { return contract.StatusV1{V: 1} },
+				Shutdown:          func(kill bool) { stopped = true; gotKill = kill },
+				PreservedSessions: func() int { return 2 },
+				InSession:         func(pid int) bool { return inside[pid] },
 			})
 
 			r := httptest.NewRequest(row.method, "http://webmux"+row.path, strings.NewReader(row.body))
@@ -71,6 +74,9 @@ func TestLocalShutdownAndTokenPolicy(t *testing.T) {
 			handler.ServeHTTP(w, r)
 			if w.Code != row.want || stopped != row.stopped {
 				t.Fatalf("HTTP %d stopped=%v: %s", w.Code, stopped, w.Body.String())
+			}
+			if row.want == 202 && !gotKill && !strings.Contains(w.Body.String(), `"preservedSessions":2`) {
+				t.Fatalf("expected preservedSessions in detach shutdown body: %s", w.Body.String())
 			}
 			if row.want == 200 && !strings.Contains(w.Body.String(), `"token":"secret"`) {
 				t.Fatalf("token body %q", w.Body.String())
@@ -228,5 +234,43 @@ func TestLocalSkipsHostOriginAndToken(t *testing.T) {
 	handler.ServeHTTP(w, r)
 	if w.Code != http.StatusOK || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("local /api/sessions: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestLocalFromSessionFailsClosedOnIdentityMismatchOrFailure(t *testing.T) {
+	m := session.NewManager(session.Options{})
+	defer m.Shutdown(context.Background())
+	handler := NewLocal(testDeps(t, testServices{
+		Config:    config.Config{Token: "secret"},
+		Manager:   m,
+		Workspace: testWorkspace(t, m, t.TempDir()),
+	}), Local{
+		Status:    func() contract.StatusV1 { return contract.StatusV1{V: 1} },
+		InSession: func(int) bool { return false },
+	})
+
+	cases := []struct {
+		name string
+		peer *runtime.PeerConn
+	}{
+		{
+			name: "identity lookup failed at accept",
+			peer: &runtime.PeerConn{PID: 999999, IdentityFailed: true},
+		},
+		{
+			name: "peer identity changed or exited after accept",
+			peer: &runtime.PeerConn{PID: 999999, Identity: runtime.Identity{Start: "stale-start"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "http://webmux"+contract.PathToken, nil)
+			r = r.WithContext(LocalConnContext(r.Context(), tc.peer))
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("GET /local/v1/token = %d, want 403 (body=%s)", w.Code, w.Body.String())
+			}
+		})
 	}
 }

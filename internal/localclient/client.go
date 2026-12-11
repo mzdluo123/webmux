@@ -365,7 +365,28 @@ func (c *Client) Status(ctx context.Context) (contract.StatusV1, error) {
 // Shutdown returns *APIError with status 409 for service-managed instances
 // and 403 for callers inside a WebMux session.
 func (c *Client) Shutdown(ctx context.Context, force bool) error {
-	return c.Do(ctx, http.MethodPost, contract.PathShutdown, contract.ShutdownRequest{Force: force}, nil)
+	_, err := c.ShutdownWithOptions(ctx, contract.ShutdownRequest{Force: force})
+	return err
+}
+
+// ShutdownWithOptions posts req to /local/v1/shutdown and returns the server's
+// acceptance summary, including how many Sidecar sessions will be preserved.
+func (c *Client) ShutdownWithOptions(ctx context.Context, req contract.ShutdownRequest) (contract.ShutdownResponse, error) {
+	var resp contract.ShutdownResponse
+	err := c.Do(ctx, http.MethodPost, contract.PathShutdown, req, &resp)
+	if errors.Is(err, io.EOF) {
+		return contract.ShutdownResponse{OK: true}, nil
+	}
+	var apiErr *APIError
+	if req.KillSessions && errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest {
+		// Older servers reject unknown field "killSessions" with HTTP 400
+		// (DisallowUnknownFields); retry with the legacy {Force} body.
+		err = c.Do(ctx, http.MethodPost, contract.PathShutdown, contract.ShutdownRequest{Force: req.Force}, &resp)
+		if errors.Is(err, io.EOF) {
+			return contract.ShutdownResponse{OK: true}, nil
+		}
+	}
+	return resp, err
 }
 
 // Token returns "" without error when the server has no token.

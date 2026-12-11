@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/rainchan/webmux/internal/clicmd"
 	"github.com/rainchan/webmux/internal/client"
@@ -92,12 +93,17 @@ func stopCommand(args []string, stdout, stderr io.Writer) int {
 	flags, path := clientFlags("stop", stderr)
 	asJSON := flags.Bool("json", false, "print the stop result as JSON")
 	force := flags.Bool("force", false, "stop an instance managed by systemd or launchd")
+	killSessions := flags.Bool("kill-sessions", false, "also end all surviving terminal sessions")
 	timeout := flags.Duration("timeout", client.DefaultStopTimeout, "wait this long before SIGKILL")
 	target, ok := parseClient(flags, path, args)
 	if !ok {
 		return contract.ExitUsage
 	}
-	result, code := client.Stop(context.Background(), target, *force, *timeout)
+	result, code := client.StopWithOptions(context.Background(), target, client.StopOptions{
+		Force:        *force,
+		KillSessions: *killSessions,
+		Timeout:      *timeout,
+	})
 	switch {
 	case *asJSON:
 		writeJSON(stdout, result)
@@ -112,6 +118,15 @@ func stopCommand(args []string, stdout, stderr io.Writer) int {
 func stopMessage(r contract.StopV1) string {
 	switch r.Result {
 	case contract.StopStopped:
+		if r.PreservedSessions > 0 {
+			return fmt.Sprintf("WebMux stopped (%d terminal session(s) kept running in background; use `webmux stop --kill-sessions` to end them)", r.PreservedSessions)
+		}
+		if r.Message != "" && r.Message != "stopped" {
+			if rest, ok := strings.CutPrefix(r.Message, "stopped "); ok {
+				return "WebMux stopped (" + rest + ")"
+			}
+			return "WebMux stopped: " + r.Message
+		}
 		return "WebMux stopped"
 	case contract.StopKilled:
 		return "WebMux was forcibly killed: " + r.Message

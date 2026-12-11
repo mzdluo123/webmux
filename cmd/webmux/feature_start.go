@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/rainchan/webmux/cmd/internal/assemble"
 	"github.com/rainchan/webmux/internal/agentcatalog"
@@ -43,7 +44,7 @@ import (
 
 // open is called only after the selection is validated. Constructors remain
 // explicit here: neither services nor the HTTP host look up another feature.
-func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Manager, preferences *settings.Service, public *transport.PublicOrigins, address net.Addr, guide *agentguide.Instance, localAPI func() *localRuntime, bridge *transport.Bridge, out io.Writer) error {
+func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Manager, preferences *settings.Service, public *transport.PublicOrigins, address net.Addr, guide *agentguide.Instance, rt *localRuntime, localAPI func() *localRuntime, bridge *transport.Bridge, out io.Writer) error {
 	shell := os.Getenv("SHELL")
 	if c.Features.Has("launch") {
 		p.launch = launch.Open(c.StateDir, p.agents)
@@ -64,7 +65,7 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 	if c.Features.Has("chat") {
 		slog.Info("原生历史模式已启用；旧会话数据库及其 sidecar 保留为离线备份，旧草稿、快照与回执可使用旧版本读取")
 		p.openNativeHistory()
-		options := hybrid.Options{Agents: p.agents, StateDir: c.StateDir, Manager: m, ScrollbackBytes: c.ScrollbackBytes, Version: version, Logger: slog.Default(), Uploads: p.artifacts.UploadPath}
+		options := hybrid.Options{Agents: p.agents, StateDir: c.StateDir, Manager: m, ScrollbackBytes: c.ScrollbackBytes, Version: version, Logger: slog.Default(), Uploads: p.artifacts.UploadPath, SkipOrphanCleanup: !rt.isPrimary()}
 		options.NativeRoot = p.nativeRoot
 		if c.Features.Has("mcp") {
 			options.HistoryReader = historyReader(c.StateDir, serverExecutable())
@@ -87,7 +88,7 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 		})
 	}
 	if p.artifacts != nil {
-		p.artifacts.Start(func(id string) bool {
+		p.artifacts.StartWithOptions(func(id string) bool {
 			// Without chat there is no authority to declare a historical folder
 			// unowned. Do not open its database just to garbage-collect it.
 			if p.chat == nil {
@@ -95,7 +96,7 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 			}
 			_, err := p.chat.Record(id)
 			return !errors.Is(err, hybrid.ErrNotFound)
-		})
+		}, artifacts.StartOptions{SkipInitialSweep: !rt.isPrimary()})
 	}
 	if c.Features.Has("workspace") {
 		p.workspace = workspace.New(c.StateDir, m, p.launch, c.DefaultCwd)
@@ -125,6 +126,11 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 				}
 				return list
 			})
+		}
+		if rt != nil && rt.reattached > 0 {
+			reassocCtx, reassocCancel := context.WithTimeout(ctx, 5*time.Second)
+			p.workspace.Reassociate(reassocCtx)
+			reassocCancel()
 		}
 	}
 	if p.chat != nil {
