@@ -71,6 +71,19 @@ func TestSessionFocusedBoundaries(t *testing.T) {
 		t.Error("internal/session does not import internal/procpeek")
 	}
 
+	// 1b. internal/ptyd must delegate process inspection to internal/procpeek
+	// and never scan /proc or Darwin proc_info tables directly.
+	for _, pf := range parseDirGoFiles(t, filepath.Join(root, "internal/ptyd"), false) {
+		ast.Inspect(pf.ast, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if v, _ := strconv.Unquote(lit.Value); strings.HasPrefix(v, "/proc") {
+					t.Errorf("%s:%d references %q; /proc scanning belongs in internal/procpeek", pf.rel, pf.fset.Position(lit.Pos()).Line, v)
+				}
+			}
+			return true
+		})
+	}
+
 	// 2. internal/vtpreview and internal/procpeek must be self-contained and
 	// never depend on internal/session or on each other.
 	for _, pkg := range []string{"internal/vtpreview", "internal/procpeek"} {

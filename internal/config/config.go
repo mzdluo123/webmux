@@ -22,6 +22,7 @@ type Config struct {
 	Listen           string            `toml:"listen"`
 	Token            string            `toml:"token"`
 	ScrollbackBytes  int               `toml:"scrollback_bytes"`
+	PTYBackend       string            `toml:"pty_backend"`
 	HandoffTokenCap  int               `toml:"handoff_token_cap"`
 	DefaultCwd       string            `toml:"default_cwd"`
 	StateDir         string            `toml:"state_dir"`
@@ -299,6 +300,7 @@ func Load(path string, required bool) (Config, error) {
 	c := Config{
 		Listen:           "127.0.0.1:7681",
 		ScrollbackBytes:  2097152,
+		PTYBackend:       DefaultPTYBackend(),
 		HandoffTokenCap:  16000,
 		DefaultCwd:       "~",
 		IdleAfterSeconds: 30,
@@ -360,6 +362,16 @@ func (c *Config) Validate() error {
 	}
 	if c.ScrollbackBytes < 1 || c.IdleAfterSeconds < 2 {
 		return errors.New("scrollback_bytes must be positive and idle_after_seconds >= 2")
+	}
+	if c.ScrollbackBytes > MaxScrollbackBytes {
+		return fmt.Errorf("scrollback_bytes must not exceed %d", MaxScrollbackBytes)
+	}
+	switch c.PTYBackend {
+	case "":
+		c.PTYBackend = DefaultPTYBackend()
+	case PTYBackendSidecar, PTYBackendInproc:
+	default:
+		return fmt.Errorf("pty_backend %q must be %q or %q", c.PTYBackend, PTYBackendSidecar, PTYBackendInproc)
 	}
 	cwd, err := pathutil.Expand(c.DefaultCwd)
 	if err != nil {

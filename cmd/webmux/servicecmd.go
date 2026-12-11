@@ -34,7 +34,7 @@ func serviceCommand(args []string, out, stderr io.Writer) int {
 	var force, dryRun, follow bool
 	if action == "install" {
 		flags.StringVar(&path, "config", config.DefaultPath(), "TOML configuration path (default is created if missing)")
-		flags.BoolVar(&force, "force", false, "replace the service definition and restart (ends terminal sessions)")
+		flags.BoolVar(&force, "force", false, "replace the service definition and restart")
 		flags.BoolVar(&dryRun, "dry-run", false, "print the service definition without changing anything")
 	}
 	if action == "logs" {

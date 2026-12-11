@@ -168,12 +168,12 @@ func (t *TargetService) StartTray(ctx context.Context) (Process, error) {
 	return t.Current().StartTray(ctx)
 }
 
-func (t *TargetService) Shutdown(ctx context.Context, force bool) error {
-	return t.Current().Shutdown(ctx, force)
+func (t *TargetService) Shutdown(ctx context.Context, force, killSessions bool) error {
+	return t.Current().Shutdown(ctx, force, killSessions)
 }
 
-func (t *TargetService) ForceStop(ctx context.Context) (contract.StopV1, error) {
-	return t.Current().ForceStop(ctx)
+func (t *TargetService) ForceStop(ctx context.Context, killSessions bool) (contract.StopV1, error) {
+	return t.Current().ForceStop(ctx, killSessions)
 }
 
 func (t *TargetService) Systemctl(ctx context.Context, action string) error {

@@ -27,14 +27,14 @@ func staticStylesheet(t *testing.T) (string, []byte) {
 	t.Helper()
 	var name string
 	var data []byte
-	err := fs.WalkDir(assets.Assets, "dist", func(p string, entry fs.DirEntry, err error) error {
+	err := fs.WalkDir(assets.Assets(), "dist", func(p string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if entry.IsDir() || !strings.HasSuffix(p, ".css.br") {
 			return nil
 		}
-		b, err := fs.ReadFile(assets.Assets, p)
+		b, err := fs.ReadFile(assets.Assets(), p)
 		if err != nil {
 			return err
 		}
@@ -53,7 +53,7 @@ func staticStylesheet(t *testing.T) (string, []byte) {
 	if len(data) < 1024 {
 		t.Fatal("embedded build needs a precompressed stylesheet of at least 1024 bytes")
 	}
-	if _, err := fs.Stat(assets.Assets, "dist/"+name+".br"); err != nil {
+	if _, err := fs.Stat(assets.Assets(), "dist/"+name+".br"); err != nil {
 		t.Fatalf("stylesheet lacks its brotli variant: %v", err)
 	}
 	return name, data

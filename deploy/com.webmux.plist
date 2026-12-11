@@ -32,9 +32,13 @@
 	</dict>
 	<key>ThrottleInterval</key>
 	<integer>2</integer>
-	<!-- SIGTERM lets WebMux close sessions before launchd sends SIGKILL. -->
+	<!-- SIGTERM lets WebMux detach Sidecar sessions cleanly; AbandonProcessGroup keeps them alive across restarts. -->
 	<key>ExitTimeOut</key>
 	<integer>15</integer>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>Umask</key>
+	<integer>63</integer>
 	<key>StandardOutPath</key>
 	<string>/Users/YOU/Library/Logs/webmux.log</string>
 	<key>StandardErrorPath</key>

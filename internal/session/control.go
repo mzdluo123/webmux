@@ -44,9 +44,11 @@ func (s *Session) controlLocked() Message {
 }
 
 func (s *Session) setControlLocked(sub *Subscriber) {
+	s.cancelControlGraceLocked()
 	s.control = &Controller{ClientID: sub.client, Label: sub.label, Since: time.Now()}
 	s.controlSub = sub
 	s.broadcastLocked(s.controlLocked())
+	s.scheduleSideSyncLocked(false)
 }
 
 // Claim makes the subscriber the controlling connection and reports whether
@@ -60,6 +62,7 @@ func (s *Session) Claim(sub *Subscriber) bool {
 	if s.control != nil && s.control.ClientID == sub.client {
 		// Its earlier resizes were refused; the control frame makes it send
 		// its grid again.
+		s.cancelControlGraceLocked()
 		s.controlSub = sub
 		s.sendLocked(sub, s.controlLocked())
 		return false
@@ -196,14 +199,40 @@ func (s *Session) Submit(ctx context.Context, sub *Subscriber, id, generation st
 	}
 	record := s.submissions.add(id, sub.client, now)
 	s.notifyClientLocked(record)
+	backend := r.backend
 	s.mu.Unlock()
 
-	written, err := s.writeRunDelay(ctx, r, inputUser, s.submitGap(), body, submit)
-	status := SubmissionStatus{ID: id, State: SubmissionWritten}
-	if err != nil {
-		status.State, status.Error = SubmissionFailed, "write"
-		if written > 0 {
-			status.State = SubmissionPartial
+	var status SubmissionStatus
+	if backend != nil {
+		coreStatus, err := backend.Submit(ctx, id, sub.client, generation, s.submitGap(), body, submit)
+		if err != nil {
+			// A transport disconnect or context cancel does not mean ptyd failed
+			// to write the submission: leave the local record as received so
+			// later queries or an async FrameSubmitResp reflect the true outcome.
+			s.mu.Lock()
+			cur := record.status
+			s.mu.Unlock()
+			return cur
+		}
+		status = SubmissionStatus{
+			ID:    coreStatus.ID,
+			State: SubmissionState(coreStatus.State),
+			Error: coreStatus.Error,
+		}
+		if status.State == SubmissionWritten {
+			s.mu.Lock()
+			s.recordInputLocked(time.Now())
+			s.scheduleSideSyncLocked(false)
+			s.mu.Unlock()
+		}
+	} else {
+		written, err := s.writeRunDelay(ctx, r, inputUser, s.submitGap(), body, submit)
+		status = SubmissionStatus{ID: id, State: SubmissionWritten}
+		if err != nil {
+			status.State, status.Error = SubmissionFailed, "write"
+			if written > 0 {
+				status.State = SubmissionPartial
+			}
 		}
 	}
 	s.mu.Lock()

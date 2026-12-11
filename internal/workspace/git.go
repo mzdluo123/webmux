@@ -50,11 +50,7 @@ func (s *Service) gitOutput(ctx context.Context, cwd string, args ...string) ([]
 		if errors.As(err, &launch) || errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
 			return nil, run.stderr, problemf(ErrUnavailable, "Git 无法执行: %v", err)
 		}
-		op := gitSubcommand(args)
-		if op == "" && len(args) > 0 {
-			op = args[0]
-		}
-		return nil, run.stderr, problemf(ErrInternal, "Git %s 失败: %s (%v)", op, strings.TrimSpace(run.stderr), err)
+		return nil, run.stderr, problemf(ErrInternal, "Git %s 失败: %s (%v)", args[0], strings.TrimSpace(run.stderr), err)
 	}
 	return stdout.Bytes(), run.stderr, nil
 }

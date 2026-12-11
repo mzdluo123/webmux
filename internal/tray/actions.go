@@ -162,7 +162,7 @@ func (s *Supervisor) unexpectedExit(ctx context.Context, ls *loopState, detail s
 	if ls.Mode == ModeTray && ls.Settings.LogFile != "" {
 		detail += "；日志 " + ls.Settings.LogFile
 	}
-	message := "WebMux 意外退出（" + detail + "），普通终端会话已丢失，混合会话可在启动后恢复"
+	message := "WebMux 意外退出（" + detail + "），重启后将自动恢复托管终端与混合会话"
 	if tunnel {
 		message += "；公网隧道已关闭"
 	}
@@ -183,9 +183,10 @@ func (s *Supervisor) unexpectedExit(ctx context.Context, ls *loopState, detail s
 	s.failure(ls, "WebMux 意外退出："+detail)
 }
 
-// stop is the user stop: local API shutdown, then a forced stop after 15 s
-// or when the API does not answer; systemd mode uses systemctl.
-func (s *Supervisor) stop(ctx context.Context, ls *loopState, then func()) {
+// stop is the user stop or restart: local API shutdown, then a forced stop
+// after 15 s or when the API does not answer; systemd mode uses systemctl.
+// killSessions is true for explicit Stop/Quit/distro-switch and false for Restart.
+func (s *Supervisor) stop(ctx context.Context, ls *loopState, killSessions bool, then func()) {
 	if ls.pendingOp {
 		return
 	}
@@ -206,16 +207,25 @@ func (s *Supervisor) stop(ctx context.Context, ls *loopState, then func()) {
 		defer func() { s.post(ev) }()
 		if mode == ModeSystemd {
 			ev.err = s.service.Systemctl(ctx, "stop")
-			if err := s.service.Keepalive(false); err != nil {
-				s.logf("keepalive: %v", err)
+			if ev.err == nil && killSessions {
+				if _, err := s.service.ForceStop(ctx, true); err != nil {
+					s.logf("kill surviving sessions: %v", err)
+				}
+			}
+			// Keep WSL keepalive running during a Restart so the VM does not
+			// tear down between stop and start.
+			if then == nil || killSessions {
+				if err := s.service.Keepalive(false); err != nil {
+					s.logf("keepalive: %v", err)
+				}
 			}
 			return
 		}
-		if err := s.service.Shutdown(ctx, false); err == nil && s.waitStopped(ctx, proc) {
+		if err := s.service.Shutdown(ctx, false, killSessions); err == nil && s.waitStopped(ctx, proc) {
 			return
 		}
 		s.logf("WebMux did not stop within %s; forcing", StopTimeout)
-		stop, err := s.service.ForceStop(ctx)
+		stop, err := s.service.ForceStop(ctx, killSessions)
 		ev.forced, ev.err = stop.Result == contract.StopKilled, err
 	}()
 }

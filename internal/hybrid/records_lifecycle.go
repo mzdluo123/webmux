@@ -13,6 +13,12 @@ import (
 // Leftover processes matching the recorded root identity, session ID marker,
 // or descendant tree are terminated before active records become interrupted.
 func (r *records) recoverAfterRestart(now time.Time) error {
+	return r.recoverAfterRestartWithSkip(now, nil)
+}
+
+// recoverAfterRestartWithSkip runs restart recovery while skipping any record
+// ID currently owned by a live reattached session.
+func (r *records) recoverAfterRestartWithSkip(now time.Time, skip func(id string) bool) error {
 	r.writeMu.Lock()
 	defer r.writeMu.Unlock()
 	r.mu.Lock()
@@ -24,6 +30,9 @@ func (r *records) recoverAfterRestart(now time.Time) error {
 	r.mu.Unlock()
 	changed := false
 	for i, rec := range next {
+		if skip != nil && skip(rec.ID) {
+			continue
+		}
 		if rec.State != StateActive && rec.PID == 0 && rec.Process == nil {
 			continue
 		}

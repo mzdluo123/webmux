@@ -63,6 +63,12 @@ type Options struct {
 	// returns it cleaned (artifacts.Service.UploadPath). Nil refuses every
 	// attachment.
 	Uploads func(id, path string) (string, error)
+	// SkipOrphanCleanup skips restart orphan cleanup when this instance is a
+	// degraded non-primary server sharing a state directory.
+	SkipOrphanCleanup bool
+	// LiveSession optionally identifies session IDs already owned by live
+	// reattached runtimes so restart recovery skips them.
+	LiveSession func(id string) bool
 }
 
 // timing holds the service's waits; tests shorten them.
@@ -164,8 +170,20 @@ func New(o Options) *Service {
 		closeDone:   make(chan struct{}),
 		recovering:  make(map[string]bool),
 	}
-	if err := s.records.recoverAfterRestart(time.Now()); err != nil {
-		log.Warn("hybrid sessions unavailable", "error", err)
+	if !o.SkipOrphanCleanup {
+		skip := func(id string) bool {
+			if o.LiveSession != nil && o.LiveSession(id) {
+				return true
+			}
+			if o.Manager != nil {
+				_, err := o.Manager.Get(id)
+				return err == nil
+			}
+			return false
+		}
+		if err := s.records.recoverAfterRestartWithSkip(time.Now(), skip); err != nil {
+			log.Warn("hybrid sessions unavailable", "error", err)
+		}
 	}
 
 	s.records.setLogger(log)

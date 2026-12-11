@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,6 +20,22 @@ type run struct {
 	cmd      *exec.Cmd
 	terminal ptyHandle
 	ring     *RingBuffer
+	backend  runBackend
+	// ringStart and ringEnd mirror the Sidecar ring offsets under Session.mu
+	// so light queries (e.g. waitQuiet) never perform socket I/O under mu.
+	ringStart uint64
+	ringEnd   uint64
+	// recentTail retains a small bounded window of recently received Sidecar
+	// chunks (under Session.mu) only while attachingCount > 0 so lock-free
+	// Snapshot pulls can stitch any bytes that arrived while Session.mu was
+	// released without gaps, duplicates, or steady-state RAM overhead.
+	attachingCount atomic.Int32
+	recentTail     []recentChunk
+	recentBytes    int
+	// detaching is set during graceful detach shutdown so Session.Detach does
+	// not clear the persisted controller in ptyd.
+	detaching bool
+	detached  bool
 	// inputGate serializes PTY input; replyWake wakes the reply loop.
 	inputGate chan struct{}
 	replyWake chan struct{}
@@ -32,6 +49,7 @@ type run struct {
 	cleanupDone chan struct{}
 	repliesDone chan struct{}
 	closeOnce   sync.Once
+	cleanupOnce sync.Once
 	// attached is set under Session.mu after this run gets its first client.
 	attached bool
 	// moved and killed are owned by Session.mu. moved: EndRun ends the run
@@ -82,6 +100,7 @@ func (s *Session) installRunLocked(r *run, generation string) {
 	s.info.Generation = generation
 	s.info.Status = StatusRunning
 	s.info.LastActiveAt = time.Now()
+	s.wireBackendCallbacks(r)
 }
 
 // startRun begins the run's reader, reply loop and exit flow.
@@ -91,16 +110,31 @@ func (s *Session) startRun(r *run) {
 	go s.wait(r)
 }
 
+func (r *run) markCleanupDone() { r.cleanupOnce.Do(func() { close(r.cleanupDone) }) }
+
 // close hangs up the run's process group and cleans up every process of the
 // session in the background; cleanupDone closes when that finishes.
 func (r *run) close(id string) {
 	r.closeOnce.Do(func() {
 		r.hangup(id)
 		go func() {
-			defer close(r.cleanupDone)
+			defer r.markCleanupDone()
 			r.cleanup(id)
 		}()
 	})
+}
+
+func (r *run) ringRange() (uint64, uint64) {
+	if r == nil {
+		return 0, 0
+	}
+	if r.backend != nil {
+		return r.ringStart, r.ringEnd
+	}
+	if r.ring == nil {
+		return 0, 0
+	}
+	return r.ring.Range()
 }
 
 func (r *run) ended() bool {
@@ -114,6 +148,10 @@ func (r *run) ended() bool {
 
 func (s *Session) read(r *run) {
 	defer close(r.readerDone)
+	if r.backend != nil {
+		s.readBackend(r)
+		return
+	}
 	buf := make([]byte, 32768)
 	for {
 		n, err := r.terminal.Read(buf)
@@ -151,6 +189,10 @@ func (s *Session) read(r *run) {
 }
 
 func (s *Session) wait(r *run) {
+	if r.backend != nil {
+		s.waitBackend(r)
+		return
+	}
 	code := r.waitProcess()
 	// Drain final PTY bytes before publishing exit.
 	r.close(s.info.ID)

@@ -14,8 +14,8 @@ ExecStart=/usr/bin/webmux serve
 WorkingDirectory=%h
 Restart=on-failure
 RestartSec=2
-# WebMux ends its sessions itself; systemd then cleans up the cgroup.
-KillMode=mixed
+# KillMode=process signals only webmux serve so PTY Sidecars survive restarts.
+KillMode=process
 TimeoutStopSec=15
 UMask=0077
 Environment=PATH=%h/.local/bin:%h/.local/share/pnpm:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin

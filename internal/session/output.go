@@ -1,5 +1,10 @@
 package session
 
+import (
+	"context"
+	"time"
+)
+
 // OutputPage is a bounded slice of retained raw PTY bytes. It is independent of
 // rendering recovery and never attaches a client, redraws or claims control.
 type OutputPage struct {
@@ -14,26 +19,76 @@ func (s *Session) ReadOutput(resume *ResumePoint, limit int) (OutputPage, error)
 		return OutputPage{}, ErrInvalid
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.run == nil {
+	r := s.run
+	gen := s.info.Generation
+	if r == nil {
+		s.mu.Unlock()
 		return OutputPage{}, ErrNoRun
 	}
-	r := s.run.ring
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	oldest, end := r.total-uint64(r.size), r.total
+	if r.backend != nil {
+		backend := r.backend
+		s.mu.Unlock()
+		wantAppend := resume != nil && resume.Generation == gen
+		from := uint64(0)
+		if wantAppend {
+			from = resume.Offset
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		data, oldest, end, ok, err := backend.Snapshot(ctx, from, wantAppend, limit)
+		cancel()
+		if err != nil {
+			return OutputPage{}, err
+		}
+		reset := false
+		start := oldest
+		if resume != nil {
+			reset = !wantAppend || !ok
+			if !reset {
+				start = resume.Offset
+			}
+		}
+		if wantAppend && !ok {
+			ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
+			data, oldest, end, _, err = backend.Snapshot(ctx2, 0, false, limit)
+			cancel2()
+			if err != nil {
+				return OutputPage{}, err
+			}
+			start = oldest
+		}
+		if len(data) > limit {
+			data = data[:limit]
+		}
+		n := uint64(len(data))
+		return OutputPage{
+			Generation: gen, Start: start, End: end, NextOffset: start + n,
+			Data: data, Reset: reset, HistoryTruncated: oldest > 0, Limited: start+n < end,
+		}, nil
+	}
+	ring := r.ring
+	s.mu.Unlock()
+
+	oldest, end := ring.Range()
 	start := oldest
 	reset := false
 	if resume != nil {
-		reset = resume.Generation != s.info.Generation || resume.Offset < oldest || resume.Offset > end
+		reset = resume.Generation != gen || resume.Offset < oldest || resume.Offset > end
 		if !reset {
 			start = resume.Offset
 		}
 	}
-	n := min(uint64(limit), end-start)
-	data := make([]byte, int(n))
-	first := (r.next - r.size + int(start-oldest) + len(r.data)) % len(r.data)
-	copied := copy(data, r.data[first:min(first+int(n), len(r.data))])
-	copy(data[copied:], r.data[:int(n)-copied])
-	return OutputPage{Generation: s.info.Generation, Start: start, End: end, NextOffset: start + n, Data: data, Reset: reset, HistoryTruncated: oldest > 0, Limited: start+n < end}, nil
+	data, oldest, end, ok := ring.Slice(start, limit)
+	if !ok {
+		// Ring advanced between Range and Slice: fall back to oldest retained byte.
+		data, oldest, end, _ = ring.Slice(oldest, limit)
+		start = oldest
+		if resume != nil {
+			reset = true
+		}
+	}
+	n := uint64(len(data))
+	return OutputPage{
+		Generation: gen, Start: start, End: end, NextOffset: start + n,
+		Data: data, Reset: reset, HistoryTruncated: oldest > 0, Limited: start+n < end,
+	}, nil
 }

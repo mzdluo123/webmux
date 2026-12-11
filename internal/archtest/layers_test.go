@@ -24,6 +24,7 @@ var webmux = manifest{
 
 		// Business rules, state, filesystem and processes.
 		"internal/auth":              service,
+		"internal/ptyd":              service,
 		"internal/session":           service,
 		"internal/sessioncreate":     service,
 		"internal/hybridresume":      service,
@@ -99,6 +100,8 @@ var webmux = manifest{
 		"internal/pathutil":                 shared,
 		"internal/attentionkind":            shared,
 		"internal/procpeek":                 shared,
+		"internal/ptycore":                  shared,
+		"internal/ptyproto":                 shared,
 		"internal/vtpreview":                shared,
 		"internal/wsl":                      shared,
 

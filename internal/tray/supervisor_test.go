@@ -247,7 +247,7 @@ func (f *fakeService) StartTray(context.Context) (Process, error) {
 	return p, nil
 }
 
-func (f *fakeService) Shutdown(context.Context, bool) error {
+func (f *fakeService) Shutdown(_ context.Context, _, _ bool) error {
 	f.call("shutdown")
 	f.mu.Lock()
 	ignore := f.ignoreStop
@@ -258,7 +258,7 @@ func (f *fakeService) Shutdown(context.Context, bool) error {
 	return nil
 }
 
-func (f *fakeService) ForceStop(context.Context) (contract.StopV1, error) {
+func (f *fakeService) ForceStop(_ context.Context, _ bool) (contract.StopV1, error) {
 	f.call("forceStop")
 	f.die(137)
 	return contract.StopV1{V: 1, Result: contract.StopKilled}, nil
@@ -544,7 +544,7 @@ func TestSupervisorUnexpectedExitBacksOffAndGivesUp(t *testing.T) {
 	service.mu.Unlock()
 	service.die(1) // e.g. wsl --shutdown
 	snap := h.state(StateRestarting)
-	if notes := h.notifications(); len(notes) != 1 || !strings.Contains(notes[0], "普通终端会话已丢失，混合会话可在启动后恢复") {
+	if notes := h.notifications(); len(notes) != 1 || !strings.Contains(notes[0], "重启后将自动恢复托管终端与混合会话") {
 		t.Fatalf("notifications %v", notes)
 	}
 	if !strings.Contains(snap.Reason, "2 秒后重试") {

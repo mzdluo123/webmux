@@ -43,10 +43,13 @@ func (s *Session) SubmitServer(ctx context.Context, in ServerInput) (SubmissionS
 		return SubmissionStatus{}, ErrNoRun
 	}
 	record := s.submissions.add(in.RequestID, client, now)
+	gen := s.info.Generation
+	backend := r.backend
 	var body []byte
 	if len(in.Body) > 0 {
 		body = pasteBody(in.Body, s.preview.BracketedPaste())
 	}
+	s.cancelControlGraceLocked()
 	controller := &Controller{ClientID: client, Label: in.Label, Since: now}
 	s.control, s.controlSub = controller, nil
 	s.broadcastLocked(s.controlLocked())
@@ -54,11 +57,30 @@ func (s *Session) SubmitServer(ctx context.Context, in ServerInput) (SubmissionS
 
 	status := SubmissionStatus{ID: in.RequestID, State: SubmissionWritten}
 	if len(body) > 0 || len(in.Submit) > 0 {
-		written, err := s.writeRunDelay(ctx, r, inputUser, s.submitGap(), body, in.Submit)
-		if err != nil {
-			status.State, status.Error = SubmissionFailed, "write"
-			if written > 0 {
-				status.State = SubmissionPartial
+		if backend != nil {
+			coreStatus, err := backend.Submit(ctx, in.RequestID, client, gen, s.submitGap(), body, in.Submit)
+			if err != nil {
+				status.State, status.Error = SubmissionFailed, "write"
+			} else {
+				status = SubmissionStatus{
+					ID:    coreStatus.ID,
+					State: SubmissionState(coreStatus.State),
+					Error: coreStatus.Error,
+				}
+				if status.State == SubmissionWritten {
+					s.mu.Lock()
+					s.recordInputLocked(time.Now())
+					s.scheduleSideSyncLocked(false)
+					s.mu.Unlock()
+				}
+			}
+		} else {
+			written, err := s.writeRunDelay(ctx, r, inputUser, s.submitGap(), body, in.Submit)
+			if err != nil {
+				status.State, status.Error = SubmissionFailed, "write"
+				if written > 0 {
+					status.State = SubmissionPartial
+				}
 			}
 		}
 	}

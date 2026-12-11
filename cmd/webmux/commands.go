@@ -57,7 +57,7 @@ func opsCommands() clicmd.Registry {
 			Name: "serve", Group: g, NoGlobal: true, Bind: serverFlags,
 			Summary: "Run the server in the foreground (the default without a command).",
 			Description: "A missing default configuration file is created with a generated token. " +
-				"The server stops on SIGINT or SIGTERM, which ends every terminal session.",
+				"The server stops on SIGINT or SIGTERM; ordinary PTY sessions hosted by Sidecar stay alive for reattach on restart.",
 			Env:    configEnv,
 			Output: "Log lines and the access links on standard output.",
 			Exit:   exitServer,
@@ -120,13 +120,15 @@ func opsCommands() clicmd.Registry {
 		},
 		{
 			Name: "stop", Group: g, NoGlobal: true,
-			Summary: "Stop the server through its local control API (ends all terminal sessions).",
-			Description: "A server managed by systemd or launchd is stopped only with --force; use webmux service stop instead. " +
+			Summary: "Stop the server through its local control API (pass --kill-sessions to also end terminal sessions).",
+			Description: "By default, ordinary PTY sessions hosted by Sidecar stay running in the background and reattach when WebMux starts again; pass --kill-sessions to end them as well (works even when the server is already stopped). " +
+				"A server managed by systemd or launchd is stopped only with --force; use webmux service stop instead. " +
 				"Processes inside a WebMux session cannot stop the server.",
 			Bind: func(fs *flag.FlagSet) clicmd.Action {
 				configOption(fs)
 				fs.Bool("json", false, "print the stop result as JSON")
 				fs.Bool("force", false, "stop an instance managed by systemd or launchd")
+				fs.Bool("kill-sessions", false, "also end all surviving terminal sessions")
 				fs.Duration("timeout", client.DefaultStopTimeout, "wait this `DURATION` before SIGKILL")
 				return nil
 			},
@@ -134,8 +136,9 @@ func opsCommands() clicmd.Registry {
 			Output: "One line describing the result, or the StopV1 object with --json.",
 			Exit:   []clicmd.ExitItem{{Code: 0, Text: "Stopped or not running."}, {Code: 1, Text: "Refused or failed."}, {Code: 2, Text: "Usage error."}},
 			Examples: []clicmd.Example{
-				{Command: "webmux stop", Text: "Stop a server started with webmux start."},
-				{Command: "webmux stop --timeout 30s --json", Text: "Allow sessions more time to exit and print the result as JSON."},
+				{Command: "webmux stop", Text: "Stop a server while keeping Sidecar terminal sessions alive."},
+				{Command: "webmux stop --kill-sessions", Text: "Stop the server and terminate all surviving terminal sessions."},
+				{Command: "webmux stop --timeout 30s --json", Text: "Allow shutdown more time and print the result as JSON."},
 			},
 			SeeAlso: []string{"webmux start", "webmux service stop"},
 		},
@@ -305,7 +308,7 @@ func opsCommands() clicmd.Registry {
 			Summary: "Install and start a service for the current user.",
 			Bind: func(fs *flag.FlagSet) clicmd.Action {
 				fs.String("config", config.DefaultPath(), "TOML configuration path (default is created if missing)")
-				fs.Bool("force", false, "replace the service definition and restart (ends terminal sessions)")
+				fs.Bool("force", false, "replace the service definition and restart")
 				fs.Bool("dry-run", false, "print the service definition without changing anything")
 				return nil
 			},
@@ -318,8 +321,8 @@ func opsCommands() clicmd.Registry {
 		},
 		serviceAction("uninstall", "Stop and remove the user service; keep configuration."),
 		serviceAction("start", "Start the installed user service."),
-		serviceAction("stop", "Stop the user service (ends all terminal sessions)."),
-		serviceAction("restart", "Restart the user service (ends all terminal sessions)."),
+		serviceAction("stop", "Stop the user service (keeps Sidecar terminal sessions alive)."),
+		serviceAction("restart", "Restart the user service (reattaches Sidecar terminal sessions)."),
 		serviceAction("status", "Show the user service manager's status."),
 		{
 			Name: "service logs", Group: g, Platform: "unix", NoGlobal: true,

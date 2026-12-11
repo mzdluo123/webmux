@@ -86,6 +86,7 @@ func (m *Manager) changeAttention(id string, change func(*Session) error) (Info,
 		return info, nil
 	}
 	s.broadcastLocked(Message{Info: &info})
+	s.scheduleSideSyncLocked(false)
 	s.mu.Unlock()
 	m.publishLocked(Event{Type: "updated", Session: &info})
 	return info, nil

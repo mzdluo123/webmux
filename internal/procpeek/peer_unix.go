@@ -8,12 +8,21 @@ package procpeek
 // re-parented away from the leader. Reaching the server itself means an
 // adopted orphan: inside a session, but which one is unknown.
 func TreeOwner(table Table, pid, server int, leaders map[int]string) (string, bool) {
+	if pid <= 0 {
+		return "", true
+	}
 	seen := make(map[int]bool)
 	for current := pid; current > 1 && !seen[current]; {
 		seen[current] = true
 		state, ok := table[current]
 		if !ok {
+			if current == pid {
+				return "", true
+			}
 			return "", false
+		}
+		if current == pid && state.State == 'Z' {
+			return "", true
 		}
 		if id, ok := leaders[current]; ok {
 			return id, true

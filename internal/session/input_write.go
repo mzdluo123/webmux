@@ -103,7 +103,15 @@ func (s *Session) writeGated(ctx context.Context, r *run, origin inputOrigin, p 
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	n, err := writeTerminal(ctx, r.terminal, p)
+	var (
+		n   int
+		err error
+	)
+	if r.backend != nil {
+		n, err = r.backend.Write(ctx, p)
+	} else {
+		n, err = writeTerminal(ctx, r.terminal, p)
+	}
 	if ctx.Err() != nil {
 		return n, ctx.Err()
 	}
@@ -114,6 +122,7 @@ func (s *Session) writeGated(ctx context.Context, r *run, origin inputOrigin, p 
 		} else {
 			s.userInputLocked(p, time.Now())
 		}
+		s.scheduleSideSyncLocked(false)
 		s.mu.Unlock()
 	}
 	return n, err
@@ -136,19 +145,25 @@ var (
 // Close those probes as they happen before the first client; querying colours
 // still needs the attached terminal. Never derive replies from replay.
 func (s *Session) queueInitialPrimaryAttrsLocked() {
-	if s.run != nil && !s.run.attached {
+	if s.run != nil && s.run.backend == nil && !s.run.attached {
 		s.queueReplyLocked(primaryAttrsReply)
 	}
 }
 
 // queueProbeReplyLocked answers an OSC 7501 query in the live read path.
 func (s *Session) queueProbeReplyLocked() {
+	if s.run != nil && s.run.backend != nil {
+		return
+	}
 	s.queueReplyLocked(programStatusReplyBytes)
 }
 
 // queueReplyLocked runs before the query is published, so client input sent
 // in response to that output is written after the queued reply.
 func (s *Session) queueReplyLocked(reply []byte) {
+	if s.run == nil {
+		return
+	}
 	if len(s.replies) >= maxPendingReplies {
 		return
 	}

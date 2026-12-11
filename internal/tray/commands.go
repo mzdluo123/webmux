@@ -97,7 +97,7 @@ func (s *Supervisor) command(ctx context.Context, ls *loopState, c command) bool
 		}
 	case cmdStop:
 		if ls.Actions().Stop {
-			s.stop(ctx, ls, nil)
+			s.stop(ctx, ls, true, nil)
 		} else if ls.State == StateRestarting {
 			ls.backoffAt = time.Time{}
 			ls.userStop = true
@@ -106,7 +106,7 @@ func (s *Supervisor) command(ctx context.Context, ls *loopState, c command) bool
 		}
 	case cmdRestart:
 		if ls.Actions().Restart {
-			s.stop(ctx, ls, func() { ls.failures = nil; s.start(ctx, ls) })
+			s.stop(ctx, ls, false, func() { ls.failures = nil; s.start(ctx, ls) })
 		}
 	case cmdRefresh:
 		s.refresh(ctx, ls)
@@ -145,7 +145,8 @@ func (s *Supervisor) command(ctx context.Context, ls *loopState, c command) bool
 			chg.BinaryChanged = chg.BackendChanged || chg.NativePaths || chg.DistroChanged || (!isNative && old.Webmux != c.settings.Webmux)
 		}
 		if chg.NeedsStop() && ls.Actions().Stop {
-			s.stop(ctx, ls, func() { ls.Mode = ls.Settings.Mode; ls.failures = nil; s.start(ctx, ls) })
+			kill := chg.DistroChanged || chg.BackendChanged
+			s.stop(ctx, ls, kill, func() { ls.Mode = ls.Settings.Mode; ls.failures = nil; s.start(ctx, ls) })
 		} else if chg.NeedsRefresh() {
 			ls.gen++
 			s.stopWatch(ls)
@@ -176,7 +177,7 @@ func (s *Supervisor) command(ctx context.Context, ls *loopState, c command) bool
 			close(c.reply)
 		}
 		if c.stop && ls.Actions().Stop {
-			s.stop(ctx, ls, finish)
+			s.stop(ctx, ls, true, finish)
 			return false
 		}
 		finish()

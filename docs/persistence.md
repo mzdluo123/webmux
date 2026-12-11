@@ -90,6 +90,7 @@
 - 机器 ID 只用于同账号配对判重，不是凭据，也不来自硬件指纹；不会进入状态响应、URL 或日志。身份损坏、锁冲突或 I/O 失败时保留原件、阻止新配对，不生成替代 ID，不影响本地 PTY；修复后重启服务再配对。
 - 旧 `tailscale.json` 即使损坏或与新文件并存，也在监听前阻止启动。先停止旧版本并核实/撤销其精确外部入口，再整理旧文件；不执行全局 reset。旧 `tunnel.json` 使 Cloudflare 保持关闭。新版不自动迁移文件或旧浏览器偏好。
 - `run/server.json.lock` 仅保护运行时记录和本机控制面；锁冲突退化为 TCP 服务，不能与 Tailscale 安全阻止启动混淆。
+- `<state_dir>/run/pty/`（超长路径时回退至 `$XDG_RUNTIME_DIR` 或私密临时目录）存放每会话轻量 PTY Sidecar（`webmux ptyd`）的 `0600` Unix 域套接字与无锁纯文本 `.pid` 辅助标记；属于运行时进程通信面，非业务持久化 JSON 存储，以 `pty-sidecar-runtime` 例外登记。
 - 升级前停止全部旧进程并备份；新旧版本不得共用状态目录并发运行，改名后的锁无法与旧锁互斥。
 - Windows 托盘、日志、下载缓存、会话临时文件夹（含上传文件与快速开始的暂存上传）、代码树文件操作（写入用户工作区或临时文件夹）、`webmux repo settings --edit` 交给编辑器的临时文件与 baseline 结果属于独立生命周期，保持逐项登记的例外。
 - 按需开启的本地性能剖析日志（`state_dir/perf/` 中的每日 JSONL 与可选 FlightRecorder trace）按容量上限与保留天数自动裁剪，不记录终端输入输出、prompt 或凭据，以 `perf-logs` 例外登记。

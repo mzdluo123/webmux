@@ -49,5 +49,7 @@ var ErrNoSocketPath = errors.New("no usable local API socket path")
 // PeerConn is an accepted connection from a process of the server's user.
 type PeerConn struct {
 	net.Conn
-	PID int
+	PID            int
+	Identity       Identity
+	IdentityFailed bool
 }

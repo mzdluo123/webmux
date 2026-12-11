@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"maps"
 	"path/filepath"
 	"sync"
@@ -88,6 +89,9 @@ type Subscriber struct {
 	client string
 	label  string
 	seq    uint64
+	// skipUntil deduplicates in-flight live chunks already covered by a
+	// lock-free Sidecar snapshot (bytes strictly below skipUntil are skipped).
+	skipUntil uint64
 	// queued counts frame bytes sent to Out and not yet released.
 	queued atomic.Int64
 }
@@ -158,9 +162,11 @@ type Session struct {
 	// controlSub is the controlling client's authoritative connection: the
 	// most recent one. A duplicated browser tab can carry the same client ID;
 	// only one of its connections may resize the PTY or answer queries.
-	controlSub   *Subscriber
-	repaintTimer *time.Timer
-	submissions  submissionLog
+	controlSub        *Subscriber
+	controlGraceTimer *time.Timer
+	repaintTimer      *time.Timer
+	sideSyncTimer     *time.Timer
+	submissions       submissionLog
 	// done closes when the session ends: with its run for an ordinary
 	// session, on removal or shutdown for a shell.
 	done    chan struct{}
@@ -187,6 +193,10 @@ type startOptions struct {
 	// cols and rows are the initial terminal size; zero is DefaultCols by
 	// DefaultRows.
 	cols, rows uint16
+	// sidecar launch configuration for ordinary Unix PTY sessions.
+	useSidecar bool
+	stateDir   string
+	executable string
 }
 
 // size is the initial terminal size with the defaults filled in.
@@ -245,7 +255,16 @@ func newSession(id, cwd, name string, options startOptions) *Session {
 // start creates an ordinary session: exactly one run, ending with it.
 func start(id, cwd, name string, argv []string, options startOptions) (*Session, error) {
 	cols, rows := options.size()
-	r, generation, err := launchRun(id, cwd, argv, cols, rows, options)
+	var (
+		r          *run
+		generation string
+		err        error
+	)
+	if options.useSidecar {
+		r, generation, err = launchSidecarRun(id, cwd, name, argv, cols, rows, options)
+	} else {
+		r, generation, err = launchRun(id, cwd, argv, cols, rows, options)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -312,6 +331,15 @@ func (s *Session) Buffer() []byte {
 	s.mu.Unlock()
 	if r == nil {
 		return nil
+	}
+	if r.backend != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		data, _, _, _, err := r.backend.Snapshot(ctx, 0, false, 0)
+		cancel()
+		if err != nil {
+			return nil
+		}
+		return data
 	}
 	return r.ring.Snapshot()
 }

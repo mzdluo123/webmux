@@ -52,16 +52,17 @@
   - 经本机 API 时在 `urls.access` 与文本 `Access:` 行列出服务端托管且已就绪的远程访问入口（Cloudflare Tunnel、Tailscale Serve/Funnel），不含 token。
 - **US-M07 停止指定实例**：作为部署者，我希望可靠地停止自己启动的服务，以便清理后台运行实例。
   验收要点：
-  - `stop` 优先经本机控制面关闭，必要时验证运行记录后退回 SIGTERM 和超时 SIGKILL；
-  - 无记录不随意发信号；
-  - systemd/launchd 实例默认要求使用服务管理命令，显式 `--force` 可覆盖；
+  - `stop` 优先经本机控制面关闭，默认以分离模式保活普通 PTY Sidecar 并在输出与 JSON `preservedSessions` 字段报告保留数量；传入 `--kill-sessions` 时在线或离线均终止所有存活 Sidecar 会话；
+  - 必要时验证运行记录后退回 SIGTERM 和超时 SIGKILL（带 `--kill-sessions` 时同步清理离线 Sidecar），无记录不随意发信号；
+  - systemd/launchd 实例默认要求使用服务管理命令，显式 `--force`（或 `--force --kill-sessions`）可覆盖；
   - 支持超时与 JSON 结果。
 - **US-M08 本机桥接与权限边界**：作为本机使用者，我希望 CLI 和 Windows 桥接无需维护网络 token，以便直接访问当前用户的服务。
   验收要点：
   - 本机客户端同样读取 `/api/capabilities` v1；未选择的隧道、Tailscale、P2P 不被当作已初始化服务，不探测其接口，托盘只提供实际可用的控制入口；
   - Unix 套接字验证同用户身份，`bridge` 在标准输入输出间传输；
   - 浏览器网络入口仍要求认证；
-  - 会话内进程不能用本机管理 API 读取 token、停止服务或控制隧道，也不能经套接字读取或修改 `/api/tunnel`、`/api/p2p` 及其子路径（403）；
+  - 会话内进程（含重启接管后的会话子进程及被 `ptyd` subreaper 收养的孤儿进程）不能用本机管理 API 读取 token、停止服务或控制隧道，也不能经套接字读取或修改 `/api/tunnel`、`/api/p2p` 及其子路径（403）；
+  - `ptyd` Unix 套接字（`0600`）校验内核 `PeerCred` 同 UID，拒绝自身/未知 PID、本会话进程树、被收养孤儿及 Linux 上携带 `WEBMUX_SESSION_ID` 的跨会话连接，并按现算进程身份执行单主控互斥；
   - 本机状态 `/local/v1/status` 汇总当前隧道、Tailscale 与 P2P 直连运行状态（开关、端口映射与活动直连对端数），不含敏感凭据；
   - 本机客户端忽略成功响应内容时，仍报告响应读取失败；非成功响应统一保留 HTTP 状态码与最多 64 KiB 错误体，供命令处理结构化错误；
   - 套接字不是不同账号间的共享授权机制。

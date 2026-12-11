@@ -3,12 +3,14 @@ package session
 import (
 	"context"
 	"fmt"
-	"github.com/rainchan/webmux/internal/procpeek"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rainchan/webmux/internal/procpeek"
 )
 
 func (m *Manager) Subscribe() *ListSubscriber {
@@ -133,12 +135,122 @@ func (m *Manager) updates() {
 		}
 	}
 }
+
+// ShutdownOptions controls whether Shutdown preserves Sidecar PTY sessions
+// (default when called by serve on SIGTERM/restart) or terminates them all.
+type ShutdownOptions struct {
+	KillSessions bool
+}
+
+// MarkDetaching marks every Sidecar session as detaching before HTTP/WS
+// contexts are cancelled, so WebSocket Session.Detach callbacks do not erase
+// the persisted controller recorded in ptyd.
+func (m *Manager) MarkDetaching() {
+	m.mu.Lock()
+	list := make([]*Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		list = append(list, s)
+	}
+	m.mu.Unlock()
+	for _, s := range list {
+		s.mu.Lock()
+		if s.run != nil && s.run.backend != nil {
+			s.run.detaching = true
+			if s.sideSyncTimer != nil {
+				s.sideSyncTimer.Stop()
+				s.sideSyncTimer = nil
+			}
+		}
+		s.mu.Unlock()
+	}
+}
+
+// PreservedSidecarCount returns the number of live (non-exited) sessions
+// currently hosted by external ptyd Sidecars.
+func (m *Manager) PreservedSidecarCount() int {
+	m.mu.Lock()
+	list := make([]*Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		list = append(list, s)
+	}
+	m.mu.Unlock()
+	count := 0
+	for _, s := range list {
+		s.mu.Lock()
+		if s.run != nil && s.run.backend != nil && s.info.ExitCode == nil {
+			count++
+		}
+		s.mu.Unlock()
+	}
+	return count
+}
+
 func (m *Manager) Shutdown(ctx context.Context) {
+	m.ShutdownWithOptions(ctx, ShutdownOptions{KillSessions: true})
+}
+
+// DetachSidecars sends final metadata and FrameDetach to every Sidecar session
+// while leaving non-sidecar sessions (such as hybrid shells) untouched so
+// feature services like chat can shut down cleanly before ShutdownWithOptions
+// closes them.
+func (m *Manager) DetachSidecars(ctx context.Context) {
+	m.mu.Lock()
+	list := make([]*Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		list = append(list, s)
+	}
+	m.mu.Unlock()
+	m.detachSidecarSessions(ctx, list)
+}
+
+func (m *Manager) detachSidecarSessions(ctx context.Context, list []*Session) {
+	detachCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	var detachedRuns []*run
+	for _, s := range list {
+		s.mu.Lock()
+		r := s.run
+		isSidecar := r != nil && r.backend != nil
+		if !isSidecar || r.detached {
+			s.mu.Unlock()
+			continue
+		}
+		r.detaching = true
+		r.detached = true
+		s.cancelControlGraceLocked()
+		if s.sideSyncTimer != nil {
+			s.sideSyncTimer.Stop()
+			s.sideSyncTimer = nil
+		}
+		backend := r.backend
+		finalPatch := s.finalSidePatchLocked()
+		s.mu.Unlock()
+		detachedRuns = append(detachedRuns, r)
+		wg.Add(1)
+		go func(b runBackend, patch any) {
+			defer wg.Done()
+			if patch != nil {
+				b.SyncMeta(patch)
+			}
+			_ = b.Detach(detachCtx)
+		}(backend, finalPatch)
+	}
+	wg.Wait()
+	for _, r := range detachedRuns {
+		select {
+		case <-r.done:
+		case <-detachCtx.Done():
+		}
+	}
+}
+
+func (m *Manager) ShutdownWithOptions(ctx context.Context, opts ShutdownOptions) {
 	m.mu.Lock()
 	m.stopped = true
 	m.mu.Unlock()
 	// Wait for an in-flight create to either register or clean up its process
-	// before taking the list Shutdown will close.
+	// before taking the list Shutdown will close or detach.
 	m.createMu.Lock()
 	m.mu.Lock()
 	list := make([]*Session, 0, len(m.sessions))
@@ -147,17 +259,63 @@ func (m *Manager) Shutdown(ctx context.Context) {
 	}
 	m.mu.Unlock()
 	m.createMu.Unlock()
-	// Shells are closed without their drivers: their records must survive
-	// for recovery after restart.
+
+	if !opts.KillSessions {
+		m.detachSidecarSessions(ctx, list)
+		for _, s := range list {
+			s.mu.Lock()
+			isSidecar := s.run != nil && s.run.backend != nil
+			s.mu.Unlock()
+			if isSidecar {
+				continue
+			}
+			// Non-sidecar sessions (e.g. hybrid shells, inproc) stop normally.
+			s.Close()
+		}
+		for _, s := range list {
+			s.mu.Lock()
+			isSidecar := s.run != nil && s.run.backend != nil
+			s.mu.Unlock()
+			if isSidecar {
+				continue
+			}
+			s.awaitProcesses(ctx)
+			if s.shell {
+				s.retire(true)
+			}
+		}
+		reapAdopted(procpeek.Processes())
+		m.stopOnce.Do(func() { close(m.done) })
+		<-m.updatesDone
+		return
+	}
+
+	// KillSessions=true: close and await all sessions in parallel so every
+	// Sidecar shares the 10-second shutdown budget.
 	for _, s := range list {
 		s.Close()
 	}
+	var wg sync.WaitGroup
 	for _, s := range list {
-		s.awaitProcesses(ctx)
-		if s.shell {
-			s.retire(true)
-		}
+		wg.Add(1)
+		go func(sess *Session) {
+			defer wg.Done()
+			sess.awaitProcesses(ctx)
+			sess.mu.Lock()
+			var backend runBackend
+			if sess.run != nil {
+				backend = sess.run.backend
+			}
+			sess.mu.Unlock()
+			if backend != nil {
+				_ = backend.Remove(ctx)
+			}
+			if sess.shell {
+				sess.retire(true)
+			}
+		}(s)
 	}
+	wg.Wait()
 	reapAdopted(procpeek.Processes())
 	m.stopOnce.Do(func() { close(m.done) })
 	<-m.updatesDone
@@ -175,6 +333,7 @@ func (m *Manager) Notify(id string) {
 	s.mu.Lock()
 	info := s.infoLocked()
 	s.broadcastLocked(Message{Info: &info})
+	s.scheduleSideSyncLocked(false)
 	s.mu.Unlock()
 	m.publishLocked(Event{Type: "updated", Session: &info})
 }
@@ -207,6 +366,7 @@ func (m *Manager) Rename(id, name string) (Info, error) {
 	}
 	info := s.infoLocked()
 	s.broadcastLocked(Message{Info: &info})
+	s.scheduleSideSyncLocked(false)
 	s.mu.Unlock()
 	m.publishLocked(Event{Type: "updated", Session: &info})
 	return info, nil
@@ -227,6 +387,7 @@ func (m *Manager) SetUnread(id string, unread bool) (Info, error) {
 	info := s.infoLocked()
 	if changed {
 		s.broadcastLocked(Message{Info: &info})
+		s.scheduleSideSyncLocked(false)
 	}
 	s.mu.Unlock()
 	if changed {
