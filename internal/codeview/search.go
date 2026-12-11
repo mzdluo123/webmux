@@ -217,8 +217,23 @@ func (b *binding) searchDirectory(ctx context.Context, p string, include bool, i
 		return false, nil
 	}
 	// Boundary path: reproduce exact name-sorted cutoff when hitting 100k visited or 200 matches.
+	subdirNames := make(map[string]struct{}, len(subdirs))
+	for _, d := range subdirs {
+		subdirNames[d.rel] = struct{}{}
+	}
 	allNonDirs := make([]searchMatchEntry, 0, nonDirCount)
 	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		name := entry.Name()
+		rel := name
+		if p != "" {
+			rel = p + "/" + name
+		}
+		if _, isSubdir := subdirNames[rel]; isSubdir {
+			continue
+		}
 		rel, kind, isIgnored, keep, err := b.classifySearchEntry(dir, p, entry, include, ignored)
 		if err != nil {
 			return false, err
@@ -226,7 +241,6 @@ func (b *binding) searchDirectory(ctx context.Context, p string, include bool, i
 		if !keep || kind == "directory" {
 			continue
 		}
-		name := entry.Name()
 		allNonDirs = append(allNonDirs, searchMatchEntry{
 			rel:         rel,
 			rawName:     name,
