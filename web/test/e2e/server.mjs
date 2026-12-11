@@ -70,12 +70,38 @@ export async function startE2EServer({
   const stateDir = join(root, "state");
   let backend;
   let closing;
+  let env;
   let backendOutput = "";
   const logs = () => `Go backend:\n${backendOutput}`;
+  const runStopKill = () =>
+    new Promise((resolve) => {
+      const killer = spawn(
+        binary,
+        ["stop", "--config", config, "--kill-sessions", "--timeout", "5s"],
+        { cwd: workDir, stdio: "ignore", env },
+      );
+      const timer = setTimeout(() => {
+        signalChild(killer, "SIGKILL");
+        resolve(false);
+      }, 8_000);
+      timer.unref();
+      killer.once("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code === 0);
+      });
+      killer.once("error", () => {
+        clearTimeout(timer);
+        resolve(false);
+      });
+    });
   const close = () =>
     (closing ??= (async () => {
       try {
+        const stoppedCleanly = await runStopKill();
         await stopChild(backend);
+        if (!stoppedCleanly) {
+          await runStopKill();
+        }
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -107,7 +133,7 @@ export async function startE2EServer({
       );
     }
     /** @type {Record<string, string>} */
-    const env = {
+    env = {
       PATH: noGit
         ? join(root, "no-git")
         : [agents, process.env.PATH ?? "/usr/bin:/bin"].join(delimiter),

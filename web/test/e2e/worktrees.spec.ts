@@ -309,7 +309,22 @@ test("external changes refresh and restart retains registry but not sessions", a
   ).session;
   expect(session.workspace.repositoryId).toBe(before[0].id);
   await server.restart();
-  expect(await (await request.get("/api/sessions")).json()).toEqual([]);
+  if (process.platform === "win32") {
+    expect(await (await request.get("/api/sessions")).json()).toEqual([]);
+  } else {
+    const surviving = await (await request.get("/api/sessions")).json();
+    expect(surviving).toHaveLength(1);
+    expect(surviving[0].id).toBe(session.id);
+    expect(surviving[0].workspace?.repositoryId).toBe(before[0].id);
+    expect((await request.delete(`/api/sessions/${session.id}`)).status()).toBe(
+      204,
+    );
+    await expect
+      .poll(async () =>
+        (await request.delete(`/api/sessions/${session.id}?remove=1`)).status(),
+      )
+      .toBe(404);
+  }
   const after = await (await request.get("/api/repositories")).json();
   expect(after[0].id).toBe(before[0].id);
   expect(
