@@ -148,6 +148,19 @@ func (a *App) clearCompanionRestartPending() {
 }
 
 func (a *App) applyPendingHostRestart(sup *tray.Supervisor, snap tray.Snapshot) {
+	if snap.State == tray.StateFailed && snap.Actions().Start {
+		a.mu.Lock()
+		compReady := a.compSnap.State == tray.CompanionRunning && a.compSnap.Synced
+		a.mu.Unlock()
+		if !compReady {
+			return
+		}
+		a.pendingHostRestart.Store(false)
+		a.log.Printf("starting Windows native server after synced WSL host freed the primary port")
+		a.clearCompanionRestartPending()
+		sup.Start()
+		return
+	}
 	if !snap.Actions().Restart {
 		return
 	}

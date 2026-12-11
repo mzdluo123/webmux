@@ -437,3 +437,216 @@ func TestTargetServiceClassifyChange(t *testing.T) {
 		t.Fatalf("windows->wsl should trigger BackendChanged+NeedsStop: %+v", chg)
 	}
 }
+
+func TestWSLCompanionPortCollisionWithActiveSessionsPreservesWSLAndRemovesHost(t *testing.T) {
+	shutdownCalled := false
+	setHostCalled := false
+	removedHost := false
+
+	sessions := 3
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case contract.PathStatus:
+			_ = json.NewEncoder(w).Encode(contract.StatusV1{
+				V:               contract.V,
+				State:           contract.StateRunning,
+				Launcher:        contract.LauncherWindowsTray,
+				Listen:          "[::]:7681",
+				Sessions:        &sessions,
+				TokenConfigured: true,
+				URLs:            contract.URLs{Local: "http://127.0.0.1:7681"},
+			})
+		case contract.PathShutdown:
+			shutdownCalled = true
+			w.WriteHeader(http.StatusAccepted)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	wslSvc := &WSLService{
+		Target:  Target{Distro: "Debian", Webmux: "~/.local/bin/webmux"},
+		LogFile: "~/.local/state/webmux/webmux.log",
+		Runner: &fakeStdinRunner{
+			runFn: func(_ context.Context, argv, _ []string, _ string) (Result, error) {
+				if slices.Contains(argv, "-h") {
+					return Result{Stderr: []byte("  -log-file string\n")}, nil
+				}
+				return Result{Stdout: []byte(`{"v":1,"version":"0.20.1-dev.27","contract":1}`)}, nil
+			},
+		},
+		Dial: func(Target) localclient.Dialer {
+			return &conditionalDialer{addr: srv.Listener.Addr().String(), ready: func() bool { return true }}
+		},
+	}
+
+	nativeExe := filepath.Join(t.TempDir(), "webmux.exe")
+	_ = os.WriteFile(nativeExe, []byte("exe"), 0o600)
+	nativeSvc := &NativeService{
+		Executable: nativeExe,
+		Runner: &fakeStdinRunner{
+			runFn: func(_ context.Context, argv, _ []string, _ string) (Result, error) {
+				if slices.Contains(argv, "set") {
+					setHostCalled = true
+				}
+				if slices.Contains(argv, "remove") {
+					removedHost = true
+					return Result{Stdout: []byte("changed\n")}, nil
+				}
+				return Result{Stdout: []byte("unchanged\n")}, nil
+			},
+		},
+		Dial: func() localclient.Dialer {
+			return localclient.UnixDialer{Path: filepath.Join(t.TempDir(), "missing.sock")}
+		},
+	}
+
+	comp := NewWSLCompanion(WSLCompanionOptions{
+		WSL:           wslSvc,
+		Primary:       nativeSvc,
+		Mode:          WSLHostAuto,
+		Distro:        "Debian",
+		AutoStart:     true,
+		PrimaryListen: func() string { return "" }, // defaults to 7681
+	})
+
+	snap := comp.Sync(context.Background(), false)
+	if snap.State != CompanionError {
+		t.Fatalf("state = %s, want error (snap=%+v)", snap.State, snap)
+	}
+	if !strings.Contains(snap.Reason, "7681") || !strings.Contains(snap.Reason, "3 个会话") {
+		t.Fatalf("unexpected collision reason: %q", snap.Reason)
+	}
+	if shutdownCalled {
+		t.Fatal("must not shut down WSL instance with active sessions")
+	}
+	if setHostCalled {
+		t.Fatal("must not write colliding port 7681 into primary [[hosts]]")
+	}
+	if !removedHost {
+		t.Fatal("expected colliding [[hosts]] entry to be removed")
+	}
+}
+
+func TestWSLCompanionMigratesIdleTrayManagedWSLOffPrimaryPort(t *testing.T) {
+	wslState := "running-7681"
+	var startArgv []string
+	var syncedHost HostEntry
+	configNotified := false
+	zero := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case contract.PathStatus:
+			switch wslState {
+			case "running-7681":
+				_ = json.NewEncoder(w).Encode(contract.StatusV1{
+					V:               contract.V,
+					State:           contract.StateRunning,
+					Launcher:        contract.LauncherWindowsTray,
+					Listen:          "127.0.0.1:7681",
+					Sessions:        &zero,
+					TokenConfigured: true,
+					URLs:            contract.URLs{Local: "http://127.0.0.1:7681"},
+				})
+			case "running-7682":
+				_ = json.NewEncoder(w).Encode(contract.StatusV1{
+					V:               contract.V,
+					State:           contract.StateRunning,
+					Launcher:        contract.LauncherWindowsTray,
+					Listen:          "127.0.0.1:7682",
+					Sessions:        &zero,
+					TokenConfigured: true,
+					URLs:            contract.URLs{Local: "http://127.0.0.1:7682"},
+				})
+			default:
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+		case contract.PathToken:
+			_ = json.NewEncoder(w).Encode(map[string]string{"token": "wsl-migrated-token"})
+		case contract.PathShutdown:
+			wslState = "stopped"
+			w.WriteHeader(http.StatusAccepted)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	wslSvc := &WSLService{
+		Target:  Target{Distro: "Debian", Webmux: "~/.local/bin/webmux"},
+		LogFile: "~/.local/state/webmux/webmux.log",
+		Runner: &fakeStdinRunner{
+			runFn: func(_ context.Context, argv, _ []string, _ string) (Result, error) {
+				if slices.Contains(argv, "-h") {
+					return Result{Stderr: []byte("  -log-file string\n")}, nil
+				}
+				if slices.Contains(argv, "version") {
+					return Result{Stdout: []byte(`{"v":1,"version":"0.21.1","contract":1}`)}, nil
+				}
+				if slices.Contains(argv, "status") && wslState == "stopped" {
+					return Result{Stdout: []byte(`{"v":1,"state":"stopped","listen":"127.0.0.1:7681"}`)}, nil
+				}
+				return Result{}, nil
+			},
+			startFn: func(argv, _ []string) (Process, error) {
+				startArgv = slices.Clone(argv)
+				wslState = "running-7682"
+				return &fakeProcess{pid: 77, done: make(chan struct{})}, nil
+			},
+		},
+		Dial: func(Target) localclient.Dialer {
+			return &conditionalDialer{addr: srv.Listener.Addr().String(), ready: func() bool { return wslState != "stopped" }}
+		},
+	}
+
+	nativeExe := filepath.Join(t.TempDir(), "webmux.exe")
+	_ = os.WriteFile(nativeExe, []byte("exe"), 0o600)
+	nativeSvc := &NativeService{
+		Executable: nativeExe,
+		Runner: &fakeStdinRunner{
+			runFn: func(_ context.Context, argv, _ []string, stdin string) (Result, error) {
+				if slices.Contains(argv, "set") {
+					syncedHost = HostEntry{Token: stdin}
+					for i := 0; i+1 < len(argv); i++ {
+						if argv[i] == "--url" {
+							syncedHost.URL = argv[i+1]
+						}
+					}
+					return Result{Stdout: []byte("changed\n")}, nil
+				}
+				return Result{Stdout: []byte("unchanged\n")}, nil
+			},
+		},
+		Dial: func() localclient.Dialer {
+			return localclient.UnixDialer{Path: filepath.Join(t.TempDir(), "missing.sock")}
+		},
+	}
+
+	comp := NewWSLCompanion(WSLCompanionOptions{
+		WSL:             wslSvc,
+		Primary:         nativeSvc,
+		Mode:            WSLHostAuto,
+		Distro:          "Debian",
+		AutoStart:       true,
+		PrimaryListen:   func() string { return "" },
+		PollInterval:    10 * time.Millisecond,
+		StartTimeout:    2 * time.Second,
+		OnConfigChanged: func() { configNotified = true },
+	})
+
+	snap := comp.Sync(context.Background(), false)
+	if snap.State != CompanionRunning || !snap.Synced || snap.LocalURL != "http://127.0.0.1:7682" {
+		t.Fatalf("unexpected migrated snapshot: %+v", snap)
+	}
+	if !slices.Contains(startArgv, "127.0.0.1:7682") {
+		t.Fatalf("expected --listen 127.0.0.1:7682 in WSL restart argv: %q", startArgv)
+	}
+	if syncedHost.URL != "http://127.0.0.1:7682" || syncedHost.Token != "wsl-migrated-token" {
+		t.Fatalf("unexpected synced host: %+v", syncedHost)
+	}
+	if !configNotified {
+		t.Fatal("expected OnConfigChanged callback after migration")
+	}
+}

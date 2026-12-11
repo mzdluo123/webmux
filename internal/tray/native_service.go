@@ -144,6 +144,9 @@ func (s *NativeService) Shutdown(ctx context.Context, force, killSessions bool) 
 		Force:        force,
 		KillSessions: killSessions,
 	})
+	if err == nil {
+		s.clients.reset()
+	}
 	return err
 }
 

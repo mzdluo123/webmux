@@ -280,6 +280,9 @@ func (s *WSLService) Shutdown(ctx context.Context, force, killSessions bool) err
 		Force:        force,
 		KillSessions: killSessions,
 	})
+	if err == nil {
+		s.clients.reset()
+	}
 	return err
 }
 

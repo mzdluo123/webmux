@@ -56,6 +56,10 @@ func (s *Supervisor) start(ctx context.Context, ls *loopState) {
 		}
 		ev.status = status
 		switch {
+		case status.State == contract.StateRunning && !status.Record && status.Health.Status != contract.HealthOK:
+			ev.mode = ""
+			ev.err, ev.fatal = errors.New(portConflictMessage(status, describeStatusError(nil, status))), true
+			return
 		case status.State == contract.StateRunning:
 			ev.running = true
 			return
@@ -94,6 +98,9 @@ func (s *Supervisor) onStart(ctx context.Context, ls *loopState, ev startEvent) 
 		return
 	}
 	if ev.running {
+		if ev.status.Health.Status != contract.HealthOK && ls.readyBy.IsZero() {
+			ls.readyBy = s.clock.Now().Add(ReadyTimeout)
+		}
 		s.onStatus(ctx, ls, statusEvent{gen: ls.gen, status: ev.status})
 		return
 	}
@@ -104,6 +111,9 @@ func (s *Supervisor) onStart(ctx context.Context, ls *loopState, ev startEvent) 
 			return
 		}
 		if ev.fatal {
+			if ev.mode == "" {
+				ls.Mode = ""
+			}
 			s.fail(ls, ev.err.Error())
 			return
 		}

@@ -912,9 +912,40 @@ func TestActionsMatchMenuRules(t *testing.T) {
 		{Snapshot{State: StateExternal, HasStatus: true, Status: running}, Actions{Access: true}},
 		{Snapshot{State: StateFailed, Reason: "找不到 webmux ~/x", Blocker: BlockerMissing}, Actions{}},
 		{Snapshot{State: StateFailed, Reason: "多次启动失败"}, Actions{Start: true}},
+		{Snapshot{State: StateFailed, HasStatus: true, Status: contract.StatusV1{State: contract.StateRunning, Health: contract.Health{Status: contract.HealthUnauthorized}}}, Actions{Start: true}},
 	} {
 		if got := tc.snap.Actions(); got != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.snap.State, got, tc.want)
 		}
 	}
+}
+
+func TestUnmanagedUnauthorizedPortConflictFailsFastAndAllowsRetry(t *testing.T) {
+	service := &fakeService{
+		running: true,
+		record:  false,
+		health:  contract.HealthUnauthorized,
+		ready:   true,
+	}
+	h := newHarness(t, service, DefaultSettings())
+	snap := h.state(StateFailed)
+	if !strings.Contains(snap.Reason, "127.0.0.1:7681") || !strings.Contains(snap.Reason, "Token 不匹配") {
+		t.Fatalf("unexpected failure reason: %q", snap.Reason)
+	}
+	if !snap.Actions().Start {
+		t.Fatalf("expected Start action to be enabled for retry: %+v", snap.Actions())
+	}
+	if service.count("startTray") != 0 {
+		t.Fatalf("must not launch while port is occupied: %v", service.calls)
+	}
+
+	// Once the colliding instance frees the port, Start recovers immediately.
+	service.mu.Lock()
+	service.running = false
+	service.health = contract.HealthOK
+	service.mu.Unlock()
+	h.sup.Start()
+	h.wait("startTray called", func(Snapshot) bool { return service.count("startTray") == 1 })
+	h.clock.Advance(StartingInterval)
+	h.state(StateRunning)
 }

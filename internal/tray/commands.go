@@ -90,7 +90,7 @@ func (s *Supervisor) command(ctx context.Context, ls *loopState, c command) bool
 	case cmdStart:
 		switch ls.State {
 		case StateStopped, StateFailed, StateRestarting:
-			if ls.State != StateFailed || !ls.HasStatus || ls.Status.State != contract.StateRunning {
+			if ls.State != StateFailed || ls.Actions().Start {
 				ls.failures = nil
 				s.start(ctx, ls)
 			}

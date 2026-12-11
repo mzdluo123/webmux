@@ -60,6 +60,9 @@ func (s *Supervisor) onStatus(ctx context.Context, ls *loopState, ev statusEvent
 		case StateStopped:
 			if ls.HasStatus && status.State == contract.StateUnresponsive {
 				s.fail(ls, "WebMux 无响应："+reason)
+			} else if running && !status.Record {
+				ls.Mode = ""
+				s.fail(ls, portConflictMessage(status, reason))
 			}
 		}
 		return
@@ -208,6 +211,17 @@ func (s *Supervisor) hint(ls *loopState) string {
 // cannot reach the local link.
 func UnreachableHint(local string) string {
 	return "WebMux 已在 WSL 中运行，但 Windows 无法访问 " + strings.TrimPrefix(local, "http://") + "，请检查 WSL localhostForwarding / networkingMode"
+}
+
+func portConflictMessage(status contract.StatusV1, reason string) string {
+	addr := status.Listen
+	if addr == "" {
+		addr = strings.TrimPrefix(status.URLs.Local, "http://")
+	}
+	if addr == "" {
+		return fmt.Sprintf("已有其他 WebMux 实例运行（%s），请切换运行后端或修改监听端口", reason)
+	}
+	return fmt.Sprintf("端口 %s 已有其他 WebMux 实例运行（%s），请切换运行后端或修改监听端口", addr, reason)
 }
 
 func describeStatusError(err error, status contract.StatusV1) string {
