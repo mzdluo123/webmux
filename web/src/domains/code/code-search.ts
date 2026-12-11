@@ -21,9 +21,45 @@ export const MATCH_LIMIT = 5000;
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
 
+function codePointAt(text: string, index: number): string {
+  const cp = text.codePointAt(index);
+  return cp === undefined ? "" : String.fromCodePoint(cp);
+}
+
+function codePointBefore(text: string, index: number): string {
+  if (index <= 0 || index > text.length) return "";
+  const prev = text.charCodeAt(index - 1);
+  if (prev >= 0xdc00 && prev <= 0xdfff && index >= 2) {
+    const lead = text.charCodeAt(index - 2);
+    if (lead >= 0xd800 && lead <= 0xdbff) {
+      return text.slice(index - 2, index);
+    }
+  }
+  return text[index - 1]!;
+}
+
 function isWordAt(text: string, index: number): boolean {
   if (index < 0 || index >= text.length) return false;
-  return WORD_CHAR.test(text[index]!);
+  return WORD_CHAR.test(codePointAt(text, index));
+}
+
+function isWordBefore(text: string, index: number): boolean {
+  if (index <= 0 || index > text.length) return false;
+  return WORD_CHAR.test(codePointBefore(text, index));
+}
+
+// Matches CodeMirror SearchQuery's whole-word rule: each edge of the match
+// that is itself a word character must not touch an adjacent word character.
+function matchesWholeWord(text: string, from: number, to: number): boolean {
+  if (from === to) return true;
+  return (
+    (!isWordBefore(text, from) || !isWordAt(text, from)) &&
+    (!isWordAt(text, to) || !isWordBefore(text, to))
+  );
+}
+
+function nextCodePointStep(text: string, index: number): number {
+  return index < text.length && (text.codePointAt(index) ?? 0) > 0xffff ? 2 : 1;
 }
 
 function escapeRegExp(value: string): string {
@@ -31,18 +67,7 @@ function escapeRegExp(value: string): string {
 }
 
 function compileSearchRegExp(spec: SearchSpec): RegExp | undefined {
-  let source = spec.regexp ? spec.search : escapeRegExp(spec.search);
-  if (spec.regexp) {
-    // Validate the raw pattern before wrapping with word boundaries.
-    try {
-      new RegExp(source);
-    } catch {
-      return undefined;
-    }
-  }
-  if (spec.wholeWord) {
-    source = `\\b(?:${source})\\b`;
-  }
+  const source = spec.regexp ? spec.search : escapeRegExp(spec.search);
   const flags = spec.caseSensitive ? "gmu" : "gmiu";
   try {
     return new RegExp(source, flags);
@@ -81,13 +106,12 @@ export function findMatchLines(
       while (result.length < MATCH_LIMIT) {
         const idx = hay.indexOf(needle, from);
         if (idx === -1) break;
-        if (
-          !spec.wholeWord ||
-          (!isWordAt(hay, idx - 1) && !isWordAt(hay, idx + step))
-        ) {
+        if (!spec.wholeWord || matchesWholeWord(hay, idx, idx + step)) {
           result.push(i + 1);
+          from = idx + step;
+        } else {
+          from = idx + nextCodePointStep(hay, idx);
         }
-        from = idx + step;
       }
     }
     return result;
@@ -102,6 +126,12 @@ export function findMatchLines(
     const match = re.exec(text);
     if (!match) break;
     const at = match.index;
+    const end = at + match[0].length;
+    if (spec.wholeWord && !matchesWholeWord(text, at, end)) {
+      re.lastIndex = at + (re.unicode ? nextCodePointStep(text, at) : 1);
+      if (re.lastIndex > text.length) break;
+      continue;
+    }
     while (scanPos < at) {
       const nl = text.indexOf("\n", scanPos);
       if (nl === -1 || nl >= at) break;
@@ -111,7 +141,7 @@ export function findMatchLines(
     scanPos = at;
     result.push(lineNum);
     if (match[0].length === 0) {
-      re.lastIndex = at + 1;
+      re.lastIndex = at + (re.unicode ? nextCodePointStep(text, at) : 1);
       if (re.lastIndex > text.length) break;
     }
   }

@@ -76,6 +76,41 @@ describe("findMatchLines", () => {
         wholeWord: false,
       }),
     ).toEqual([1]);
+    // Astral Unicode surrogate pairs with zero-width regex must not loop.
+    expect(
+      findMatchLines(["😀\n", "𠮷\n"], {
+        search: "^",
+        caseSensitive: false,
+        regexp: true,
+        wholeWord: false,
+      }),
+    ).toEqual([1, 2, 3]);
+    // Whole-word matching matches CodeMirror rules for punctuation edges,
+    // Unicode words in regex mode, and overlapping rejected prefixes.
+    expect(
+      findMatchLines(["foo() bar\n", "foo(bar)\n"], {
+        search: "foo\\(\\)",
+        caseSensitive: false,
+        regexp: true,
+        wholeWord: true,
+      }),
+    ).toEqual([1]);
+    expect(
+      findMatchLines(["中文 测试\n", "cafécat\n"], {
+        search: "中文",
+        caseSensitive: false,
+        regexp: true,
+        wholeWord: true,
+      }),
+    ).toEqual([1]);
+    expect(
+      findMatchLines(["ba a a\n"], {
+        search: "a a",
+        caseSensitive: false,
+        regexp: false,
+        wholeWord: true,
+      }),
+    ).toEqual([1]);
   });
 });
 
