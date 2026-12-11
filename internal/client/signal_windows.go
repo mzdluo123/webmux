@@ -43,7 +43,7 @@ func killProcess(pid int, identity runtime.Identity) error {
 		return fmt.Errorf("%w: PID %d was reused", runtime.ErrNoProcess, pid)
 	}
 	if identity.Exe != "" {
-		exe, err := queryImageName(h)
+		exe, err := runtime.QueryProcessImageName(h)
 		if err != nil {
 			return err
 		}
@@ -52,21 +52,4 @@ func killProcess(pid int, identity runtime.Identity) error {
 		}
 	}
 	return windows.TerminateProcess(h, 1)
-}
-
-func queryImageName(h windows.Handle) (string, error) {
-	for n := uint32(windows.MAX_PATH); ; n *= 2 {
-		if n > windows.MAX_LONG_PATH {
-			n = windows.MAX_LONG_PATH
-		}
-		buf := make([]uint16, n)
-		size := n
-		err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size)
-		if err == nil {
-			return windows.UTF16ToString(buf[:size]), nil
-		}
-		if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) || n >= windows.MAX_LONG_PATH {
-			return "", err
-		}
-	}
 }
