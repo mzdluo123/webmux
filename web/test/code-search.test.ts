@@ -34,6 +34,49 @@ describe("findMatchLines", () => {
     expect(matches).toHaveLength(MATCH_LIMIT);
     expect(matches.at(-1)).toBe(MATCH_LIMIT);
   });
+
+  it("supports case sensitivity, whole words, regex, zero-width regex, and multiline literals", () => {
+    expect(
+      findMatchLines(lines, {
+        search: "ALPHA",
+        caseSensitive: true,
+        regexp: false,
+        wholeWord: false,
+      }),
+    ).toEqual([4]);
+    expect(
+      findMatchLines(["cat\n", "catalog\n", "my_cat\n", "cat!\n"], {
+        search: "cat",
+        caseSensitive: false,
+        regexp: false,
+        wholeWord: true,
+      }),
+    ).toEqual([1, 4]);
+    expect(
+      findMatchLines(["foo1\n", "bar\n", "foo22\n"], {
+        search: "foo\\d+",
+        caseSensitive: false,
+        regexp: true,
+        wholeWord: true,
+      }),
+    ).toEqual([1, 3]);
+    expect(
+      findMatchLines(["a\n", "b\n"], {
+        search: "^",
+        caseSensitive: false,
+        regexp: true,
+        wholeWord: false,
+      }),
+    ).toEqual([1, 2, 3]);
+    expect(
+      findMatchLines(["one\n", "two\n", "three\n"], {
+        search: "one\ntwo",
+        caseSensitive: false,
+        regexp: false,
+        wholeWord: false,
+      }),
+    ).toEqual([1]);
+  });
 });
 
 describe("match cursor", () => {

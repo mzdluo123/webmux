@@ -138,8 +138,6 @@ export default defineConfig({
       "@xterm/addon-webgl",
       "@xterm/addon-search",
       "paneforge",
-      "@codemirror/state",
-      "@codemirror/search",
       "@codemirror/language",
       "@codemirror/language-data",
       "@codemirror/lang-javascript",

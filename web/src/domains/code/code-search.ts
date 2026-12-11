@@ -1,5 +1,3 @@
-import { SearchQuery } from "@codemirror/search";
-import { Text } from "@codemirror/state";
 import { m } from "$lib/paraglide/messages.js";
 
 export type SearchSpec = {
@@ -21,6 +19,42 @@ export function emptySearchSpec(): SearchSpec {
 /** Matching stops here; the status then reads `n / 5000+`. */
 export const MATCH_LIMIT = 5000;
 
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+function isWordAt(text: string, index: number): boolean {
+  if (index < 0 || index >= text.length) return false;
+  return WORD_CHAR.test(text[index]!);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function compileSearchRegExp(spec: SearchSpec): RegExp | undefined {
+  let source = spec.regexp ? spec.search : escapeRegExp(spec.search);
+  if (spec.regexp) {
+    // Validate the raw pattern before wrapping with word boundaries.
+    try {
+      new RegExp(source);
+    } catch {
+      return undefined;
+    }
+  }
+  if (spec.wholeWord) {
+    source = `\\b(?:${source})\\b`;
+  }
+  const flags = spec.caseSensitive ? "gmu" : "gmiu";
+  try {
+    return new RegExp(source, flags);
+  } catch {
+    try {
+      return new RegExp(source, spec.caseSensitive ? "gm" : "gmi");
+    } catch {
+      return undefined;
+    }
+  }
+}
+
 /**
  * The 1-based line of every match of `spec` in `lines` (each keeping its own
  * line terminator, as in FileDiffMetadata), in document order and capped at
@@ -31,17 +65,55 @@ export function findMatchLines(
   spec: SearchSpec,
 ): number[] {
   if (!spec.search) return [];
-  const query = new SearchQuery(spec);
-  if (!query.valid) return [];
-  const doc = Text.of(lines.join("").split("\n"));
-  const cursor = query.getCursor(doc);
   const result: number[] = [];
-  for (
-    let match = cursor.next();
-    !match.done && result.length < MATCH_LIMIT;
-    match = cursor.next()
+
+  if (
+    !spec.regexp &&
+    !spec.search.includes("\n") &&
+    !spec.search.includes("\r")
   ) {
-    result.push(doc.lineAt(match.value.from).number);
+    const needle = spec.caseSensitive ? spec.search : spec.search.toLowerCase();
+    const step = needle.length;
+    for (let i = 0; i < lines.length && result.length < MATCH_LIMIT; i++) {
+      const rawLine = lines[i]!;
+      const hay = spec.caseSensitive ? rawLine : rawLine.toLowerCase();
+      let from = 0;
+      while (result.length < MATCH_LIMIT) {
+        const idx = hay.indexOf(needle, from);
+        if (idx === -1) break;
+        if (
+          !spec.wholeWord ||
+          (!isWordAt(hay, idx - 1) && !isWordAt(hay, idx + step))
+        ) {
+          result.push(i + 1);
+        }
+        from = idx + step;
+      }
+    }
+    return result;
+  }
+
+  const re = compileSearchRegExp(spec);
+  if (!re) return [];
+  const text = lines.join("");
+  let lineNum = 1;
+  let scanPos = 0;
+  while (result.length < MATCH_LIMIT) {
+    const match = re.exec(text);
+    if (!match) break;
+    const at = match.index;
+    while (scanPos < at) {
+      const nl = text.indexOf("\n", scanPos);
+      if (nl === -1 || nl >= at) break;
+      lineNum++;
+      scanPos = nl + 1;
+    }
+    scanPos = at;
+    result.push(lineNum);
+    if (match[0].length === 0) {
+      re.lastIndex = at + 1;
+      if (re.lastIndex > text.length) break;
+    }
   }
   return result;
 }
