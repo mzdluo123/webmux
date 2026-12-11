@@ -210,7 +210,7 @@ func TestInvocationsAreArgv(t *testing.T) {
 	if got := target.Systemctl("restart").Argv; !slices.Equal(got, []string{"wsl.exe", "-d", "Ubuntu", "--exec", "systemctl", "--user", "restart", "webmux.service"}) {
 		t.Fatalf("systemctl argv %q", got)
 	}
-	for _, inv := range []Invocation{serve, bridge, target.Status(), target.ForceStop(), target.ConfigInit(), target.ConfigListen("0.0.0.0:7681"), target.Probe(), target.Version(), target.Arch(), target.Wslpath(`C:\a b;$(id)`), target.Install("/mnt/c/a b")} {
+	for _, inv := range []Invocation{serve, bridge, target.Status(), target.ForceStop(false), target.ForceStop(true), target.ConfigInit(), target.ConfigListen("0.0.0.0:7681"), target.Probe(), target.Version(), target.Arch(), target.Wslpath(`C:\a b;$(id)`), target.Install("/mnt/c/a b")} {
 		for _, arg := range inv.Argv {
 			if arg == "sh" || arg == "bash" || arg == "-c" {
 				t.Fatalf("shell in argv %q", inv.Argv)

@@ -78,9 +78,14 @@ func (t Target) Command(args ...string) Invocation {
 	return Invocation{Argv: argv}
 }
 
-func (t Target) Bridge() Invocation     { return t.Command("bridge") }
-func (t Target) Status() Invocation     { return t.Command("status", "--json") }
-func (t Target) ForceStop() Invocation  { return t.Command("stop", "--json", "--timeout", "5s") }
+func (t Target) Bridge() Invocation { return t.Command("bridge") }
+func (t Target) Status() Invocation { return t.Command("status", "--json") }
+func (t Target) ForceStop(killSessions bool) Invocation {
+	if killSessions {
+		return t.Command("stop", "--json", "--kill-sessions", "--timeout", "5s")
+	}
+	return t.Command("stop", "--json", "--timeout", "5s")
+}
 func (t Target) ConfigInit() Invocation { return t.Command("config", "init") }
 func (t Target) ConfigListen(listen string) Invocation {
 	return t.Command("config", "listen", "--listen", listen)

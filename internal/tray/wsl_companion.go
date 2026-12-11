@@ -127,7 +127,7 @@ func (c *WSLCompanion) Configure(o WSLCompanionOptions) {
 	if oldWSL != nil {
 		if wasStarted {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = oldWSL.Shutdown(ctx, false)
+			_ = oldWSL.Shutdown(ctx, false, true)
 			cancel()
 		}
 		oldWSL.Close()
@@ -420,7 +420,7 @@ func (c *WSLCompanion) Stop(ctx context.Context, force bool) error {
 	if o.WSL == nil || (!force && !started) {
 		return nil
 	}
-	err := o.WSL.Shutdown(ctx, false)
+	err := o.WSL.Shutdown(ctx, false, true)
 	c.mu.Lock()
 	c.startedHere = false
 	c.mu.Unlock()

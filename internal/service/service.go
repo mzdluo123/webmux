@@ -304,14 +304,51 @@ func (m *Manager) launchdLoaded(ctx context.Context) (bool, error) {
 	return false, fmt.Errorf("query launchd service in %s (requires a logged-in GUI session): %w", m.domain, err)
 }
 
+func exitCodeOf(err error) (int, bool) {
+	var status interface{ ExitCode() int }
+	if errors.As(err, &status) {
+		return status.ExitCode(), true
+	}
+	return 0, false
+}
+
 func (m *Manager) stopLaunchd(ctx context.Context) error {
 	loaded, err := m.launchdLoaded(ctx)
 	if err != nil || !loaded {
 		return err
 	}
-	// bootout uses SIGTERM and ExitTimeOut, preserving the server's graceful
-	// PTY cleanup. kickstart -k would kill the process before restarting.
-	return m.command(ctx, "launchctl", "bootout", m.target())
+	// bootout uses SIGTERM and ExitTimeOut, letting WebMux detach Sidecar
+	// sessions gracefully instead of sending SIGKILL via kickstart -k.
+	if err := m.command(ctx, "launchctl", "bootout", m.target()); err != nil {
+		// launchctl bootout returns 36 (EINPROGRESS) while the service is
+		// still exiting asynchronously, or 3/113 if it already unloaded.
+		code, ok := exitCodeOf(err)
+		if !ok || (code != 36 && code != 3 && code != 113) {
+			return err
+		}
+	}
+	return m.waitLaunchdUnloaded(ctx)
+}
+
+func (m *Manager) waitLaunchdUnloaded(ctx context.Context) error {
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		loaded, err := m.launchdLoaded(ctx)
+		if err != nil {
+			return err
+		}
+		if !loaded {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timed out waiting for %s to unload after bootout", m.target())
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func (m *Manager) startLaunchd(ctx context.Context) error {
@@ -325,5 +362,26 @@ func (m *Manager) startLaunchd(ctx context.Context) error {
 	if loaded {
 		return m.command(ctx, "launchctl", "kickstart", m.target())
 	}
-	return m.command(ctx, "launchctl", "bootstrap", m.domain, m.definitionPath())
+	// macOS launchd occasionally returns transient EIO (5) or EALREADY (37)
+	// immediately after bootout; retry briefly before failing.
+	var lastErr error
+	for attempt := range 6 {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(250 * time.Millisecond):
+			}
+		}
+		err := m.command(ctx, "launchctl", "bootstrap", m.domain, m.definitionPath())
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		code, ok := exitCodeOf(err)
+		if !ok || (code != 5 && code != 37) {
+			return err
+		}
+	}
+	return lastErr
 }

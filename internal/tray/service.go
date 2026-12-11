@@ -41,8 +41,8 @@ type Service interface {
 	// until the subscription ends.
 	Watch(ctx context.Context, sessions func(SessionCounts)) error
 	StartTray(ctx context.Context) (Process, error)
-	Shutdown(ctx context.Context, force bool) error
-	ForceStop(ctx context.Context) (contract.StopV1, error)
+	Shutdown(ctx context.Context, force, killSessions bool) error
+	ForceStop(ctx context.Context, killSessions bool) (contract.StopV1, error)
 	Systemctl(ctx context.Context, action string) error
 	UnitFailed(ctx context.Context) bool
 	Keepalive(on bool) error
@@ -273,16 +273,27 @@ func (s *WSLService) StartTrayWithListen(listen string) (Process, error) {
 	return s.Runner.Start(inv.Argv, inv.Env)
 }
 
-func (s *WSLService) Shutdown(ctx context.Context, force bool) error {
+func (s *WSLService) Shutdown(ctx context.Context, force, killSessions bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return s.local().Shutdown(ctx, force)
+	_, err := s.local().ShutdownWithOptions(ctx, contract.ShutdownRequest{
+		Force:        force,
+		KillSessions: killSessions,
+	})
+	return err
 }
 
-func (s *WSLService) ForceStop(ctx context.Context) (contract.StopV1, error) {
-	res, err := s.run(ctx, s.Target.ForceStop(), 30*time.Second)
+func (s *WSLService) ForceStop(ctx context.Context, killSessions bool) (contract.StopV1, error) {
+	res, err := s.run(ctx, s.Target.ForceStop(killSessions), 30*time.Second)
 	if err != nil {
 		return contract.StopV1{}, err
+	}
+	if killSessions && res.Code == contract.ExitUsage {
+		// Older webmux binaries inside WSL do not recognize --kill-sessions.
+		res, err = s.run(ctx, s.Target.ForceStop(false), 30*time.Second)
+		if err != nil {
+			return contract.StopV1{}, err
+		}
 	}
 	var stop contract.StopV1
 	if err := json.Unmarshal(res.Stdout, &stop); err != nil {

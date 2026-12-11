@@ -137,16 +137,30 @@ func (s *NativeService) StartTray(context.Context) (Process, error) {
 	return s.Runner.Start(s.argv(args...), []string{"WEBMUX_LAUNCHER=windows-tray"})
 }
 
-func (s *NativeService) Shutdown(ctx context.Context, force bool) error {
+func (s *NativeService) Shutdown(ctx context.Context, force, killSessions bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return s.local().Shutdown(ctx, force)
+	_, err := s.local().ShutdownWithOptions(ctx, contract.ShutdownRequest{
+		Force:        force,
+		KillSessions: killSessions,
+	})
+	return err
 }
 
-func (s *NativeService) ForceStop(ctx context.Context) (contract.StopV1, error) {
-	res, err := s.run(ctx, s.argv("stop", "--json", "--timeout", "5s"), 30*time.Second)
+func (s *NativeService) ForceStop(ctx context.Context, killSessions bool) (contract.StopV1, error) {
+	args := []string{"stop", "--json", "--timeout", "5s"}
+	if killSessions {
+		args = append(args, "--kill-sessions")
+	}
+	res, err := s.run(ctx, s.argv(args...), 30*time.Second)
 	if err != nil {
 		return contract.StopV1{}, err
+	}
+	if killSessions && res.Code == contract.ExitUsage {
+		res, err = s.run(ctx, s.argv("stop", "--json", "--timeout", "5s"), 30*time.Second)
+		if err != nil {
+			return contract.StopV1{}, err
+		}
 	}
 	var stop contract.StopV1
 	if err := json.Unmarshal(res.Stdout, &stop); err != nil {

@@ -59,7 +59,7 @@ ExecStart=:%s serve --config %s
 WorkingDirectory=%s
 Restart=on-failure
 RestartSec=2
-KillMode=mixed
+KillMode=process
 TimeoutStopSec=15
 UMask=0077
 `, unitQuote(m.executable), unitQuote(path), strings.ReplaceAll(m.home, "%", "%%"))
@@ -107,6 +107,7 @@ const launchdTemplate = `<?xml version="1.0" encoding="UTF-8"?>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>2</integer>
   <key>ExitTimeOut</key><integer>15</integer>
+  <key>AbandonProcessGroup</key><true/>
   <key>Umask</key><integer>63</integer>
   <key>StandardOutPath</key><string>{{xml .Log}}</string>
   <key>StandardErrorPath</key><string>{{xml .Log}}</string>

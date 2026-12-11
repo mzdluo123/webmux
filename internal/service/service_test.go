@@ -314,7 +314,7 @@ func TestRenderedDefinitionsEscapePathsAndKeepCleanup(t *testing.T) {
 			t.Fatal(err)
 		}
 		if platform == "linux" {
-			if !bytes.Contains(body, []byte("ExecStart=:"+unitQuote(f.m.executable)+" serve --config "+unitQuote(path))) || !bytes.Contains(body, []byte("KillMode=mixed\nTimeoutStopSec=15")) {
+			if !bytes.Contains(body, []byte("ExecStart=:"+unitQuote(f.m.executable)+" serve --config "+unitQuote(path))) || !bytes.Contains(body, []byte("KillMode=process\nTimeoutStopSec=15")) {
 				t.Fatalf("unsafe unit definition: %s", body)
 			}
 			continue
@@ -396,5 +396,126 @@ func TestDryRunReportsOutputFailure(t *testing.T) {
 	}
 	if len(f.calls) != 0 {
 		t.Fatal("dry-run called service manager")
+	}
+}
+
+func TestSidecarIsolationTemplatesAndLaunchdBootoutWait(t *testing.T) {
+	linuxFix := newFixture(t, "linux")
+	linuxBody, err := linuxFix.m.render(filepath.Join(linuxFix.m.home, "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(linuxBody, []byte("KillMode=process\n")) {
+		t.Fatalf("expected KillMode=process in systemd unit:\n%s", linuxBody)
+	}
+
+	darwinFix := newFixture(t, "darwin")
+	darwinBody, err := darwinFix.m.render(filepath.Join(darwinFix.m.home, "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(darwinBody, []byte("<key>AbandonProcessGroup</key><true/>")) {
+		t.Fatalf("expected AbandonProcessGroup in launchd plist:\n%s", darwinBody)
+	}
+
+	// Simulate launchd taking two print polls after bootout before returning 113.
+	path := filepath.Join(darwinFix.m.home, "config.toml")
+	if err := darwinFix.m.Install(context.Background(), path, true, false, false); err != nil {
+		t.Fatal(err)
+	}
+	darwinFix.calls = nil
+	pendingUnloads := 0
+	baseRun := darwinFix.m.run
+	darwinFix.m.run = func(ctx context.Context, name string, args []string, out, stderr io.Writer) error {
+		if name == "launchctl" && len(args) > 0 {
+			switch args[0] {
+			case "bootout":
+				pendingUnloads = 2
+				darwinFix.calls = append(darwinFix.calls, append([]string{name}, args...))
+				return nil
+			case "print":
+				if pendingUnloads > 0 {
+					pendingUnloads--
+					darwinFix.calls = append(darwinFix.calls, append([]string{name}, args...))
+					if pendingUnloads == 0 {
+						darwinFix.loaded = false
+					}
+					return nil
+				}
+			}
+		}
+		return baseRun(ctx, name, args, out, stderr)
+	}
+	if err := darwinFix.m.Control(context.Background(), "restart", false); err != nil {
+		t.Fatalf("darwin restart: %v", err)
+	}
+	if !darwinFix.loaded {
+		t.Fatal("expected LaunchAgent bootstrapped after bootout unload wait")
+	}
+	bootoutIdx, bootstrapIdx := -1, -1
+	printBetween := 0
+	for i, c := range darwinFix.calls {
+		if len(c) >= 2 && c[0] == "launchctl" {
+			switch c[1] {
+			case "bootout":
+				bootoutIdx = i
+			case "bootstrap":
+				bootstrapIdx = i
+			case "print":
+				if bootoutIdx >= 0 && bootstrapIdx < 0 {
+					printBetween++
+				}
+			}
+		}
+	}
+	if bootoutIdx < 0 || bootstrapIdx <= bootoutIdx || printBetween < 3 {
+		t.Fatalf("expected print polling between bootout and bootstrap, got calls=%q", darwinFix.calls)
+	}
+}
+
+type fakeExitErr int
+
+func (e fakeExitErr) Error() string { return "exit status" }
+func (e fakeExitErr) ExitCode() int { return int(e) }
+
+func TestStopLaunchdToleratesExit36AndBootstrapRetriesExit5(t *testing.T) {
+	darwinFix := newFixture(t, "darwin")
+	path := filepath.Join(darwinFix.m.home, "config.toml")
+	if err := darwinFix.m.Install(context.Background(), path, true, false, false); err != nil {
+		t.Fatal(err)
+	}
+	darwinFix.calls = nil
+	pendingUnloads := 0
+	bootstrapAttempts := 0
+	baseRun := darwinFix.m.run
+	darwinFix.m.run = func(ctx context.Context, name string, args []string, out, stderr io.Writer) error {
+		if name == "launchctl" && len(args) > 0 {
+			switch args[0] {
+			case "bootout":
+				pendingUnloads = 2
+				darwinFix.calls = append(darwinFix.calls, append([]string{name}, args...))
+				return fakeExitErr(36)
+			case "print":
+				if pendingUnloads > 0 {
+					pendingUnloads--
+					if pendingUnloads == 0 {
+						darwinFix.loaded = false
+					}
+					return nil
+				}
+			case "bootstrap":
+				bootstrapAttempts++
+				if bootstrapAttempts == 1 {
+					return fakeExitErr(5)
+				}
+			}
+		}
+		return baseRun(ctx, name, args, out, stderr)
+	}
+	if err := darwinFix.m.Control(context.Background(), "restart", false); err != nil {
+		t.Fatalf("darwin restart with exit 36 + transient bootstrap 5 failed: %v", err)
+	}
+	if bootstrapAttempts != 2 || !darwinFix.loaded {
+		t.Fatalf("bootstrapAttempts=%d loaded=%v, want 2 and true", bootstrapAttempts, darwinFix.loaded)
 	}
 }
