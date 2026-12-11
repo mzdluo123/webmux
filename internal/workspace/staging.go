@@ -389,7 +389,7 @@ func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation
 	for _, item := range pending {
 		item.hints.transformAttrs = transformAttrs
 		if item.area == StageAreaUnstaged {
-			if wtRoot == nil {
+			if wtRoot == nil && ctx.Err() == nil {
 				if r, oErr := openWorktreeRoot(loc.Path); oErr == nil {
 					wtRoot = r
 				}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -64,22 +63,8 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 	if len(data) == 0 {
 		return files, nil
 	}
-	var wtRoot *os.Root
-	defer func() {
-		if wtRoot != nil {
-			_ = wtRoot.Close()
-		}
-	}()
-	scanFile := func(relPath, indexMode string) (worktreeFileScan, error) {
-		if wtRoot == nil {
-			r, oErr := openWorktreeRoot(loc.Path)
-			if oErr != nil {
-				return worktreeFileScan{}, oErr
-			}
-			wtRoot = r
-		}
-		return s.scanWorktreeFileWithRoot(ctx, wtRoot, loc.Path, relPath, indexMode)
-	}
+	scanner := worktreeFileScanner{svc: s, rootPath: loc.Path}
+	defer scanner.close()
 	records := bytes.Split(bytes.TrimSuffix(data, []byte{0}), []byte{0})
 	for i := 0; i < len(records); i++ {
 		rec := string(records[i])
@@ -96,7 +81,7 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 			if relPath == "" {
 				continue
 			}
-			wtScan, _ := scanFile(relPath, "conflict")
+			wtScan, _ := scanner.scan(ctx, relPath, "conflict")
 			files = append(files, ReviewFileState{
 				Scope:          ReviewScopeUncommitted,
 				Area:           ReviewAreaUnstaged,
@@ -143,7 +128,7 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 				})
 			}
 			if len(xy) == 2 && xy[1] != '.' {
-				wtScan, wtErr := scanFile(relPath, indexMode)
+				wtScan, wtErr := scanner.scan(ctx, relPath, indexMode)
 				if wtErr != nil {
 					return nil, wtErr
 				}
@@ -163,7 +148,7 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 			if relPath == "" {
 				continue
 			}
-			wtScan, wtErr := scanFile(relPath, "")
+			wtScan, wtErr := scanner.scan(ctx, relPath, "")
 			if wtErr != nil {
 				return nil, wtErr
 			}
@@ -255,22 +240,8 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 		return nil, "", "", err
 	}
 
-	var wtRoot *os.Root
-	defer func() {
-		if wtRoot != nil {
-			_ = wtRoot.Close()
-		}
-	}()
-	scanFile := func(relPath, indexMode string) (worktreeFileScan, error) {
-		if wtRoot == nil {
-			r, oErr := openWorktreeRoot(loc.Path)
-			if oErr != nil {
-				return worktreeFileScan{}, oErr
-			}
-			wtRoot = r
-		}
-		return s.scanWorktreeFileWithRoot(ctx, wtRoot, loc.Path, relPath, indexMode)
-	}
+	scanner := worktreeFileScanner{svc: s, rootPath: loc.Path}
+	defer scanner.close()
 
 	dropIndices := make(map[int]bool)
 	recreatedScans := make(map[string]worktreeFileScan)
@@ -281,7 +252,7 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 		}
 		if idx, wasDeleted := deletedIdxByPath[untrackedPath]; wasDeleted {
 			prev := raw[idx]
-			wtScan, wtErr := scanFile(untrackedPath, prev.oldMode)
+			wtScan, wtErr := scanner.scan(ctx, untrackedPath, prev.oldMode)
 			if wtErr != nil {
 				return wtErr
 			}
@@ -353,7 +324,7 @@ func (s *Service) collectTaskReviewFiles(ctx context.Context, repositoryID, work
 		wtScan, cached := recreatedScans[item.newPath]
 		if !cached {
 			var wtErr error
-			wtScan, wtErr = scanFile(item.newPath, indexMode)
+			wtScan, wtErr = scanner.scan(ctx, item.newPath, indexMode)
 			if wtErr != nil {
 				return nil, "", "", wtErr
 			}

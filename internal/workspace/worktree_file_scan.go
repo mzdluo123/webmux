@@ -51,6 +51,35 @@ func openWorktreeRoot(rootPath string) (*os.Root, error) {
 	return root, nil
 }
 
+// worktreeFileScanner lazily opens and reuses a single *os.Root handle across
+// a batch of worktree file scans while preserving ctx.Err() precedence.
+type worktreeFileScanner struct {
+	svc      *Service
+	rootPath string
+	root     *os.Root
+}
+
+func (w *worktreeFileScanner) close() {
+	if w.root != nil {
+		_ = w.root.Close()
+		w.root = nil
+	}
+}
+
+func (w *worktreeFileScanner) scan(ctx context.Context, relPath, indexMode string) (worktreeFileScan, error) {
+	if err := ctx.Err(); err != nil {
+		return worktreeFileScan{}, wrapFileReadError(relPath, err)
+	}
+	if w.root == nil {
+		r, err := openWorktreeRoot(w.rootPath)
+		if err != nil {
+			return worktreeFileScan{}, err
+		}
+		w.root = r
+	}
+	return w.svc.scanWorktreeFileWithRoot(ctx, w.root, w.rootPath, relPath, indexMode)
+}
+
 func (s *Service) scanWorktreeFile(ctx context.Context, rootPath, relPath, indexMode string) (worktreeFileScan, error) {
 	if err := ctx.Err(); err != nil {
 		return worktreeFileScan{}, wrapFileReadError(relPath, err)
