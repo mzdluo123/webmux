@@ -45,7 +45,7 @@ func (s *Server) pushOrigin(r *http.Request) (string, string) {
 	if origin == "" {
 		// Same-origin GETs omit Origin. Tunnel and reverse-proxy traffic
 		// reaches this server over plain HTTP, but the browser saw https.
-		host := authorityHostname(r.Host)
+		host := transport.AuthorityHostname(r.Host)
 		switch {
 		case r.TLS != nil || host != "" && (host == named || s.Public != nil && s.Public.HostAllowed(r.Host)):
 			origin = "https://" + r.Host
@@ -63,8 +63,8 @@ func (s *Server) pushOrigin(r *http.Request) (string, string) {
 	if err != nil || u.Host == "" || u.User != nil || u.Path != "" || strings.ContainsAny(origin, "?#") {
 		return "", pushUnsupportedOrigin
 	}
-	host := authorityHostname(u.Host)
-	authority, ok := normalizeAuthority(u.Host)
+	host := transport.AuthorityHostname(u.Host)
+	authority, ok := transport.NormalizeAuthority(u.Host)
 	// Quick Tunnel addresses rotate on every start, so subscriptions anchored
 	// there die. Check this before the generic HTTPS branch; a running Named
 	// Tunnel also publishes a cloudflare origin and stays eligible.
@@ -102,21 +102,21 @@ func anchorAuthority(authority string) string {
 // forward a port-stripped Host on a same-origin GET, so matching by hostname
 // keeps the configured port for the notification anchor.
 func allowedHTTPSAuthority(origins []string, host string) (string, bool) {
-	want := authorityHostname(host)
+	want := transport.AuthorityHostname(host)
 	if want == "" {
 		return "", false
 	}
-	exact, _ := normalizeAuthority(host)
+	exact, _ := transport.NormalizeAuthority(host)
 	fallback := ""
 	for _, allowed := range origins {
 		u, err := url.Parse(allowed)
 		if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.Path != "" || strings.ContainsAny(allowed, "?#") {
 			continue
 		}
-		if authorityHostname(u.Host) != want {
+		if transport.AuthorityHostname(u.Host) != want {
 			continue
 		}
-		authority, ok := normalizeAuthority(u.Host)
+		authority, ok := transport.NormalizeAuthority(u.Host)
 		if !ok {
 			continue
 		}

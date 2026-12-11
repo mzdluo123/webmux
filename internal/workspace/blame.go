@@ -118,7 +118,8 @@ func (s *Service) Blame(ctx context.Context, q BlameQuery) (BlameResult, error) 
 		return base, nil
 	}
 
-	switch s.classifyBlobKind(ctx, cwd, blobOID) {
+	blobKind, blobEmpty := s.classifyBlobKindAndEmpty(ctx, cwd, blobOID)
+	switch blobKind {
 	case ConflictKindTooLarge:
 		base.Kind = "too_large"
 		base.DegradeReason = "文件体积或行数超出在线 Blame 浏览上限（2 MiB / 20000 行）"
@@ -128,9 +129,7 @@ func (s *Service) Blame(ctx context.Context, q BlameQuery) (BlameResult, error) 
 		base.DegradeReason = "二进制或非 UTF-8 文件不支持逐行文本 Blame"
 		return base, nil
 	}
-
-	sizeRaw, sErr := ReadGit(ctx, cwd, 128, "cat-file", "-s", blobOID)
-	if sErr == nil && strings.TrimSpace(string(sizeRaw)) == "0" {
+	if blobEmpty {
 		base.Kind = "text"
 		return base, nil
 	}

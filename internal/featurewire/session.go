@@ -37,12 +37,14 @@ func (p Projection) Session(info session.Info) contract.SessionInfo {
 	return out
 }
 
+var hybridViews = []contract.SessionView{contract.ViewTerminal, contract.ViewChat}
+
 // ProjectChat layers a chat-owned immutable snapshot onto the core DTO.
 func ProjectChat(out *contract.SessionInfo, h *hybrid.Metadata) {
 	if h.State != "" {
 		out.State = contract.SessionState(h.State)
 	}
-	out.Views = []contract.SessionView{contract.ViewTerminal, contract.ViewChat}
+	out.Views = hybridViews
 	out.View = View(h.Side)
 	if h.To != "" {
 		out.Transition = &contract.SessionTransition{To: View(h.To), Phase: contract.TransitionPhase(h.Phase)}

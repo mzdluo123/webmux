@@ -54,9 +54,17 @@ func (s *Server) ListArchived(ctx context.Context, states []contract.SessionStat
 	if err != nil {
 		return out, err
 	}
+	configMissingCache := make(map[string]bool)
 	for _, rec := range records {
 		if slices.Contains(states, contract.SessionState(rec.State)) {
-			out = append(out, featurewire.ArchivedSession(rec, s.archivedRecord(ctx, rec)))
+			missing, seen := configMissingCache[rec.ConfigID]
+			if !seen {
+				missing = s.configMissing(rec.ConfigID)
+				configMissingCache[rec.ConfigID] = missing
+			}
+			archived := featurewire.Archived{ConfigMissing: missing}
+			archived.AgentTitle, archived.AgentIcon = s.Hybrid.AgentLabel(rec.Agent)
+			out = append(out, featurewire.ArchivedSession(rec, archived))
 		}
 	}
 	return out, nil
@@ -77,8 +85,12 @@ func (s *Server) Info(ctx context.Context, id string) (contract.SessionInfo, err
 }
 func (s *Server) sessionInfo(ctx context.Context, id string) (contract.SessionInfo, error) {
 	item, err := s.Manager.Get(id)
-	if err == nil && s.sessionSnapshot(item.Info()).State == contract.SessionStateActive {
-		return s.sessionSnapshot(item.Info()), nil
+	var snap contract.SessionInfo
+	if err == nil {
+		snap = s.sessionSnapshot(item.Info())
+		if snap.State == contract.SessionStateActive {
+			return snap, nil
+		}
 	}
 	if s.Hybrid != nil {
 		rec, recErr := s.Hybrid.Record(id)
@@ -90,7 +102,7 @@ func (s *Server) sessionInfo(ctx context.Context, id string) (contract.SessionIn
 		}
 	}
 	if err == nil {
-		return s.sessionSnapshot(item.Info()), nil
+		return snap, nil
 	}
 	return contract.SessionInfo{}, err
 }
@@ -100,7 +112,8 @@ func (s *Server) sessionKind(id string) (bool, error) {
 		if s.Hybrid == nil || !s.Hybrid.HasChatView(id) {
 			return false, nil
 		}
-		if item.Info().Status == session.StatusExited || s.sessionSnapshot(item.Info()).State != contract.SessionStateActive {
+		info := item.Info()
+		if info.Status == session.StatusExited || s.sessionSnapshot(info).State != contract.SessionStateActive {
 			return true, hybrid.ErrNotActive
 		}
 		return true, nil

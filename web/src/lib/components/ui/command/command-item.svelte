@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Command as CommandPrimitive } from "bits-ui";
-  import { IconCheck } from "@tabler/icons-svelte";
+  import IconCheck from "~icons/tabler/check";
   import { cn } from "$lib/utils.js";
 
   let {

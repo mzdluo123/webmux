@@ -36,12 +36,19 @@ func releaseLeader(pid int) {
 // A zombie has no usable environ. Reap adopted children regardless of terminal
 // SID or environment marker, but never take a managed leader's Wait result.
 func reapAdopted(table procpeek.Table) {
+	self := os.Getpid()
+	var zombies []int
+	for pid, state := range table {
+		if state.PPID == self && state.State == 'Z' {
+			zombies = append(zombies, pid)
+		}
+	}
+	if len(zombies) == 0 {
+		return
+	}
 	leaderMu.Lock()
 	defer leaderMu.Unlock()
-	for pid, state := range table {
-		if state.PPID != os.Getpid() || state.State != 'Z' {
-			continue
-		}
+	for _, pid := range zombies {
 		if _, managed := managedLeaders[pid]; managed {
 			continue
 		}

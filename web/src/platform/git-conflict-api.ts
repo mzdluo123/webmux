@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { worktreeGitBase } from "./git-api";
 import {
   EmptyRequestSchema,
   GitAbortOperationPreviewSchema,
@@ -25,20 +26,13 @@ import {
   type GitSaveConflictRequest,
 } from "../contracts/schemas";
 
-function worktreeConflictBase(
-  repositoryId: string,
-  worktreeId: string,
-): string {
-  return `/repositories/${encodeURIComponent(repositoryId)}/worktrees/${encodeURIComponent(worktreeId)}/git`;
-}
-
 export function gitOperationState(
   repositoryId: string,
   worktreeId: string,
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/operation-state`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/operation-state`,
     GitInProgressOperationSchema,
     "GET",
     undefined,
@@ -53,7 +47,7 @@ export function gitConflictDetail(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/conflict?path=${encodeURIComponent(path)}`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/conflict?path=${encodeURIComponent(path)}`,
     GitConflictFileDetailSchema,
     "GET",
     undefined,
@@ -68,7 +62,7 @@ export function gitSaveConflict(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/conflict/save`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/conflict/save`,
     GitSaveConflictResponseSchema,
     "POST",
     request,
@@ -84,7 +78,7 @@ export function gitResolveConflict(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/conflict/resolve`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/conflict/resolve`,
     GitResolveConflictResponseSchema,
     "POST",
     request,
@@ -100,7 +94,7 @@ export function gitMergePreview(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/merge-preview`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/merge-preview`,
     GitDivergencePreviewSchema,
     "POST",
     request,
@@ -116,7 +110,7 @@ export function gitRebasePreview(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/rebase-preview`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/rebase-preview`,
     GitDivergencePreviewSchema,
     "POST",
     request,
@@ -132,7 +126,7 @@ export function gitCherryPickPreview(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/cherry-pick-preview`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/cherry-pick-preview`,
     GitDivergencePreviewSchema,
     "POST",
     request,
@@ -148,7 +142,7 @@ export function gitRevertPreview(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/revert-preview`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/revert-preview`,
     GitDivergencePreviewSchema,
     "POST",
     request,
@@ -172,7 +166,7 @@ export function gitExecuteDivergence(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/${divergenceExecutePath[kind]}`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/${divergenceExecutePath[kind]}`,
     GitDivergenceResultSchema,
     "POST",
     request,
@@ -188,7 +182,7 @@ export function gitContinueOperation(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/operation-continue`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/operation-continue`,
     GitDivergenceResultSchema,
     "POST",
     request,
@@ -203,7 +197,7 @@ export function gitAbortOperationPreview(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/operation-abort-preview`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/operation-abort-preview`,
     GitAbortOperationPreviewSchema,
     "POST",
     {},
@@ -219,7 +213,7 @@ export function gitAbortOperation(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeConflictBase(repositoryId, worktreeId)}/operation-abort`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/operation-abort`,
     GitDivergenceResultSchema,
     "POST",
     request,

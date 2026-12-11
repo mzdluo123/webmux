@@ -6,13 +6,11 @@
   import { StripNotice } from "$lib/components/ui/strip-notice";
   import IconEye from "~icons/tabler/eye";
   import IconEyeCheck from "~icons/tabler/eye-check";
+  import IconArrowRight from "~icons/tabler/arrow-right";
+  import IconPlus from "~icons/tabler/plus";
+  import IconSettings from "~icons/tabler/settings";
+  import IconTerminal2 from "~icons/tabler/terminal-2";
   import Brand from "../src/components/shell/Brand.svelte";
-  import {
-    IconArrowRight,
-    IconPlus,
-    IconSettings,
-    IconTerminal2,
-  } from "@tabler/icons-svelte";
   import { Button } from "$lib/components/ui/button";
   import { Badge } from "$lib/components/ui/badge";
   import { Input } from "$lib/components/ui/input";

@@ -128,14 +128,26 @@ function recomputeTiers(
   runningIds?: ReadonlySet<string>,
 ): SessionCacheEntry[] {
   let warmCount = 0;
-  return entries.map((entry) => {
+  let changed = false;
+  const next: SessionCacheEntry[] = [];
+  for (const entry of entries) {
     if (entry.id === activeId) {
-      return {
-        ...entry,
-        tier: "active",
-        deactivatedAt: 0,
-        refreshDueAt: 0,
-      };
+      if (
+        entry.tier === "active" &&
+        entry.deactivatedAt === 0 &&
+        entry.refreshDueAt === 0
+      ) {
+        next.push(entry);
+      } else {
+        changed = true;
+        next.push({
+          ...entry,
+          tier: "active",
+          deactivatedAt: 0,
+          refreshDueAt: 0,
+        });
+      }
+      continue;
     }
     const backgroundAge =
       entry.deactivatedAt > 0 ? Math.max(0, now - entry.deactivatedAt) : 0;
@@ -145,10 +157,22 @@ function recomputeTiers(
       (backgroundAge < config.warmTtlMs || isRunning);
     if (canBeWarm) {
       warmCount += 1;
-      return { ...entry, tier: "warm", refreshDueAt: 0 };
+      if (entry.tier === "warm" && entry.refreshDueAt === 0) {
+        next.push(entry);
+      } else {
+        changed = true;
+        next.push({ ...entry, tier: "warm", refreshDueAt: 0 });
+      }
+      continue;
     }
-    return { ...entry, tier: "cool" };
-  });
+    if (entry.tier === "cool") {
+      next.push(entry);
+    } else {
+      changed = true;
+      next.push({ ...entry, tier: "cool" });
+    }
+  }
+  return changed ? next : entries;
 }
 
 export type SessionActivateOutcome =
@@ -283,9 +307,18 @@ export function sweepSessionCache(
     if (removed) evicted.push(removed.id);
   }
 
-  kept = recomputeTiers(kept, state.activeId, config, now, runningIds);
+  const recomputed = recomputeTiers(
+    evicted.length === 0 ? state.entries : kept,
+    state.activeId,
+    config,
+    now,
+    runningIds,
+  );
+  if (evicted.length === 0 && recomputed === state.entries) {
+    return { state, evicted };
+  }
   return {
-    state: { activeId: state.activeId, entries: kept },
+    state: { activeId: state.activeId, entries: recomputed },
     evicted,
   };
 }

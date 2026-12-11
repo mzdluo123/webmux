@@ -172,6 +172,7 @@ func (l *chatLog) append(now time.Time, events ...Event) {
 	for l.bytes > l.capacity && len(l.events) > 1 {
 		l.bytes -= l.sizes[0]
 		l.events[0] = Event{}
+		l.spans[0] = span{}
 		l.events, l.sizes, l.spans = l.events[1:], l.sizes[1:], l.spans[1:]
 		l.degraded = max(l.degraded-1, 0)
 		l.truncated = true

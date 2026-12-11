@@ -1,4 +1,3 @@
-import { inflateSync } from "fflate";
 import {
   SubmissionIdSchema,
   SubmissionStatusSchema,
@@ -6,13 +5,8 @@ import {
 import { randomHex } from "./ids";
 import { SOCKET_OPEN, type TransportSocket } from "./transport";
 
-export function decodeTerminalFrame(
-  data: string | ArrayBuffer,
-): Uint8Array | undefined {
-  if (typeof data === "string") return undefined;
-  const frame = new Uint8Array(data);
-  return frame[0] === 7 ? inflateSync(frame.subarray(1)) : frame;
-}
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
 
 function sendFenceQuery(
   socket: TransportSocket,
@@ -20,7 +14,7 @@ function sendFenceQuery(
   limit: number,
 ): string | null {
   const id = prefix + randomHex(16);
-  const payload = new TextEncoder().encode(JSON.stringify({ ids: [id] }));
+  const payload = utf8Encoder.encode(JSON.stringify({ ids: [id] }));
   const frame = new Uint8Array(payload.length + 1);
   frame[0] = 4;
   frame.set(payload, 1);
@@ -71,7 +65,7 @@ export class InputHandoffFence {
       if (newline <= 0) return;
       try {
         const raw: unknown = JSON.parse(
-          new TextDecoder().decode(payload.subarray(0, newline)),
+          utf8Decoder.decode(payload.subarray(0, newline)),
         );
         if (typeof raw === "object" && raw !== null && "id" in raw) {
           const parsed = SubmissionIdSchema.safeParse(raw.id);
@@ -90,7 +84,7 @@ export class InputHandoffFence {
     }
     if (kind === 4 && this.inputSerial > this.confirmedSerial) {
       try {
-        const raw: unknown = JSON.parse(new TextDecoder().decode(payload));
+        const raw: unknown = JSON.parse(utf8Decoder.decode(payload));
         if (
           typeof raw === "object" &&
           raw !== null &&
@@ -177,13 +171,22 @@ export class InputHandoffFence {
   }
 
   receive(data: string | ArrayBuffer): "handoff" | "confirm" | "none" {
+    if (
+      !this.pending &&
+      this.queries.size === 0 &&
+      this.submissions.size === 0
+    ) {
+      return "none";
+    }
+    if (typeof data === "string") return "none";
     let id: string;
     let state: string;
     try {
-      const frame = decodeTerminalFrame(data);
-      if (!frame || frame[0] !== 5) return "none";
+      const frame = new Uint8Array(data);
+      // FrameDeflate (7) only wraps replay snapshots (1), never submission statuses (5).
+      if (frame[0] !== 5) return "none";
       const result = SubmissionStatusSchema.safeParse(
-        JSON.parse(new TextDecoder().decode(frame.subarray(1))),
+        JSON.parse(utf8Decoder.decode(frame.subarray(1))),
       );
       if (!result.success) return "none";
       id = result.data.id;

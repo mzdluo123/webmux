@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { withGitQuery, worktreeGitBase } from "./git-api";
 import {
   GitDiffSchema,
   GitPutTaskBaselineRequestSchema,
@@ -19,30 +20,13 @@ export interface GitTaskDiffParams {
   changeId?: string;
 }
 
-function worktreeTaskBase(repositoryId: string, worktreeId: string): string {
-  return `/repositories/${encodeURIComponent(repositoryId)}/worktrees/${encodeURIComponent(worktreeId)}/git`;
-}
-
-function withTaskQuery(
-  path: string,
-  entries: Record<string, string | undefined>,
-): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(entries)) {
-    if (!value) continue;
-    query.set(key, value);
-  }
-  const encoded = query.toString();
-  return encoded ? `${path}?${encoded}` : path;
-}
-
 export function gitTaskBaseline(
   repositoryId: string,
   worktreeId: string,
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeTaskBase(repositoryId, worktreeId)}/task-baseline`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/task-baseline`,
     GitTaskBaselineResponseSchema,
     "GET",
     undefined,
@@ -57,7 +41,7 @@ export function gitPutTaskBaseline(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeTaskBase(repositoryId, worktreeId)}/task-baseline`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/task-baseline`,
     GitTaskBaselineResponseSchema,
     "PUT",
     request,
@@ -72,7 +56,7 @@ export function gitDeleteTaskBaseline(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeTaskBase(repositoryId, worktreeId)}/task-baseline`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/task-baseline`,
     NoContentSchema,
     "DELETE",
     undefined,
@@ -87,14 +71,11 @@ export function gitTaskChanges(
   signal?: AbortSignal,
 ) {
   return api(
-    withTaskQuery(
-      `${worktreeTaskBase(repositoryId, worktreeId)}/task-changes`,
-      {
-        q: params.q,
-        nodeId: params.nodeId,
-        cursor: params.cursor,
-      },
-    ),
+    withGitQuery(`${worktreeGitBase(repositoryId, worktreeId)}/task-changes`, {
+      q: params.q,
+      nodeId: params.nodeId,
+      cursor: params.cursor,
+    }),
     GitTaskChangesSchema,
     "GET",
     undefined,
@@ -109,7 +90,7 @@ export function gitTaskDiff(
   signal?: AbortSignal,
 ) {
   return api(
-    withTaskQuery(`${worktreeTaskBase(repositoryId, worktreeId)}/task-diff`, {
+    withGitQuery(`${worktreeGitBase(repositoryId, worktreeId)}/task-diff`, {
       path: params.path,
       changeId: params.changeId,
     }),

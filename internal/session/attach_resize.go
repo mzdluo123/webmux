@@ -38,6 +38,7 @@ func (s *Session) AttachClient(o AttachOptions) (*Subscriber, error) {
 	}
 	s.run.attached = true
 	s.subs[sub] = struct{}{}
+	s.subCount.Store(int32(len(s.subs)))
 	s.replayLocked(sub, o.Resume, nil)
 	return sub, nil
 }
@@ -137,6 +138,7 @@ func (s *Session) Detach(sub *Subscriber) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.subs, sub)
+	s.subCount.Store(int32(len(s.subs)))
 	// The newest remaining connection of the same client inherits control.
 	var heir *Subscriber
 	for other := range s.subs {

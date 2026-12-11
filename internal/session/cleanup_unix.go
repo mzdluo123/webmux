@@ -31,11 +31,12 @@ func CleanupOrphan(pid int, id string) bool {
 	table := procpeek.Processes()
 	reapAdopted(table)
 	targets := make(map[int]uint64)
+	checked := make(map[int]uint64)
 	var marker []byte
 	if id != "" {
 		marker = []byte("WEBMUX_SESSION_ID=" + id)
 	}
-	collectTargets(targets, table, pid, marker, self)
+	collectTargets(targets, checked, table, pid, marker, self)
 	if len(targets) == 0 {
 		return true
 	}
@@ -55,7 +56,7 @@ func CleanupOrphan(pid int, id string) bool {
 				delete(targets, child)
 			}
 		}
-		collectTargets(targets, table, pid, marker, self)
+		collectTargets(targets, checked, table, pid, marker, self)
 		if len(targets) == 0 {
 			return true
 		}
@@ -76,7 +77,7 @@ func CleanupOrphan(pid int, id string) bool {
 	}
 }
 
-func collectTargets(targets map[int]uint64, table procpeek.Table, pid int, marker []byte, self int) {
+func collectTargets(targets, checked map[int]uint64, table procpeek.Table, pid int, marker []byte, self int) {
 	for child, state := range table {
 		if child <= 0 || child == self {
 			continue
@@ -86,26 +87,46 @@ func collectTargets(targets map[int]uint64, table procpeek.Table, pid int, marke
 		}
 		owned := pid > 0 && state.SID == pid
 		if !owned && marker != nil && state.State != 'Z' {
-			owned = procpeek.SessionMarked(child, marker)
+			prevStart, seen := checked[child]
+			if checked == nil || !seen || prevStart != state.Start {
+				owned = procpeek.SessionMarked(child, marker)
+				if !owned && checked != nil {
+					checked[child] = state.Start
+				}
+			}
 		}
 		if owned {
 			targets[child] = state.Start
 		}
 	}
-	for changed := true; changed; {
-		changed = false
-		for child, state := range table {
-			if child <= 0 || child == self {
-				continue
-			}
+	if len(targets) == 0 {
+		return
+	}
+	children := make(map[int][]int, len(table)/4)
+	for child, state := range table {
+		if child <= 0 || child == self {
+			continue
+		}
+		if _, known := targets[child]; !known {
+			children[state.PPID] = append(children[state.PPID], child)
+		}
+	}
+	queue := make([]int, 0, len(targets))
+	for t := range targets {
+		queue = append(queue, t)
+	}
+	for i := 0; i < len(queue); i++ {
+		parentPID := queue[i]
+		parent, exists := table[parentPID]
+		if !exists || parent.Start != targets[parentPID] {
+			continue
+		}
+		for _, child := range children[parentPID] {
 			if _, known := targets[child]; known {
 				continue
 			}
-			parent, exists := table[state.PPID]
-			if parentStart, owned := targets[state.PPID]; owned && exists && parent.Start == parentStart {
-				targets[child] = state.Start
-				changed = true
-			}
+			targets[child] = table[child].Start
+			queue = append(queue, child)
 		}
 	}
 }
@@ -139,7 +160,7 @@ func forceSession(pid int, id string) {
 	if id != "" {
 		marker = []byte("WEBMUX_SESSION_ID=" + id)
 	}
-	collectTargets(targets, table, pid, marker, self)
+	collectTargets(targets, nil, table, pid, marker, self)
 	signalTargets(targets, table, syscall.SIGKILL)
 	if hasSessionMember(table, pid, self) {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)

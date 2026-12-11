@@ -1,4 +1,5 @@
 import { api, APIError } from "./api";
+import { worktreeGitBase } from "./git-api";
 import {
   GitCommitDraftSchema,
   GitConflictSchema,
@@ -11,17 +12,13 @@ import {
   type GitReviewScopeParam,
 } from "../contracts/schemas";
 
-function worktreeCollabBase(repositoryId: string, worktreeId: string): string {
-  return `/repositories/${encodeURIComponent(repositoryId)}/worktrees/${encodeURIComponent(worktreeId)}/git`;
-}
-
 export function gitCommitDraft(
   repositoryId: string,
   worktreeId: string,
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeCollabBase(repositoryId, worktreeId)}/commit-draft`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/commit-draft`,
     GitCommitDraftSchema,
     "GET",
     undefined,
@@ -41,7 +38,7 @@ export async function gitPutCommitDraft(
 ): Promise<GitPutCommitDraftOutcome> {
   try {
     const draft = await api(
-      `${worktreeCollabBase(repositoryId, worktreeId)}/commit-draft`,
+      `${worktreeGitBase(repositoryId, worktreeId)}/commit-draft`,
       GitCommitDraftSchema,
       "PUT",
       request,
@@ -75,7 +72,7 @@ export function gitReviews(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeCollabBase(repositoryId, worktreeId)}/reviews?scope=${encodeURIComponent(scope)}`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/reviews?scope=${encodeURIComponent(scope)}`,
     GitReviewsResponseSchema,
     "GET",
     undefined,
@@ -90,7 +87,7 @@ export function gitPutReviews(
   signal?: AbortSignal,
 ) {
   return api(
-    `${worktreeCollabBase(repositoryId, worktreeId)}/reviews`,
+    `${worktreeGitBase(repositoryId, worktreeId)}/reviews`,
     GitReviewsResponseSchema,
     "PUT",
     request,

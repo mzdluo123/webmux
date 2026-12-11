@@ -47,9 +47,21 @@ const MAX_STORED_TARGETS = 24;
 // Session-lifetime cache keyed by `${hostKey}::${repoId}::${worktreeId || "__repo__"}`
 // so scroll positions and drafts round-trip with zero latency even in private mode.
 const memoryCache = new Map<string, GitTargetMemory>();
+// Host-scoped cache of the parsed storage blob so writes skip repeated JSON/Zod parsing
+// while still picking up external storage mutations (detected via raw string equality).
+const storedMapCache = new Map<
+  string,
+  { raw: string; map: Record<string, GitTargetMemory> }
+>();
+
+// Active debounced memory writers registered so cache clears cancel pending timers.
+const pendingMemoryCancels = new Set<() => void>();
 
 export function clearGitWorkbenchMemoryCache(): void {
+  for (const cancel of pendingMemoryCancels) cancel();
+  pendingMemoryCancels.clear();
   memoryCache.clear();
+  storedMapCache.clear();
 }
 
 export interface GitPaneScrollCallbacks {
@@ -107,13 +119,29 @@ function defaultGitTargetMemory(): GitTargetMemory {
   };
 }
 
+function currentHostKey(): string {
+  return activeHostId() ?? "__default__";
+}
+
 function readStoredMemoryMap(): Record<string, GitTargetMemory> {
+  const host = currentHostKey();
   const raw = stored(MEMORY_STORAGE_KEY, "");
-  if (!raw) return {};
+  const cached = storedMapCache.get(host);
+  if (cached && cached.raw === raw) return cached.map;
+  if (!raw) {
+    const empty: Record<string, GitTargetMemory> = {};
+    storedMapCache.set(host, { raw, map: empty });
+    return empty;
+  }
   try {
-    return GitTargetMemoryMapSchema.safeParse(JSON.parse(raw)).data ?? {};
+    const parsed =
+      GitTargetMemoryMapSchema.safeParse(JSON.parse(raw)).data ?? {};
+    storedMapCache.set(host, { raw, map: parsed });
+    return parsed;
   } catch {
-    return {};
+    const empty: Record<string, GitTargetMemory> = {};
+    storedMapCache.set(host, { raw, map: empty });
+    return empty;
   }
 }
 
@@ -181,7 +209,7 @@ export function writeGitTargetMemory(
 
   memoryCache.set(cacheKey(repositoryId, worktreeId), next);
 
-  const map = readStoredMemoryMap();
+  const map = { ...readStoredMemoryMap() };
   const tKey = gitTargetKey(repositoryId, worktreeId);
   map[tKey] = next;
 
@@ -189,8 +217,73 @@ export function writeGitTargetMemory(
     (a, b) => b[1].updatedAt - a[1].updatedAt,
   );
   const trimmed = Object.fromEntries(entries.slice(0, MAX_STORED_TARGETS));
-  store(MEMORY_STORAGE_KEY, JSON.stringify(trimmed));
+  const serialized = JSON.stringify(trimmed);
+  store(MEMORY_STORAGE_KEY, serialized);
+  storedMapCache.set(currentHostKey(), { raw: serialized, map: trimmed });
   return next;
+}
+
+export function createDebouncedMemoryWriter(delayMs = 250) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending:
+    | {
+        host: string;
+        repoId: string;
+        worktreeId: string | undefined;
+        patch: Partial<Omit<GitTargetMemory, "updatedAt">>;
+      }
+    | undefined;
+
+  const cancel = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    pending = undefined;
+    pendingMemoryCancels.delete(cancel);
+  };
+
+  const flush = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    pendingMemoryCancels.delete(cancel);
+    if (!pending) return;
+    const { host, repoId, worktreeId, patch } = pending;
+    pending = undefined;
+    if (currentHostKey() !== host) return;
+    writeGitTargetMemory(repoId, worktreeId, patch);
+  };
+
+  return {
+    schedule(
+      repoId: string,
+      worktreeId: string | undefined,
+      patch: Partial<Omit<GitTargetMemory, "updatedAt">>,
+    ) {
+      if (!repoId) return;
+      const host = currentHostKey();
+      if (
+        pending &&
+        (pending.host !== host ||
+          pending.repoId !== repoId ||
+          pending.worktreeId !== worktreeId)
+      ) {
+        flush();
+      }
+      pending = {
+        host,
+        repoId,
+        worktreeId,
+        patch: { ...pending?.patch, ...patch },
+      };
+      if (timer !== undefined) clearTimeout(timer);
+      pendingMemoryCancels.add(cancel);
+      timer = setTimeout(flush, delayMs);
+    },
+    flush,
+  };
 }
 
 export interface GitQueryOverrides {

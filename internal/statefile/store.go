@@ -153,7 +153,7 @@ func decodeKind(err error) Kind {
 	return Corrupt
 }
 func decodeDocument[T any](data []byte, d Descriptor, minVersion int, out *T, validate func(T) error) error {
-	if err := Decode(data, out); err != nil {
+	if err := jsonutil.Decode(data, out); err != nil {
 		return err
 	}
 	var object map[string]json.RawMessage

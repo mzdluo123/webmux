@@ -350,15 +350,17 @@ func sendRPCPacket(ctx context.Context, dc *webrtc.DataChannel, lowCh <-chan str
 	if ctx.Err() != nil {
 		return io.ErrClosedPipe
 	}
-	deadline := time.NewTimer(30 * time.Second)
-	defer deadline.Stop()
-	for dc.BufferedAmount() > maxBufferedAmount {
-		select {
-		case <-ctx.Done():
-			return io.ErrClosedPipe
-		case <-deadline.C:
-			return errors.New("rpc channel write timeout")
-		case <-lowCh:
+	if dc.BufferedAmount() > maxBufferedAmount {
+		deadline := time.NewTimer(30 * time.Second)
+		defer deadline.Stop()
+		for dc.BufferedAmount() > maxBufferedAmount {
+			select {
+			case <-ctx.Done():
+				return io.ErrClosedPipe
+			case <-deadline.C:
+				return errors.New("rpc channel write timeout")
+			case <-lowCh:
+			}
 		}
 	}
 	if isText {

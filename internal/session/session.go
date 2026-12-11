@@ -118,6 +118,7 @@ type ResumePoint struct {
 }
 type Session struct {
 	mu        sync.Mutex
+	subCount  atomic.Int32
 	info      Info
 	userTitle string
 	// run is the current or last PTY run, owned by mu. Only a shell can be
@@ -252,6 +253,11 @@ func start(id, cwd, name string, argv []string, options startOptions) (*Session,
 	s.info.Cmd = append([]string(nil), argv...)
 	s.startRun(r)
 	return s, nil
+}
+
+// ID returns the session's immutable identifier without locking.
+func (s *Session) ID() string {
+	return s.info.ID
 }
 
 func (s *Session) Info() Info {

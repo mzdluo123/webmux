@@ -239,11 +239,13 @@ func (s *Service) initUDPMux() {
 	}
 }
 
+var virtualIfacePrefixes = []string{"docker", "br-", "veth", "virbr", "cni", "podman"}
+
 func (s *Service) allowInterface(name string) bool {
 	if s.ifaceFilter != nil {
 		return s.ifaceFilter.MatchString(name)
 	}
-	for _, prefix := range []string{"docker", "br-", "veth", "virbr", "cni", "podman"} {
+	for _, prefix := range virtualIfacePrefixes {
 		if strings.HasPrefix(name, prefix) {
 			return false
 		}

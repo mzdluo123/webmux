@@ -64,6 +64,7 @@ type FramedConn struct {
 	readLimit atomic.Int64
 
 	writeMu   sync.Mutex
+	writeBuf  []byte
 	lowNotify chan struct{}
 
 	inCh      chan inboundMsg
@@ -229,7 +230,11 @@ func (c *FramedConn) Write(ctx context.Context, typ streamproto.MessageType, p [
 			end = len(p)
 			op = finalOp
 		}
-		chunk := make([]byte, 1+(end-offset))
+		size := 1 + (end - offset)
+		if cap(c.writeBuf) < size {
+			c.writeBuf = make([]byte, size)
+		}
+		chunk := c.writeBuf[:size]
 		chunk[0] = op
 		copy(chunk[1:], p[offset:end])
 		if err := c.sendPacketLocked(ctx, chunk); err != nil {

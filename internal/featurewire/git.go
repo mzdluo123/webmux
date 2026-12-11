@@ -1,6 +1,8 @@
 package featurewire
 
 import (
+	"slices"
+
 	"github.com/rainchan/webmux/internal/codeview"
 	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/workspace"
@@ -234,17 +236,8 @@ func GitStagingFileDiff(d workspace.StagingFileDiff) contract.GitStagingFileDiff
 func gitLineSelectionRequest(s contract.GitLineSelection) workspace.LineSelection {
 	return workspace.LineSelection{
 		HunkID:      s.HunkID,
-		LineIndices: slicesCloneInts(s.LineIndices),
+		LineIndices: slices.Clone(s.LineIndices),
 	}
-}
-
-func slicesCloneInts(in []int) []int {
-	if in == nil {
-		return nil
-	}
-	out := make([]int, len(in))
-	copy(out, in)
-	return out
 }
 
 func gitStageIdentityRequest(id contract.GitStageFileIdentity) workspace.StageFileIdentity {

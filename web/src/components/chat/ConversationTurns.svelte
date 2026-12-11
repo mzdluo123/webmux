@@ -58,11 +58,16 @@
   });
   const groups = $derived(conversationTurnGroups(items, capacity));
   const messages = $derived(
-    new Map(
-      entries.flatMap((entry) =>
-        entry.type === "message" ? [[entry.id, entry] as const] : [],
-      ),
-    ),
+    openId
+      ? new Map(
+          entries.flatMap((entry) =>
+            entry.type === "message" ? [[entry.id, entry] as const] : [],
+          ),
+        )
+      : new Map<
+          string,
+          Extract<(typeof entries)[number], { type: "message" }>
+        >(),
   );
   const groupIds = (group: ConversationTurnItem[]) =>
     group.flatMap((item) => item.messageIds);
@@ -140,6 +145,7 @@
       {@const item = group[0]!}
       {@const ids = groupIds(group)}
       {@const grouped = ids.length > 1}
+      {@const labelText = groupLabel(group)}
       <Popover.Root
         open={openId === item.id}
         onOpenChange={(value) => (openId = value ? item.id : "")}
@@ -153,7 +159,7 @@
               data-turn-index={index}
               data-turn-role={group.length === 1 ? item.role : "group"}
               data-turn-volume={volume(ids.length)}
-              aria-label={groupLabel(group)}
+              aria-label={labelText}
               aria-haspopup={grouped ? "dialog" : undefined}
               aria-expanded={grouped ? openId === item.id : undefined}
               aria-current={index === currentGroup ? "location" : undefined}
@@ -161,7 +167,7 @@
               (currentGroup < 0 && index === 0)
                 ? 0
                 : -1}
-              title={groupLabel(group)}
+              title={labelText}
               onclick={() => {
                 if (grouped) openId = openId === item.id ? "" : item.id;
                 else onselect(item.id);
@@ -175,7 +181,7 @@
         {#if grouped}
           <Popover.Content
             role="dialog"
-            aria-label={groupLabel(group)}
+            aria-label={labelText}
             side="right"
             align="start"
             class="max-h-[min(24rem,var(--bits-popover-content-available-height))]"

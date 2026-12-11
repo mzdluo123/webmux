@@ -55,7 +55,6 @@ func reviewSlotKey(area, path string) string {
 }
 
 func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc WorktreeLocation) ([]ReviewFileState, error) {
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
 	data, err := ReadGit(ctx, loc.Path, maxWorkspaceGitOutput, "status", "--porcelain=v2", "-z", "--untracked-files=all")
 	if err != nil {
 		return nil, err
@@ -100,6 +99,10 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 				continue
 			}
 			xy := fields[1]
+			headMode := normalizeGitMode(fields[3])
+			indexMode := normalizeGitMode(fields[4])
+			headOID := normalizeGitOID(fields[6])
+			indexOID := normalizeGitOID(fields[7])
 			relPath := strings.TrimSuffix(fields[limit-1], "/")
 			oldPath := ""
 			if rec[0] == '2' && i+1 < len(records) {
@@ -109,33 +112,21 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 			if relPath == "" {
 				continue
 			}
-			idxEntry, idxErr := s.readIndexEntry(ctx, loc.Path, relPath)
-			if idxErr != nil {
-				return nil, idxErr
-			}
 			if len(xy) == 2 && xy[0] != '.' {
-				lookupPath := relPath
-				if oldPath != "" {
-					lookupPath = oldPath
-				}
-				hMode, hOID, hErr := s.readHeadTreeEntry(ctx, loc.Path, headOID, lookupPath)
-				if hErr != nil {
-					return nil, hErr
-				}
 				files = append(files, ReviewFileState{
 					Scope:          ReviewScopeUncommitted,
 					Area:           ReviewAreaStaged,
 					Path:           relPath,
 					OldPath:        oldPath,
 					Status:         string(xy[0]),
-					BaseMode:       normalizeGitMode(hMode),
-					BaseIdentity:   normalizeGitOID(hOID),
-					TargetMode:     normalizeGitMode(idxEntry.mode),
-					TargetIdentity: normalizeGitOID(idxEntry.oid),
+					BaseMode:       headMode,
+					BaseIdentity:   headOID,
+					TargetMode:     indexMode,
+					TargetIdentity: indexOID,
 				})
 			}
 			if len(xy) == 2 && xy[1] != '.' {
-				wtScan, wtErr := s.scanWorktreeFile(ctx, loc.Path, relPath, idxEntry.mode)
+				wtScan, wtErr := s.scanWorktreeFile(ctx, loc.Path, relPath, indexMode)
 				if wtErr != nil {
 					return nil, wtErr
 				}
@@ -144,8 +135,8 @@ func (s *Service) collectUncommittedReviewFiles(ctx context.Context, loc Worktre
 					Area:           ReviewAreaUnstaged,
 					Path:           relPath,
 					Status:         string(xy[1]),
-					BaseMode:       normalizeGitMode(idxEntry.mode),
-					BaseIdentity:   normalizeGitOID(idxEntry.oid),
+					BaseMode:       indexMode,
+					BaseIdentity:   indexOID,
 					TargetMode:     normalizeGitMode(wtScan.mode),
 					TargetIdentity: wtScan.sum,
 				})
