@@ -15,7 +15,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -54,15 +53,10 @@ func (d UnixDialer) DialContext(ctx context.Context) (net.Conn, error) {
 	}
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", d.Path)
-	if err != nil && ctx.Err() == nil && (isNotRunningErr(err) || socketPathMissing(d.Path)) {
+	if err != nil && ctx.Err() == nil && isNotRunningErr(d.Path, err) {
 		return nil, fmt.Errorf("%w: %v", ErrNotRunning, err)
 	}
 	return conn, err
-}
-
-func socketPathMissing(path string) bool {
-	_, err := os.Lstat(path)
-	return errors.Is(err, os.ErrNotExist)
 }
 
 // Client reuses connections through HTTP/1.1 keep-alive.

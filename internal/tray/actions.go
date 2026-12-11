@@ -111,10 +111,15 @@ func (s *Supervisor) onStart(ctx context.Context, ls *loopState, ev startEvent) 
 			return
 		}
 		if ev.fatal {
+			if ev.status.V != 0 {
+				ls.Status, ls.HasStatus, ls.Degraded = ev.status, true, false
+			}
 			if ev.mode == "" {
 				ls.Mode = ""
+				clearRunning(ls)
 			}
 			s.fail(ls, ev.err.Error())
+			ls.nextStatus = s.clock.Now().Add(StatusInterval)
 			return
 		}
 		// WSL still booting, for example: counts toward the backoff.

@@ -7,6 +7,6 @@ import (
 	"syscall"
 )
 
-func isNotRunningErr(err error) bool {
+func isNotRunningErr(_ string, err error) bool {
 	return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)
 }

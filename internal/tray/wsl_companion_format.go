@@ -139,7 +139,7 @@ func waitForWSLStopped(ctx context.Context, o WSLCompanionOptions) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		status, err := o.WSL.Status(ctx)
-		if err == nil && status.State == contract.StateStopped {
+		if err == nil && (status.State == contract.StateStopped || (!status.Record && !status.LocalAPI)) {
 			return nil
 		}
 		if time.Now().After(deadline) {

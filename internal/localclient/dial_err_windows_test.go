@@ -17,11 +17,11 @@ func TestIsNotRunningErrWindows(t *testing.T) {
 		windows.ERROR_FILE_NOT_FOUND,
 		windows.ERROR_PATH_NOT_FOUND,
 	} {
-		if !isNotRunningErr(err) {
+		if !isNotRunningErr("", err) {
 			t.Errorf("isNotRunningErr(%v) = false, want true", err)
 		}
 	}
-	if isNotRunningErr(windows.WSAEACCES) {
+	if isNotRunningErr("", windows.WSAEACCES) {
 		t.Error("isNotRunningErr(WSAEACCES) = true, want false")
 	}
 }

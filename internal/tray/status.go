@@ -37,7 +37,7 @@ func (s *Supervisor) onStatus(ctx context.Context, ls *loopState, ev statusEvent
 	tunnelWas := ls.TunnelActive()
 	if ev.err == nil {
 		ls.Status, ls.HasStatus, ls.Degraded = status, true, false
-		if status.State == contract.StateRunning {
+		if status.State == contract.StateRunning && (status.Record || status.Health.Status == contract.HealthOK) {
 			setRunning(ls, BuildInfo{Version: status.Version, Contract: status.V})
 		} else {
 			clearRunning(ls)
@@ -62,6 +62,7 @@ func (s *Supervisor) onStatus(ctx context.Context, ls *loopState, ev statusEvent
 				s.fail(ls, "WebMux 无响应："+reason)
 			} else if running && !status.Record {
 				ls.Mode = ""
+				clearRunning(ls)
 				s.fail(ls, portConflictMessage(status, reason))
 			}
 		}

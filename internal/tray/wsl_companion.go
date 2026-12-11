@@ -43,6 +43,7 @@ type WSLCompanionOptions struct {
 	Distro          string
 	AutoStart       bool
 	PrimaryListen   func() string
+	PrimaryRunning  func() bool
 	ListenOverride  string
 	PollInterval    time.Duration
 	StartTimeout    time.Duration
@@ -288,23 +289,41 @@ func (c *WSLCompanion) syncLocked(ctx context.Context, startIfStopped bool) WSLC
 		primaryPort = "7681"
 	}
 
+	// On WSL2 mirrored networking, WSL `status --json` falls back to probing
+	// localhost:7681 when WSL has no local socket/record and can hit our own
+	// running Windows native server. Treat that as WSL stopped so we start WSL
+	// on a non-colliding port instead of reporting a false collision.
+	if status.State == contract.StateRunning && !status.Record && !status.LocalAPI &&
+		portsCollide(status.URLs.Local, status.Listen, primaryPort) &&
+		o.PrimaryRunning != nil && o.PrimaryRunning() {
+		status.State = contract.StateStopped
+	}
+
+	migrated := false
+	wantStart := startIfStopped || o.AutoStart || o.Mode == WSLHostOn
 	if status.State == contract.StateRunning && portsCollide(status.URLs.Local, status.Listen, primaryPort) {
-		canMigrate := status.Launcher == contract.LauncherWindowsTray && status.Sessions != nil && *status.Sessions == 0
+		listenOverride := chooseListenOverride(o.ListenOverride, primaryListen, status.Listen)
+		canMigrate := wantStart &&
+			status.Launcher == contract.LauncherWindowsTray &&
+			status.Sessions != nil && *status.Sessions == 0 &&
+			!portsCollide("", listenOverride, primaryPort)
 		if !canMigrate {
 			return c.reportPortCollision(ctx, o, status, primaryPort)
 		}
 		o.Logf("wsl companion: migrating idle tray-managed WSL instance off primary port %s", primaryPort)
-		if err := o.WSL.Shutdown(ctx, false, true); err != nil {
+		if err := o.WSL.Shutdown(ctx, false, false); err != nil {
+			o.Logf("wsl companion: shutdown colliding WSL failed: %v", err)
 			return c.reportPortCollision(ctx, o, status, primaryPort)
 		}
 		if err := waitForWSLStopped(ctx, o); err != nil {
+			o.Logf("wsl companion: wait for colliding WSL stop failed: %v", err)
 			return c.reportPortCollision(ctx, o, status, primaryPort)
 		}
 		status.State = contract.StateStopped
+		migrated = true
 	}
 
 	if status.State != contract.StateRunning {
-		wantStart := startIfStopped || o.AutoStart || o.Mode == WSLHostOn
 		if !wantStart {
 			snap := WSLCompanionSnapshot{State: CompanionStopped, Distro: o.Distro}
 			c.setSnapshot(snap)
@@ -390,7 +409,7 @@ func (c *WSLCompanion) syncLocked(ctx context.Context, startIfStopped bool) WSLC
 		RestartPending: changed,
 	}
 	c.setSnapshot(snap)
-	if changed && o.OnConfigChanged != nil {
+	if (changed || migrated) && o.OnConfigChanged != nil {
 		o.OnConfigChanged()
 	}
 	return snap

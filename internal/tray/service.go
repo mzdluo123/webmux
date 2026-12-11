@@ -305,6 +305,7 @@ func (s *WSLService) ForceStop(ctx context.Context, killSessions bool) (contract
 	if res.Code != 0 {
 		return stop, fmt.Errorf("webmux stop: %s", stop.Message)
 	}
+	s.clients.reset()
 	return stop, nil
 }
 
@@ -315,6 +316,9 @@ func (s *WSLService) Systemctl(ctx context.Context, action string) error {
 	}
 	if res.Code != 0 {
 		return fmt.Errorf("systemctl --user %s webmux.service: exit %d: %s", action, res.Code, strings.TrimSpace(wslclient.DecodeOutput(res.Stderr)))
+	}
+	if action == "stop" || action == "restart" {
+		s.clients.reset()
 	}
 	return nil
 }

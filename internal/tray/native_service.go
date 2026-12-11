@@ -172,6 +172,7 @@ func (s *NativeService) ForceStop(ctx context.Context, killSessions bool) (contr
 	if res.Code != 0 {
 		return stop, fmt.Errorf("webmux stop: %s", stop.Message)
 	}
+	s.clients.reset()
 	return stop, nil
 }
 
