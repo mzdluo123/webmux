@@ -1,10 +1,16 @@
 package tray
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/rainchan/webmux/internal/contract"
 )
 
 const maxHostDisplayNameRunes = 64
@@ -78,6 +84,24 @@ func extractPort(addr string) string {
 	return ""
 }
 
+func portsCollide(localURL, listen, primaryPort string) bool {
+	if primaryPort == "" {
+		return false
+	}
+	p := extractPort(localURL)
+	if p == "" {
+		p = extractPort(listen)
+	}
+	return p != "" && p == primaryPort
+}
+
+func portCollisionReason(primaryPort string, sessions *int) string {
+	if sessions != nil && *sessions > 0 {
+		return fmt.Sprintf("WSL WebMux 正在占用主服务端口 %s（%d 个会话）；请在托盘「运行后端」切换为 WSL，或停止/调整 WSL 端口后再使用 Windows 原生后端", primaryPort, *sessions)
+	}
+	return fmt.Sprintf("WSL WebMux 正在占用主服务端口 %s；请在托盘「运行后端」切换为 WSL，或停止/调整 WSL 端口后再使用 Windows 原生后端", primaryPort)
+}
+
 // WSLCompanionLine formats a concise status line for the tray menu.
 func WSLCompanionLine(s WSLCompanionSnapshot) string {
 	label := WSLHostDisplayName(s.Distro)
@@ -107,5 +131,54 @@ func WSLCompanionLine(s WSLCompanionSnapshot) string {
 		return label + "：异常"
 	default:
 		return "WSL：正在探测…"
+	}
+}
+
+func waitForWSLStopped(ctx context.Context, o WSLCompanionOptions) error {
+	timeout := min(o.StartTimeout, 15*time.Second)
+	deadline := time.Now().Add(timeout)
+	for {
+		status, err := o.WSL.Status(ctx)
+		if err == nil && (status.State == contract.StateStopped || (!status.Record && !status.LocalAPI)) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return errors.New("WSL WebMux 停止超时")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(o.PollInterval):
+		}
+	}
+}
+
+func waitForWSLRunning(ctx context.Context, o WSLCompanionOptions, proc Process) (contract.StatusV1, error) {
+	deadline := time.Now().Add(o.StartTimeout)
+	var exited <-chan struct{}
+	if proc != nil {
+		exited = proc.Done()
+	}
+	for {
+		status, err := o.WSL.Status(ctx)
+		if err == nil && status.State == contract.StateRunning && status.URLs.Local != "" {
+			return status, nil
+		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				return contract.StatusV1{}, fmt.Errorf("WSL WebMux 启动超时：%w", err)
+			}
+			return contract.StatusV1{}, errors.New("WSL WebMux 未在 30 秒内就绪")
+		}
+		select {
+		case <-ctx.Done():
+			return contract.StatusV1{}, ctx.Err()
+		case <-exited:
+			if status, statusErr := o.WSL.Status(ctx); statusErr == nil && status.State == contract.StateRunning && status.URLs.Local != "" {
+				return status, nil
+			}
+			return contract.StatusV1{}, fmt.Errorf("WSL WebMux 启动进程提前退出（退出码 %d）", proc.ExitCode())
+		case <-time.After(o.PollInterval):
+		}
 	}
 }

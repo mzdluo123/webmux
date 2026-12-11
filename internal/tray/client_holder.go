@@ -44,6 +44,15 @@ func (h *localClientHolder) get(dial func() localclient.Dialer) *localclient.Cli
 	return c
 }
 
+func (h *localClientHolder) reset() {
+	h.mu.Lock()
+	c := h.client
+	h.mu.Unlock()
+	if c != nil {
+		c.Close()
+	}
+}
+
 func (h *localClientHolder) close() {
 	h.mu.Lock()
 	h.closed = true

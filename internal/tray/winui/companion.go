@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/tray"
 )
 
@@ -36,6 +37,10 @@ func (a *App) ensureWSLCompanion() *tray.WSLCompanion {
 				return snap.Status.URLs.Local
 			}
 			return ""
+		},
+		PrimaryRunning: func() bool {
+			snap := a.snapshot()
+			return snap.HasStatus && snap.Status.State == contract.StateRunning && snap.Status.Record
 		},
 		OnChange: func(snap tray.WSLCompanionSnapshot) {
 			a.mu.Lock()
@@ -70,7 +75,7 @@ func (a *App) syncWSLCompanion(startIfStopped bool) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 		defer cancel()
 		comp.Sync(ctx, startIfStopped)
 	}()
@@ -131,7 +136,10 @@ func (a *App) onWSLHostConfigChanged() {
 		return
 	}
 	snap := sup.Snapshot()
-	if snap.State == tray.StateStarting {
+	if snap.State == tray.StateStarting ||
+		snap.State == tray.StateStopping ||
+		snap.State == tray.StateRestarting ||
+		(snap.State == tray.StateStopped && !snap.HasStatus) {
 		a.pendingHostRestart.Store(true)
 		return
 	}
@@ -148,10 +156,27 @@ func (a *App) clearCompanionRestartPending() {
 }
 
 func (a *App) applyPendingHostRestart(sup *tray.Supervisor, snap tray.Snapshot) {
+	a.mu.Lock()
+	compSnap := a.compSnap
+	a.mu.Unlock()
+	if snap.State == tray.StateFailed && snap.Actions().Start {
+		if compSnap.State != tray.CompanionRunning || !compSnap.Synced {
+			a.pendingHostRestart.Store(false)
+			return
+		}
+		a.pendingHostRestart.Store(false)
+		a.log.Printf("starting Windows native server after WSL companion synced on a non-colliding port")
+		a.clearCompanionRestartPending()
+		sup.Start()
+		return
+	}
 	if !snap.Actions().Restart {
 		return
 	}
 	a.pendingHostRestart.Store(false)
+	if !compSnap.RestartPending {
+		return
+	}
 	if snap.Sessions == 0 {
 		a.log.Printf("restarting Windows native server to apply synced WSL host entry")
 		a.clearCompanionRestartPending()

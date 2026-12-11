@@ -53,7 +53,7 @@ func (d UnixDialer) DialContext(ctx context.Context) (net.Conn, error) {
 	}
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", d.Path)
-	if isNotRunningErr(err) {
+	if err != nil && ctx.Err() == nil && isNotRunningErr(d.Path, err) {
 		return nil, fmt.Errorf("%w: %v", ErrNotRunning, err)
 	}
 	return conn, err

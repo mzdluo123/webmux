@@ -395,7 +395,7 @@ func (a *App) update() {
 	netMode := a.netMode
 	a.mu.Unlock()
 	snap := a.snapshotFor(sup, v.settings)
-	if sup != nil && v.native && a.pendingHostRestart.Load() && snap.Actions().Restart {
+	if sup != nil && v.native && a.pendingHostRestart.Load() && (snap.Actions().Restart || (snap.State == tray.StateFailed && snap.Actions().Start)) {
 		a.applyPendingHostRestart(sup, snap)
 	}
 	if sup != nil && idle(snap) && a.svc.Settle() {

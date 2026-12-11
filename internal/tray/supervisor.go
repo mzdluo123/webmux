@@ -172,7 +172,7 @@ func (s Snapshot) Actions() Actions {
 	case StateRunning, StateUnreachable:
 		return Actions{Stop: true, Restart: true, Access: true}
 	case StateFailed:
-		if running {
+		if running && (s.Managed() || s.Status.Health.Status == contract.HealthOK) {
 			return Actions{Stop: s.Managed(), Restart: s.Managed(), Access: true}
 		}
 		return Actions{Start: s.Blocker == ""}

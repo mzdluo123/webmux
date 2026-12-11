@@ -158,7 +158,7 @@ func VersionHint(snap Snapshot) string {
 	case CompatIncompatibleNewer:
 		hints = append(hints, wsl+" 比托盘新，请升级托盘")
 	}
-	if r := snap.Running; r != nil && snap.Compat != "" && installed != "" && r.Version != installed {
+	if r := snap.Running; r != nil && r.Version != "" && snap.Compat != "" && installed != "" && r.Version != installed {
 		hints = append(hints, "WSL 中已安装 "+installed+"，重启 WebMux 后生效（普通终端会话会结束，混合会话会在下次打开时恢复）")
 	}
 	if snap.UpgradeError != "" {

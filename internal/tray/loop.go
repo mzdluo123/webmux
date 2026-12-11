@@ -226,7 +226,11 @@ func (s *Supervisor) recheck(ctx context.Context, ls *loopState) {
 func (s *Supervisor) checked(ls *loopState, info BuildInfo) {
 	ls.Installed = info
 	ls.Compat = Classify(ls.Tray, info)
-	s.logf("check: tray %s, WSL webmux %s: %s", ls.Tray, info, ls.Compat)
+	label := "WSL webmux"
+	if ms, ok := s.service.(interface{ IsNative() bool }); ok && ms.IsNative() {
+		label = "Windows webmux"
+	}
+	s.logf("check: tray %s, %s %s: %s", ls.Tray, label, info, ls.Compat)
 }
 
 func (s *Supervisor) onCheck(ctx context.Context, ls *loopState, ev checkEvent) {
