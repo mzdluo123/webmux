@@ -1,7 +1,11 @@
 <script lang="ts">
   import { Button } from "$lib/components/ui/button";
   import { m } from "$lib/paraglide/messages.js";
-  import WorktreeUpstreamDialog from "../shared/WorktreeUpstreamDialog.svelte";
+  import { worktreeUpstreamConfirmation as confirmation } from "../../platform/worktree-upstream";
+  import LazyModule from "../shared/LazyModule.svelte";
+
+  const loadWorktreeUpstreamDialog = () =>
+    import("../shared/WorktreeUpstreamDialog.svelte");
 
   let {
     ready,
@@ -9,7 +13,11 @@
   }: { ready: boolean; uploadNotice?: string } = $props();
 </script>
 
-<WorktreeUpstreamDialog />
+{#if $confirmation}
+  <LazyModule load={loadWorktreeUpstreamDialog}>
+    {#snippet children(page)}<page.default />{/snippet}
+  </LazyModule>
+{/if}
 
 {#if ready && uploadNotice}
   <div

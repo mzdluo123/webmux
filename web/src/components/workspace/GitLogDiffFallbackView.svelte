@@ -8,7 +8,9 @@
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import type { GitDiff, GitSnapshotSide } from "../../contracts/schemas";
   import CodeImageView from "../code/CodeImageView.svelte";
-  import CodePdfView from "../code/CodePdfView.svelte";
+  import LazyModule from "../shared/LazyModule.svelte";
+
+  const loadCodePdfView = () => import("../code/CodePdfView.svelte");
 
   let {
     phase,
@@ -93,7 +95,12 @@
           {#if kind === "image"}
             <CodeImageView source={read} document={doc} />
           {:else}
-            <CodePdfView source={read} document={doc} />
+            <LazyModule load={loadCodePdfView}>
+              {#snippet children(page)}<page.default
+                  source={read}
+                  document={doc}
+                />{/snippet}
+            </LazyModule>
           {/if}
         </div>
       {/if}

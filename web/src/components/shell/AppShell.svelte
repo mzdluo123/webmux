@@ -4,7 +4,6 @@
   import IconLayoutSidebarLeftExpand from "~icons/tabler/layout-sidebar-left-expand";
   import IconPlus from "~icons/tabler/plus";
   import { Button } from "$lib/components/ui/button";
-  import * as Drawer from "$lib/components/ui/drawer";
   import type { BranchOperation } from "../../domains/workspace/branch-actions";
   import { createArchiveSignal } from "../../domains/sessions/archive-signal";
   import {
@@ -41,6 +40,7 @@
   import { featureContributions } from "../../features/registry.svelte";
   import { createShellSessionResources } from "../../features/shell-resources";
   import AppSidebar from "./AppSidebar.svelte";
+  import LazySidebarDrawer from "./LazySidebarDrawer.svelte";
   import RelayReconnectIndicator from "./RelayReconnectIndicator.svelte";
   import SidebarFooter from "./SidebarFooter.svelte";
   import SidebarRailSessions from "./SidebarRailSessions.svelte";
@@ -283,34 +283,6 @@
     untrack(() => void repositories.refresh(true));
   });
 
-  let drawerOpener: HTMLElement | null = null;
-  let sidebarDrawer = $state<HTMLElement | null>(null);
-
-  // The drawer takes focus when it opens and gives it back to the button
-  // that opened it when it closes in place.
-  $effect(() => {
-    if (!shellUi.drawerOpen) return;
-    drawerOpener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const timer = setTimeout(() => {
-      if (!sidebarDrawer?.contains(document.activeElement))
-        sidebarDrawer
-          ?.querySelector<HTMLButtonElement>("[data-sidebar-close]")
-          ?.focus();
-    });
-    return () => clearTimeout(timer);
-  });
-
-  function restoreDrawerFocus(event: Event) {
-    if (shellUi.drawerOpen) return;
-    if (drawerOpener?.isConnected) {
-      event.preventDefault();
-      drawerOpener.focus();
-    }
-  }
-
   function startFromRail() {
     if (
       contributions.chat &&
@@ -438,30 +410,7 @@
 </div>
 {#if contributions.notifications}<contributions.notifications.Toasts />{/if}
 
-<!-- noBodyStyles: the page under it keeps its scroll position and layout. -->
-<Drawer.Root direction="left" noBodyStyles bind:open={shellUi.drawerOpen}>
-  <Drawer.Content
-    bind:ref={sidebarDrawer}
-    class="w-80 max-w-[85vw] lg:hidden"
-    onOpenAutoFocus={(event) => {
-      const close = sidebarDrawer?.querySelector<HTMLButtonElement>(
-        "[data-sidebar-close]",
-      );
-      if (close) {
-        event.preventDefault();
-        close.focus();
-      }
-    }}
-    onCloseAutoFocus={restoreDrawerFocus}
-  >
-    <Drawer.Title class="sr-only">{m.s1_navigation()}</Drawer.Title>
-    <AppSidebar
-      {route}
-      {reconnection}
-      onclose={() => (shellUi.drawerOpen = false)}
-    />
-  </Drawer.Content>
-</Drawer.Root>
+<LazySidebarDrawer {route} {reconnection} />
 
 <CoreShellDialogs
   {shell}

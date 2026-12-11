@@ -21,24 +21,23 @@
 <script lang="ts">
   import AppShellSkeleton from "./components/shell/AppShellSkeleton.svelte";
   import BootSplash from "./components/shell/BootSplash.svelte";
-  import ConnectionGate from "./components/shell/ConnectionGate.svelte";
+  import LazyConnectionGate from "./components/shell/LazyConnectionGate.svelte";
   import RelayAccessOverlay from "./components/shell/RelayAccessOverlay.svelte";
   import AppOverlays from "./components/shell/AppOverlays.svelte";
   import { onMount, untrack } from "svelte";
   import { navigate } from "./platform/api";
   import { Button } from "$lib/components/ui/button";
   import LazyPage from "./components/shared/LazyPage.svelte";
+  import LazySessionSwitcher from "./components/shell/LazySessionSwitcher.svelte";
   import AppShell from "./components/shell/AppShell.svelte";
   import HostSwitcher from "./components/shell/HostSwitcher.svelte";
   import FeaturePage from "./features/FeaturePage.svelte";
   import FeatureLoadNotices from "./features/FeatureLoadNotices.svelte";
-  import SessionSwitcher from "./components/shell/SessionSwitcher.svelte";
   import type TerminalPage from "./pages/Terminal.svelte";
   import {
     watchSessionSwitcherShortcut,
     provideSessionSwitcher,
   } from "./hooks/shared/session-switcher";
-  import SessionList from "./pages/SessionList.svelte";
   import {
     matchRoute,
     routeFeature,
@@ -334,7 +333,7 @@
           {/snippet}
         </LazyPage>
       {:else}
-        <ConnectionGate
+        <LazyConnectionGate
           mode={boot.gate}
           authStatus={boot.authStatus}
           checking={boot.checking}
@@ -443,7 +442,11 @@
           {#if route.name !== "sessions" || contributions.workspace}
             <FeaturePage {route} {search} />
           {:else}
-            <SessionList />
+            <LazyPage
+              load={() => import("./pages/SessionList.svelte")}
+              label={m.s1_sessions()}
+              >{#snippet children(page)}<page.default />{/snippet}</LazyPage
+            >
           {/if}
         {/if}
       </AppShell>
@@ -488,7 +491,7 @@
 {/snippet}
 
 {#if canSwitch}
-  <SessionSwitcher
+  <LazySessionSwitcher
     bind:open={switcherOpen}
     source={shell?.sessionSwitcherSource()}
     onselect={selectSession}
