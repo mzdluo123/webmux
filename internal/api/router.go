@@ -56,8 +56,9 @@ type Deps struct {
 
 type Server struct {
 	Deps
-	local   bool
-	streams []transport.Stream
+	local      bool
+	streams    []transport.Stream
+	listBroker *hub.ListBroker
 }
 
 func New(d Deps) http.Handler { return NewBridge(d).HTTPHandler }
@@ -66,7 +67,10 @@ func newServer(d Deps) *Server {
 	if d.Manager == nil {
 		panic("api: Deps requires Manager")
 	}
-	server := &Server{Deps: d}
+	server := &Server{
+		Deps:       d,
+		listBroker: hub.NewListBroker(d.Manager, d.SessionProjection),
+	}
 	server.streams = server.coreStreams()
 	return server
 }
