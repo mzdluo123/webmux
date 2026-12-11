@@ -374,6 +374,25 @@ func (m *Manager) List() []Info {
 	return m.listLocked()
 }
 
+// ProcessRoots returns each session's process root PIDs without copying full
+// session metadata snapshots.
+func (m *Manager) ProcessRoots() map[string][]int {
+	m.mu.Lock()
+	sessions := make([]*Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		sessions = append(sessions, s)
+	}
+	m.mu.Unlock()
+	if len(sessions) == 0 {
+		return nil
+	}
+	roots := make(map[string][]int, len(sessions))
+	for _, s := range sessions {
+		roots[s.ID()] = s.ProcessRoots()
+	}
+	return roots
+}
+
 func (m *Manager) listLocked() []Info {
 	list := make([]Info, 0, len(m.sessions))
 	for _, s := range m.sessions {

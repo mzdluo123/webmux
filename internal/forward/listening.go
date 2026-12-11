@@ -25,16 +25,10 @@ func (s *Service) scanPorts(scanner *procpeek.PortScanner) {
 	if s.manager == nil {
 		return
 	}
-	infos := s.manager.List()
-	roots := make(map[string][]int, len(infos))
+	roots := s.manager.ProcessRoots()
 	var pids []int
-	for _, info := range infos {
-		process, err := s.manager.Get(info.ID)
-		if err != nil {
-			continue
-		}
-		roots[info.ID] = process.ProcessRoots()
-		pids = append(pids, roots[info.ID]...)
+	for _, sessionRoots := range roots {
+		pids = append(pids, sessionRoots...)
 	}
 	if len(pids) == 0 {
 		s.mu.Lock()
@@ -51,13 +45,13 @@ func (s *Service) scanPorts(scanner *procpeek.PortScanner) {
 		return
 	}
 	found := scanner.Scan(procpeek.NewSnapshot(procpeek.Processes()), pids)
-	next := make(map[string][]ListeningPort, len(infos))
-	for _, info := range infos {
+	next := make(map[string][]ListeningPort, len(roots))
+	for id, sessionRoots := range roots {
 		var raw []ListeningPort
-		for _, pid := range roots[info.ID] {
+		for _, pid := range sessionRoots {
 			raw = append(raw, found[pid]...)
 		}
-		next[info.ID] = procpeek.FilterListeningPorts(raw, s.exclude)
+		next[id] = procpeek.FilterListeningPorts(raw, s.exclude)
 	}
 	var changed []string
 	s.mu.Lock()
