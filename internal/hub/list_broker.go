@@ -29,25 +29,13 @@ type brokerEvent struct {
 }
 
 type brokerSub struct {
-	Out       chan brokerEvent
-	Slow      chan struct{}
-	buffering bool
-	buffered  []brokerEvent
-	failed    bool
+	Out    chan brokerEvent
+	Slow   chan struct{}
+	failed bool
 }
 
 func (s *brokerSub) enqueueLocked(ev brokerEvent) {
 	if s.failed {
-		return
-	}
-	if s.buffering {
-		if len(s.buffered) >= projectedListQueueCapacity {
-			s.failed = true
-			s.buffered = nil
-			close(s.Slow)
-			return
-		}
-		s.buffered = append(s.buffered, ev)
 		return
 	}
 	select {
@@ -58,8 +46,9 @@ func (s *brokerSub) enqueueLocked(ev brokerEvent) {
 	}
 }
 
-// ListBroker shares one session.ListObserver projection and lazily cached JSON
-// serialization across concurrent /ws/sessions clients.
+// ListBroker shares one session.ListObserver projection, projected session
+// state, and lazily cached JSON serialization across concurrent /ws/sessions
+// clients.
 //
 // Lock order is strictly subMu -> manager.mu -> mu. Observe runs under
 // manager.mu and only acquires mu, never subMu or manager methods.
@@ -70,8 +59,9 @@ type ListBroker struct {
 	subMu       sync.Mutex
 	stopObserve func()
 
-	mu   sync.Mutex
-	subs map[*brokerSub]struct{}
+	mu       sync.Mutex
+	subs     map[*brokerSub]struct{}
+	sessions map[string]contract.SessionInfo
 }
 
 var _ session.ListObserver = (*ListBroker)(nil)
@@ -85,7 +75,8 @@ func NewListBroker(manager *session.Manager, opts Options) *ListBroker {
 	}
 }
 
-// Observe projects each manager event once and fans it out to every active subscriber.
+// Observe projects each manager event once, updates the broker's projected
+// session snapshot atomically under mu, and fans out to every active subscriber.
 func (b *ListBroker) Observe(event session.Event) {
 	value := wire.SessionEvent(event, b.opts.Project)
 	ev := brokerEvent{event: value}
@@ -93,10 +84,31 @@ func (b *ListBroker) Observe(event session.Event) {
 		ev.raw = &lazyJSON{}
 	}
 	b.mu.Lock()
+	b.applyLocked(value)
 	for sub := range b.subs {
 		sub.enqueueLocked(ev)
 	}
 	b.mu.Unlock()
+}
+
+func (b *ListBroker) applyLocked(value contract.SessionEvent) {
+	switch value.Type {
+	case "snapshot":
+		next := make(map[string]contract.SessionInfo, len(value.Sessions))
+		for _, info := range value.Sessions {
+			next[info.ID] = info
+		}
+		b.sessions = next
+	case "removed":
+		delete(b.sessions, value.ID)
+	default:
+		if value.Session != nil {
+			if b.sessions == nil {
+				b.sessions = make(map[string]contract.SessionInfo)
+			}
+			b.sessions[value.Session.ID] = *value.Session
+		}
+	}
 }
 
 func (b *ListBroker) subscribe() (*brokerSub, func()) {
@@ -115,25 +127,15 @@ func (b *ListBroker) subscribe() (*brokerSub, func()) {
 		return sub, func() { b.unsubscribe(sub) }
 	}
 
-	sub.buffering = true
+	// Capture the projected snapshot and register sub atomically under mu so
+	// no event can be replayed out of order or missed across the boundary.
 	b.mu.Lock()
-	b.subs[sub] = struct{}{}
-	b.mu.Unlock()
-
-	snap := wire.SessionEvent(session.Event{Type: "snapshot", Sessions: b.manager.List()}, b.opts.Project)
-
-	b.mu.Lock()
-	sub.buffering = false
-	sub.Out <- brokerEvent{event: snap}
-	if !sub.failed {
-		for _, ev := range sub.buffered {
-			sub.enqueueLocked(ev)
-			if sub.failed {
-				break
-			}
-		}
+	snap := make([]contract.SessionInfo, 0, len(b.sessions))
+	for _, info := range b.sessions {
+		snap = append(snap, info)
 	}
-	sub.buffered = nil
+	sub.Out <- brokerEvent{event: contract.SessionEvent{Type: "snapshot", Sessions: snap}}
+	b.subs[sub] = struct{}{}
 	b.mu.Unlock()
 	return sub, func() { b.unsubscribe(sub) }
 }
@@ -151,6 +153,11 @@ func (b *ListBroker) unsubscribe(sub *brokerSub) {
 		stop := b.stopObserve
 		b.stopObserve = nil
 		stop()
+		b.mu.Lock()
+		if len(b.subs) == 0 {
+			b.sessions = nil
+		}
+		b.mu.Unlock()
 	}
 }
 
