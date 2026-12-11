@@ -105,7 +105,11 @@ export function calculateDiff(
     signal.addEventListener("abort", abort, { once: true });
     worker.onmessage = (event: MessageEvent<unknown>) => {
       const reply = DiffReplySchema.safeParse(event.data);
-      if (!reply.success || reply.data.snapshotId !== snapshotId) {
+      if (!reply.success) {
+        finish(undefined, new Error(m.s5_diff_failed_view_full()));
+        return;
+      }
+      if (reply.data.snapshotId !== snapshotId) {
         finish(undefined, new Error(m.s5_diff_snapshot_mismatch()));
         return;
       }
