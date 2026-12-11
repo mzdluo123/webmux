@@ -41,8 +41,7 @@ func StreamRouter(streams []Stream) streamproto.StreamHandler {
 	mux.HandleFunc("/", func(_ http.ResponseWriter, r *http.Request) {
 		_ = r.Context().Value(streamConnectionKey{}).(hub.MessageConn).Close(hub.StatusNotFound, "stream not found")
 	})
-	return func(ctx context.Context, path string, raw streamproto.StreamConn) {
-		conn := NewP2PStreamConn(raw)
+	return func(ctx context.Context, path string, conn streamproto.StreamConn) {
 		if conn == nil {
 			return
 		}

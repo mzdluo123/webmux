@@ -264,13 +264,13 @@ func (c *FramedConn) sendPacketLocked(ctx context.Context, pkt []byte) error {
 	return c.raw.Send(pkt)
 }
 
-func (c *FramedConn) Close(code uint16, reason string) error {
+func (c *FramedConn) Close(code streamproto.StatusCode, reason string) error {
 	if len(reason) > closeReasonMaxBytes {
 		reason = reason[:closeReasonMaxBytes]
 	}
 	pkt := make([]byte, 3+len(reason))
 	pkt[0] = frameClose
-	binary.BigEndian.PutUint16(pkt[1:3], code)
+	binary.BigEndian.PutUint16(pkt[1:3], uint16(code))
 	copy(pkt[3:], reason)
 
 	c.writeMu.Lock()

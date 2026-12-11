@@ -1,19 +1,19 @@
 package hub
 
-import "context"
+import "github.com/rainchan/webmux/internal/streamproto"
 
 // MessageType classifies a framed stream payload.
-type MessageType int
+type MessageType = streamproto.MessageType
 
 const (
 	// MessageText is a UTF-8 JSON message frame.
-	MessageText MessageType = iota + 1
+	MessageText = streamproto.MessageText
 	// MessageBinary is an arbitrary byte frame.
-	MessageBinary
+	MessageBinary = streamproto.MessageBinary
 )
 
 // StatusCode is an RFC 6455 or WebMux 44xx application close code.
-type StatusCode uint16
+type StatusCode = streamproto.StatusCode
 
 const (
 	StatusNormalClosure StatusCode = 1000
@@ -27,11 +27,4 @@ const (
 
 // MessageConn is the transport-agnostic framed stream contract used by hub
 // stream handlers across WebSocket upgrades and alternative stream transports.
-type MessageConn interface {
-	Read(ctx context.Context) (MessageType, []byte, error)
-	Write(ctx context.Context, typ MessageType, p []byte) error
-	Close(code StatusCode, reason string) error
-	CloseNow() error
-	SetReadLimit(n int64)
-	CloseRead(ctx context.Context) context.Context
-}
+type MessageConn = streamproto.StreamConn
