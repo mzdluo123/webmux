@@ -5,10 +5,8 @@ package codeview
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
-	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -84,12 +82,6 @@ func readlinkChild(parent *os.File, name string) (string, error) {
 func boundary(fd int) bool {
 	var stat unix.Stat_t
 	return unix.Fstatat(fd, ".git", &stat, unix.AT_SYMLINK_NOFOLLOW) == nil || (unix.Fstatat(fd, "HEAD", &stat, unix.AT_SYMLINK_NOFOLLOW) == nil && unix.Fstatat(fd, "objects", &stat, unix.AT_SYMLINK_NOFOLLOW) == nil)
-}
-func displayPath(p string) string {
-	if utf8.ValidString(p) {
-		return p
-	}
-	return strconv.QuoteToASCII(p)
 }
 func (b *binding) open(p string) (*os.File, error) {
 	if _, err := nodePath(nodeID(p)); err != nil {

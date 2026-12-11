@@ -6,24 +6,10 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path"
-	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/rainchan/webmux/internal/pathutil"
 	"golang.org/x/sys/windows"
-)
-
-const (
-	MaxTransferEntries = 10000
-	maxWalkEntries     = 100000
-	MaxCopyNodes       = 100
-)
-
-const (
-	ModeCopy = "copy"
-	ModeMove = "move"
 )
 
 func writable(dir string) bool {
@@ -98,25 +84,6 @@ func joinRel(dir, name string) string {
 		return name
 	}
 	return dir + "/" + name
-}
-
-func (b *binding) node(p, kind string) Node {
-	name := path.Base(p)
-	if p == "" {
-		name = filepath.Base(b.Root)
-	}
-	n := Node{ID: nodeID(p), Path: displayPath(p), Name: displayPath(name), Kind: kind, Referenceable: utf8.ValidString(p)}
-	if kind == "file" {
-		n.MediaType = nodeMediaType(name)
-	}
-	return n
-}
-
-func (b *binding) requireWrite() error {
-	if !b.Write {
-		return problemf(ErrForbidden, "浏览根不可写")
-	}
-	return nil
 }
 
 func reserve(want string, create func(string) error) (string, error) {

@@ -9,25 +9,9 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/rainchan/webmux/internal/pathutil"
 	"golang.org/x/sys/unix"
-)
-
-// Bounds for operations that walk a subtree. Copies and archives also share
-// the MaxDownloadBytes byte limit; deletion and usage counting only walk.
-const (
-	MaxTransferEntries = 10000
-	maxWalkEntries     = 100000
-	// MaxCopyNodes bounds how many nodes one paste copies or moves.
-	MaxCopyNodes = 100
-)
-
-// Transfer modes of Copy.
-const (
-	ModeCopy = "copy"
-	ModeMove = "move"
 )
 
 // errSkip, returned by a walk visitor for a directory, skips its contents.
@@ -158,14 +142,6 @@ func openDirAt(dir *os.File, name, full string) (*os.File, error) {
 	return os.NewFile(uintptr(fd), full), nil
 }
 
-func (b *binding) node(p, kind string) Node {
-	n := Node{ID: nodeID(p), Path: displayPath(p), Name: displayPath(path.Base(p)), Kind: kind, Referenceable: utf8.ValidString(p)}
-	if kind == "file" {
-		n.MediaType = nodeMediaType(n.Name)
-	}
-	return n
-}
-
 // reserve claims the first free name derived from want in a directory:
 // create makes a candidate exclusively and fails with EEXIST when taken.
 func reserve(want string, create func(string) error) (string, error) {
@@ -231,14 +207,6 @@ func writableKind(kind string) error {
 		return problemf(ErrInvalid, "符号链接只能删除")
 	}
 	return problemf(ErrInvalid, "特殊文件不可修改")
-}
-
-// requireWrite refuses changes to a root the service user cannot write.
-func (b *binding) requireWrite() error {
-	if !b.Write {
-		return problemf(ErrForbidden, "浏览根不可写")
-	}
-	return nil
 }
 
 // namedTarget checks write access, then parses node nid and the new entry
