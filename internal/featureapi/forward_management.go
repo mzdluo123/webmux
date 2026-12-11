@@ -3,7 +3,6 @@ package featureapi
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/rainchan/webmux/internal/contract"
 	wire "github.com/rainchan/webmux/internal/featurewire"
@@ -51,14 +50,5 @@ func (s *Server) forwardRoutes(mux transport.Registrar) {
 
 // forwardPort parses a decimal port without sign or leading zeros.
 func forwardPort(raw string) (int, bool) {
-	if raw == "" || raw[0] == '0' || len(raw) > 5 {
-		return 0, false
-	}
-	for _, c := range raw {
-		if c < '0' || c > '9' {
-			return 0, false
-		}
-	}
-	port, err := strconv.Atoi(raw)
-	return port, err == nil && port <= 65535
+	return transport.ParseForwardPort(raw)
 }

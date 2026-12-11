@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -26,50 +25,15 @@ type NativeService struct {
 	Dial       func() localclient.Dialer
 	Logf       func(format string, args ...any)
 
-	mu     sync.Mutex
-	closed bool
-	client *localclient.Client
+	clients localClientHolder
 }
 
 func (s *NativeService) local() *localclient.Client {
-	s.mu.Lock()
-	if s.client != nil {
-		c := s.client
-		s.mu.Unlock()
-		return c
-	}
-	closed := s.closed
-	s.mu.Unlock()
-	c := localclient.New(s.Dial())
-	if closed {
-		c.Retire()
-		return c
-	}
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		c.Retire()
-		return c
-	}
-	if s.client != nil {
-		existing := s.client
-		s.mu.Unlock()
-		c.Retire()
-		return existing
-	}
-	s.client = c
-	s.mu.Unlock()
-	return c
+	return s.clients.get(s.Dial)
 }
 
 func (s *NativeService) Close() {
-	s.mu.Lock()
-	s.closed = true
-	c := s.client
-	s.mu.Unlock()
-	if c != nil {
-		c.Retire()
-	}
+	s.clients.close()
 }
 
 func (s *NativeService) IsNative() bool { return true }

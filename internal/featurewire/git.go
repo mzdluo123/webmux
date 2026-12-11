@@ -8,9 +8,7 @@ import (
 	"github.com/rainchan/webmux/internal/workspace"
 )
 
-func GitContext(c codeview.Context) contract.GitContext {
-	return contract.GitContext(c)
-}
+func GitContext(c codeview.Context) contract.GitContext { return CodeContext(c) }
 
 func Branches(b workspace.Branches) contract.Branches {
 	branches := each(b.Branches, func(v workspace.Branch) contract.Branch {
@@ -56,35 +54,11 @@ func RefreshBranchBase(r workspace.BranchBaseRefresh) contract.RefreshBranchBase
 	return contract.RefreshBranchBaseResponse(r)
 }
 
-func gitDocument(d codeview.Document) contract.GitDocument {
-	return contract.GitDocument{
-		NodeID: d.NodeID, Path: d.Path, Absolute: d.Absolute, Source: d.Source, OID: d.OID,
-		Version: d.Version, Kind: d.Kind, Text: d.Text, Lines: d.Lines, Referenceable: d.Referenceable,
-		Reason: d.Reason, MediaType: d.MediaType, Size: d.Size, Downloadable: d.Downloadable,
-	}
-}
+func GitFile(f codeview.File) contract.GitFile { return CodeFile(f) }
 
-func GitFile(f codeview.File) contract.GitFile {
-	return contract.GitFile{Snapshot: f.Snapshot, Document: gitDocument(f.Document), Checked: f.Checked}
-}
+func GitChanges(c codeview.Changes) contract.GitChanges { return CodeChanges(c) }
 
-func gitChange(c codeview.Change) contract.GitChange {
-	return contract.GitChange(c)
-}
-
-func GitChanges(c codeview.Changes) contract.GitChanges {
-	return contract.GitChanges{
-		Next: c.Next, Total: c.Total, Entries: each(c.Entries, gitChange),
-		Version: c.Version, Checked: c.Checked,
-	}
-}
-
-func GitDiff(d codeview.Diff) contract.GitDiff {
-	return contract.GitDiff{
-		Snapshot: d.Snapshot, Old: gitDocument(d.Old), New: gitDocument(d.New),
-		Kind: d.Kind, Reason: d.Reason, Checked: d.Checked, Change: gitChange(d.Change),
-	}
-}
+func GitDiff(d codeview.Diff) contract.GitDiff { return CodeDiff(d) }
 
 func GitCompare(c codeview.Compare) contract.GitCompare {
 	out := contract.GitCompare{

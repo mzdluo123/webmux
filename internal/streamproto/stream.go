@@ -11,10 +11,13 @@ const (
 	MessageBinary
 )
 
+// StatusCode is an RFC 6455 or WebMux 44xx application close code.
+type StatusCode uint16
+
 type StreamConn interface {
 	Read(context.Context) (MessageType, []byte, error)
 	Write(context.Context, MessageType, []byte) error
-	Close(code uint16, reason string) error
+	Close(code StatusCode, reason string) error
 	CloseNow() error
 	SetReadLimit(int64)
 	CloseRead(context.Context) context.Context

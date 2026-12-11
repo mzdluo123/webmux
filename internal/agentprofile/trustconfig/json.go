@@ -62,3 +62,26 @@ func AppendPath(root map[string]json.RawMessage, key, dir string) (changed bool,
 	}
 	return true, nil
 }
+
+// EditPathList appends dir to the JSON string array at key (or legacyKey if
+// key is absent and legacyKey is present) and returns the indented JSON bytes.
+func EditPathList(data []byte, key, legacyKey, dir string) ([]byte, bool, error) {
+	root, err := ObjectOf(data)
+	if err != nil {
+		return nil, false, err
+	}
+	target := key
+	if legacyKey != "" {
+		if _, current := root[target]; !current {
+			if _, legacy := root[legacyKey]; legacy {
+				target = legacyKey
+			}
+		}
+	}
+	changed, err := AppendPath(root, target, dir)
+	if err != nil || !changed {
+		return nil, false, err
+	}
+	updated, err := IndentJSON(root)
+	return updated, err == nil, err
+}

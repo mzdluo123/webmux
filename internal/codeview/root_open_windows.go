@@ -6,17 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 )
-
-func displayPath(p string) string {
-	if utf8.ValidString(p) {
-		return p
-	}
-	return strconv.QuoteToASCII(p)
-}
 
 func fillFileID(_ *identity, _ os.FileInfo) {}
 

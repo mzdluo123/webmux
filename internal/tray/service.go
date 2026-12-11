@@ -78,51 +78,16 @@ type WSLService struct {
 	Digests map[string]string
 	Logf    func(format string, args ...any)
 
-	mu     sync.Mutex
-	closed bool
-	client *localclient.Client
+	clients localClientHolder
 }
 
 func (s *WSLService) local() *localclient.Client {
-	s.mu.Lock()
-	if s.client != nil {
-		c := s.client
-		s.mu.Unlock()
-		return c
-	}
-	closed := s.closed
-	s.mu.Unlock()
-	c := localclient.New(s.Dial(s.Target))
-	if closed {
-		c.Retire()
-		return c
-	}
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		c.Retire()
-		return c
-	}
-	if s.client != nil {
-		existing := s.client
-		s.mu.Unlock()
-		c.Retire()
-		return existing
-	}
-	s.client = c
-	s.mu.Unlock()
-	return c
+	return s.clients.get(func() localclient.Dialer { return s.Dial(s.Target) })
 }
 
 // Close drops idle and active bridge connections.
 func (s *WSLService) Close() {
-	s.mu.Lock()
-	s.closed = true
-	c := s.client
-	s.mu.Unlock()
-	if c != nil {
-		c.Retire()
-	}
+	s.clients.close()
 }
 
 func (s *WSLService) run(ctx context.Context, inv Invocation, timeout time.Duration) (Result, error) {

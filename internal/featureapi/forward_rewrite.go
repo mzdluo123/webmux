@@ -79,8 +79,7 @@ func hasInboundForwardedHeaders(h http.Header) bool {
 }
 
 func sameAuthority(origin, host string) bool {
-	u, err := url.Parse(origin)
-	return err == nil && strings.EqualFold(u.Host, host)
+	return transport.SameAuthority(origin, host)
 }
 
 // localOrigin reports whether u names the upstream itself, as a dev server
