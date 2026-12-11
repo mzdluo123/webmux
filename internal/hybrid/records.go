@@ -412,20 +412,22 @@ func (r *records) update(id string, immediate bool, change func(*Record)) (Recor
 	if i < 0 {
 		return Record{}, ErrNotFound
 	}
+	if !immediate {
+		rec := r.list[i].clone()
+		change(&rec)
+		rec.UpdatedAt = time.Now().UTC()
+		r.list[i] = rec
+		r.dirty = true
+		r.scheduleLocked()
+		return rec.clone(), nil
+	}
 	next := slices.Clone(r.list)
 	rec := next[i].clone()
 	change(&rec)
 	rec.UpdatedAt = time.Now().UTC()
 	next[i] = rec
-	if immediate {
-		if err := r.commitLocked(next); err != nil {
-			return Record{}, err
-		}
-	} else {
-		r.list = next
-		r.dirty = true
-		r.scheduleLocked()
-		return rec.clone(), nil
+	if err := r.commitLocked(next); err != nil {
+		return Record{}, err
 	}
 	r.list = next
 	return rec.clone(), nil
