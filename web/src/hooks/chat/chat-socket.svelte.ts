@@ -72,7 +72,6 @@ export function createChatSocket(
   }
 
   function scheduleFlush() {
-    if (flushFrame !== undefined) return;
     if (
       typeof requestAnimationFrame !== "function" ||
       (typeof document !== "undefined" && document.hidden)
@@ -80,6 +79,7 @@ export function createChatSocket(
       flushPending();
       return;
     }
+    if (flushFrame !== undefined) return;
     flushFrame = requestAnimationFrame(() => {
       flushFrame = undefined;
       flushPending();
@@ -106,11 +106,10 @@ export function createChatSocket(
           throw new Error(m.s3_chat_frame_must_be_json());
         const frame = ChatFrameSchema.parse(JSON.parse(data));
         if (frame.type === "events") {
-          if (
-            backlog ||
-            frame.more ||
-            (frame.generation && frame.generation !== model.generation)
-          ) {
+          if (frame.generation && frame.generation !== model.generation) {
+            return;
+          }
+          if (backlog || frame.more) {
             flushPending();
             model = applyFrame(model, frame);
             if (!backlog && frame.items?.length) onLive(frame.items);
