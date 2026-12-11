@@ -16,17 +16,21 @@ import {
 
 const WORKER_IDLE_MS = 30_000;
 let idleWorker: Worker | undefined;
+let idleWorkerCtor: typeof Worker | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 function acquireDiffWorker(): Worker {
   if (idleWorker) {
     const worker = idleWorker;
+    const ctor = idleWorkerCtor;
     idleWorker = undefined;
+    idleWorkerCtor = undefined;
     if (idleTimer !== undefined) {
       clearTimeout(idleTimer);
       idleTimer = undefined;
     }
-    return worker;
+    if (ctor === Worker) return worker;
+    worker.terminate();
   }
   return new Worker(new URL("./code-diff.worker.ts", import.meta.url), {
     type: "module",
@@ -42,10 +46,12 @@ function releaseDiffWorker(worker: Worker, reusable: boolean) {
     return;
   }
   idleWorker = worker;
+  idleWorkerCtor = Worker;
   idleTimer = setTimeout(() => {
     idleTimer = undefined;
     if (idleWorker === worker) {
       idleWorker = undefined;
+      idleWorkerCtor = undefined;
       worker.terminate();
     }
   }, WORKER_IDLE_MS);
@@ -59,6 +65,7 @@ export function resetDiffWorkerPool() {
   }
   idleWorker?.terminate();
   idleWorker = undefined;
+  idleWorkerCtor = undefined;
 }
 
 // One job per active document. Normal completions park the Worker for reuse;
@@ -105,11 +112,7 @@ export function calculateDiff(
     signal.addEventListener("abort", abort, { once: true });
     worker.onmessage = (event: MessageEvent<unknown>) => {
       const reply = DiffReplySchema.safeParse(event.data);
-      if (!reply.success) {
-        finish(undefined, new Error(m.s5_diff_failed_view_full()));
-        return;
-      }
-      if (reply.data.snapshotId !== snapshotId) {
+      if (!reply.success || reply.data.snapshotId !== snapshotId) {
         finish(undefined, new Error(m.s5_diff_snapshot_mismatch()));
         return;
       }

@@ -339,6 +339,7 @@ test("replacing or hiding a document cancels its Worker and ignores late results
   const NativeWorker = Worker;
   class WorkerStub {
     static instances: WorkerStub[] = [];
+    static posts: WorkerStub[] = [];
     data?: { snapshotId: string };
     onmessage?: (event: { data: unknown }) => void;
     terminate = vi.fn();
@@ -349,6 +350,7 @@ test("replacing or hiding a document cancels its Worker and ignores late results
     }
     postMessage(data: { snapshotId: string }) {
       this.data = data;
+      WorkerStub.posts.push(this);
     }
     reply(text: string) {
       this.onmessage?.({
@@ -361,28 +363,28 @@ test("replacing or hiding a document cancels its Worker and ignores late results
   }
   vi.stubGlobal("Worker", WorkerStub);
   render(Harness);
-  await expect.poll(() => WorkerStub.instances.length).toBe(1);
-  const obsolete = WorkerStub.instances[0];
+  await expect.poll(() => WorkerStub.posts.length).toBe(1);
+  const obsolete = WorkerStub.posts[0];
   await page.getByRole("button", { name: "Replace snapshot" }).click();
-  await expect.poll(() => WorkerStub.instances.length).toBe(2);
+  await expect.poll(() => WorkerStub.posts.length).toBe(2);
   expect(obsolete.terminate).toHaveBeenCalledTimes(1);
-  WorkerStub.instances[1].reply("new snapshot result");
+  WorkerStub.posts[1].reply("new snapshot result");
   await expect.poll(code, { timeout: 10000 }).toContain("new snapshot result");
   obsolete.reply("obsolete snapshot result");
   expect(code()).not.toContain("obsolete snapshot result");
   await page.getByRole("button", { name: "Replace snapshot" }).click();
-  await expect.poll(() => WorkerStub.instances.length).toBe(3);
+  await expect.poll(() => WorkerStub.posts.length).toBe(3);
   await page.getByRole("button", { name: "Toggle active" }).click();
-  expect(WorkerStub.instances[2].terminate).toHaveBeenCalledTimes(1);
+  expect(WorkerStub.posts[2].terminate).toHaveBeenCalledTimes(1);
   await page.getByRole("button", { name: "Toggle active" }).click();
-  await expect.poll(() => WorkerStub.instances.length).toBe(4);
-  WorkerStub.instances[3].reply("resumed snapshot result");
+  await expect.poll(() => WorkerStub.posts.length).toBe(4);
+  WorkerStub.posts[3].reply("resumed snapshot result");
   await expect
     .poll(code, { timeout: 10000 })
     .toContain("resumed snapshot result");
   await page.getByRole("button", { name: "Replace snapshot" }).click();
-  await expect.poll(() => WorkerStub.instances.length).toBe(5);
-  const limited = WorkerStub.instances[4];
+  await expect.poll(() => WorkerStub.posts.length).toBe(5);
+  const limited = WorkerStub.posts[4];
   limited.onmessage?.({
     data: {
       snapshotId: limited.data!.snapshotId,
@@ -399,8 +401,8 @@ test("replacing or hiding a document cancels its Worker and ignores late results
   )!;
   await page.getByRole("button", { name: "重试差异计算" }).click();
   expect(diffViewport.contains(document.activeElement)).toBe(true);
-  await expect.poll(() => WorkerStub.instances.length).toBe(6);
-  WorkerStub.instances[5].onmessage?.({
+  await expect.poll(() => WorkerStub.posts.length).toBe(6);
+  WorkerStub.posts[5].onmessage?.({
     data: { snapshotId: "mismatch" },
   });
   await expect
@@ -408,10 +410,12 @@ test("replacing or hiding a document cancels its Worker and ignores late results
     .toHaveTextContent("差异结果与当前快照不匹配，请重试");
   await page.getByRole("button", { name: "重试差异计算" }).click();
   expect(diffViewport.contains(document.activeElement)).toBe(true);
-  await expect.poll(() => WorkerStub.instances.length).toBe(7);
-  WorkerStub.instances[6].reply("retried result");
+  await expect.poll(() => WorkerStub.posts.length).toBe(7);
+  WorkerStub.posts[6].reply("retried result");
   await expect.poll(code, { timeout: 10000 }).toContain("retried result");
   expect(diffViewport.contains(document.activeElement)).toBe(true);
+  // Idle Worker pooling reused Workers across normal completions rather than spawning 7.
+  expect(WorkerStub.instances.length).toBeLessThan(7);
 });
 
 test("diff reader supports toolbar zoom panel, Ctrl+wheel and two-finger pinch zoom", async () => {
