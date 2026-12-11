@@ -120,6 +120,7 @@ export function useTerminal(
     );
   }
   let atBottom = $state(true);
+  let bottomFrame = 0;
   let pasteResult = false;
   // Literal paste bypasses one-shot modifiers in xterm's onData callback.
   let pasting = false;
@@ -160,11 +161,15 @@ export function useTerminal(
     }
   }
   function updateBottom(userScrolled = false) {
+    if (bottomFrame) {
+      cancelAnimationFrame(bottomFrame);
+      bottomFrame = 0;
+    }
     const parent = getContainer();
     if (!terminal || !parent) return;
     const buffer = terminal.buffer.active;
     // Observers and locked grids scroll their host past the xterm viewport.
-    const scrollsHost = parent.classList.contains("observing") || gridFixed();
+    const scrollsHost = stream.observing || gridFixed();
     atBottom =
       buffer.viewportY >= buffer.baseY &&
       (!scrollsHost ||
@@ -172,6 +177,13 @@ export function useTerminal(
     // Output and host resizes can change the geometry without moving the
     // scroll position; only an actual user scroll changes the intent.
     if (userScrolled) follow = atBottom;
+  }
+  function scheduleUpdateBottom() {
+    if (bottomFrame) return;
+    bottomFrame = requestAnimationFrame(() => {
+      bottomFrame = 0;
+      updateBottom();
+    });
   }
   function scrollToBottom() {
     scrollOnFit = true;
@@ -277,7 +289,7 @@ export function useTerminal(
         parent,
         () => (selection = term.getSelection()),
         () => updateBottom(true),
-        () => updateBottom(),
+        scheduleUpdateBottom,
         () => {
           pasting = true;
           queueMicrotask(() => (pasting = false));
@@ -295,6 +307,10 @@ export function useTerminal(
         term.focus();
       return () => {
         disposed = true;
+        if (bottomFrame) {
+          cancelAnimationFrame(bottomFrame);
+          bottomFrame = 0;
+        }
         view.dispose();
         detachTouch();
         detachInput();
