@@ -99,10 +99,12 @@ export function pruneHomeWorktrees(
   home: HomeWorktrees,
   repositories: readonly Repository[],
 ): HomeWorktrees {
+  const reposById = new Map<string, Repository>();
+  for (const repo of repositories) reposById.set(repo.id, repo);
   const next: HomeWorktrees = {};
   let changed = false;
   for (const [id, ids] of Object.entries(home)) {
-    const repo = repositories.find((r) => r.id === id);
+    const repo = reposById.get(id);
     if (!repo) {
       changed = true;
       continue;
@@ -111,9 +113,8 @@ export function pruneHomeWorktrees(
       next[id] = ids;
       continue;
     }
-    const kept = ids.filter((tree) =>
-      repo.worktrees.some((t) => t.id === tree),
-    );
+    const validIds = new Set(repo.worktrees.map((t) => t.id));
+    const kept = ids.filter((tree) => validIds.has(tree));
     if (kept.length !== ids.length) changed = true;
     next[id] = kept;
   }
