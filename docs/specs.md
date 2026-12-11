@@ -14,6 +14,7 @@
 
 ## 会话与终端
 
+- [pty-sidecar-persistence](../openspec/specs/pty-sidecar-persistence/spec.md)：每会话轻量 `webmux ptyd` 托管，使普通终端跨越服务重启与升级保持存活
 - [terminal-control](../openspec/specs/terminal-control/spec.md)：多设备同时打开同一会话时的唯一控制端与接管
 - [terminal-stream-resume](../openspec/specs/terminal-stream-resume/spec.md)：按输出 offset 与运行代际增量续接终端输出
 - [terminal-buffer-find](../openspec/specs/terminal-buffer-find/spec.md)：在保留的终端输出中查找、跳转与复制
