@@ -356,8 +356,12 @@ func TestFailedGitCreationExposesResidueAndCancellationReapsCommand(t *testing.T
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "partial")
-	if _, err := s.CreateWorktree(context.Background(), r.ID, CreateRequest{Path: path, Mode: "new", Branch: "partial", Base: "HEAD"}); err == nil {
+	_, err := s.CreateWorktree(context.Background(), r.ID, CreateRequest{Path: path, Mode: "new", Branch: "partial", Base: "HEAD"})
+	if err == nil {
 		t.Fatal("hook failure reported success")
+	}
+	if !strings.Contains(err.Error(), "Git worktree 失败") {
+		t.Fatalf("hook failure error = %q, want Git worktree subcommand", err)
 	}
 	snapshot, err := s.Refresh(context.Background(), r.ID)
 	if err != nil {

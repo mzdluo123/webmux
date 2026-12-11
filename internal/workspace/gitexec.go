@@ -59,9 +59,9 @@ func runGitProcess(ctx context.Context, p gitProcess) gitExit {
 	return gitExit{err: err, ctxErr: ctx.Err(), stderr: stderr.String(), stderrExceeded: stderr.exceeded}
 }
 
-// gitPerfOp extracts a safe "git <subcommand>" label without paths, branch
-// names, or user arguments so performance logs never leak repository content.
-func gitPerfOp(args []string) string {
+// gitSubcommand extracts the Git subcommand from args, skipping leading global
+// options such as -C and -c.
+func gitSubcommand(args []string) string {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch arg {
@@ -72,7 +72,16 @@ func gitPerfOp(args []string) string {
 		if strings.HasPrefix(arg, "-") {
 			continue
 		}
-		return "git " + arg
+		return arg
+	}
+	return ""
+}
+
+// gitPerfOp extracts a safe "git <subcommand>" label without paths, branch
+// names, or user arguments so performance logs never leak repository content.
+func gitPerfOp(args []string) string {
+	if subcmd := gitSubcommand(args); subcmd != "" {
+		return "git " + subcmd
 	}
 	return "git"
 }
