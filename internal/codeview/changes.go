@@ -52,60 +52,76 @@ func (b *binding) scanChanges(ctx context.Context, review bool, visit func(Chang
 		return nil
 	}
 	for _, group := range []string{"unstaged", "staged"} {
-		args := []string{"diff", "--raw", "-z", "--no-abbrev", "--no-ext-diff", "--no-textconv", "--find-renames"}
-		if group == "staged" {
-			args = append(args, "--cached")
+		if err := b.scanDiffGroup(ctx, group, nil, emit); err != nil {
+			return "", err
 		}
-		args = append(args, "--")
-		phase := 0
-		var c Change
-		err := workspace.ReadGitRecords(ctx, b.Root, func(record string) error {
-			switch phase {
-			case 0:
-				fields := strings.Fields(record)
-				if len(fields) != 5 || !strings.HasPrefix(fields[0], ":") {
-					return problemf(ErrInternal, "无效 Git 修改输出")
-				}
-				c = Change{Group: group, OldOID: fields[2], NewOID: fields[3], OldMode: strings.TrimPrefix(fields[0], ":"), NewMode: fields[1], Status: fields[4]}
-				phase = 1
-			case 1:
-				if record == "" {
-					return problemf(ErrInternal, "无效 Git 修改路径")
-				}
-				c.OldPath, c.NewPath = record, record
-				if strings.HasPrefix(c.Status, "R") || strings.HasPrefix(c.Status, "C") {
-					phase = 2
-				} else {
-					phase = 0
-					return emit(c)
-				}
-			case 2:
-				if record == "" {
-					return problemf(ErrInternal, "无效 Git 重命名路径")
-				}
-				c.NewPath = record
+	}
+	if err := b.scanUntracked(ctx, nil, emit); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func (b *binding) scanDiffGroup(ctx context.Context, group string, paths []string, emit func(Change) error) error {
+	args := []string{"diff", "--raw", "-z", "--no-abbrev", "--no-ext-diff", "--no-textconv", "--find-renames"}
+	if group == "staged" {
+		args = append(args, "--cached")
+	}
+	args = append(args, "--")
+	args = append(args, paths...)
+	phase := 0
+	var c Change
+	err := workspace.ReadGitRecords(ctx, b.Root, func(record string) error {
+		switch phase {
+		case 0:
+			fields := strings.Fields(record)
+			if len(fields) != 5 || !strings.HasPrefix(fields[0], ":") {
+				return problemf(ErrInternal, "无效 Git 修改输出")
+			}
+			c = Change{Group: group, OldOID: fields[2], NewOID: fields[3], OldMode: strings.TrimPrefix(fields[0], ":"), NewMode: fields[1], Status: fields[4]}
+			phase = 1
+		case 1:
+			if record == "" {
+				return problemf(ErrInternal, "无效 Git 修改路径")
+			}
+			c.OldPath, c.NewPath = record, record
+			if strings.HasPrefix(c.Status, "R") || strings.HasPrefix(c.Status, "C") {
+				phase = 2
+			} else {
 				phase = 0
 				return emit(c)
 			}
-			return nil
-		}, args...)
-		if err != nil {
-			return "", err
+		case 2:
+			if record == "" {
+				return problemf(ErrInternal, "无效 Git 重命名路径")
+			}
+			c.NewPath = record
+			phase = 0
+			return emit(c)
 		}
-		if phase != 0 {
-			return "", problemf(ErrInternal, "Git 修改输出不完整")
-		}
+		return nil
+	}, args...)
+	if err != nil {
+		return err
 	}
-	err := workspace.ReadGitRecords(ctx, b.Root, func(path string) error {
+	if phase != 0 {
+		return problemf(ErrInternal, "Git 修改输出不完整")
+	}
+	return nil
+}
+
+func (b *binding) scanUntracked(ctx context.Context, paths []string, emit func(Change) error) error {
+	args := []string{"ls-files", "--others", "--exclude-standard", "-z"}
+	if len(paths) > 0 {
+		args = append(args, "--")
+		args = append(args, paths...)
+	}
+	return workspace.ReadGitRecords(ctx, b.Root, func(path string) error {
 		if path == "" {
 			return problemf(ErrInternal, "无效 Git 未跟踪路径")
 		}
 		return emit(Change{Group: "untracked", OldPath: path, NewPath: path, Status: "A", OldMode: "000000", NewMode: "100644"})
-	}, "ls-files", "--others", "--exclude-standard", "-z")
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	}, args...)
 }
 
 func reviewVersion(root *os.Root, change Change) string {

@@ -102,7 +102,7 @@ func (s *Service) Diff(ctx context.Context, id, cid, changeID string) (Diff, err
 
 func (s *Service) diffInBinding(ctx context.Context, key scopeKey, cid string, b *binding, changeID string) (Diff, error) {
 	var c *Change
-	before, e := b.scanChanges(ctx, false, func(entry Change) error {
+	_, e := b.scanChanges(ctx, false, func(entry Change) error {
 		if entry.ID == changeID {
 			copy := entry
 			c = &copy
@@ -119,12 +119,8 @@ func (s *Service) diffInBinding(ctx context.Context, key scopeKey, cid string, b
 	if e != nil {
 		return Diff{}, e
 	}
-	after, e := b.scanChanges(ctx, false, nil)
-	if e != nil {
+	if e := b.verifyChange(ctx, *c, next); e != nil {
 		return Diff{}, e
-	}
-	if after != before {
-		return Diff{}, problemf(ErrConflict, "读取期间 Git 来源已改变")
 	}
 	r := Diff{Old: old, New: next, Kind: "text", Checked: time.Now().UTC(), Change: *c}
 	if strings.HasPrefix(c.Status, "U") {
@@ -146,6 +142,49 @@ func (s *Service) diffInBinding(ctx context.Context, key scopeKey, cid string, b
 	v := &snapshot{owner: ownerScope(key), context: cid, diff: &r, size: documentSize(old) + documentSize(next)}
 	r.Snapshot = s.put(v)
 	return r, nil
+}
+
+// verifyChange confirms that the selected change's own Git source entries and
+// captured worktree file identity did not change while capturing both sides,
+// without rescanning unrelated paths in the repository.
+func (b *binding) verifyChange(ctx context.Context, c Change, next Document) error {
+	matched := false
+	check := func(entry Change) error {
+		entry.NodeID = nodeID(entry.NewPath)
+		entry.ID = version(entry)
+		if entry.ID == c.ID {
+			matched = true
+		}
+		return nil
+	}
+	var e error
+	if c.Group == "untracked" {
+		e = b.scanUntracked(ctx, []string{c.NewPath}, check)
+	} else {
+		paths := []string{c.OldPath}
+		if c.NewPath != c.OldPath {
+			paths = append(paths, c.NewPath)
+		}
+		e = b.scanDiffGroup(ctx, c.Group, paths, check)
+	}
+	if e != nil {
+		return e
+	}
+	if !matched {
+		return problemf(ErrConflict, "读取期间 Git 来源已改变")
+	}
+	if next.identity != nil {
+		f, err := b.open(c.NewPath)
+		if err != nil {
+			return problemf(ErrConflict, "读取期间 Git 来源已改变")
+		}
+		info, statErr := f.Stat()
+		_ = f.Close()
+		if statErr != nil || *fileIdentity(info) != *next.identity {
+			return problemf(ErrConflict, "读取期间 Git 来源已改变")
+		}
+	}
+	return nil
 }
 
 func hasTransformAttr(attrs []byte) bool {
