@@ -45,7 +45,7 @@ func runGitProcess(ctx context.Context, p gitProcess) gitExit {
 	cmd := exec.CommandContext(ctx, p.path, p.args...)
 	cmd.Env = append(os.Environ(), p.env...)
 	cmd.SysProcAttr = gitProcAttr()
-	cmd.Cancel = func() error { return killGitProcessGroup(cmd) }
+	cmd.Cancel = func() error { return cancelGitProcessGroup(cmd) }
 	cmd.Stdin = p.stdin
 	cmd.WaitDelay = time.Second
 	stderr := &boundedOutput{limit: p.stderrLimit, cancel: cancel}

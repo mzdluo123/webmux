@@ -71,6 +71,44 @@ func TestPublishedRegistryFailureDisablesFurtherWrites(t *testing.T) {
 	}
 }
 
+func TestCancelledGitReleasesIndexLock(t *testing.T) {
+	isolateGit(t)
+	root := initRepo(t)
+	in, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = in.Close(); _ = writer.Close() }()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result := make(chan gitExit, 1)
+	// Keep Git waiting for input while it owns the real index lock.
+	go func() {
+		result <- runGitProcess(ctx, gitProcess{
+			path: "git", args: []string{"-C", root, "update-index", "--stdin"},
+			stdin: in, stderrLimit: maxWorkspaceGitError,
+		})
+	}()
+	lock := filepath.Join(root, ".git", "index.lock")
+	for {
+		if _, err := os.Stat(lock); err == nil {
+			break
+		}
+		select {
+		case run := <-result:
+			t.Fatalf("Git exited before locking: %v %s", run.err, run.stderr)
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel()
+	if run := <-result; !errors.Is(run.ctxErr, context.Canceled) {
+		t.Fatalf("cancellation: %v %s", run.ctxErr, run.stderr)
+	}
+	if _, err := os.Stat(lock); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("index lock after cancellation: %v", err)
+	}
+}
+
 func TestCancelledGitCleansDescendantAfterLeaderExit(t *testing.T) {
 	isolateGit(t)
 	root := initRepo(t)

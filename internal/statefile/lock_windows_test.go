@@ -3,11 +3,34 @@
 package statefile
 
 import (
+	"io"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/windows"
 )
+
+func TestWindowsReplaceWithOpenReader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state")
+	if err := Write(path, []byte("old"), opts); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := openPrivate(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+	if err := Write(path, []byte("new"), opts); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := io.ReadAll(reader); err != nil || string(data) != "old" {
+		t.Fatalf("open reader: %q, %v", data, err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "new" {
+		t.Fatalf("new reader: %q, %v", data, err)
+	}
+}
 
 func TestWindowsPrivateFileHasProtectedDACL(t *testing.T) {
 	dir := t.TempDir()

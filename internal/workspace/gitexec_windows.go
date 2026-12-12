@@ -18,6 +18,10 @@ func gitProcAttr() *syscall.SysProcAttr {
 	}
 }
 
+func cancelGitProcessGroup(cmd *exec.Cmd) error {
+	return killGitProcessGroup(cmd)
+}
+
 func killGitProcessGroup(cmd *exec.Cmd) error {
 	if cmd == nil || cmd.Process == nil {
 		return os.ErrProcessDone
