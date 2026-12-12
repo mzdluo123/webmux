@@ -36,10 +36,7 @@ async function openPushFromTopBar(page: Page) {
     await topbar.getByRole("button", { name: "推送…", exact: true }).click();
   } else {
     await topbar.getByRole("button", { name: "更多 Git 操作" }).click();
-    await page
-      .getByRole("dialog", { name: "更多 Git 操作" })
-      .getByRole("button", { name: "推送…", exact: true })
-      .click();
+    await page.getByRole("menuitem", { name: "推送…", exact: true }).click();
   }
 }
 

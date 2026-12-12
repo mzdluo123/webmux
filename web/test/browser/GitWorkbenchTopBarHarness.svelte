@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import GitOperationsPopover from "../../src/components/workspace/GitOperationsPopover.svelte";
   import GitWorkbenchTopBar from "../../src/components/workspace/GitWorkbenchTopBar.svelte";
   import type {
@@ -39,7 +38,7 @@
     onSelectRepository: (repositoryId: string) => void;
     onSelectWorktree: (worktreeId?: string) => void;
     onBranchAction: (
-      kind: "checkout" | "open-occupied-worktree",
+      kind: "checkout" | "open-occupied-worktree" | "create-branch-from",
       branch: GitBranchItem,
     ) => void;
     onUpdate: () => void;
@@ -48,12 +47,8 @@
 </script>
 
 <div class="git-workbench bg-background text-foreground">
-  {#snippet operationLedger(actions: Snippet<[() => void]>)}
-    <GitOperationsPopover
-      worktreePath={context.worktreePath}
-      {operations}
-      {actions}
-    />
+  {#snippet operationLedger()}
+    <GitOperationsPopover worktreePath={context.worktreePath} {operations} />
   {/snippet}
 
   <GitWorkbenchTopBar

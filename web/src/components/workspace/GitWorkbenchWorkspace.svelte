@@ -43,6 +43,7 @@
     onOpenPush,
     onBranchAction,
     onCreateBranchFromHead,
+    onCreateBranchFromCommit,
     onOpenWorktreeTerminal,
     onNewWorktreeTerminal,
     onOpenSession,
@@ -71,6 +72,7 @@
       branch: GitBranchItem,
     ) => void;
     onCreateBranchFromHead: () => void;
+    onCreateBranchFromCommit: (oid: string) => void;
     onOpenWorktreeTerminal: () => void;
     onNewWorktreeTerminal: () => void;
     onOpenSession?: (session: SessionInfo) => void;
@@ -157,6 +159,7 @@
       value={controller.view.mode}
       onValueChange={(next) => controller.setMode(next)}
       stashCount={controller.stash.entries.length}
+      workingChanges={controller.view.workingChanges}
     >
       {#snippet log()}
         <GitLogPane
@@ -215,6 +218,9 @@
           onExitCompare={() => controller.exitCompare()}
           onSetTaskBaseline={writableWorktree
             ? (oid) => void controller.taskReview.setBaseline(oid)
+            : undefined}
+          onCreateBranchFromCommit={writableWorktree
+            ? onCreateBranchFromCommit
             : undefined}
           onCherryPickCommit={writableWorktree
             ? (oid) => void controller.divergence.openCherryPickPreview(oid)

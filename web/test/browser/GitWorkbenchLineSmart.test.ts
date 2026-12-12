@@ -19,8 +19,69 @@ afterEach(async () => {
     await cleanup();
     await userEvent.cleanup();
   } finally {
+    localStorage.removeItem("webmux.dock.git.fixture.commit");
     await page.viewport(1280, 900);
   }
+});
+
+test("working file double-click and keyboard menu reopen the minimized diff for their own row", async () => {
+  await page.viewport(1280, 900);
+  render(Harness, {
+    initialState: buildGitWorkbenchFixture("commit-staging"),
+  });
+  const minimize = page.getByRole("button", { name: "收起「文件差异预览」" });
+  const diff = page.getByTestId("git-staging-diff-panel");
+  const staged = page
+    .getByTestId("git-change-row-staged:cli_staged.go")
+    .getByRole("option");
+  const unstaged = page
+    .getByTestId("git-change-row-unstaged:staging.go")
+    .getByRole("option");
+
+  await minimize.click();
+  await staged.click();
+  await expect.element(staged).toHaveAttribute("aria-selected", "true");
+  await expect.element(diff).not.toBeVisible();
+  await unstaged.dblClick();
+  await expect.element(diff).toBeVisible();
+  await expect.element(unstaged).toHaveAttribute("aria-selected", "true");
+
+  await minimize.click();
+  staged.element().focus();
+  await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+  await expect
+    .element(page.getByRole("menuitem", { name: "取消暂存整文件" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: "丢弃更改" }))
+    .not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "查看 Diff" }).click();
+  await expect.element(diff).toBeVisible();
+  await expect.element(staged).toHaveAttribute("aria-selected", "true");
+});
+
+test("the untracked file menu omits history and opens discard review without deleting the file", async () => {
+  await page.viewport(1280, 900);
+  render(Harness, {
+    initialState: buildGitWorkbenchFixture("commit-staging"),
+  });
+  const row = page.getByTestId("git-change-row-untracked:notes.md");
+  await row.getByRole("button", { name: /文件操作/ }).click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "暂存整文件" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: /文件历史|Blame/ }))
+    .not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "丢弃更改" }).click();
+  await expect
+    .element(
+      page
+        .getByTestId("git-discard-untracked-list")
+        .getByText("docs/git-workbench-notes.md"),
+    )
+    .toBeVisible();
+  await expect.element(row).toBeInTheDocument();
 });
 
 test("Sub-hunk line selector stages and unstages selected lines while preserving remaining lines", async () => {

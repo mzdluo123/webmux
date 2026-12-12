@@ -393,9 +393,10 @@ export function createGitLogHistoryController(
       deps.updateUrl("replace", { path: pathFilter || undefined });
       scheduleFilterReload();
     },
-    clearLogFilters: () => {
+    clearLogFilters: (scope: "all" | "incoming" | "to-push" = "all") => {
       const reset = {
-        scope: "all" as const,
+        mode: "log" as const,
+        scope,
         branchFilter: null,
         searchQuery: "",
         authorFilter: "",
@@ -406,7 +407,8 @@ export function createGitLogHistoryController(
       deps.patchView({ ...reset, selectionNotice: null });
       deps.persist(reset);
       deps.updateUrl("push", {
-        scope: "all",
+        view: "log",
+        scope,
         branch: undefined,
         q: undefined,
         author: undefined,

@@ -39,6 +39,16 @@ for (const story of [
 
     await checkEachLayout(page, async ({ name }) => {
       await expectNoOverflow(page, name);
+      if (story === "log-merge-topology") {
+        const branch = page.getByRole("button", {
+          name: /切换分支…|Switch branch…/,
+        });
+        await branch.click();
+        await expectDialogFits(page, dialog, name);
+        await expectNoOverflow(page, name);
+        await page.keyboard.press("Escape");
+        await expect(branch).toBeFocused();
+      }
       if (
         story === "commit-full-index-preview" ||
         story === "push-confirmation-dialog" ||

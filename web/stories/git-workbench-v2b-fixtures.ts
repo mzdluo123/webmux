@@ -409,7 +409,7 @@ export function applyGitStoryV2bScenario(
     return {
       ...base,
       mode: "log",
-      fileInspectorOpen: true,
+      fixtureInspector: { path: blame.path, tab: "history" },
       fixtureHistoryRows: historyPage.commits,
       fixtureBlame: blame,
     };

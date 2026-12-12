@@ -468,13 +468,15 @@ test("retains cross-view state, isolates worktree drafts, handles query popstate
   await expect(commitInput).toHaveValue("");
 
   // A branch checked out elsewhere opens its worktree and retains that worktree's draft.
-  await page.getByRole("button", { name: "切换操作目标工作树" }).click();
-  await page.getByRole("menuitem", { name: "切换分支…" }).click();
+  await page.getByRole("button", { name: "切换分支…" }).click();
   const branches = page.getByRole("dialog", { name: "切换分支…" });
   await branches
     .getByRole("textbox", { name: "搜索要切换的分支" })
     .fill("feat/route");
-  await branches.getByRole("button", { name: /^feat\/route/ }).click();
+  await branches
+    .getByRole("group", { name: "最近检出" })
+    .getByRole("button", { name: /^feat\/route/ })
+    .click();
   await expect(page).toHaveURL(
     new RegExp(`/git/${repo.id}/worktrees/${featWt.id}`),
   );

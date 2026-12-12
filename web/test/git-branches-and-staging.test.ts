@@ -165,10 +165,11 @@ describe("shared branch upstream & action rules (UI-05, U08)", () => {
       context,
       compareBaseOid: context.headOid,
     });
+    expect(occupiedActions[0]?.kind).toBe("open-occupied-worktree");
     expect(occupiedActions.some((a) => a.kind === "checkout")).toBe(false);
-    expect(
-      occupiedActions.some((a) => a.kind === "open-occupied-worktree"),
-    ).toBe(true);
+    expect(occupiedActions.some((a) => a.kind === "create-branch-from")).toBe(
+      true,
+    );
     const delOccupied = occupiedActions.find((a) => a.kind === "delete");
     expect(delOccupied?.disabled).toBe(true);
     expect(delOccupied?.disabledReason).toContain("另一工作树");
@@ -181,6 +182,54 @@ describe("shared branch upstream & action rules (UI-05, U08)", () => {
     const delCurrent = currentActions.find((a) => a.kind === "delete");
     expect(delCurrent?.disabled).toBe(true);
     expect(delCurrent?.disabledReason).toContain("当前工作树");
+    expect(currentActions.map((a) => a.kind)).not.toContain("checkout");
+    expect(currentActions.map((a) => a.kind)).not.toContain("fast-forward");
+  });
+
+  test("offers HEAD separately from a selected commit without self-comparisons", () => {
+    const context = makeContext();
+    const item = makeBranch({ name: "topic", head: "2".repeat(40) });
+    const comparisons = (compareBaseOid: string) =>
+      resolveGitBranchActions({ item, context, compareBaseOid })
+        .filter((a) => a.kind.startsWith("compare"))
+        .map((a) => a.kind);
+    expect(comparisons("3".repeat(40))).toEqual(["compare-head", "compare"]);
+    expect(comparisons(item.head)).toEqual(["compare-head"]);
+    expect(comparisons(context.headOid!)).toEqual(["compare-head"]);
+  });
+
+  test("omits checkout and integration without a writable branch, keeping one remote worktree path", () => {
+    const context = makeContext({
+      headState: "readonly",
+      checkedOutBranch: null,
+      worktreePath: null,
+    });
+    const item = makeBranch({ kind: "remote", name: "origin/topic" });
+    const kinds = resolveGitBranchActions({ item, context }).map((a) => a.kind);
+    expect(kinds).toContain("create-branch-from");
+    expect(kinds).not.toContain("open-new-worktree");
+    expect(kinds).not.toContain("checkout");
+    expect(kinds).not.toContain("merge-into-current");
+    expect(kinds).not.toContain("rebase-onto");
+  });
+
+  test("keeps operation blockers and never offers a diverged branch a fast-forward or push", () => {
+    const context = makeContext({ operationInProgress: "merge" });
+    const item = makeBranch({
+      name: "topic",
+      upstream: "origin/topic",
+      ahead: 1,
+      behind: 2,
+    });
+    const actions = resolveGitBranchActions({ item, context });
+    for (const kind of ["merge-into-current", "rebase-onto"]) {
+      const action = actions.find((a) => a.kind === kind);
+      expect(action?.disabled).toBe(true);
+      expect(action?.disabledReason).toContain("merge");
+    }
+    expect(actions.map((a) => a.kind)).not.toContain("fast-forward");
+    expect(actions.map((a) => a.kind)).not.toContain("push");
+    expect(actions.at(-1)?.kind).toBe("delete");
   });
 });
 

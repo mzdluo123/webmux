@@ -381,10 +381,10 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
   const diffPanel = page.getByTestId("git-log-diff-panel");
 
   const contextBar = page.getByTestId("git-workbench-topbar");
-  const targetWorktree = contextBar.getByRole("button", {
-    name: "切换操作目标工作树",
+  const currentBranch = contextBar.getByRole("button", {
+    name: "切换分支… main",
   });
-  await expect.element(targetWorktree).toHaveTextContent("main");
+  await expect.element(currentBranch).toHaveTextContent("main");
   await expect
     .element(filesListbox.getByText("web/src/git-graph-layout.ts"))
     .toBeVisible();
@@ -483,7 +483,7 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
   // Click tag in left tree: filters history ONLY, never mutates checkedOutBranch!
   const tree = page.getByRole("complementary", { name: "历史引用筛选树" });
   await tree.getByRole("button", { name: "v0.9.0" }).click();
-  await expect.element(targetWorktree).toHaveTextContent("main");
+  await expect.element(currentBranch).toHaveTextContent("main");
   await expect.element(contextBar.getByText("v0.9.0")).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "清除分支筛选：v0.9.0" }))

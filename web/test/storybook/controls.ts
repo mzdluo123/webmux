@@ -32,7 +32,7 @@ const requiredButtons: Record<
   "code-changes": [{ name: /unbroken_identifier/, count: 3 }],
   "workspace-dialog": [{ name: "关闭预览", count: 1 }],
   "git-workbench-shell": [
-    { name: "获取远程", count: 1 },
+    { name: "Git 操作记录", count: 1 },
     { name: "更多 Git 操作", count: 1 },
     { name: "提交预览…", count: 1 },
   ],

@@ -364,7 +364,7 @@ export interface GitWorkbenchViewState {
     headMessage: string;
     currentDraft: string;
   } | null;
-  fileInspectorOpen?: boolean;
+  fixtureInspector?: { path: string; tab: "history" | "blame" | "compare" };
   fixtureHistoryRows?: GitFileHistoryRow[];
   fixtureBlame?: GitBlameResult | null;
   statusBanner: string;

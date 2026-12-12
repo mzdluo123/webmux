@@ -63,9 +63,9 @@
         }}
       >
         <div class="flex min-w-0 flex-col">
-          <span>{act.label}</span>
+          <span class="wrap-anywhere">{act.label}</span>
           {#if act.disabled && act.disabledReason}
-            <span class="text-xs text-muted-foreground">
+            <span class="text-xs wrap-anywhere text-muted-foreground">
               {act.disabledReason}
             </span>
           {/if}

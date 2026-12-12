@@ -60,11 +60,13 @@ export function dispatchGitPageBranchAction(options: {
     case "toggle-favorite":
       controller.toggleFavorite(item.name);
       break;
+    case "compare-head":
     case "compare": {
       const base =
-        controller.view.selectedCommitOid ??
-        controller.view.context.headOid ??
-        null;
+        kind === "compare-head"
+          ? controller.view.context.headOid
+          : (controller.view.selectedCommitOid ??
+            controller.view.context.headOid);
       if (base && base !== item.head) {
         controller.setMode("log");
         void controller.startCompare(item.head, base);
@@ -104,7 +106,9 @@ export function dispatchGitPageBranchAction(options: {
         kind: "new-worktree",
         repositoryId: repository.id,
         preset:
-          item.occupiedBy || item.kind === "remote"
+          item.occupiedBy ||
+          item.kind === "remote" ||
+          item.name === controller.view.context.checkedOutBranch
             ? { mode: "new", startBranch: item.name }
             : { mode: "existing", branch: item.name },
       });

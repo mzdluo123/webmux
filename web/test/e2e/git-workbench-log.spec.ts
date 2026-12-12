@@ -420,9 +420,21 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     });
     const switchShort7 = switchBranchOid.slice(0, 7);
     const headShort7 = headOid.slice(0, 7);
-    await page
-      .getByRole("button", { name: new RegExp(`^提交操作 ${switchShort7}`) })
-      .click();
+    const switchActions = page.getByRole("button", {
+      name: new RegExp(`^提交操作 ${switchShort7}`),
+    });
+
+    // Preview the row under the menu, not the selected merge commit.
+    await switchActions.click();
+    await page.getByRole("menuitem", { name: "从此提交新建分支…" }).click();
+    await expect(
+      switchDialog.getByRole("region", { name: "切换预览" }),
+    ).toContainText(switchBranchOid.slice(0, 8));
+    await page.keyboard.press("Escape");
+    await expect(switchDialog).toHaveCount(0);
+    expect(git(mainPath, ["rev-parse", "HEAD"]).trim()).toBe(headOid);
+
+    await switchActions.click();
     await page.getByRole("menuitem", { name: /设为比较起点/ }).click();
     await expect(
       page.getByText(new RegExp(`已设比较起点.*${switchShort7}`)),
@@ -457,6 +469,19 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     await page.getByRole("button", { name: "退出两版本比较" }).click();
     await expect(filesRegion.getByText("两版本比较")).toHaveCount(0);
 
+    // Compare from the keyboard even when the row itself is selected.
+    const switchRow = commitListbox.getByRole("option", {
+      name: /branch ready for checkout/,
+    });
+    await switchRow.click();
+    await switchRow.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "与当前 HEAD 比较" }).click();
+    await expect(
+      filesRegion.getByText(`${switchShort7} → ${headShort7}`),
+    ).toBeVisible();
+    await expect(filesListbox.getByText("switchable.ts")).toBeVisible();
+    await page.getByRole("button", { name: "退出两版本比较" }).click();
+
     // Quick scope checks: 待推送 & 远端新增 render real commits, and repo-only /git/{repoId} surfaces no_worktree notice!
     await filters.click();
     await page
@@ -488,6 +513,43 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
   void baseOid;
 });
 
+test("sync counters replace stale filters and upstream updates stop at preview", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const { repo, mainWt, mainPath, headOid } = await setupRichGitLogRepository(
+    request,
+    workDir,
+  );
+  await page.goto(
+    `/git/${repo.id}/worktrees/${mainWt.id}?view=commit&q=missing&branch=feat%2Fready-switch`,
+  );
+  const bar = page.getByTestId("git-workbench-topbar");
+  const mobile = (page.viewportSize()?.width ?? 1440) < 768;
+  const more = bar.getByRole("button", { name: "更多 Git 操作" });
+  for (const [name, subject] of [
+    [/远端新增 1/, /incoming upstream note/],
+    [/待推送 [1-9]/, /update src on main before merge/],
+  ] as const) {
+    if (mobile) await more.click();
+    await page.getByRole(mobile ? "menuitem" : "button", { name }).click();
+    await expect(page.getByRole("option", { name: subject })).toBeVisible();
+    await expect(page).not.toHaveURL(/[?&](q|branch)=/);
+  }
+  for (const name of [/合并上游/, /变基到上游/]) {
+    await (
+      mobile ? more : bar.getByRole("button", { name: "更新分支" })
+    ).click();
+    await page.getByRole("menuitem", { name }).click();
+    const dialog = page.getByTestId("git-divergence-preview-dialog");
+    await expect(dialog).toContainText("origin/main");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(git(mainPath, ["rev-parse", "HEAD"]).trim()).toBe(headOid);
+  }
+});
+
 test("Docked log diff minimize and phone back preserve the reader and selected file", async ({
   page,
   request,
@@ -502,9 +564,20 @@ test("Docked log diff minimize and phone back preserve the reader and selected f
   await page.goto(route);
   const files = page.getByRole("listbox", { name: "提交变更文件" });
   const selectedFile = files.getByRole("option", { name: /feature-lane\.ts/ });
-  await selectedFile.click();
   const diff = page.getByTestId("git-log-diff-panel");
   const diffDock = page.locator('[data-dock-panel="diff"]');
+  await diffDock.getByRole("button", { name: "收起「文件差异预览」" }).click();
+  await expect(diff).toBeHidden();
+  await selectedFile.dblclick();
+  await expect(diff).toBeVisible();
+  await selectedFile.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "文件历史 (--follow)" }),
+  ).toBeVisible();
+  await page.getByRole("menuitem", { name: "逐行溯源 (Blame)" }).click();
+  await expect(page.getByTestId("git-blame-view")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("git-file-inspector-dialog")).toBeHidden();
 
   for (const codeReader of ["文件内查找", "缩放"]) {
     await expect(diff).toHaveAttribute("data-diff-presentation", "docked");

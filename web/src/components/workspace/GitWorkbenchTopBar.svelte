@@ -2,12 +2,9 @@
   import { m } from "$lib/paraglide/messages.js";
   import type { ComponentProps, Snippet } from "svelte";
   import IconArrowLeft from "~icons/tabler/arrow-left";
-  import IconArrowDown from "~icons/tabler/arrow-down";
-  import IconArrowUp from "~icons/tabler/arrow-up";
-  import IconRefresh from "~icons/tabler/refresh";
+  import GitSyncActions from "./GitSyncActions.svelte";
   import { Badge, type BadgeVariant } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
-  import { ListButton } from "$lib/components/ui/list-button";
   import type {
     GitBranchItem,
     GitWorktreeContext,
@@ -32,10 +29,18 @@
     onFetch,
     onUpdate,
     onPush,
+    onIntegrate,
+    onShowCommits,
+    onStash,
+    onCreateTag,
     onReturnSession,
     onReturnWorkbench,
   }: {
-    operations?: Snippet<[Snippet<[() => void]>]>;
+    operations?: Snippet;
+    onIntegrate?: ComponentProps<typeof GitSyncActions>["onIntegrate"];
+    onShowCommits?: ComponentProps<typeof GitSyncActions>["onShowCommits"];
+    onStash?: () => void;
+    onCreateTag?: () => void;
     targets?: TargetProps["targets"];
     context: GitWorktreeContext;
     branches?: readonly GitBranchItem[];
@@ -81,15 +86,6 @@
             ? m.s7_topbar_sync_detached_unborn()
             : undefined,
   );
-  const pushLabel = $derived(
-    !syncDisabledReason && (!context.upstream || context.upstreamGone)
-      ? m.s7_publish_ellipsis_btn()
-      : m.s7_push_ellipsis_btn(),
-  );
-  const actions = $derived([
-    { icon: IconArrowDown, label: m.s7_op_kind_fast_forward(), run: onUpdate },
-    { icon: IconArrowUp, label: pushLabel, run: onPush },
-  ]);
   const targetStatus = $derived.by(
     (): { label: string; variant: BadgeVariant } | undefined => {
       if (targets && !repository) return;
@@ -141,26 +137,6 @@
   });
 </script>
 
-{#snippet mobileSyncActions(close: () => void)}
-  <div class="flex gap-1 border-b p-2 md:hidden">
-    {#each actions as action (action.label)}
-      <ListButton
-        variant="compact-row"
-        class="min-w-0 flex-1"
-        disabled={Boolean(syncDisabledReason)}
-        title={syncDisabledReason}
-        onclick={() => {
-          close();
-          action.run();
-        }}
-      >
-        <action.icon class="size-4 shrink-0" aria-hidden="true" />
-        <span>{action.label}</span>
-      </ListButton>
-    {/each}
-  </div>
-{/snippet}
-
 <header
   class="app-header min-w-0 shrink-0 border-b bg-card px-1 sm:px-2"
   data-testid="git-workbench-topbar"
@@ -196,36 +172,20 @@
         : undefined}
     />
 
-    <div class="ml-auto flex shrink-0 items-center gap-1">
-      <div class="hidden items-center gap-1 md:flex">
-        {#each actions as action (action.label)}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={Boolean(syncDisabledReason)}
-            title={syncDisabledReason}
-            onclick={action.run}
-          >
-            <action.icon aria-hidden="true" />
-            <span>{action.label}</span>
-          </Button>
-        {/each}
-      </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        disabled={!repoAvailable || fetching}
-        aria-label={m.s7_op_kind_fetch()}
-        title={m.s7_op_kind_fetch()}
-        onclick={onFetch}
-      >
-        <IconRefresh
-          class={fetching ? "motion-safe:animate-spin" : ""}
-          aria-hidden="true"
-        />
-      </Button>
-      {@render operations?.(mobileSyncActions)}
-    </div>
+    <GitSyncActions
+      {context}
+      {repoAvailable}
+      {fetching}
+      {syncDisabledReason}
+      {operations}
+      {onFetch}
+      {onUpdate}
+      {onPush}
+      {onIntegrate}
+      {onShowCommits}
+      {onStash}
+      {onCreateTag}
+    />
   </div>
 
   {#if targetStatus || returnSessionNotice}

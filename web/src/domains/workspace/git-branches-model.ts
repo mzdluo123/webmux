@@ -156,6 +156,7 @@ export type GitSharedBranchActionKind =
   | "clear-filter"
   | "toggle-favorite"
   | "compare"
+  | "compare-head"
   | "open-occupied-worktree"
   | "checkout"
   | "create-branch-from"
@@ -193,209 +194,134 @@ export function resolveGitBranchActions(options: {
     item.kind === "local" && item.name === context.checkedOutBranch;
   const hasWritableWorktree =
     context.headState !== "readonly" && Boolean(context.worktreePath);
-  const upstream = resolveGitBranchUpstream(item);
+  const actions: GitSharedBranchActionItem[] = [];
+  const isLocal = item.kind === "local";
+  const isTag = item.kind === "tag";
+  const occupied = item.occupiedBy;
 
-  const actions: GitSharedBranchActionItem[] = [
-    {
-      kind: "filter-log",
+  if (occupied) {
+    actions.push({
+      kind: "open-occupied-worktree",
       label:
-        item.kind === "tag"
-          ? m.s7_branch_action_filter_tag()
-          : m.s7_branch_action_filter_branch(),
-    },
-  ];
+        occupied.activeSessions > 0
+          ? m.s7_branch_action_open_occupied_sessions({
+              count: String(occupied.activeSessions),
+            })
+          : m.s7_branch_action_open_occupied(),
+    });
+  } else if (!isTag && !isCurrent && hasWritableWorktree) {
+    actions.push({
+      kind: "checkout",
+      label: isLocal
+        ? m.s7_branch_action_checkout()
+        : m.s7_branch_action_checkout_remote(),
+    });
+  }
 
+  if (!isTag) {
+    // Without a writable checkout, creating a branch already opens a new
+    // worktree. Offer a second action only when it can reuse the local branch.
+    const reuseBranch = isLocal && !isCurrent && !occupied;
+    actions.push({
+      kind: "create-branch-from",
+      label: hasWritableWorktree
+        ? m.s7_branch_action_create_from()
+        : m.s7_branch_action_create_wt_from(),
+      separatorBefore: actions.length > 0,
+    });
+    if (hasWritableWorktree || reuseBranch) {
+      actions.push({
+        kind: "open-new-worktree",
+        label: reuseBranch
+          ? m.s7_branch_action_open_new_wt()
+          : m.s7_branch_action_new_wt_from_commit(),
+      });
+    }
+  }
+
+  const navigationStart = actions.length;
+  if (context.headOid && context.headOid !== item.head) {
+    actions.push({ kind: "compare-head", label: m.s6_compare_with_head() });
+  }
+  if (
+    compareBaseOid &&
+    compareBaseOid !== context.headOid &&
+    compareBaseOid !== item.head
+  ) {
+    actions.push({
+      kind: "compare",
+      label: compareTargetLabel || m.s7_compare_with_base(),
+    });
+  }
+  actions.push({
+    kind: "filter-log",
+    label: isTag
+      ? m.s7_branch_action_filter_tag()
+      : m.s7_branch_action_filter_branch(),
+  });
   if (branchFilter === item.name) {
     actions.push({
       kind: "clear-filter",
       label: m.s7_branch_action_clear_filter(),
     });
   }
+  if (navigationStart > 0) actions[navigationStart]!.separatorBefore = true;
 
-  if (item.kind !== "tag") {
-    actions.push({
-      kind: "toggle-favorite",
-      label: item.favorite
-        ? m.s7_branch_action_unfavorite()
-        : m.s7_branch_action_favorite(),
-    });
-  }
-
-  if (compareBaseOid && compareBaseOid !== item.head) {
-    actions.push({
-      kind: "compare",
-      label: compareTargetLabel || m.s7_compare_with_base(),
-    });
-  }
-
-  // Occupancy-safe primary navigation / checkout / worktree actions
-  if (item.occupiedBy) {
+  const current = context.checkedOutBranch;
+  const upstream = isCurrent && !item.upstreamGone ? item.upstream : null;
+  if (
+    !isTag &&
+    hasWritableWorktree &&
+    context.headState === "branch" &&
+    current &&
+    (!isCurrent || upstream)
+  ) {
+    const disabledReason = context.operationInProgress
+      ? m.s7_branch_disabled_op_in_progress({ op: context.operationInProgress })
+      : undefined;
     actions.push(
       {
-        kind: "open-occupied-worktree",
-        label:
-          item.occupiedBy.activeSessions > 0
-            ? m.s7_branch_action_open_occupied_sessions({
-                count: String(item.occupiedBy.activeSessions),
-              })
-            : m.s7_branch_action_open_occupied(),
+        kind: "merge-into-current",
+        label: upstream
+          ? m.s7_branch_action_merge_upstream({ upstream })
+          : m.s7_branch_action_merge_into_named({ branch: current }),
+        disabled: Boolean(disabledReason),
+        disabledReason,
         separatorBefore: true,
       },
       {
-        kind: "open-new-worktree",
-        label: m.s7_branch_action_new_wt_from_commit(),
-      },
-    );
-  } else if (item.kind !== "tag") {
-    if (isCurrent) {
-      actions.push({
-        kind: "checkout",
-        label: m.s7_branch_action_checkout(),
-        disabled: true,
-        disabledReason: m.s7_branch_disabled_already_checked_out(),
-        separatorBefore: true,
-      });
-    } else if (!hasWritableWorktree) {
-      actions.push({
-        kind: "checkout",
-        label: m.s7_branch_action_checkout(),
-        disabled: true,
-        disabledReason: m.s7_branch_disabled_readonly_checkout(),
-        separatorBefore: true,
-      });
-    } else {
-      actions.push({
-        kind: "checkout",
-        label:
-          item.kind === "remote"
-            ? m.s7_branch_action_checkout_remote()
-            : m.s7_branch_action_checkout(),
-        separatorBefore: true,
-      });
-    }
-
-    actions.push(
-      {
-        kind: "create-branch-from",
-        label: hasWritableWorktree
-          ? m.s7_branch_action_create_from()
-          : m.s7_branch_action_create_wt_from(),
-      },
-      {
-        kind: "open-new-worktree",
-        label: m.s7_branch_action_open_new_wt(),
+        kind: "rebase-onto",
+        label: upstream
+          ? m.s7_branch_action_rebase_upstream({ upstream })
+          : m.s7_branch_action_rebase_named_onto({ branch: current }),
+        disabled: Boolean(disabledReason),
+        disabledReason,
       },
     );
   }
 
-  // V2 Divergence actions (Merge into current branch / Rebase current branch onto target)
-  if (item.kind !== "tag") {
-    const canDivergeOnBranch =
-      hasWritableWorktree &&
-      context.headState === "branch" &&
-      Boolean(context.checkedOutBranch) &&
-      !context.operationInProgress;
-    const divergeDisabledReason = !hasWritableWorktree
-      ? m.s7_branch_disabled_readonly_wt()
-      : context.operationInProgress
-        ? m.s7_branch_disabled_op_in_progress({
-            op: context.operationInProgress,
-          })
-        : context.headState !== "branch" || !context.checkedOutBranch
-          ? m.s7_branch_disabled_not_named_branch()
-          : undefined;
-
-    if (!isCurrent) {
-      actions.push(
-        {
-          kind: "merge-into-current",
-          label: context.checkedOutBranch
-            ? m.s7_branch_action_merge_into_named({
-                branch: context.checkedOutBranch,
-              })
-            : m.s7_branch_action_merge_into_current(),
-          disabled: !canDivergeOnBranch,
-          disabledReason: divergeDisabledReason,
-          separatorBefore: true,
-        },
-        {
-          kind: "rebase-onto",
-          label: context.checkedOutBranch
-            ? m.s7_branch_action_rebase_named_onto({
-                branch: context.checkedOutBranch,
-              })
-            : m.s7_branch_action_rebase_current_onto(),
-          disabled: !canDivergeOnBranch,
-          disabledReason: divergeDisabledReason,
-        },
-      );
-    } else if (item.upstream && !item.upstreamGone) {
-      actions.push(
-        {
-          kind: "merge-into-current",
-          label: m.s7_branch_action_merge_upstream({ upstream: item.upstream }),
-          disabled: !canDivergeOnBranch,
-          disabledReason: divergeDisabledReason,
-          separatorBefore: true,
-        },
-        {
-          kind: "rebase-onto",
-          label: m.s7_branch_action_rebase_upstream({
-            upstream: item.upstream,
-          }),
-          disabled: !canDivergeOnBranch,
-          disabledReason: divergeDisabledReason,
-        },
-      );
-    }
-  }
-
-  // Local branch remote sync & safe deletion actions
-  if (item.kind === "local") {
+  if (isLocal) {
+    const tracking = resolveGitBranchUpstream(item).kind;
     actions.push({
       kind: "fetch",
       label: m.s7_branch_action_fetch(),
       separatorBefore: true,
     });
-
-    const ffDisabledReason =
-      upstream.kind === "none"
-        ? m.s7_branch_disabled_ff_no_upstream()
-        : upstream.kind === "gone"
-          ? m.s7_branch_disabled_ff_gone()
-          : upstream.kind === "diverged"
-            ? m.s7_branch_disabled_ff_diverged()
-            : upstream.kind === "synced" || upstream.kind === "ahead"
-              ? m.s7_branch_disabled_ff_no_incoming()
-              : undefined;
-
-    actions.push({
-      kind: "fast-forward",
-      label: m.s7_branch_action_fast_forward(),
-      disabled: Boolean(ffDisabledReason),
-      disabledReason: ffDisabledReason,
-    });
-
-    const pushLabel =
-      upstream.kind === "none" || upstream.kind === "gone"
-        ? m.s7_branch_action_publish()
-        : m.s7_branch_action_push();
-    const pushDisabledReason =
-      upstream.kind === "diverged"
-        ? m.s7_branch_disabled_push_diverged()
-        : upstream.kind === "behind"
-          ? m.s7_branch_disabled_push_behind()
-          : upstream.kind === "synced"
-            ? m.s7_branch_disabled_push_synced()
-            : undefined;
-
-    actions.push({
-      kind: "push",
-      label: pushLabel,
-      disabled: Boolean(pushDisabledReason),
-      disabledReason: pushDisabledReason,
-    });
-
+    if (tracking === "behind" || tracking === "uncounted") {
+      actions.push({
+        kind: "fast-forward",
+        label: m.s7_branch_action_fast_forward(),
+      });
+    }
+    const publish = tracking === "none" || tracking === "gone";
+    if (publish || tracking === "ahead" || tracking === "uncounted") {
+      actions.push({
+        kind: "push",
+        label: publish
+          ? m.s7_branch_action_publish()
+          : m.s7_branch_action_push(),
+      });
+    }
     actions.push(
       {
         kind: "rename-branch",
@@ -408,46 +334,46 @@ export function resolveGitBranchActions(options: {
           ? m.s7_branch_action_edit_upstream()
           : m.s7_branch_action_set_upstream(),
       },
-      {
-        kind: "create-tag",
-        label: m.s7_branch_action_create_tag(),
-      },
     );
+  }
+  if (!isTag) {
+    actions.push({
+      kind: "toggle-favorite",
+      label: item.favorite
+        ? m.s7_branch_action_unfavorite()
+        : m.s7_branch_action_favorite(),
+      separatorBefore: !isLocal,
+    });
+  }
+  actions.push({
+    kind: "create-tag",
+    label: isTag
+      ? m.s7_branch_action_create_another_tag()
+      : m.s7_branch_action_create_tag(),
+    separatorBefore: isTag,
+  });
 
-    const deleteDisabledReason = isCurrent
+  if (isLocal) {
+    const disabledReason = isCurrent
       ? m.s7_branch_disabled_delete_current()
-      : item.occupiedBy
+      : occupied
         ? m.s7_branch_disabled_delete_occupied()
         : undefined;
-
     actions.push({
       kind: "delete",
       label: m.s7_branch_action_delete(),
       destructive: true,
-      disabled: Boolean(deleteDisabledReason),
-      disabledReason: deleteDisabledReason,
+      disabled: Boolean(disabledReason),
+      disabledReason,
       separatorBefore: true,
     });
-  } else if (item.kind === "remote") {
+  } else if (isTag) {
     actions.push({
-      kind: "create-tag",
-      label: m.s7_branch_action_create_tag(),
+      kind: "delete-tag",
+      label: m.s7_branch_action_delete_tag(),
+      destructive: true,
       separatorBefore: true,
     });
-  } else if (item.kind === "tag") {
-    actions.push(
-      {
-        kind: "create-tag",
-        label: m.s7_branch_action_create_another_tag(),
-        separatorBefore: true,
-      },
-      {
-        kind: "delete-tag",
-        label: m.s7_branch_action_delete_tag(),
-        destructive: true,
-        separatorBefore: true,
-      },
-    );
   }
 
   return actions;

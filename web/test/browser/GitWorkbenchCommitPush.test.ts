@@ -157,7 +157,7 @@ test("needs_review commit outcome in Commit & Push aborts auto-opening Push dial
     .toBeVisible();
 });
 
-test("Occupied branches can be opened from either the worktree switcher or a branch context menu", async () => {
+test("Occupied branches can be opened from either the branch picker or a branch context menu", async () => {
   await page.viewport(1280, 900);
   const initialState = fixture("log-merge");
   const onOpenWorktree = vi.fn();
@@ -178,14 +178,16 @@ test("Occupied branches can be opened from either the worktree switcher or a bra
     .not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
 
-  // The search under the worktree breadcrumb opens the occupied worktree instead of checking it out.
-  await page.getByRole("button", { name: "切换操作目标工作树" }).click();
-  await page.getByRole("menuitem", { name: "切换分支…" }).click();
+  // The branch picker opens the occupied worktree instead of checking it out.
+  await page.getByRole("button", { name: "切换分支… main" }).click();
   const picker = page.getByRole("dialog", { name: "切换分支…" });
   await picker
     .getByRole("textbox", { name: "搜索要切换的分支" })
     .fill("git-workbench");
-  await picker.getByRole("button", { name: /^feat\/git-workbench/ }).click();
+  await picker
+    .getByRole("group", { name: "常用收藏" })
+    .getByRole("button", { name: /^feat\/git-workbench/ })
+    .click();
   const occupied = initialState.branches.find(
     (branch) => branch.name === "feat/git-workbench",
   )!.occupiedBy!;

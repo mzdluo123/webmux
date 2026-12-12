@@ -203,7 +203,7 @@
           {#snippet trigger()}{@render pickerFace(
               startIsBranch || !startPoint
                 ? startPoint
-                : m.s8_current_commit_hash({ hash: short(startPoint) }),
+                : m.s8_start_commit_hash({ hash: short(startPoint) }),
               m.s8_select_start_point(),
             )}{/snippet}
           <BranchCommandList

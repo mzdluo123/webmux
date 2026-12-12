@@ -16,6 +16,8 @@
   } from "../../contracts/git-workbench-schemas";
   import { emptyTaskReviewState } from "../../hooks/workspace/git-task-review.svelte";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
+  import type { GitFileInspectorTab } from "../../hooks/workspace/git-file-inspector-controller.svelte";
+  import GitFileActionRow from "./GitFileActionRow.svelte";
   import GitPanelToolbar from "./GitPanelToolbar.svelte";
   import GitTaskDeliverySummary from "./GitTaskDeliverySummary.svelte";
 
@@ -27,6 +29,8 @@
     exitedSessionCount = 0,
     archivedSessionCount = 0,
     onSelectFile,
+    onPreview,
+    onInspectFile,
     onSearchChange,
     onLoadMore,
     onRefresh,
@@ -47,6 +51,8 @@
     exitedSessionCount?: number;
     archivedSessionCount?: number;
     onSelectFile?: (path: string) => void;
+    onPreview?: () => void;
+    onInspectFile?: (path: string, tab: GitFileInspectorTab) => void;
     onSearchChange?: (q: string) => void;
     onLoadMore?: () => void;
     onRefresh?: () => void;
@@ -302,52 +308,45 @@
             {@const isReviewed = isPathReviewed(path)}
             {@const isSelected =
               (activeFile?.newPath || activeFile?.oldPath) === path}
-            <div
-              class="flex min-w-0 items-center gap-1 rounded-sm"
+            <GitFileActionRow
+              kind="task"
+              {path}
+              selected={isSelected}
+              onSelect={() => onSelectFile?.(path)}
+              {onPreview}
+              {onInspectFile}
               data-task-file={path}
               data-reviewed={isReviewed}
             >
-              {#if onToggleReviewed}
-                <ListButton
-                  variant="review-toggle"
-                  aria-pressed={isReviewed}
-                  aria-label={m.s7_mark_reviewed_path({ path })}
-                  title={isReviewed
-                    ? m.s7_reviewed_path({ path })
-                    : m.s7_mark_reviewed_path({ path })}
-                  onclick={() => onToggleReviewed(path)}
-                >
-                  {#if isReviewed}<IconEyeCheck
-                      aria-hidden="true"
-                    />{:else}<IconEye aria-hidden="true" />{/if}
-                </ListButton>
-              {/if}
-              <div class="min-w-0 flex-1">
-                <ListButton
-                  variant="compact-row"
-                  role="option"
-                  data-task-file-row="true"
-                  aria-selected={isSelected}
-                  onclick={() => onSelectFile?.(path)}
-                >
-                  <div
-                    class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+              {#snippet before()}
+                {#if onToggleReviewed}
+                  <ListButton
+                    variant="review-toggle"
+                    aria-pressed={isReviewed}
+                    aria-label={m.s7_mark_reviewed_path({ path })}
+                    title={isReviewed
+                      ? m.s7_reviewed_path({ path })
+                      : m.s7_mark_reviewed_path({ path })}
+                    onclick={() => onToggleReviewed(path)}
                   >
-                    <GitFileStatusIcon status={file.status} />
-                    <span
-                      class="min-w-[6ch] max-w-full flex-1 truncate font-mono"
-                      title={file.oldPath && file.oldPath !== path
-                        ? `${file.oldPath} → ${path}`
-                        : path}
-                    >
-                      {file.oldPath && file.oldPath !== path
-                        ? `${file.oldPath} → ${path}`
-                        : path}
-                    </span>
-                  </div>
-                </ListButton>
-              </div>
-            </div>
+                    {#if isReviewed}<IconEyeCheck
+                        aria-hidden="true"
+                      />{:else}<IconEye aria-hidden="true" />{/if}
+                  </ListButton>
+                {/if}
+              {/snippet}
+              <GitFileStatusIcon status={file.status} />
+              <span
+                class="min-w-0 flex-1 truncate font-mono"
+                title={file.oldPath && file.oldPath !== path
+                  ? `${file.oldPath} → ${path}`
+                  : path}
+              >
+                {file.oldPath && file.oldPath !== path
+                  ? `${file.oldPath} → ${path}`
+                  : path}
+              </span>
+            </GitFileActionRow>
           {/each}
 
           {#if review.nextCursor && onLoadMore}

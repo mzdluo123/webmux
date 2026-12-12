@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { m } from "$lib/paraglide/messages.js";
   import IconArchive from "~icons/tabler/archive";
   import IconGitBranch from "~icons/tabler/git-branch";
@@ -16,6 +16,7 @@
     value,
     onValueChange,
     stashCount,
+    workingChanges,
     class: className,
     log,
     commit,
@@ -25,6 +26,7 @@
     value: GitWorkbenchMode;
     onValueChange: (mode: GitWorkbenchMode) => void;
     stashCount: number;
+    workingChanges: readonly { path: string }[];
     class?: string;
     log: Snippet;
     commit: Snippet;
@@ -38,6 +40,12 @@
     commit: { label: m.s7_mode_tab_commit(), icon: IconGitCommit },
     branches: { label: m.s7_mode_tab_branches(), icon: IconGitBranch },
     stash: { label: m.s7_mode_tab_stash(), icon: IconArchive },
+  });
+  const changeCount = $derived.by(() => {
+    // A partially staged path appears in both groups.
+    const paths = new SvelteSet<string>();
+    for (const change of workingChanges) paths.add(change.path);
+    return paths.size;
   });
   const panes = $derived({ log, commit, branches, stash });
   const toolbars = new SvelteMap<GitWorkbenchMode, Snippet>();
@@ -81,6 +89,8 @@
       >
         {#each modes as mode (mode)}
           {@const item = labels[mode]}
+          {@const count =
+            mode === "commit" ? changeCount : mode === "stash" ? stashCount : 0}
           <Tabs.Trigger
             class="min-w-0"
             value={mode}
@@ -93,9 +103,9 @@
               aria-hidden="true"
             />
             <span class="@max-[14rem]/modes:hidden">{item.label}</span>
-            {#if mode === "stash" && stashCount > 0}
-              <Badge variant="outline" class="@max-[14rem]/modes:hidden"
-                >{stashCount}</Badge
+            {#if count > 0}
+              <Badge variant="outline" class="@max-[18rem]/modes:hidden"
+                >{count}</Badge
               >
             {/if}
           </Tabs.Trigger>

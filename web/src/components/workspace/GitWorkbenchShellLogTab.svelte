@@ -106,6 +106,15 @@
   }}
   onExitCompare={() => (view = { ...view, compareMode: null })}
   onSetTaskBaseline={!readonlyMode ? onSetTaskBaseline : undefined}
+  onCreateBranchFromCommit={!readonlyMode
+    ? (oid) =>
+        (view = {
+          ...view,
+          statusBanner: m.s7_shell_create_branch_from({
+            branch: oid.slice(0, 7),
+          }),
+        })
+    : undefined}
   onCherryPickCommit={(oid) =>
     (view = {
       ...view,
@@ -124,7 +133,8 @@
         subject,
       }),
     })}
-  onInspectCommitFile={() => (view = { ...view, fileInspectorOpen: true })}
+  onInspectCommitFile={(path, tab) =>
+    (view = { ...view, fixtureInspector: { path, tab } })}
   {onRequestCheckout}
   {onOpenOccupiedWorktree}
 />

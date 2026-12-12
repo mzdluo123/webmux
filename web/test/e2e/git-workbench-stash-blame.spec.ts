@@ -530,7 +530,7 @@ test("inspects --follow file history across rename, line-level Blame with parent
   await expect(page.getByTestId("git-workbench-topbar")).toBeVisible();
   await page.getByRole("button", { name: "文件操作 core-service.ts" }).click();
 
-  await page.getByRole("menuitem", { name: "文件历史与 Blame" }).click();
+  await page.getByRole("menuitem", { name: "文件历史 (--follow)" }).click();
   const inspector = page.getByTestId("git-file-inspector-dialog");
   await expect(inspector).toBeVisible();
   await expect(page.getByTestId("git-file-history-rename-badge")).toContainText(

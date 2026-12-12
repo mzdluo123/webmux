@@ -4,9 +4,8 @@
   import IconArrowsSplit2 from "~icons/tabler/arrows-split-2";
   import IconEye from "~icons/tabler/eye";
   import IconEyeCheck from "~icons/tabler/eye-check";
-  import IconHistory from "~icons/tabler/history";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
-  import GitRowActionMenu from "./GitRowActionMenu.svelte";
+  import GitFileActionRow from "./GitFileActionRow.svelte";
   import IconMinus from "~icons/tabler/minus";
   import IconPlus from "~icons/tabler/plus";
   import IconTrash from "~icons/tabler/trash";
@@ -26,6 +25,7 @@
     readonlyMode = false,
     stagingBusy = false,
     onSelect,
+    onPreview,
     onToggleBatchSelect,
     onToggleReviewed,
     onStageChange,
@@ -42,6 +42,7 @@
     readonlyMode?: boolean;
     stagingBusy?: boolean;
     onSelect: () => void;
+    onPreview?: () => void;
     onToggleBatchSelect?: (change: GitWorkingChange) => void;
     onToggleReviewed: (change: GitWorkingChange) => void;
     onStageChange: (changeId: string) => void;
@@ -50,16 +51,30 @@
     onOpenConflictResolver?: (path: string) => void;
     onInspectFile?: (path: string, tab: GitFileInspectorTab) => void;
   } = $props();
+
+  const canStage = $derived(
+    item.group === "unstaged" || item.group === "untracked",
+  );
+  const displayPath = $derived(
+    item.oldPath && item.oldPath !== item.path
+      ? `${item.oldPath} → ${item.path}`
+      : item.path,
+  );
 </script>
 
-<div
-  class="group/row relative flex min-w-0 items-center gap-1 rounded-sm pr-7 max-sm:flex-wrap max-sm:pr-(--control-touch-compact)"
+<GitFileActionRow
+  kind="working"
+  path={item.path}
+  selected={isReading}
+  {onSelect}
+  {onPreview}
+  onInspectFile={item.group === "untracked" ? undefined : onInspectFile}
   data-change-id={item.id}
   data-reviewed={isReviewed}
   data-group={item.group}
   data-testid={`git-change-row-${item.id}`}
 >
-  <div class="flex min-w-[6rem] flex-1 items-center gap-1">
+  {#snippet before()}
     {#if batchSelectable && !readonlyMode && onToggleBatchSelect}
       <Checkbox
         checked={isSelectedForBatch}
@@ -83,85 +98,97 @@
           aria-hidden="true"
         />{/if}
     </ListButton>
+  {/snippet}
 
-    <div class="min-w-0 flex-1">
-      <ListButton
-        variant="compact-row"
-        role="option"
-        data-working-change-row="true"
-        aria-selected={isReading}
-        onclick={onSelect}
-      >
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <GitFileStatusIcon status={item.status} group={item.group} />
-          <span
-            class="min-w-[4ch] max-w-full flex-1 truncate font-mono"
-            title={item.oldPath && item.oldPath !== item.path
-              ? `${item.oldPath} → ${item.path}`
-              : item.path}
-          >
-            {item.oldPath && item.oldPath !== item.path
-              ? `${item.oldPath} → ${item.path}`
-              : item.path}
-          </span>
-          {#if item.preStagedFromCli}
-            <Badge variant="warning" class="max-w-full">
-              <span class="truncate">{m.s7_row_cli_prestaged_badge()}</span>
-            </Badge>
-          {/if}
-        </div>
-      </ListButton>
-    </div>
+  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+    <GitFileStatusIcon status={item.status} group={item.group} />
+    <span
+      class="min-w-[4ch] max-w-full flex-1 truncate font-mono"
+      title={displayPath}
+    >
+      {displayPath}
+    </span>
+    {#if item.preStagedFromCli}
+      <Badge variant="warning" class="max-w-full">
+        <span class="truncate">{m.s7_row_cli_prestaged_badge()}</span>
+      </Badge>
+    {/if}
   </div>
 
-  <div class="ml-auto flex shrink-0 items-center gap-0.5">
+  {#snippet after()}
     {#if !readonlyMode}
-      {#if item.group === "staged"}
+      {#if item.group === "staged" || canStage}
+        {@const staged = item.group === "staged"}
+        {@const label = staged
+          ? m.s7_row_unstage_file_aria({ path: item.path })
+          : m.s7_row_stage_file_aria({ path: item.path })}
         <Button
           size="icon-sm"
           variant="ghost"
           disabled={stagingBusy}
-          aria-label={m.s7_row_unstage_file_aria({ path: item.path })}
-          title={m.s7_row_unstage_file_aria({ path: item.path })}
-          onclick={() => onUnstageChange(item.id)}
+          aria-label={label}
+          title={label}
+          onclick={() =>
+            staged ? onUnstageChange(item.id) : onStageChange(item.id)}
         >
-          <IconMinus aria-hidden="true" />
+          {#if staged}<IconMinus aria-hidden="true" />{:else}<IconPlus
+              aria-hidden="true"
+            />{/if}
         </Button>
-      {:else if item.group === "unstaged" || item.group === "untracked"}
+      {:else if item.group === "conflicted" && onOpenConflictResolver}
         <Button
           size="icon-sm"
           variant="ghost"
           disabled={stagingBusy}
-          aria-label={m.s7_row_stage_file_aria({ path: item.path })}
-          title={m.s7_row_stage_file_aria({ path: item.path })}
-          onclick={() => onStageChange(item.id)}
+          aria-label={m.s7_row_resolve_file_aria({ path: item.path })}
+          title={m.s7_row_open_conflict_resolver()}
+          onclick={() => onOpenConflictResolver(item.path)}
         >
-          <IconPlus aria-hidden="true" />
+          <IconArrowsSplit2 aria-hidden="true" />
         </Button>
       {/if}
     {/if}
-  </div>
+  {/snippet}
 
-  <GitRowActionMenu label={m.s7_row_file_actions_aria({ path: item.path })}>
-    {#if item.group !== "untracked" && onInspectFile}
-      <DropdownMenu.Item onclick={() => onInspectFile(item.path, "history")}>
-        <IconHistory aria-hidden="true" />{m.s7_row_file_history_blame()}
-      </DropdownMenu.Item>
+  {#snippet actions()}
+    {#if !readonlyMode}
+      {#if item.group === "staged"}
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item
+          disabled={stagingBusy}
+          onSelect={() => onUnstageChange(item.id)}
+        >
+          <IconMinus aria-hidden="true" />{m.s6_staging_unstage_file_btn()}
+        </DropdownMenu.Item>
+      {:else if canStage}
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item
+          disabled={stagingBusy}
+          onSelect={() => onStageChange(item.id)}
+        >
+          <IconPlus aria-hidden="true" />{m.s6_staging_stage_file_btn()}
+        </DropdownMenu.Item>
+        {#if onDiscardChange}
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item
+            variant="destructive"
+            disabled={stagingBusy}
+            onSelect={() => onDiscardChange(item)}
+          >
+            <IconTrash aria-hidden="true" />{m.s7_op_kind_discard()}
+          </DropdownMenu.Item>
+        {/if}
+      {:else if item.group === "conflicted" && onOpenConflictResolver}
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item
+          disabled={stagingBusy}
+          onSelect={() => onOpenConflictResolver(item.path)}
+        >
+          <IconArrowsSplit2
+            aria-hidden="true"
+          />{m.s7_row_open_conflict_resolver()}
+        </DropdownMenu.Item>
+      {/if}
     {/if}
-    {#if !readonlyMode && item.group === "conflicted" && onOpenConflictResolver}
-      <DropdownMenu.Item onclick={() => onOpenConflictResolver(item.path)}>
-        <IconArrowsSplit2
-          aria-hidden="true"
-        />{m.s7_row_open_conflict_resolver()}
-      </DropdownMenu.Item>
-    {/if}
-    {#if !readonlyMode && (item.group === "unstaged" || item.group === "untracked") && onDiscardChange}
-      <DropdownMenu.Item
-        disabled={stagingBusy}
-        onclick={() => onDiscardChange(item)}
-      >
-        <IconTrash aria-hidden="true" />{m.s7_op_kind_discard()}
-      </DropdownMenu.Item>
-    {/if}
-  </GitRowActionMenu>
-</div>
+  {/snippet}
+</GitFileActionRow>

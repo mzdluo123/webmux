@@ -151,6 +151,7 @@
     untilFilter={props.untilFilter}
     pathFilter={props.pathFilter}
     {visibleCommits}
+    headOid={props.context?.headOid}
     selectedCommitOid={props.selectedCommitOid}
     selectionNotice={props.selectionNotice}
     compareBaseMarkOid={props.compareBaseMarkOid}
@@ -187,6 +188,7 @@
         }
       : undefined}
     onSetTaskBaseline={props.onSetTaskBaseline}
+    onCreateBranchFromCommit={props.onCreateBranchFromCommit}
     onCherryPickCommit={props.onCherryPickCommit}
     onRevertCommit={props.onRevertCommit}
   />

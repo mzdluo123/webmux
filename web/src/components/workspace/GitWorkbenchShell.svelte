@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import GitWorkbenchFrame from "./GitWorkbenchFrame.svelte";
   import type {
@@ -26,6 +25,7 @@
   } from "../../domains/workspace/git-shell-v3-actions";
   import {
     applyShellBranchAction,
+    applyShellClearFilters,
     applyShellClearTaskBaseline,
     applyShellDraftResolution,
     applyShellResolveAmendDraft,
@@ -161,9 +161,8 @@
 </script>
 
 {#snippet workbench()}
-  {#snippet operationLedger(actions: Snippet<[() => void]>)}
+  {#snippet operationLedger()}
     <GitOperationsPopover
-      {actions}
       worktreePath={view.context.worktreePath}
       statusBanner={view.statusBanner}
       lastFetchedAt={view.lastFetchedAt}
@@ -179,6 +178,38 @@
     context={view.context}
     branches={view.branches}
     onBranchAction={handleBranchAction}
+    onShowCommits={view.conflictOpen
+      ? undefined
+      : (scope) =>
+          (view = {
+            ...applyShellClearFilters(view),
+            mode: "log",
+            scope,
+            compareMode: null,
+          })}
+    onIntegrate={(method) => {
+      const current = view.branches.find(
+        (b) => b.kind === "local" && b.name === view.context.checkedOutBranch,
+      );
+      if (current)
+        handleBranchAction(
+          method === "merge" ? "merge-into-current" : "rebase-onto",
+          current,
+        );
+    }}
+    onStash={readonlyMode || view.inProgress?.active
+      ? undefined
+      : () => (view = applyShellStashBanner(view, "create"))}
+    onCreateTag={view.context.headOid
+      ? () =>
+          (view = {
+            ...view,
+            statusBanner: m.s7_shell_create_tag_opened({
+              oid: view.context.headOid!.slice(0, 7),
+              branch: view.context.checkedOutBranch || "HEAD",
+            }),
+          })
+      : undefined}
     onFetch={() =>
       (view = { ...view, statusBanner: m.s7_shell_fetch_triggered() })}
     onUpdate={() =>
@@ -223,6 +254,7 @@
       value={view.mode}
       onValueChange={setMode}
       stashCount={view.stashes?.length ?? 0}
+      workingChanges={view.workingChanges}
       class="max-sm:min-h-112"
     >
       {#snippet log()}
@@ -336,7 +368,8 @@
             (view = { ...view, commitSignoff })}
           onOpenStashCreate={() =>
             (view = applyShellStashBanner(view, "create"))}
-          onInspectFile={() => (view = { ...view, fileInspectorOpen: true })}
+          onInspectFile={(path, tab) =>
+            (view = { ...view, fixtureInspector: { path, tab } })}
           onSelectTaskFile={(selectedPath) =>
             view.taskReview &&
             (view = {

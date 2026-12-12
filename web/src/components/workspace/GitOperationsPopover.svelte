@@ -1,7 +1,6 @@
 <script lang="ts">
   import IconAlertTriangle from "~icons/tabler/alert-triangle";
-  import IconDots from "~icons/tabler/dots";
-  import type { Snippet } from "svelte";
+  import IconHistory from "~icons/tabler/history";
   import IconLoader2 from "~icons/tabler/loader-2";
   import IconRefresh from "~icons/tabler/refresh";
   import IconX from "~icons/tabler/x";
@@ -32,7 +31,6 @@
     onInspectCommit,
     onRefreshOperations,
     onReloadVerify,
-    actions,
   }: {
     worktreePath?: string | null;
     statusBanner?: string;
@@ -42,7 +40,6 @@
     onInspectCommit?: (commitOid: string) => void;
     onRefreshOperations?: () => void;
     onReloadVerify?: () => void;
-    actions?: Snippet<[() => void]>;
   } = $props();
 
   let open = $state(false);
@@ -131,14 +128,14 @@
         variant="ghost"
         size="icon-sm"
         class="relative"
-        aria-label={m.s7_topbar_more_aria()}
+        aria-label={m.s7_topbar_ledger()}
         aria-describedby={`${id}-status`}
         title={operationStatus
-          ? `${m.s7_topbar_more_aria()} · ${operationStatus}`
-          : m.s7_topbar_more_aria()}
+          ? `${m.s7_topbar_ledger()} · ${operationStatus}`
+          : m.s7_topbar_ledger()}
         data-testid="git-operations-popover-trigger"
       >
-        <IconDots aria-hidden="true" />
+        <IconHistory aria-hidden="true" />
         {#if !hasActivePhase && latestOp?.status === "failed"}
           <IconX
             class="absolute top-0 right-0 size-3 text-destructive"
@@ -166,9 +163,8 @@
     collisionPadding={8}
     class="max-h-[min(26rem,var(--bits-popover-content-available-height))] w-[min(92vw,30rem)] gap-0 overflow-hidden p-0"
     data-testid="git-operations-popover"
-    aria-label={m.s7_topbar_more_aria()}
+    aria-label={m.s7_topbar_ledger()}
   >
-    {@render actions?.(() => (open = false))}
     <div class="shrink-0 space-y-2 border-b px-3 pt-3 pb-2">
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">

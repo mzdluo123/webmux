@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, type Snippet } from "svelte";
+  import { onDestroy } from "svelte";
   import { Button } from "$lib/components/ui/button";
   import { replacePath } from "../platform/api";
   import {
@@ -267,10 +267,9 @@
 <svelte:window bind:innerWidth={viewportWidth} />
 
 {#snippet workbench()}
-  {#snippet operationLedger(actions: Snippet<[() => void]>)}
+  {#snippet operationLedger()}
     {#if repository}
       <GitOperationsPopover
-        {actions}
         worktreePath={controller.view.context.worktreePath}
         statusBanner={controller.view.statusBanner}
         lastFetchedAt={controller.view.lastFetchedAt ??
@@ -303,6 +302,9 @@
       onAddRepository: () => shell.addRepository(),
       onNewWorktree: openNewWorktree,
       onManageWorktrees: openManageWorktrees,
+      onManageRepository: () =>
+        repository && shell.repositoryDetails(repository),
+      onCreateBranchFromHead: handleCreateBranchFromHead,
     }}
     context={controller.view.context}
     branches={controller.view.branches}
@@ -326,6 +328,28 @@
       })}
     onFetch={() => void controller.runFetch(worktree, shell.sessions.sessions)}
     onUpdate={() => handleUpdate()}
+    onIntegrate={(method, upstream) => {
+      if (method === "merge")
+        void controller.divergence.openMergePreview("remote", upstream);
+      else void controller.divergence.openRebasePreview("remote", upstream);
+    }}
+    onShowCommits={controller.conflict.open
+      ? undefined
+      : (scope) => {
+          controller.exitCompare();
+          controller.clearLogFilters(scope);
+        }}
+    onStash={writableWorktree && !controller.divergence.inProgress?.active
+      ? () => controller.stash.dialogs.openCreateDialog(false)
+      : undefined}
+    onCreateTag={repository?.availability === "available" &&
+    controller.view.context.headOid
+      ? () =>
+          controller.refsManage.openCreateTagDialog(
+            controller.view.context.headOid!,
+            controller.view.context.checkedOutBranch || "HEAD",
+          )
+      : undefined}
     onPush={() => handlePush()}
     onReturnSession={(id) => openSession({ id })}
     onReturnWorkbench={() => {
@@ -404,6 +428,13 @@
       onNewWorktree={openNewWorktree}
       onManageWorktrees={openManageWorktrees}
       onRequestCheckout={handleCheckoutRequest}
+      onCreateBranchFromCommit={(oid) => {
+        if (writableWorktree)
+          shell.switchBranch(writableWorktree, {
+            mode: "new",
+            startPoint: oid,
+          });
+      }}
       onOpenPush={(branch) => handlePush(branch)}
       onBranchAction={(kind, item) =>
         dispatchGitPageBranchAction({

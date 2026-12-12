@@ -348,7 +348,7 @@ test("GitWorktreeGuardState enforces explicit worktree selection on repo-only Co
   expect(onManage).toHaveBeenCalledTimes(1);
 });
 
-test("GitWorkbenchTopBar keeps both target breadcrumbs and remote actions on one row", async () => {
+test("GitWorkbenchTopBar keeps target selectors, branch picker and remote actions on one row", async () => {
   await document.fonts.ready;
   const mainWt = worktree({ id: "main", branch: "main" });
   const featWt = worktree({
@@ -404,6 +404,7 @@ test("GitWorkbenchTopBar keeps both target breadcrumbs and remote actions on one
     committedAt: "2026-11-14T06:00:00Z",
   });
 
+  const current = { ...branch, name: "main", head: "1".repeat(40) };
   render(GitWorkbenchTopBarHarness, {
     props: {
       repositories: [repo1, repo2],
@@ -411,7 +412,7 @@ test("GitWorkbenchTopBar keeps both target breadcrumbs and remote actions on one
       worktreeId: "main",
       worktree: mainWt,
       context: createContext({ checkedOutBranch: "main" }),
-      branches: [branch],
+      branches: [current, branch],
       operations: [failedUpdate],
       returnSession: session({ id: "sess1234", title: "提交改动" }),
       onSelectRepository,
@@ -423,14 +424,17 @@ test("GitWorkbenchTopBar keeps both target breadcrumbs and remote actions on one
   });
 
   const bar = page.getByTestId("git-workbench-topbar");
-  const repoTrigger = bar.getByRole("button", { name: "切换仓库" });
-  const worktreeTrigger = bar.getByRole("button", {
-    name: "切换操作目标工作树",
+  const repoTrigger = bar.getByRole("button", {
+    name: `切换仓库 · ${repo1.name}`,
   });
+  const worktreeTrigger = bar.getByRole("button", {
+    name: "切换操作目标工作树 · 主工作区",
+  });
+  const branchTrigger = bar.getByRole("button", { name: "切换分支… main" });
   const moreTrigger = bar.getByRole("button", { name: "更多 Git 操作" });
-  const refresh = bar.getByRole("button", { name: "获取远程" });
+  const ledger = bar.getByRole("button", { name: "Git 操作记录" });
   const push = bar.getByRole("button", { name: "推送…", exact: true });
-  const update = bar.getByRole("button", { name: "快进更新", exact: true });
+  const update = bar.getByRole("button", { name: "更新分支", exact: true });
 
   for (const [w, h] of [
     [1280, 900],
@@ -440,24 +444,28 @@ test("GitWorkbenchTopBar keeps both target breadcrumbs and remote actions on one
   ] as const) {
     await page.viewport(w, h);
     const repoRect = repoTrigger.element().getBoundingClientRect();
-    const row = [worktreeTrigger, refresh, moreTrigger].map((control) =>
-      control.element().getBoundingClientRect(),
+    const row = [worktreeTrigger, ledger, w < 768 ? moreTrigger : update].map(
+      (control) => control.element().getBoundingClientRect(),
     );
     for (const rect of row) {
       expect(rect.top).toBeCloseTo(repoRect.top, 0);
       expect(rect.height).toBeCloseTo(repoRect.height, 0);
       expect(rect.right).toBeLessThanOrEqual(w);
     }
-    for (const [trigger, text] of [
-      [repoTrigger, repo1.name],
-      [worktreeTrigger, "main"],
-    ] as const) {
-      expect(
-        trigger
-          .getByText(text, { exact: true })
-          .element()
-          .getBoundingClientRect().width,
-      ).toBeGreaterThan(12);
+    for (const trigger of [repoTrigger, worktreeTrigger, branchTrigger]) {
+      await expect.element(trigger).toBeVisible();
+    }
+    const branchRect = branchTrigger.element().getBoundingClientRect();
+    expect(branchRect.top).toBeCloseTo(repoRect.top, 0);
+    expect(branchRect.left).toBeGreaterThanOrEqual(
+      worktreeTrigger.element().getBoundingClientRect().right,
+    );
+    expect(
+      branchTrigger.getByText("main").element().getBoundingClientRect().width,
+    ).toBeGreaterThan(12);
+    if (w >= 640) {
+      await expect.element(repoTrigger.getByText(repo1.name)).toBeVisible();
+      await expect.element(worktreeTrigger.getByText("主工作区")).toBeVisible();
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(w);
   }
@@ -465,20 +473,23 @@ test("GitWorkbenchTopBar keeps both target breadcrumbs and remote actions on one
   await expect.element(push).not.toBeInTheDocument();
   await expect.element(update).not.toBeInTheDocument();
   await moreTrigger.click();
-  const more = page.getByRole("dialog", { name: "更多 Git 操作" });
-  await more.getByRole("button", { name: "快进更新" }).click();
+  const more = page.getByRole("menu");
+  await more.getByRole("menuitem", { name: "快进更新" }).click();
   expect(onUpdate).toHaveBeenCalledTimes(1);
   await moreTrigger.click();
-  await more.getByRole("button", { name: "推送…", exact: true }).click();
+  await more.getByRole("menuitem", { name: "推送…", exact: true }).click();
   expect(onPush).toHaveBeenCalledTimes(1);
 
-  await worktreeTrigger.click();
-  await page.getByRole("menuitem", { name: "切换分支…" }).click();
+  await branchTrigger.click();
   const picker = page.getByRole("dialog", { name: "切换分支…" });
   const search = picker.getByRole("textbox", { name: "搜索要切换的分支" });
   await expect.element(search).toHaveFocus();
   await search.fill("does-not-match");
   await expect.element(picker.getByText("没有匹配的分支。")).toBeVisible();
+  await picker.getByRole("button", { name: "从当前 HEAD 新建分支…" }).click();
+  expect(onBranchAction).toHaveBeenCalledWith("create-branch-from", current);
+  await branchTrigger.click();
+  await expect.element(search).toHaveValue("");
   await search.fill("checkout");
   await picker.getByRole("button", { name: "fix/checkout" }).click();
   expect(onBranchAction).toHaveBeenCalledWith("checkout", branch);
@@ -486,6 +497,9 @@ test("GitWorkbenchTopBar keeps both target breadcrumbs and remote actions on one
   await page.viewport(1280, 900);
   await expect.element(push).toBeVisible();
   await expect.element(update).toBeVisible();
+  await update.click();
+  await page.getByRole("menuitem", { name: "快进更新" }).click();
+  expect(onUpdate).toHaveBeenCalledTimes(2);
   await repoTrigger.click();
   await page
     .getByTestId("git-repository-switcher-popover")

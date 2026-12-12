@@ -219,12 +219,15 @@ export function applyShellBranchAction(options: {
           b.name === branch.name ? { ...b, favorite: !b.favorite } : b,
         ),
       };
+    case "compare-head":
     case "compare": {
       const base =
-        view.selectedCommitOid ??
-        view.context.headOid ??
-        view.commits[0]?.oid ??
-        "";
+        kind === "compare-head"
+          ? view.context.headOid
+          : (view.selectedCommitOid ??
+            view.context.headOid ??
+            view.commits[0]?.oid ??
+            "");
       if (!base || base === branch.head) return view;
       const targetDetail = view.commitDetails[base];
       const pKey = targetDetail?.selectedParent ?? "";
