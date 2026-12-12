@@ -10,17 +10,20 @@
   import { copyText } from "../../platform/clipboard";
   import { errorMessage } from "../../platform/error";
   import { m } from "$lib/paraglide/messages.js";
+  import SecurityListRow from "./SecurityListRow.svelte";
 
   let {
     tokens,
     busy,
     formatDate,
+    resolveStepUp,
     onRefresh,
     onError,
   }: {
     tokens: AuthAPIToken[];
     busy: boolean;
     formatDate: (iso?: string) => string;
+    resolveStepUp?: () => Promise<string | null | undefined>;
     onRefresh: () => Promise<void>;
     onError: (msg: string) => void;
   } = $props();
@@ -34,7 +37,13 @@
     submitting = true;
     onError("");
     try {
-      const created = await createAPIToken(newTokenName.trim(), 90);
+      const stepUpToken = resolveStepUp ? await resolveStepUp() : undefined;
+      if (stepUpToken === null) return;
+      const created = await createAPIToken(
+        newTokenName.trim(),
+        90,
+        stepUpToken,
+      );
       createdToken = created.token;
       newTokenName = "";
       await onRefresh();
@@ -117,23 +126,23 @@
   {:else}
     <div class="divide-y rounded-lg border">
       {#each tokens as tok (tok.id)}
-        <div class="flex flex-wrap items-center justify-between gap-3 p-3">
-          <div class="min-w-0 space-y-0.5">
-            <span class="text-sm font-medium">{tok.name}</span>
-            <p class="text-xs text-muted-foreground">
-              {formatDate(tok.createdAt)}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy || submitting}
-            onclick={() => void handleRevokeToken(tok.id)}
-          >
-            {m.settings_token_revoke()}
-          </Button>
-        </div>
+        <SecurityListRow>
+          <span class="text-sm font-medium">{tok.name}</span>
+          <p class="text-xs text-muted-foreground">
+            {formatDate(tok.createdAt)}
+          </p>
+          {#snippet action()}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy || submitting}
+              onclick={() => void handleRevokeToken(tok.id)}
+            >
+              {m.settings_token_revoke()}
+            </Button>
+          {/snippet}
+        </SecurityListRow>
       {/each}
     </div>
   {/if}

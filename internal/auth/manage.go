@@ -49,8 +49,8 @@ func (s *Service) RenamePasskey(id, name string) (PasskeyInfo, error) {
 	return toPasskeyInfo(next.Passkeys[idx]), nil
 }
 
-// DeletePasskey removes a passkey. Deleting the final passkey is rejected
-// unless allowLast is true (to prevent accidental lockout).
+// DeletePasskey removes a passkey. Deleting the final credential (no password
+// and only one passkey remaining) is rejected unless allowLast is true.
 func (s *Service) DeletePasskey(id string, allowLast bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -67,18 +67,19 @@ func (s *Service) DeletePasskey(id string, allowLast bool) error {
 	if idx < 0 {
 		return ErrNotFound
 	}
-	if len(s.doc.Passkeys) <= 1 && !allowLast {
-		return fmt.Errorf("%w: cannot remove the last passkey; add another passkey or use webmux auth reset", ErrInvalidInput)
+	if len(s.doc.Passkeys) <= 1 && s.doc.Password == nil && !allowLast {
+		return fmt.Errorf("%w: cannot remove the last credential; set a password, add another passkey, or use webmux auth reset", ErrInvalidInput)
 	}
 	next := s.cloneDocLocked()
+	next.V = storeVersion
 	next.Passkeys = append(next.Passkeys[:idx], next.Passkeys[idx+1:]...)
-	if len(next.Passkeys) == 0 {
-		next.OnboardingCompleted = false
+	if len(next.Passkeys) == 0 && next.Password == nil {
+		next.Mode = ""
 	}
 	if err := s.commitLocked(next); err != nil {
 		return err
 	}
-	if len(s.doc.Passkeys) == 0 {
+	if !s.hasCredentialsLocked() {
 		s.ensureSetupLocked()
 	}
 	return nil
@@ -172,7 +173,7 @@ func (s *Service) LoginWithRecoveryCode(rawCode, deviceName, host string) (Login
 	if s.storageFailedLocked() {
 		return LoginResult{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) == 0 {
+	if !s.hasCredentialsLocked() {
 		return LoginResult{}, ErrNotInitialized
 	}
 	norm := normalizeCodeInput(rawCode)
@@ -212,7 +213,7 @@ func (s *Service) RegenerateRecoveryCodes() ([]string, error) {
 	if s.storageFailedLocked() {
 		return nil, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) == 0 {
+	if !s.hasCredentialsLocked() {
 		return nil, ErrNotInitialized
 	}
 	plain, records := generateRecoveryBatch()
@@ -246,7 +247,7 @@ func (s *Service) CreateAPIToken(name string, expiresDays int) (CreatedAPIToken,
 	if s.storageFailedLocked() {
 		return CreatedAPIToken{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) == 0 {
+	if !s.hasCredentialsLocked() {
 		return CreatedAPIToken{}, ErrNotInitialized
 	}
 	if len(s.doc.APITokens) >= maxAPITokens {

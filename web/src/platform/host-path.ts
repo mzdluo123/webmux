@@ -4,6 +4,7 @@ const hostPrefixPattern = /^\/h\/([A-Za-z0-9_-]{1,64})(?:\/(.*))?$/;
 const remoteForwardNextPattern = /^\/hosts\/([A-Za-z0-9_-]{1,64})\/forward\//;
 
 const globalRoutes = new Set([
+  "/setup",
   "/onboarding",
   "/pair",
   "/forward-auth",

@@ -249,9 +249,9 @@ func TestOnboardingLoginPairStepUpRecoveryAndPAT(t *testing.T) {
 	svc := Open(dir, Options{RPDisplayName: "WebMux Test", UserName: "alice@dev", Now: func() time.Time { return now }})
 	defer svc.Close()
 
-	// Fresh install enters needs_onboarding.
+	// Fresh install enters uninitialized.
 	st := svc.Status("localhost:7681")
-	if st.State != StateNeedsOnboarding || !st.RPIDValid || st.RPID != "localhost" || st.HasPasskeyForRPID {
+	if st.State != StateUninitialized || !st.RPIDValid || st.RPID != "localhost" || st.HasPasskeyForRPID || st.HasPassword {
 		t.Fatalf("unexpected initial status: %+v", st)
 	}
 	// IP literal reports RPIDValid=false.
@@ -264,23 +264,18 @@ func TestOnboardingLoginPairStepUpRecoveryAndPAT(t *testing.T) {
 	if err != nil || grant.Code == "" || grant.DisplayCode == "" {
 		t.Fatalf("SetupInfo failed: %+v, %v", grant, err)
 	}
-	if _, err := svc.VerifySetupCode("WRONG-CODE"); !errors.Is(err, ErrInvalidSetupCode) {
+	if _, err := svc.BeginSetupPasskey("WRONG-CODE", true, "localhost:7681"); !errors.Is(err, ErrInvalidSetupCode) {
 		t.Fatalf("expected ErrInvalidSetupCode, got %v", err)
 	}
-	// Verify via hyphenated display code.
-	ticket, err := svc.VerifySetupCode(grant.DisplayCode)
-	if err != nil {
-		t.Fatalf("VerifySetupCode failed: %v", err)
-	}
 
-	// Register first passkey (ES256, synced 0->0 counter).
+	// Register first passkey (ES256, synced 0->0 counter) using display code.
 	esKey := newFakeES256(t)
-	regOpts, err := svc.BeginOnboardingPasskey(ticket.Ticket, "localhost:7681")
+	regOpts, err := svc.BeginSetupPasskey(grant.DisplayCode, true, "localhost:7681")
 	if err != nil {
-		t.Fatalf("BeginOnboardingPasskey failed: %v", err)
+		t.Fatalf("BeginSetupPasskey failed: %v", err)
 	}
 	cd, att := esKey.makeAttestation(t, "localhost", "http://localhost:7681", regOpts.Challenge, 0, true)
-	res, err := svc.FinishOnboardingPasskey(ticket.Ticket, PasskeyFinishInput{
+	res, err := svc.FinishSetupPasskey(PasskeyFinishInput{
 		ChallengeID:       regOpts.ChallengeID,
 		Name:              "MacBook Chrome",
 		Origin:            "http://localhost:7681",
@@ -290,23 +285,25 @@ func TestOnboardingLoginPairStepUpRecoveryAndPAT(t *testing.T) {
 		DeviceName:        "Chrome on macOS",
 	})
 	if err != nil {
-		t.Fatalf("FinishOnboardingPasskey failed: %v", err)
+		t.Fatalf("FinishSetupPasskey failed: %v", err)
 	}
-	if res.SessionToken == "" || len(res.RecoveryCodes) != recoveryCodeCount || !res.Passkey.BackupState {
-		t.Fatalf("unexpected onboarding result: %+v", res)
+	if res.SessionToken == "" || !res.Passkey.BackupState {
+		t.Fatalf("unexpected setup result: %+v", res)
 	}
+	// Generate recovery codes explicitly on demand (Settings -> Security & Login).
+	recoveryCodes, err := svc.RegenerateRecoveryCodes()
+	if err != nil || len(recoveryCodes) != recoveryCodeCount {
+		t.Fatalf("RegenerateRecoveryCodes failed: %v (%d codes)", err, len(recoveryCodes))
+	}
+	res.RecoveryCodes = recoveryCodes
 
 	// Setup code must now be invalid / already initialized.
-	if _, err := svc.VerifySetupCode(grant.Code); !errors.Is(err, ErrAlreadyInitialized) {
-		t.Fatalf("expected ErrAlreadyInitialized after onboarding, got %v", err)
+	if _, err := svc.BeginSetupPasskey(grant.Code, true, "localhost:7681"); !errors.Is(err, ErrAlreadyInitialized) {
+		t.Fatalf("expected ErrAlreadyInitialized after setup, got %v", err)
 	}
 
-	// Complete onboarding.
-	if err := svc.CompleteOnboarding(); err != nil {
-		t.Fatalf("CompleteOnboarding failed: %v", err)
-	}
 	st = svc.Status("localhost:7681")
-	if st.State != StateReady || !st.OnboardingCompleted || !st.HasPasskeyForRPID || st.PasskeyCount != 1 {
+	if st.State != StateReady || !st.HasPasskeyForRPID || st.PasskeyCount != 1 {
 		t.Fatalf("unexpected ready status: %+v", st)
 	}
 
@@ -486,9 +483,9 @@ func TestOnboardingLoginPairStepUpRecoveryAndPAT(t *testing.T) {
 		t.Fatalf("session did not persist across restart")
 	}
 
-	// Reset clears everything and returns to needs_onboarding.
+	// Reset clears everything and returns to uninitialized.
 	resetGrant, err := reopened.Reset()
-	if err != nil || resetGrant.Code == "" || reopened.State() != StateNeedsOnboarding {
+	if err != nil || resetGrant.Code == "" || reopened.State() != StateUninitialized {
 		t.Fatalf("Reset failed: %+v, %v, state=%q", resetGrant, err, reopened.State())
 	}
 	if _, ok := reopened.AuthenticateBearer(res.SessionToken); ok {
@@ -521,12 +518,179 @@ func TestFailClosedOnCorruptAuthStore(t *testing.T) {
 	}
 	svc.Close()
 
-	// Offline reset removes corrupt store so instance can re-onboard cleanly.
+	// Offline reset removes corrupt store so instance can re-initialize cleanly.
 	if err := ResetOffline(dir); err != nil {
 		t.Fatalf("ResetOffline failed: %v", err)
 	}
 	insp, err := Inspect(dir)
-	if err != nil || insp.State != StateNeedsOnboarding {
+	if err != nil || insp.State != StateUninitialized {
 		t.Fatalf("Inspect after ResetOffline = (%+v, %v)", insp, err)
+	}
+}
+
+func TestLocalOnlyAndPasswordLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 12, 1, 0, 0, 0, time.UTC)
+	svc := Open(dir, Options{RPDisplayName: "WebMux Test", UserName: "alice@dev", Now: func() time.Time { return now }})
+	defer svc.Close()
+
+	// Local-only setup transitions uninitialized -> local_only without remote readiness.
+	if err := svc.SetupLocalOnly(); err != nil {
+		t.Fatalf("SetupLocalOnly failed: %v", err)
+	}
+	if svc.State() != StateLocalOnly || svc.Ready() {
+		t.Fatalf("after SetupLocalOnly: state=%q ready=%v", svc.State(), svc.Ready())
+	}
+	insp, err := Inspect(dir)
+	if err != nil || insp.State != StateLocalOnly || insp.HasPassword {
+		t.Fatalf("Inspect local_only = (%+v, %v)", insp, err)
+	}
+
+	// Upgrade local_only -> ready with master password.
+	if _, err := svc.UpgradeWithPassword("short", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("short password error = %v, want ErrInvalidInput", err)
+	}
+	upgraded, err := svc.UpgradeWithPassword("correct-horse-battery", "Chrome on Linux", "localhost:7681")
+	if err != nil {
+		t.Fatalf("UpgradeWithPassword failed: %v", err)
+	}
+	if svc.State() != StateReady || !svc.Ready() || upgraded.SessionToken == "" {
+		t.Fatalf("after UpgradeWithPassword: state=%q ready=%v token=%q", svc.State(), svc.Ready(), upgraded.SessionToken)
+	}
+
+	// Login with password (wrong then right).
+	if _, err := svc.LoginWithPassword("wrong-password", "Phone", "192.168.1.10:7681"); !errors.Is(err, ErrInvalidPassword) {
+		t.Fatalf("wrong password = %v, want ErrInvalidPassword", err)
+	}
+	loggedIn, err := svc.LoginWithPassword("correct-horse-battery", "Phone", "192.168.1.10:7681")
+	if err != nil || loggedIn.SessionToken == "" {
+		t.Fatalf("LoginWithPassword failed: %+v, %v", loggedIn, err)
+	}
+
+	// Password step-up works for password-only accounts.
+	su, err := svc.StepUpWithPassword(loggedIn.Session.ID, "correct-horse-battery")
+	if err != nil || !svc.VerifyStepUp(loggedIn.Session.ID, su.StepUpToken) {
+		t.Fatalf("StepUpWithPassword failed: %+v, %v", su, err)
+	}
+
+	// Removing password while no passkeys exist is rejected.
+	if err := svc.RemovePassword(); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("RemovePassword without passkeys = %v, want ErrInvalidInput", err)
+	}
+
+	// Adding a Passkey to a password-only account initializes UserHandle automatically.
+	esKey := newFakeES256(t)
+	addOpts, err := svc.BeginAddPasskey(loggedIn.Session.ID, "localhost:7681")
+	if err != nil || addOpts.UserID == "" {
+		t.Fatalf("BeginAddPasskey on password-only account: %+v, %v", addOpts, err)
+	}
+	cd, att := esKey.makeAttestation(t, "localhost", "http://localhost:7681", addOpts.Challenge, 0, true)
+	pk, err := svc.FinishAddPasskey(loggedIn.Session.ID, PasskeyFinishInput{
+		ChallengeID:       addOpts.ChallengeID,
+		Name:              "Laptop",
+		Origin:            "http://localhost:7681",
+		ClientDataJSON:    cd,
+		AttestationObject: att,
+	})
+	if err != nil || pk.ID == "" {
+		t.Fatalf("FinishAddPasskey failed: %+v, %v", pk, err)
+	}
+
+	// Now removing the password succeeds because a Passkey remains.
+	if err := svc.RemovePassword(); err != nil {
+		t.Fatalf("RemovePassword with passkey failed: %v", err)
+	}
+	if svc.Status("localhost:7681").HasPassword {
+		t.Fatalf("expected HasPassword=false after RemovePassword")
+	}
+
+	// Re-adding password via SetPassword succeeds, then deleting the sole Passkey is allowed.
+	if err := svc.SetPassword("another-strong-passphrase"); err != nil {
+		t.Fatalf("SetPassword failed: %v", err)
+	}
+	if err := svc.DeletePasskey(pk.ID, false); err != nil {
+		t.Fatalf("DeletePasskey while password exists failed: %v", err)
+	}
+	if svc.State() != StateReady || !svc.Status("localhost:7681").HasPassword {
+		t.Fatalf("expected ready with password after deleting sole passkey")
+	}
+}
+
+func TestLegacyV1AuthStoreBackwardCompat(t *testing.T) {
+	dir := t.TempDir()
+	key := newFakeES256(t)
+	legacyJSON := `{
+		"v": 1,
+		"onboardingCompleted": true,
+		"userHandle": "dXNlci1oYW5kbGU",
+		"passkeys": [{
+			"id": "` + key.credIDB64() + `",
+			"rpId": "localhost",
+			"name": "Legacy Laptop",
+			"publicKeyCose": "` + base64.RawURLEncoding.EncodeToString(key.cose) + `",
+			"alg": -7,
+			"signCount": 1,
+			"backupEligible": true,
+			"backupState": true,
+			"createdAt": "2026-11-24T00:00:00Z"
+		}],
+		"sessions": [],
+		"recoveryCodes": [],
+		"apiTokens": []
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(legacyJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	insp, err := Inspect(dir)
+	if err != nil || insp.State != StateReady || insp.PasskeyCount != 1 {
+		t.Fatalf("Inspect legacy v1 auth.json = (%+v, %v), want ready with 1 passkey", insp, err)
+	}
+
+	svc := Open(dir, Options{RPDisplayName: "WebMux", UserName: "alice@host"})
+	defer svc.Close()
+	if svc.State() != StateReady || !svc.Ready() || svc.StorageError() != nil {
+		t.Fatalf("Open legacy v1 auth.json: state=%q ready=%v err=%v", svc.State(), svc.Ready(), svc.StorageError())
+	}
+}
+
+func TestSetupPasswordClaimAndUpgradeWithPasskey(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 12, 2, 0, 0, 0, time.UTC)
+	svc := Open(dir, Options{RPDisplayName: "WebMux", UserName: "alice@host", Now: func() time.Time { return now }})
+	defer svc.Close()
+
+	// Remote claim code enforcement on SetupPassword.
+	if _, err := svc.SetupPassword("WRONG", true, "strong-password-1", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidSetupCode) {
+		t.Fatalf("SetupPassword wrong claim = %v, want ErrInvalidSetupCode", err)
+	}
+	// Multi-byte UTF-8 password shorter than 8 runes must be rejected even if >8 bytes.
+	if _, err := svc.SetupPassword("", false, "密码密码", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("short UTF-8 password = %v, want ErrInvalidInput", err)
+	}
+
+	// Local-only -> UpgradeWithPasskey produces recovery codes and transitions to ready.
+	if err := svc.SetupLocalOnly(); err != nil {
+		t.Fatalf("SetupLocalOnly: %v", err)
+	}
+	opts, err := svc.BeginUpgradePasskey("localhost:7681")
+	if err != nil {
+		t.Fatalf("BeginUpgradePasskey: %v", err)
+	}
+	esKey := newFakeES256(t)
+	cd, att := esKey.makeAttestation(t, "localhost", "http://localhost:7681", opts.Challenge, 0, true)
+	upgraded, err := svc.FinishUpgradePasskey(PasskeyFinishInput{
+		ChallengeID:       opts.ChallengeID,
+		Name:              "Upgraded Passkey",
+		Origin:            "http://localhost:7681",
+		ClientDataJSON:    cd,
+		AttestationObject: att,
+		DeviceName:        "Chrome",
+	})
+	if err != nil {
+		t.Fatalf("FinishUpgradePasskey: %v", err)
+	}
+	if upgraded.SessionToken == "" || len(upgraded.RecoveryCodes) != recoveryCodeCount || svc.State() != StateReady {
+		t.Fatalf("unexpected upgrade result: %+v state=%q", upgraded, svc.State())
 	}
 }

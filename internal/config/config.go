@@ -40,6 +40,7 @@ type Config struct {
 	P2P              P2PConfig         `toml:"p2p"`
 	Relay            RelayConfig       `toml:"relay"`
 	MCP              MCPConfig         `toml:"mcp"`
+	Auth             AuthConfig        `toml:"auth"`
 	Perf             PerfConfig        `toml:"perf"`
 	Hosts            []HostConfig      `toml:"hosts"`
 	// Features is programmatic-only: configuration files always enable all
@@ -50,6 +51,13 @@ type Config struct {
 // MCPConfig controls the opt-in, owner-authenticated TCP MCP endpoint.
 type MCPConfig struct {
 	Enabled bool `toml:"enabled"`
+}
+
+// AuthConfig controls initial setup security policy.
+type AuthConfig struct {
+	// RequireSetupCode forces the one-time setup code even on direct loopback
+	// connections (recommended on shared multi-user hosts).
+	RequireSetupCode bool `toml:"require_setup_code"`
 }
 
 // VoiceConfig configures an optional external speech recognition command

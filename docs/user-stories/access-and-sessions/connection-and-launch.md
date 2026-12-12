@@ -13,9 +13,9 @@
   - 按需加载的页面在极短延迟内不闪现加载文字，超时后显示加载状态，下载失败时提示刷新重试。
 - **US-A02 共享 token 登录（遗留兼容）**：作为已有静态配置或自动化测试的使用者，我希望继续通过配置中的共享 token 登录，以便平滑迁移而不破坏旧部署。
   验收要点：
-  - 新安装的默认 `config.toml` 不再写入硬编码随机 token（保持 `token = ""`），改由 US-A11 的 Passkey 首次引导完成认证初始化；
+  - 新安装的默认 `config.toml` 不写入硬编码随机 token（保持 `token = ""`），改由 US-A11 的单页浏览器初始化完成认证配置；
   - 仅当配置或 `--token` 显式设置了非空静态 token 时，登录页才呈现共享 token 表单及说明（问号提示默认收起，鼠标悬停/键盘激活/手机点击展开，Escape 或外部点击关闭，配置路径窄屏可换行且无横向溢出）；
-  - 启用认证后，正确 token（Passkey 签发的会话令牌、可选命名 API 令牌或显式遗留共享 token）才能访问 HTTP API 与 WebSocket；HTTP 只接受 `Authorization: Bearer`，WebSocket 只接受 Bearer 或 token 子协议，`webmux_token` Cookie 与 URL 参数都不能认证；
+  - 启用认证后，正确凭据（主密码/Passkey 签发的会话令牌、可选命名 API 令牌或显式遗留共享 token）才能访问 HTTP API 与 WebSocket；HTTP 只接受 `Authorization: Bearer`，WebSocket 只接受 Bearer 或 token 子协议，`webmux_token` Cookie 与 URL 参数都不能认证；
   - 端口转发凭据 Cookie `webmux_forward` 独立于 token，只能访问 `/forward/` 网关，不能认证 `/api/` 与 `/ws/`，见 US-R01；
   - 当前浏览器保存当前会话或遗留 token；
   - 错误、过期或已撤销的凭据触发重新认证提示；
@@ -23,10 +23,11 @@
   - 启用网络 MCP 时 `/mcp` 只接受同一 owner Bearer；会话 ID、Cookie 和 URL 不能认证，凭据仍可调用完整 REST 并启动任意 argv，不是工具级权限。
 - **US-A03 可信网络访问**：作为部署者，我希望控制监听地址和允许的浏览器来源，以便只从预期的本机或可信 VPN 入口操作终端。
   验收要点：
-  - 默认仅监听本机回环（127.0.0.1:7681），终端启动输出使用 `http://localhost:<port>`（满足 WebAuthn RP ID 要求），局域网或可信 VPN 访问可改为 0.0.0.0:7681；
-  - 默认启动与 `config init` / `config listen` 不写入硬编码随机 token；未完成 Passkey 初始化时服务处于 `needs_onboarding` 状态，保护全部业务接口；
-  - 只有显式传入 `--insecure-no-auth` 且监听 loopback 且未启用 Tunnel/Tailscale 时才允许无认证访问；
-  - 隧道与 Tailscale Serve/Funnel 启动链接与二维码不含 token，且支持 Passkey 已就绪的实例；
+  - 默认仅监听本机回环（127.0.0.1:7681），终端启动与 `webmux start` 输出使用 `http://localhost:<port>`（满足 WebAuthn RP ID 要求），局域网或可信 VPN 访问可改为 0.0.0.0:7681；
+  - 默认启动与 `config init` / `config listen` 不写入硬编码随机 token；未完成初始化时服务处于 `uninitialized` 状态，保护全部业务接口；
+  - 仅本机模式（`local_only`）只放行直连回环同源浏览器请求（校验回环源 IP、无代理转发头、精确 `Origin` 与 `Sec-Fetch-Site`），并阻止启用 Tunnel/Tailscale，直到升级为主密码或 Passkey 保护；
+  - 只有显式传入 `--insecure-no-auth` 且监听 loopback 且未启用 Tunnel/Tailscale 时才允许完全关闭认证；
+  - 隧道与 Tailscale Serve/Funnel 启动链接与二维码不含 token，且支持已配置主密码或 Passkey 的实例；
   - 监听 loopback 时校验请求 Host（防止 DNS 重绑定），非 loopback 监听接受任意合法 Host（如局域网主机名或 Tailscale MagicDNS），并始终校验 Origin（同源、allowed_origins 或受控公网来源）；
   - 认证和来源检查同时覆盖终端与文件、仓库、代码接口；
   - 网络 MCP 默认关闭；`[mcp] enabled=true` 必须已有非空根 token，空值失败，loopback 也不豁免；
@@ -124,17 +125,20 @@
   - 公网 HTTPS 上游模板来自镜像 `/app/nginx.conf.sigil`，保留 Host、WebSocket 与 Origin/CSRF，不改全局 Nginx 或占用 UDP 443；
   - 服务证书持久 P-256 同 key 续签；节点 CA 签发私钥离线，运行容器仅最小私密挂载；宿主既有 BBR/cake 策略不由容器更改；
   - 公共文档记录客户端接入前提、切换顺序和验收要求；管理员配置和秘密交付留在受限服务端指南，见[部署与切换](../../deployment/official-relay.md)。
-- **US-A11 Passkey 首次引导、多设备配对与凭据管理**：作为使用者，我希望首次启动 WebMux 时通过一次性安装码注册自己的 Passkey 并获取恢复码，之后在任意可信设备用 Passkey 登录、配对新域名或撤销设备会话，而无需在 `config.toml` 里保存硬编码静态 token。
+- **US-A11 网页单屏初始化、混合凭据登录与安全管理**：作为使用者，我希望在本机浏览器内直接完成首次初始化而无需切回终端抄码，可以按需选择访问密码、Passkey 或仅本机模式，并在之后随时升级保护、管理多设备会话与凭据。
   验收要点：
-  - 首次启动且未配置遗留静态 token 时，服务进入 `needs_onboarding` 状态并打印 `http://localhost:<port>/onboarding#setup=<code>` 与一次性安装码（30 分钟有效）；浏览器读取 `#setup=` 后立即从地址栏和历史记录移除；
-  - 访问 `127.0.0.1` 或 `::1` 时提示 WebAuthn 要求域名并提供一键跳转 `localhost`（保留片段）；非安全上下文 HTTP IP 地址给出明确提示，不静默降级；
-  - 引导流程依次完成：校验安装码 → 注册首个 Passkey（后端使用纯 Go 标准库校验 WebAuthn `attestationObject`/COSE 公钥与签名，支持 ES256/EdDSA/RS256，校验 `rpIdHash` 与 `signCount`）并展示一次性恢复码（支持复制/下载）→ 确认默认工作目录 → 远程访问说明（后两步可跳过）；
-  - 引导完成后进入工作台时，引导卡片柔和退场，桌面展开侧栏下品牌图标平滑衔接至侧栏顶栏，侧栏与主工作区依次入场（开启「减少动态效果」时直接切换）；
-  - 凭据与可撤销会话持久化于 `<state_dir>/auth.json`（文件锁保护、损坏或不可读时 fail-closed 返回 503），不采用 Cookie 认证，改用每设备独立的 `Authorization: Bearer` 与 WebSocket 子协议令牌；
-  - 登录页在已初始化状态下默认展示 Passkey 一键登录、新域名配对指引与折叠的一次性恢复码兜底入口；
-  - “设置 → 安全与登录”支持管理 Passkey（添加/删除，禁止删除最后一枚）、跨设备/跨域名 5 分钟一次性配对（`/pair#code=`）及查看/撤销已登录设备会话；
-  - 同一设置区支持重新生成恢复码与为外部自动化脚本创建/吊销可选命名 API 令牌；敏感变更（添加/删除 Passkey、生成配对码、重生成恢复码、创建 API 令牌）要求 5 分钟内 Passkey 二次验证（Step-Up）；
-  - 本机 CLI 提供 `webmux auth status|setup|pair|reset`（经同用户 Unix 套接字操作运行中实例，`reset --force` 支持在线与离线恢复；禁止 WebMux 会话内进程调用任何 `/local/v1/auth/*` 或 `/api/auth/*` 写操作）。
+  - 首次启动且未配置遗留静态 token 时，服务进入 `uninitialized` 状态；本机直连回环浏览器（校验回环源 IP、无代理转发头、同源 `Origin` 与 `Sec-Fetch-Site`）可直接单屏完成初始化，无需终端安装码；访问 `127.0.0.1` 或 `::1` 时自动无感重定向至同端口 `localhost`；
+  - 远程/代理首次访问或显式启用 `--require-setup-code`（`[auth] require_setup_code = true`）时，启动输出 `http://localhost:<port>/setup#code=<code>` 与 30 分钟一次性认领码，浏览器消费 `#code=` 后立即从地址栏和历史记录移除，提交认领码与凭据一步完成初始化；
+  - 单屏初始化提供三种路径并一步直达工作台：设置访问密码（Argon2id 哈希，至少 8 位，兼容 localhost/局域网 IP/手机）；
+  - 或一键创建 Passkey（纯 Go 校验 WebAuthn `attestationObject`/COSE 公钥与签名，支持 ES256/EdDSA/RS256，校验 `rpIdHash` 与 `signCount`）；
+  - 或选择仅本机使用（`local_only`，仅允许本机直连回环同源访问，远程暴露保持锁定）；
+  - 初始化完成后进入工作台时，初始化卡片柔和退场，桌面展开侧栏下品牌图标平滑衔接至侧栏顶栏，侧栏与主工作区依次入场（开启「减少动态效果」时直接切换）；
+  - 凭据与可撤销会话持久化于 `<state_dir>/auth.json`（文件锁保护、损坏或不可读时 fail-closed 返回 503），采用每设备独立的 `Authorization: Bearer` 与 WebSocket 子协议令牌；
+  - 登录页在 `ready` 状态下按已配置凭据展示 Passkey 一键登录、访问密码登录、新域名配对指引与（有余量时）折叠的一次性恢复码入口；
+  - “设置 → 安全与登录”在 `local_only` 状态下提供一键升级为访问密码或 Passkey；
+  - 在 `ready` 状态下支持管理访问密码（设置/修改/在有 Passkey 时移除）、管理 Passkey（添加/删除，仅剩最后一枚且无密码时禁止删除）与 5 分钟一次性配对（`/pair#code=`）；
+  - 同一设置区支持查看/撤销已登录设备会话、重生成恢复码与创建/吊销可选命名 API 令牌；敏感变更要求 5 分钟内 Step-Up 二次验证（支持 Passkey 断言或当前密码确认）；
+  - 本机 CLI 提供 `webmux auth status|setup|pair|reset`（经同用户 Unix 套接字操作运行中实例，`reset --force` 支持在线与离线恢复；禁止 WebMux 会话内进程调用任何 `/local/v1/auth/*` 写操作）。
 
 - **US-A12 同源多主机聚合与前端主机切换**：作为在同一台机器同时运行多套 WebMux 实例（例如 Windows 原生与 WSL）的使用者，我希望通过主实例的单一入口地址与统一认证查看并切换各个本地主机，并在同一条公网入口下使用远端主机的终端、聊天、工作区、端口转发和后台推送。
   验收要点：
@@ -156,8 +160,8 @@
 - [主机配置校验](../../../internal/config/hosts.go)、[主机配置 CLI](../../../cmd/webmux/config_host.go)、[多主机聚合与转发](../../../internal/hostproxy/aggregator.go)、[远端反向代理](../../../internal/hostproxy/proxy.go)、[远端端口转发网关](../../../internal/hostproxy/forward.go)
 - [多主机前端状态](../../../web/src/hooks/shared/hosts.svelte.ts)、[主机切换器](../../../web/src/components/shell/HostSwitcher.svelte)、[主机路由前缀](../../../web/src/platform/host-path.ts)、[推送 Service Worker](../../../web/public/sw.js)
 
-- [Passkey 认证服务](../../../internal/auth/service.go)、[WebAuthn 校验](../../../internal/auth/webauthn.go)、[认证接口](../../../internal/api/auth.go)、[认证 CLI](../../../cmd/webmux/authcmd.go)
-- [首次引导页](../../../web/src/pages/OnboardingPage.svelte)、[引导进入动效](../../../web/src/hooks/shared/onboarding-enter-transition.ts)、[设备配对页](../../../web/src/pages/PairDevicePage.svelte)、[安全与登录设置](../../../web/src/components/settings/SecuritySettings.svelte)
+- [认证服务](../../../internal/auth/service.go)、[密码认证](../../../internal/auth/password.go)、[WebAuthn 校验](../../../internal/auth/webauthn.go)、[认证接口](../../../internal/api/auth.go)、[本机直连边界](../../../internal/api/loopback.go)、[认证 CLI](../../../cmd/webmux/authcmd.go)
+- [单屏初始化页](../../../web/src/pages/SetupPage.svelte)、[引导进入动效](../../../web/src/hooks/shared/onboarding-enter-transition.ts)、[设备配对页](../../../web/src/pages/PairDevicePage.svelte)、[安全与登录设置](../../../web/src/components/settings/SecuritySettings.svelte)
 
 - [统一品牌标识](../../../web/src/components/shell/Brand.svelte)、[品牌图标](../../../web/public/icon.svg)、[浏览器图标入口](../../../web/index.html)
 - [应用入口](../../../web/src/App.svelte)、[Token 说明](../../../web/src/components/shared/TokenHelp.svelte)、[配置命令](../../../cmd/webmux/configcmd.go)

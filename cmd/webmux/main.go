@@ -297,10 +297,14 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 	_, _ = fmt.Fprintln(out, "WebMux local:  "+browser)
 	if c.InsecureNoAuth {
 		slog.Warn("authentication disabled via --insecure-no-auth (loopback only)")
-	} else if authSvc.State() == auth.StateNeedsOnboarding {
-		if grant, setupErr := authSvc.SetupInfo(); setupErr == nil {
-			_, _ = fmt.Fprintln(out, "WebMux setup:  "+browser+"/onboarding#setup="+url.QueryEscape(grant.Code))
-			_, _ = fmt.Fprintln(out, "Setup code:    "+grant.DisplayCode)
+	} else if authSvc.State() == auth.StateUninitialized {
+		if !loopbackListen(c.Listen) || c.Auth.RequireSetupCode {
+			if grant, setupErr := authSvc.SetupInfo(); setupErr == nil {
+				_, _ = fmt.Fprintln(out, "WebMux setup:  "+browser+"/setup#code="+url.QueryEscape(grant.Code))
+				_, _ = fmt.Fprintln(out, "Setup code:    "+grant.DisplayCode)
+			}
+		} else {
+			_, _ = fmt.Fprintln(out, "First run:     open "+browser+" in your browser to finish setup")
 		}
 	} else if authSvc.State() == auth.StateStorageError {
 		slog.Error("auth storage unavailable (fail-closed); run 'webmux auth status' or 'webmux auth reset'", "error", authSvc.StorageError())

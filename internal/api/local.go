@@ -151,7 +151,7 @@ func NewLocal(d Deps, local Local) http.Handler {
 			}
 			setupURL := ""
 			if d.LocalURL != "" {
-				setupURL = strings.TrimRight(d.LocalURL, "/") + "/onboarding#setup=" + url.QueryEscape(grant.Code)
+				setupURL = strings.TrimRight(d.LocalURL, "/") + "/setup#code=" + url.QueryEscape(grant.Code)
 			}
 			reply(w, http.StatusOK, contract.LocalAuthSetupResponse{
 				Code:        grant.Code,
@@ -196,7 +196,7 @@ func NewLocal(d Deps, local Local) http.Handler {
 			}
 			setupURL := ""
 			if d.LocalURL != "" {
-				setupURL = strings.TrimRight(d.LocalURL, "/") + "/onboarding#setup=" + url.QueryEscape(grant.Code)
+				setupURL = strings.TrimRight(d.LocalURL, "/") + "/setup#code=" + url.QueryEscape(grant.Code)
 			}
 			reply(w, http.StatusOK, contract.LocalAuthSetupResponse{
 				Code:        grant.Code,

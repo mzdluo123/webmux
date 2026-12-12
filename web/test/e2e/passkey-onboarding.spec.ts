@@ -1,8 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { startE2EServer, type E2EServer } from "./server.mjs";
 
-let server: E2EServer & { setupCode?: string; setupURL?: string };
-
 async function attachVirtualAuthenticator(page: Page) {
   const client = await page.context().newCDPSession(page);
   await client.send("WebAuthn.enable");
@@ -22,16 +20,8 @@ async function attachVirtualAuthenticator(page: Page) {
   return { client, authenticatorId };
 }
 
-test.describe("Passkey onboarding and login", () => {
-  test.beforeAll(async () => {
-    server = await startE2EServer({ onboarding: true });
-  });
-
-  test.afterAll(async () => {
-    await server?.close();
-  });
-
-  test("completes onboarding via setup URL + real Passkey, signs out, and signs back in with Passkey", async ({
+test.describe("Web-first local setup and authentication", () => {
+  test("completes one-click Passkey setup directly in the browser without terminal setup codes", async ({
     page,
     browserName,
   }) => {
@@ -39,102 +29,196 @@ test.describe("Passkey onboarding and login", () => {
       browserName !== "chromium",
       "CDP Virtual WebAuthn Authenticator requires Chromium",
     );
-    expect(server.setupCode).toBeTruthy();
-    expect(server.setupURL).toContain("http://localhost:");
-    expect(server.setupURL).toContain("/onboarding#setup=");
+    const server: E2EServer = await startE2EServer({ onboarding: true });
+    try {
+      await attachVirtualAuthenticator(page);
 
-    await attachVirtualAuthenticator(page);
+      // Opening 127.0.0.1 seamlessly redirects to localhost for WebAuthn.
+      await page.goto(server.apiURL);
+      await expect(page).toHaveURL(/^http:\/\/localhost:\d+\//);
 
-    // 1. Open the printed onboarding setup link; #setup= is stripped automatically.
-    await page.goto(server.setupURL!);
-    await expect(
-      page.getByRole("button", { name: /创建 Passkey|Create Passkey/ }),
-    ).toBeVisible();
-    expect(page.url()).not.toContain("#setup=");
+      // Switch setup method to Passkey and register in one click (no terminal setup code).
+      await page.getByRole("radio", { name: /Passkey/ }).click();
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page
+        .getByRole("button", {
+          name: /创建 Passkey 并进入|Create Passkey & enter/,
+        })
+        .click();
 
-    // 2. Register first Passkey via virtual authenticator.
-    await page
-      .getByRole("button", { name: /创建 Passkey|Create Passkey/ })
-      .click();
-    await expect(
-      page.getByText(
-        /请妥善保存一次性恢复码|Save your one-time recovery codes/,
-      ),
-    ).toBeVisible();
+      await expect(
+        page.getByRole("textbox", { name: "任务描述" }),
+      ).toBeVisible();
+      await expect(page.locator("html")).not.toHaveAttribute(
+        "data-onboarding-transition",
+      );
 
-    // Capture a recovery code for later verification.
-    const recoveryText = await page
-      .locator("span.select-all")
-      .first()
-      .textContent();
-    expect(recoveryText?.trim()).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+      // Verify Settings -> Security & Login shows the registered Passkey and supports sign out + Passkey login.
+      await page.goto(`${server.baseURL}/settings`);
+      await expect(
+        page.getByRole("heading", { name: /Passkey 凭据|Passkeys/ }),
+      ).toBeVisible();
+      await expect(page.getByText("localhost").first()).toBeVisible();
 
-    // 3. Walk through Step 3 (Workspace) and Step 4 (Remote Access) -> Enter WebMux.
-    await page.getByRole("button", { name: /下一步|Continue/ }).click();
-    await expect(
-      page.getByText(/确认工作环境|Confirm your workspace/),
-    ).toBeVisible();
-    await page.getByRole("button", { name: /下一步|Continue/ }).click();
-    await expect(
-      page.getByText(/手机与远程访问|Connect from your phone/),
-    ).toBeVisible();
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page
-      .getByRole("button", { name: /进入 WebMux|Enter WebMux/ })
-      .click();
+      await page
+        .getByRole("button", { name: /退出当前设备|Sign out this device/ })
+        .click();
+      await expect(
+        page.getByRole("button", {
+          name: /使用 Passkey 登录|Sign in with Passkey/,
+        }),
+      ).toBeVisible();
 
-    // Workspace is now accessible without any hardcoded config.toml token, and
-    // the onboarding enter transition finishes cleanly without leaving state behind.
-    await expect(page.getByRole("textbox", { name: "任务描述" })).toBeVisible();
-    await expect(page.locator("html")).not.toHaveAttribute(
-      "data-onboarding-transition",
-    );
+      await page
+        .getByRole("button", {
+          name: /使用 Passkey 登录|Sign in with Passkey/,
+        })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: /Passkey 凭据|Passkeys/ }),
+      ).toBeVisible();
 
-    // 4. Open Settings -> Security & Login, verify passkey & session appear, then sign out.
-    await page.goto(`${server.baseURL}/settings`);
-    await expect(
-      page.getByRole("heading", { name: /Passkey 凭据|Passkeys/ }),
-    ).toBeVisible();
-    await expect(page.getByText("localhost").first()).toBeVisible();
+      const hasOverflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      expect(hasOverflow).toBe(false);
 
-    // Sign out current device -> lands on Passkey Login screen.
-    await page
-      .getByRole("button", { name: /退出当前设备|Sign out this device/ })
-      .click();
-    await expect(
-      page.getByRole("button", {
-        name: /使用 Passkey 登录|Sign in with Passkey/,
-      }),
-    ).toBeVisible();
+      // Step-Up + Pairing code generation still works smoothly.
+      await page
+        .getByRole("button", { name: /生成配对码|Generate pairing code/ })
+        .click();
+      await page
+        .getByRole("button", { name: /生成配对码|Create pairing code/ })
+        .last()
+        .click();
+      await expect(
+        page.getByRole("button", { name: /复制配对码|Copy code/ }),
+      ).toBeVisible();
+    } finally {
+      await server.close();
+    }
+  });
 
-    // 5. Sign back in using the registered Passkey (returns to /settings where we signed out).
-    await page
-      .getByRole("button", {
-        name: /使用 Passkey 登录|Sign in with Passkey/,
-      })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: /Passkey 凭据|Passkeys/ }),
-    ).toBeVisible();
+  test("enters immediately in local-only mode and upgrades to password protection in Settings", async ({
+    page,
+  }) => {
+    const server: E2EServer = await startE2EServer({ onboarding: true });
+    try {
+      await page.goto(server.baseURL);
 
-    // Verify no horizontal overflow on onboarding/settings view.
-    const hasOverflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth >
-        document.documentElement.clientWidth,
-    );
-    expect(hasOverflow).toBe(false);
+      // One click to enter locally without setting a password.
+      await page
+        .getByRole("button", {
+          name: /仅本机免密进入|Enter locally without password/,
+        })
+        .click();
+      await expect(
+        page.getByRole("textbox", { name: "任务描述" }),
+      ).toBeVisible();
 
-    // 6. Test Step-Up + Pairing code generation in Settings.
-    await page
-      .getByRole("button", { name: /生成配对码|Generate pairing code/ })
-      .click();
-    await page
-      .getByRole("button", { name: /生成配对码|Create pairing code/ })
-      .last()
-      .click();
-    await expect(
-      page.getByRole("button", { name: /复制配对码|Copy code/ }),
-    ).toBeVisible();
+      // Open Settings -> Security & Login and upgrade to password protection.
+      await page.goto(`${server.baseURL}/settings`);
+      await expect(
+        page.getByText(/当前为仅本机模式|Local-only mode is active/),
+      ).toBeVisible();
+      await page
+        .getByLabel(/访问密码|Password/)
+        .first()
+        .fill("local-upgrade-pass");
+      await page
+        .getByLabel(/确认密码|Confirm password/)
+        .fill("local-upgrade-pass");
+      await page.getByRole("button", { name: /设置密码|Set password/ }).click();
+
+      await expect(
+        page.getByRole("heading", { name: /访问密码|Access password/ }),
+      ).toBeVisible();
+
+      // Sign out and sign back in with the new password.
+      await page
+        .getByRole("button", { name: /退出当前设备|Sign out this device/ })
+        .click();
+      await page.getByLabel(/访问密码|Password/).fill("local-upgrade-pass");
+      await page
+        .getByRole("button", { name: /使用密码登录|Sign in with password/ })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: /访问密码|Access password/ }),
+      ).toBeVisible();
+    } finally {
+      await server.close();
+    }
+  });
+
+  test("sets up directly with password, keeps session on wrong Step-Up password, and signs in with rotated password", async ({
+    page,
+  }) => {
+    const server: E2EServer = await startE2EServer({ onboarding: true });
+    try {
+      await page.goto(server.baseURL);
+
+      // Default method is password setup; fill and submit without leaving browser.
+      await page
+        .getByLabel(/访问密码|Password/)
+        .first()
+        .fill("initial-pass-123");
+      await page
+        .getByLabel(/确认密码|Confirm password/)
+        .fill("initial-pass-123");
+      await page
+        .getByRole("button", { name: /设置密码并进入|Set password & enter/ })
+        .click();
+      await expect(
+        page.getByRole("textbox", { name: "任务描述" }),
+      ).toBeVisible();
+
+      // Change password in Settings; wrong Step-Up password stays in Settings and lets user retry.
+      await page.goto(`${server.baseURL}/settings`);
+      await page
+        .getByRole("button", { name: /修改密码|Change password/ })
+        .click();
+      await page.getByLabel(/新密码|New password/).fill("rotated-pass-456");
+      await page
+        .getByLabel(/确认密码|Confirm password/)
+        .fill("rotated-pass-456");
+      await page
+        .getByRole("button", { name: /保存密码|Save password/ })
+        .click();
+
+      // Step-Up dialog appears; submit wrong password first and verify session is NOT logged out.
+      await expect(
+        page.getByRole("heading", {
+          name: /验证密码|Verify password/,
+        }),
+      ).toBeVisible();
+      await page.locator("#step-up-password").fill("wrong-step-up");
+      await page.getByRole("button", { name: /^确认$|^Confirm$/ }).click();
+      await expect(
+        page.getByRole("heading", {
+          name: /验证密码|Verify password/,
+        }),
+      ).toBeVisible();
+
+      // Retry with correct current password.
+      await page.locator("#step-up-password").fill("initial-pass-123");
+      await page.getByRole("button", { name: /^确认$|^Confirm$/ }).click();
+      await expect(page.getByText(/密码已更新|Password updated/)).toBeVisible();
+
+      // Sign out and sign back in with rotated password.
+      await page
+        .getByRole("button", { name: /退出当前设备|Sign out this device/ })
+        .click();
+      await page.getByLabel(/访问密码|Password/).fill("rotated-pass-456");
+      await page
+        .getByRole("button", { name: /使用密码登录|Sign in with password/ })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: /访问密码|Access password/ }),
+      ).toBeVisible();
+    } finally {
+      await server.close();
+    }
   });
 });

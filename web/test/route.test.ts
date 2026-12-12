@@ -48,9 +48,11 @@ describe("route matching", () => {
     expect(matchRoute("/settings/relay")).toEqual({ name: "settings-relay" });
   });
 
-  test("matches the onboarding and pair pages", () => {
-    expect(matchRoute("/onboarding")).toEqual({ name: "onboarding" });
+  test("matches the setup and pair pages", () => {
+    expect(matchRoute("/setup")).toEqual({ name: "setup" });
+    expect(matchRoute("/onboarding")).toEqual({ name: "setup" });
     expect(matchRoute("/pair")).toEqual({ name: "pair" });
+    expect(routeFeature(matchRoute("/setup"))).toBeUndefined();
     expect(routeFeature(matchRoute("/onboarding"))).toBeUndefined();
     expect(routeFeature(matchRoute("/pair"))).toBeUndefined();
   });

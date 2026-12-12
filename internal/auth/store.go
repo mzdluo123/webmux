@@ -16,12 +16,17 @@ const (
 	maxAPITokens      = 16
 	maxRecoveryCodes  = 10
 	recoveryCodeCount = 6
+
+	ModeLocalOnly = "local_only"
+	ModeProtected = "protected"
 )
 
 type storedAuth struct {
 	V                   int              `json:"v"`
-	OnboardingCompleted bool             `json:"onboardingCompleted"`
-	UserHandle          string           `json:"userHandle"`
+	Mode                string           `json:"mode,omitempty"`
+	OnboardingCompleted bool             `json:"onboardingCompleted,omitempty"`
+	UserHandle          string           `json:"userHandle,omitempty"`
+	Password            *PasswordRecord  `json:"password,omitempty"`
 	Passkeys            []PasskeyRecord  `json:"passkeys"`
 	Sessions            []SessionRecord  `json:"sessions"`
 	RecoveryCodes       []RecoveryRecord `json:"recoveryCodes"`
@@ -85,6 +90,14 @@ func validateStoredAuth(doc storedAuth) error {
 	if doc.V != storeVersion {
 		return fmt.Errorf("unsupported auth store version %d", doc.V)
 	}
+	if doc.Mode != "" && doc.Mode != ModeLocalOnly && doc.Mode != ModeProtected {
+		return fmt.Errorf("unsupported auth mode %q", doc.Mode)
+	}
+	if doc.Password != nil {
+		if doc.Password.Salt == "" || doc.Password.Hash == "" || doc.Password.Time == 0 || doc.Password.Memory == 0 || doc.Password.Threads == 0 {
+			return errors.New("invalid password record")
+		}
+	}
 	if len(doc.Passkeys) > maxPasskeys {
 		return fmt.Errorf("too many passkeys (%d > %d)", len(doc.Passkeys), maxPasskeys)
 	}
@@ -143,13 +156,17 @@ func validateStoredAuth(doc storedAuth) error {
 func Inspect(stateDir string) (InspectSummary, error) {
 	doc, err := statefile.ReadSnapshot[storedAuth](stateDir, statefile.Auth, validateStoredAuth)
 	if statefile.IsKind(err, statefile.Missing) {
-		return InspectSummary{State: StateNeedsOnboarding}, nil
+		return InspectSummary{State: StateUninitialized}, nil
 	}
 	if err != nil {
 		return InspectSummary{State: StateStorageError, Error: err.Error()}, err
 	}
-	state := StateNeedsOnboarding
-	if len(doc.Passkeys) > 0 {
+	hasCreds := doc.Password != nil || len(doc.Passkeys) > 0
+	state := StateUninitialized
+	switch {
+	case doc.Mode == ModeLocalOnly && !hasCreds:
+		state = StateLocalOnly
+	case hasCreds:
 		state = StateReady
 	}
 	now := time.Now().UTC()
@@ -168,7 +185,7 @@ func Inspect(stateDir string) (InspectSummary, error) {
 	rpIDs := uniqueRPIDs(doc.Passkeys)
 	return InspectSummary{
 		State:                  state,
-		OnboardingCompleted:    doc.OnboardingCompleted,
+		HasPassword:            doc.Password != nil,
 		PasskeyCount:           len(doc.Passkeys),
 		RPIDs:                  rpIDs,
 		SessionCount:           activeSessions,

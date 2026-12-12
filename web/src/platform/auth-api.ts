@@ -1,12 +1,9 @@
-import { z } from "zod";
 import {
   APITokenListResponseSchema,
   AuthLoginResponseSchema,
   AuthPasskeySchema,
   AuthStatusSchema,
   CreateAPITokenResponseSchema,
-  OnboardingFinishResponseSchema,
-  OnboardingVerifyResponseSchema,
   PairCreateResponseSchema,
   PasskeyListResponseSchema,
   RecoveryCodesResponseSchema,
@@ -19,19 +16,20 @@ import {
   type AuthPasskey,
   type AuthStatus,
   type CreateAPITokenResponse,
-  type OnboardingFinishResponse,
   type PairCreateResponse,
+  type SetupPasskeyFinishResponse,
 } from "../contracts/auth-schemas";
-import { ErrorSchema } from "../contracts/schemas";
-import { APIError, store } from "./api";
-import { authenticationHeaders } from "./relay-auth";
-import { activeHostInheritsAuth, storeRoot } from "./storage";
-import { currentTransport, primaryBrowserTransport } from "./transport";
+import {
+  authRequest,
+  passkeyAttestationBody,
+  registerPasskeyAt,
+  storeAuthKey,
+  VoidSchema,
+} from "./auth-request";
 import {
   createPasskey,
   defaultDeviceLabel,
   getPasskeyAssertion,
-  type PasskeyRegistrationPayload,
 } from "./webauthn";
 
 // Consumes `#setup=` or `#code=` from the URL hash and immediately removes it
@@ -46,63 +44,6 @@ export function consumeAuthFragment(prefix: "#setup=" | "#code="): string {
     return "";
   }
 }
-
-function storeAuthKey(key: string, value: string | null): void {
-  if (activeHostInheritsAuth()) storeRoot(key, value);
-  else store(key, value);
-}
-
-async function authRequest<T extends z.ZodType>(
-  path: string,
-  schema: T,
-  options: {
-    method?: string;
-    body?: unknown;
-    authenticated?: boolean;
-    stepUpToken?: string;
-    signal?: AbortSignal;
-  } = {},
-): Promise<z.output<T>> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (options.authenticated) {
-    Object.assign(headers, authenticationHeaders());
-  }
-  if (options.stepUpToken) {
-    headers["X-WebMux-Step-Up"] = options.stepUpToken;
-  }
-  const transport = activeHostInheritsAuth()
-    ? primaryBrowserTransport()
-    : currentTransport();
-  const response = await transport.fetch(path, {
-    method: options.method ?? "GET",
-    signal: options.signal,
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
-  if (!response.ok) {
-    const raw = await response.json().catch(() => null);
-    const parsed = ErrorSchema.safeParse(raw);
-    if (options.authenticated && response.status === 401) {
-      window.dispatchEvent(new Event("webmux:auth"));
-    }
-    throw parsed.success
-      ? new APIError(
-          response.status,
-          parsed.data.error,
-          parsed.data.reason,
-          parsed.data.notPersisted,
-          raw,
-        )
-      : new APIError(response.status, response.statusText);
-  }
-  return schema.parse(
-    response.status === 204 ? undefined : await response.json(),
-  );
-}
-
-const VoidSchema = z.undefined();
 
 let lastAuthStatus: AuthStatus | null = null;
 
@@ -120,65 +61,85 @@ export async function fetchAuthStatus(
   return status;
 }
 
-export function verifyOnboardingCode(code: string) {
-  return authRequest(
-    "/auth/onboarding/verify",
-    OnboardingVerifyResponseSchema,
-    {
-      method: "POST",
-      body: { code },
-    },
-  );
+export async function setupLocalOnly(): Promise<void> {
+  await authRequest("/auth/setup/local-only", VoidSchema, {
+    method: "POST",
+    body: {},
+  });
+  clearCachedStepUp();
+  storeAuthKey("token", null);
 }
 
-function passkeyAttestationBody(
-  challengeId: string,
-  name: string,
-  attested: PasskeyRegistrationPayload,
-  extra: Record<string, string> = {},
-) {
-  return {
-    ...extra,
-    challengeId,
-    name,
-    clientDataJson: attested.clientDataJson,
-    attestationObject: attested.attestationObject,
-    transports: attested.transports,
-  };
-}
-
-export async function registerFirstPasskey(
-  ticket: string,
-  passkeyName: string,
-): Promise<OnboardingFinishResponse> {
-  const creationOptions = await authRequest(
-    "/auth/onboarding/passkey/begin",
-    WebAuthnCreationOptionsSchema,
-    { method: "POST", body: { ticket } },
-  );
-  const attested = await createPasskey(creationOptions);
+export async function setupWithPassword(
+  password: string,
+  code = "",
+): Promise<AuthLoginResponse> {
   const result = await authRequest(
-    "/auth/onboarding/passkey/finish",
-    OnboardingFinishResponseSchema,
+    "/auth/setup/password",
+    AuthLoginResponseSchema,
     {
       method: "POST",
-      body: passkeyAttestationBody(
-        creationOptions.challengeId,
-        passkeyName,
-        attested,
-        { ticket, deviceName: defaultDeviceLabel() },
-      ),
+      body: {
+        password,
+        ...(code ? { code } : {}),
+        deviceName: defaultDeviceLabel(),
+      },
     },
   );
   storeAuthKey("token", result.sessionToken);
   return result;
 }
 
-export function completeOnboarding(): Promise<void> {
-  return authRequest("/auth/onboarding/complete", VoidSchema, {
-    method: "POST",
-    authenticated: true,
-  });
+export function setupWithPasskey(
+  passkeyName: string,
+  code = "",
+): Promise<SetupPasskeyFinishResponse> {
+  return registerPasskeyAt(
+    "/auth/setup/passkey/begin",
+    "/auth/setup/passkey/finish",
+    passkeyName,
+    code ? { code } : {},
+  );
+}
+
+export async function upgradeWithPassword(
+  password: string,
+): Promise<AuthLoginResponse> {
+  const result = await authRequest(
+    "/auth/upgrade/password",
+    AuthLoginResponseSchema,
+    {
+      method: "POST",
+      body: { password, deviceName: defaultDeviceLabel() },
+    },
+  );
+  storeAuthKey("token", result.sessionToken);
+  return result;
+}
+
+export function upgradeWithPasskey(
+  passkeyName: string,
+): Promise<SetupPasskeyFinishResponse> {
+  return registerPasskeyAt(
+    "/auth/upgrade/passkey/begin",
+    "/auth/upgrade/passkey/finish",
+    passkeyName,
+  );
+}
+
+export async function loginWithPassword(
+  password: string,
+): Promise<AuthLoginResponse> {
+  const result = await authRequest(
+    "/auth/login/password",
+    AuthLoginResponseSchema,
+    {
+      method: "POST",
+      body: { password, deviceName: defaultDeviceLabel() },
+    },
+  );
+  storeAuthKey("token", result.sessionToken);
+  return result;
 }
 
 export async function loginWithPasskey(): Promise<AuthLoginResponse> {
@@ -253,8 +214,29 @@ export function clearCachedStepUp() {
   cachedStepUpExpires = 0;
 }
 
-async function ensureStepUpToken(): Promise<string> {
-  if (cachedStepUpToken && Date.now() + 15_000 < cachedStepUpExpires) {
+export function hasValidCachedStepUp(): boolean {
+  return Boolean(
+    cachedStepUpToken && Date.now() + 15_000 < cachedStepUpExpires,
+  );
+}
+
+export async function stepUpWithPassword(password: string): Promise<string> {
+  const finished = await authRequest(
+    "/auth/step-up/password",
+    StepUpFinishResponseSchema,
+    {
+      method: "POST",
+      authenticated: true,
+      body: { password },
+    },
+  );
+  cachedStepUpToken = finished.stepUpToken;
+  cachedStepUpExpires = Date.parse(finished.expiresAt);
+  return cachedStepUpToken;
+}
+
+export async function obtainPasskeyStepUpToken(): Promise<string> {
+  if (hasValidCachedStepUp()) {
     return cachedStepUpToken;
   }
   const assertionOptions = await authRequest(
@@ -283,6 +265,33 @@ async function ensureStepUpToken(): Promise<string> {
   return cachedStepUpToken;
 }
 
+async function ensureStepUpToken(explicitToken?: string): Promise<string> {
+  if (explicitToken) return explicitToken;
+  return obtainPasskeyStepUpToken();
+}
+
+export async function setPassword(
+  password: string,
+  explicitStepUp?: string,
+): Promise<void> {
+  const stepUpToken = await ensureStepUpToken(explicitStepUp);
+  await authRequest("/auth/password", VoidSchema, {
+    method: "POST",
+    authenticated: true,
+    stepUpToken,
+    body: { password },
+  });
+}
+
+export async function removePassword(explicitStepUp?: string): Promise<void> {
+  const stepUpToken = await ensureStepUpToken(explicitStepUp);
+  await authRequest("/auth/password", VoidSchema, {
+    method: "DELETE",
+    authenticated: true,
+    stepUpToken,
+  });
+}
+
 export async function logoutCurrentSession(): Promise<void> {
   try {
     await authRequest("/auth/logout", VoidSchema, {
@@ -303,8 +312,11 @@ export function listPasskeys() {
   });
 }
 
-export async function addPasskey(name: string): Promise<AuthPasskey> {
-  const stepUpToken = await ensureStepUpToken();
+export async function addPasskey(
+  name: string,
+  explicitStepUp?: string,
+): Promise<AuthPasskey> {
+  const stepUpToken = await ensureStepUpToken(explicitStepUp);
   const creationOptions = await authRequest(
     "/auth/passkeys/begin",
     WebAuthnCreationOptionsSchema,
@@ -319,8 +331,11 @@ export async function addPasskey(name: string): Promise<AuthPasskey> {
   });
 }
 
-export async function deletePasskey(id: string): Promise<void> {
-  const stepUpToken = await ensureStepUpToken();
+export async function deletePasskey(
+  id: string,
+  explicitStepUp?: string,
+): Promise<void> {
+  const stepUpToken = await ensureStepUpToken(explicitStepUp);
   await authRequest(`/auth/passkeys/${encodeURIComponent(id)}`, VoidSchema, {
     method: "DELETE",
     authenticated: true,
@@ -330,8 +345,9 @@ export async function deletePasskey(id: string): Promise<void> {
 
 export async function createPairingCode(
   targetUrl = "",
+  explicitStepUp?: string,
 ): Promise<PairCreateResponse> {
-  const stepUpToken = await ensureStepUpToken();
+  const stepUpToken = await ensureStepUpToken(explicitStepUp);
   return authRequest("/auth/pair/create", PairCreateResponseSchema, {
     method: "POST",
     authenticated: true,
@@ -370,8 +386,9 @@ export function listAPITokens() {
 export async function createAPIToken(
   name: string,
   expiresDays: number,
+  explicitStepUp?: string,
 ): Promise<CreateAPITokenResponse> {
-  const stepUpToken = await ensureStepUpToken();
+  const stepUpToken = await ensureStepUpToken(explicitStepUp);
   return authRequest("/auth/tokens", CreateAPITokenResponseSchema, {
     method: "POST",
     authenticated: true,
@@ -387,8 +404,10 @@ export function revokeAPIToken(id: string) {
   });
 }
 
-export async function regenerateRecoveryCodes(): Promise<string[]> {
-  const stepUpToken = await ensureStepUpToken();
+export async function regenerateRecoveryCodes(
+  explicitStepUp?: string,
+): Promise<string[]> {
+  const stepUpToken = await ensureStepUpToken(explicitStepUp);
   const res = await authRequest(
     "/auth/recovery-codes/regenerate",
     RecoveryCodesResponseSchema,

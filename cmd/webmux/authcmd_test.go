@@ -29,7 +29,7 @@ func TestAuthCLICommandsOfflineAndLive(t *testing.T) {
 		return out.String(), stderr.String(), code
 	}
 
-	// Offline auth status reports needs_onboarding.
+	// Offline auth status reports uninitialized.
 	stdout, stderr, code := runAuth("status", "--config", cfgPath, "--json")
 	if code != contract.ExitOK {
 		t.Fatalf("offline auth status: exit %d stderr=%q", code, stderr)
@@ -38,7 +38,7 @@ func TestAuthCLICommandsOfflineAndLive(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
 		t.Fatalf("decode auth status: %v (%s)", err, stdout)
 	}
-	if summary.State != "needs_onboarding" || summary.PasskeyCount != 0 {
+	if summary.State != contract.AuthUninitialized || summary.PasskeyCount != 0 {
 		t.Fatalf("unexpected offline summary: %+v", summary)
 	}
 
@@ -54,20 +54,20 @@ func TestAuthCLICommandsOfflineAndLive(t *testing.T) {
 		t.Fatalf("offline reset: code=%d out=%q err=%q", code, stdout, stderr)
 	}
 
-	// Start a live Passkey-onboarding instance and test auth setup + auth reset over local socket.
+	// Start a live uninitialized instance with --require-setup-code and test
+	// auth setup + auth reset over local socket.
 	f := newFixture(t, "")
-	// Replace fixture config with empty token so Passkey onboarding is active.
 	if err := os.WriteFile(f.config, []byte("listen = '127.0.0.1:0'\nstate_dir = '"+f.state+"'\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	srv := f.start(t, nil, true, "--config", f.config)
+	srv := f.start(t, nil, true, "--config", f.config, "--require-setup-code")
 	defer func() {
 		_, _, _ = f.run(t, "stop")
 		srv.waitExit(t)
 	}()
 
 	eventually(t, "setup link printed", func() bool {
-		return strings.Contains(srv.stderr.String(), "/onboarding#setup=")
+		return strings.Contains(srv.stderr.String(), "/setup#code=")
 	})
 
 	// Live auth setup --json returns current setup code and localhost URL.
@@ -79,7 +79,7 @@ func TestAuthCLICommandsOfflineAndLive(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &setup); err != nil {
 		t.Fatalf("decode setup: %v (%s)", err, stdout)
 	}
-	if setup.Code == "" || !strings.Contains(setup.SetupURL, "http://localhost:") || !strings.Contains(setup.SetupURL, "/onboarding#setup=") {
+	if setup.Code == "" || !strings.Contains(setup.SetupURL, "http://localhost:") || !strings.Contains(setup.SetupURL, "/setup#code=") {
 		t.Fatalf("unexpected setup info: %+v", setup)
 	}
 
@@ -98,7 +98,7 @@ func TestAuthCLICommandsOfflineAndLive(t *testing.T) {
 
 	// Live auth reset --force returns fresh setup info.
 	stdout, stderr, code = f.run(t, "auth", "reset", "--force", "--json")
-	if code != contract.ExitOK || !strings.Contains(stdout, "/onboarding#setup=") {
+	if code != contract.ExitOK || !strings.Contains(stdout, "/setup#code=") {
 		t.Fatalf("live auth reset: code=%d out=%q err=%q", code, stdout, stderr)
 	}
 }

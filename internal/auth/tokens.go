@@ -48,11 +48,6 @@ func (s *Service) ensureSetupLocked() {
 }
 
 func (s *Service) prunePendingLocked(now time.Time) {
-	for k, v := range s.tickets {
-		if now.After(v.expiresAt) {
-			delete(s.tickets, k)
-		}
-	}
 	for k, v := range s.challenges {
 		if now.After(v.expiresAt) {
 			delete(s.challenges, k)
@@ -68,7 +63,6 @@ func (s *Service) prunePendingLocked(now time.Time) {
 			delete(s.stepUps, k)
 		}
 	}
-	trimMap(s.tickets, maxPendingItems)
 	trimMap(s.challenges, maxPendingItems)
 	trimMap(s.pairings, maxPendingItems)
 	trimMap(s.stepUps, maxPendingItems)
@@ -105,6 +99,10 @@ func (s *Service) remainingRecoveryLocked() int {
 
 func (s *Service) cloneDocLocked() storedAuth {
 	out := s.doc
+	if s.doc.Password != nil {
+		cp := *s.doc.Password
+		out.Password = &cp
+	}
 	out.Passkeys = append([]PasskeyRecord{}, s.doc.Passkeys...)
 	out.Sessions = append([]SessionRecord{}, s.doc.Sessions...)
 	out.RecoveryCodes = append([]RecoveryRecord{}, s.doc.RecoveryCodes...)

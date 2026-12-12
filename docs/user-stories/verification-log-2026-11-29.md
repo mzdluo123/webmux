@@ -115,3 +115,24 @@
 - 回归端到端测试：`playwright test test/e2e/worktrees.spec.ts --project=chromium-desktop -g "external"` 2/2 通过。
 - 静态、格式、架构、持久化、文档与 OpenSpec 门禁：`make format`、`make check`、`openspec validate pty-sidecar-persistence --strict` 通过（`golangci-lint` 0 issues、`check:arch` 49/49、`docguard` 与 `persistence-check` 全绿）。
 - 局限：真实 macOS launchd 与真实 systemd `--user` 会话内 cgroup 逃逸仅在单元测试与模拟夹具中验证，未在物理 macOS 宿主机或带用户级 systemd 守护进程的机器上实测。
+
+## 2026-12-12：网页单屏初始化、本机免码直连与混合凭据认证（US-A02、US-A03、US-A11）
+
+### 范围
+
+- 重构 `internal/auth`、`internal/api`、`internal/contract`、`internal/wire`、`cmd/webmux` 与前端认证流程，更新 `US-A02`、`US-A03`、`US-A11` 与 `README.md`（故事编号与总数不变）：
+  - `internal/auth`：引入 `uninitialized` / `local_only` / `ready` 三态、Argon2id 访问密码认证（锁外有界并发哈希与校验）、密码 Step-Up 与遗留 v1 `auth.json`（含 `onboardingCompleted`）兼容加载；
+  - `internal/api`：新增 `loopback.go` 实现 `isDirectLoopback`（拦截代理转发头、`Via`、`X-Forwarded-*`、Relay 与公网 Host）和 `sameOriginLoopbackAllowed`（强制回环同源 `Origin` 与 `Sec-Fetch-Site`）；
+  - `internal/api`：`127.0.0.1`/`[::1]`→`localhost` 无感 307 重定向（`no-store`），Step-Up 凭据错误返回 403 `invalid_step_up` 并保留会话；
+  - `cmd/webmux`：新增 `--require-setup-code`（`[auth] require_setup_code`），统一启动输出 `http://localhost:<port>`，本机回环默认不要求终端抄码；
+  - 前端：以单屏 `SetupPage.svelte` 替换 4 步 `OnboardingPage.svelte`（支持访问密码、Passkey、仅本机使用一步进入工作台）；
+  - 前端：更新 `ConnectionGate.svelte` 支持混合凭据登录与 `local_only` 门禁提示，拆分 `SecuritySettings` 子组件支持 `local_only` 一键升级、密码管理与密码 Step-Up 回退。
+
+### 已执行验证与局限
+
+- 静态、格式、文档、持久化与架构门禁：`make format && make check` 通过（`svelte-check` 0 errors、`vp lint` 0 warnings、`check:arch` 49/49、`docguard` 通过、`golangci-lint run ./...` 0 issues）。
+- 后端竞态测试：`go test -race ./internal/auth ./internal/config ./internal/archtest ./internal/docguard`、`go test -race ./internal/api -run "TestPasskey|TestLocalOnly|TestRemoteSetup|TestWireSnapshots"` 与 `go test -race ./cmd/webmux -run "TestAuthCLI|TestStart"` 全部通过。
+- 前端单元测试：`pnpm --dir web exec vp test run --config vitest.config.ts` 99/99 文件（1360/1360 用例）通过。
+- 端到端测试：`pnpm --dir web exec playwright test test/e2e/passkey-onboarding.spec.ts` 6/6 用例通过（覆盖 `127.0.0.1`→`localhost` 自动跳转、免码 Passkey 一键初始化、仅本机一键进入与设置页升级、密码初始化与输错 Step-Up 密码保留会话重试）。
+- 多视口视觉核对：采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色主题的前后对比截图（`.github/pr-assets/web-first-setup/`），并在 `320×568` 核对零横向溢出。
+- 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，悬停态、真机生物识别（Touch ID / Face ID / Windows Hello）及物理触屏未验证。

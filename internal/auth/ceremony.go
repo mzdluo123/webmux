@@ -8,22 +8,73 @@ import (
 
 var supportedPubKeyAlgs = []int64{AlgES256, AlgEdDSA, AlgRS256}
 
-// BeginOnboardingPasskey starts WebAuthn creation for the first Passkey.
-func (s *Service) BeginOnboardingPasskey(ticket, host string) (RegistrationOptions, error) {
+// BeginSetupPasskey starts WebAuthn creation for the first Passkey during initial
+// setup. When requireClaim is true, claimCode must match the active setup code.
+func (s *Service) BeginSetupPasskey(claimCode string, requireClaim bool, host string) (RegistrationOptions, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.opts.Disabled {
+		return RegistrationOptions{}, ErrDisabled
+	}
 	if s.storageFailedLocked() {
 		return RegistrationOptions{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) > 0 {
+	if s.stateLocked() != StateUninitialized {
 		return RegistrationOptions{}, ErrAlreadyInitialized
 	}
 	now := s.now().UTC()
-	t, ok := s.tickets[ticket]
-	if !ok || now.After(t.expiresAt) {
-		delete(s.tickets, ticket)
-		return RegistrationOptions{}, ErrInvalidTicket
+	if requireClaim && !s.matchSetupCodeLocked(claimCode, now) {
+		return RegistrationOptions{}, ErrInvalidSetupCode
 	}
+	return s.beginInitialPasskeyLocked(challengeSetup, host, now)
+}
+
+// FinishSetupPasskey verifies the first Passkey, commits auth.json in protected
+// mode, clears setup codes, and returns a session token + recovery codes.
+func (s *Service) FinishSetupPasskey(in PasskeyFinishInput) (SetupPasskeyResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.storageFailedLocked() {
+		return SetupPasskeyResult{}, ErrStorageUnavailable
+	}
+	if s.stateLocked() != StateUninitialized {
+		return SetupPasskeyResult{}, ErrAlreadyInitialized
+	}
+	return s.finishInitialPasskeyLocked(challengeSetup, in)
+}
+
+// BeginUpgradePasskey starts WebAuthn creation to upgrade a local_only instance
+// into protected mode.
+func (s *Service) BeginUpgradePasskey(host string) (RegistrationOptions, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.opts.Disabled {
+		return RegistrationOptions{}, ErrDisabled
+	}
+	if s.storageFailedLocked() {
+		return RegistrationOptions{}, ErrStorageUnavailable
+	}
+	if s.stateLocked() != StateLocalOnly {
+		return RegistrationOptions{}, ErrLocalOnlyRequired
+	}
+	return s.beginInitialPasskeyLocked(challengeUpgrade, host, s.now().UTC())
+}
+
+// FinishUpgradePasskey verifies the Passkey, upgrades local_only to protected
+// mode, and returns an active session token + recovery codes.
+func (s *Service) FinishUpgradePasskey(in PasskeyFinishInput) (SetupPasskeyResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.storageFailedLocked() {
+		return SetupPasskeyResult{}, ErrStorageUnavailable
+	}
+	if s.stateLocked() != StateLocalOnly {
+		return SetupPasskeyResult{}, ErrLocalOnlyRequired
+	}
+	return s.finishInitialPasskeyLocked(challengeUpgrade, in)
+}
+
+func (s *Service) beginInitialPasskeyLocked(kind challengeKind, host string, now time.Time) (RegistrationOptions, error) {
 	rpID, err := ValidateRPID(host)
 	if err != nil {
 		return RegistrationOptions{}, fmt.Errorf("%w: %s", ErrInvalidRPID, err.Error())
@@ -36,7 +87,7 @@ func (s *Service) BeginOnboardingPasskey(ticket, host string) (RegistrationOptio
 	id := randomToken(16)
 	challenge := randomToken(32)
 	s.challenges[id] = challengeEntry{
-		kind:       challengeOnboarding,
+		kind:       kind,
 		challenge:  challenge,
 		rpID:       rpID,
 		userHandle: userHandle,
@@ -56,27 +107,12 @@ func (s *Service) BeginOnboardingPasskey(ticket, host string) (RegistrationOptio
 	}, nil
 }
 
-// FinishOnboardingPasskey verifies the first Passkey, commits auth.json, clears
-// all setup grants/tickets, and returns a session token + recovery codes.
-func (s *Service) FinishOnboardingPasskey(ticket string, in PasskeyFinishInput) (OnboardingCompleteResult, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.storageFailedLocked() {
-		return OnboardingCompleteResult{}, ErrStorageUnavailable
-	}
-	if len(s.doc.Passkeys) > 0 {
-		return OnboardingCompleteResult{}, ErrAlreadyInitialized
-	}
+func (s *Service) finishInitialPasskeyLocked(kind challengeKind, in PasskeyFinishInput) (SetupPasskeyResult, error) {
 	now := s.now().UTC()
-	t, ok := s.tickets[ticket]
-	if !ok || now.After(t.expiresAt) {
-		delete(s.tickets, ticket)
-		return OnboardingCompleteResult{}, ErrInvalidTicket
-	}
 	ch, ok := s.challenges[in.ChallengeID]
 	delete(s.challenges, in.ChallengeID)
-	if !ok || ch.kind != challengeOnboarding || now.After(ch.expiresAt) {
-		return OnboardingCompleteResult{}, ErrInvalidChallenge
+	if !ok || ch.kind != kind || now.After(ch.expiresAt) {
+		return SetupPasskeyResult{}, ErrInvalidChallenge
 	}
 	verified, err := VerifyRegistration(RegistrationVerifyInput{
 		ExpectedChallenge: ch.challenge,
@@ -86,10 +122,11 @@ func (s *Service) FinishOnboardingPasskey(ticket string, in PasskeyFinishInput) 
 		AttestationObject: in.AttestationObject,
 	})
 	if err != nil {
-		return OnboardingCompleteResult{}, fmt.Errorf("%w: %s", ErrInvalidInput, err.Error())
+		return SetupPasskeyResult{}, fmt.Errorf("%w: %s", ErrInvalidInput, err.Error())
 	}
 	next := s.cloneDocLocked()
 	next.V = storeVersion
+	next.Mode = ModeProtected
 	next.UserHandle = ch.userHandle
 	passkey := PasskeyRecord{
 		ID:             verified.CredentialID,
@@ -105,16 +142,19 @@ func (s *Service) FinishOnboardingPasskey(ticket string, in PasskeyFinishInput) 
 		LastUsedAt:     now.Format(time.RFC3339Nano),
 	}
 	next.Passkeys = append(next.Passkeys, passkey)
-	plainCodes, recCodes := generateRecoveryBatch()
-	next.RecoveryCodes = recCodes
+	plainCodes := []string{}
+	if kind == challengeUpgrade {
+		var recCodes []RecoveryRecord
+		plainCodes, recCodes = generateRecoveryBatch()
+		next.RecoveryCodes = recCodes
+	}
 	sessionToken, sess := s.appendSessionLocked(&next, in.DeviceName, ch.rpID, now)
 	if err := s.commitLocked(next); err != nil {
-		return OnboardingCompleteResult{}, err
+		return SetupPasskeyResult{}, err
 	}
-	// Ownership established: destroy all setup codes and onboarding tickets.
 	s.setup = nil
-	s.tickets = map[string]ticketEntry{}
-	return OnboardingCompleteResult{
+	s.challenges = map[string]challengeEntry{}
+	return SetupPasskeyResult{
 		SessionToken:  sessionToken,
 		Session:       toSessionInfo(sess, sess.ID),
 		Passkey:       toPasskeyInfo(passkey),
@@ -217,7 +257,7 @@ func (s *Service) BeginAddPasskey(sessionID, host string) (RegistrationOptions, 
 	if s.storageFailedLocked() {
 		return RegistrationOptions{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) == 0 {
+	if !s.hasCredentialsLocked() {
 		return RegistrationOptions{}, ErrNotInitialized
 	}
 	if len(s.doc.Passkeys) >= maxPasskeys {
@@ -229,13 +269,17 @@ func (s *Service) BeginAddPasskey(sessionID, host string) (RegistrationOptions, 
 	}
 	now := s.now().UTC()
 	s.prunePendingLocked(now)
+	userHandle := s.doc.UserHandle
+	if userHandle == "" {
+		userHandle = randomToken(32)
+	}
 	id := randomToken(16)
 	challenge := randomToken(32)
 	s.challenges[id] = challengeEntry{
 		kind:       challengeAddPasskey,
 		challenge:  challenge,
 		rpID:       rpID,
-		userHandle: s.doc.UserHandle,
+		userHandle: userHandle,
 		sessionID:  sessionID,
 		expiresAt:  now.Add(challengeTTL),
 	}
@@ -244,7 +288,7 @@ func (s *Service) BeginAddPasskey(sessionID, host string) (RegistrationOptions, 
 		Challenge:   challenge,
 		RPID:        rpID,
 		RPName:      s.opts.RPDisplayName,
-		UserID:      s.doc.UserHandle,
+		UserID:      userHandle,
 		UserName:    s.opts.UserName,
 		DisplayName: "WebMux Owner",
 		ExcludeIDs:  s.credentialIDsForRPIDLocked(rpID),
@@ -283,6 +327,10 @@ func (s *Service) FinishAddPasskey(sessionID string, in PasskeyFinishInput) (Pas
 		return PasskeyInfo{}, fmt.Errorf("%w: credential already registered", ErrInvalidInput)
 	}
 	next := s.cloneDocLocked()
+	next.V = storeVersion
+	if next.UserHandle == "" {
+		next.UserHandle = ch.userHandle
+	}
 	pk := PasskeyRecord{
 		ID:             verified.CredentialID,
 		RPID:           ch.rpID,

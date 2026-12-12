@@ -308,15 +308,15 @@
         {:else}
           <BootSplash />
         {/if}
-      {:else if boot.gate === "onboarding"}
+      {:else if boot.gate === "setup"}
         <LazyPage
-          load={() => import("./pages/OnboardingPage.svelte")}
-          label={m.onboarding_page_title()}
+          load={() => import("./pages/SetupPage.svelte")}
+          label={m.setup_page_title()}
         >
           {#snippet children(mod)}
             <mod.default
               authStatus={boot.authStatus}
-              oncomplete={boot.completeOnboarding}
+              oncomplete={boot.completeSetup}
             />
           {/snippet}
         </LazyPage>
@@ -328,7 +328,7 @@
           {#snippet children(mod)}
             <mod.default
               authStatus={boot.authStatus}
-              onpaired={boot.completeOnboarding}
+              onpaired={boot.completeSetup}
               onback={boot.backToLogin}
             />
           {/snippet}
@@ -343,6 +343,7 @@
           onconnect={boot.connectWithToken}
           onretry={boot.retryConnection}
           onusetoken={boot.switchToTokenGate}
+          onpasswordlogin={boot.signInWithPassword}
           onpasskeylogin={boot.signInWithPasskey}
           onrecoverylogin={boot.signInWithRecoveryCode}
           onopenpair={boot.openPairPage}

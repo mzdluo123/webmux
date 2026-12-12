@@ -22,6 +22,7 @@ func serverFlags(fs *flag.FlagSet) clicmd.Action {
 	fs.String("listen", "", "HTTP listen `HOST:PORT`, overriding the configuration")
 	fs.String("token", "", "legacy static access `TOKEN`, overriding the configuration")
 	fs.Bool("insecure-no-auth", false, "disable TCP authentication (loopback only; for local dev/tests)")
+	fs.Bool("require-setup-code", false, "require the one-time setup code even for direct loopback setup (for shared hosts)")
 	fs.Bool("tunnel", false, "expose WebMux through a Cloudflare Tunnel")
 	fs.String("log-file", "", "write stdout and stderr to this `PATH`, keeping the previous one as .1")
 	return nil

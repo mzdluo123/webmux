@@ -26,7 +26,9 @@ import { clearSessionListSnapshot } from "../hooks/sessions/session-list.svelte"
 import type { Route } from "../hooks/shared/route";
 
 export function isAuthFlowPath(pathname: string): boolean {
-  return pathname === "/onboarding" || pathname === "/pair";
+  return (
+    pathname === "/setup" || pathname === "/onboarding" || pathname === "/pair"
+  );
 }
 
 export function hasReturningSession(
@@ -42,9 +44,9 @@ export function resolvePreAuthGate(
   routeName: string,
   connectedKey: string,
 ): { gate: BootstrapGate; error: string } | null {
-  if (st?.state === "needs_onboarding") {
+  if (st?.state === "uninitialized") {
     writeAuthKey(connectedKey, null);
-    return { gate: "onboarding", error: "" };
+    return { gate: "setup", error: "" };
   }
   if (st?.state === "storage_error") {
     writeAuthKey(connectedKey, null);
@@ -132,8 +134,8 @@ export function applyAuthStatusGate(
   submittedToken: boolean,
   hasToken: boolean,
 ): { gate: BootstrapGate; error: string; authFailed: boolean } {
-  if (st.state === "needs_onboarding") {
-    return { gate: "onboarding", error: "", authFailed: false };
+  if (st.state === "uninitialized") {
+    return { gate: "setup", error: "", authFailed: false };
   }
   if (st.state === "storage_error") {
     return { gate: "storage_error", error: st.error ?? "", authFailed: false };
@@ -161,7 +163,7 @@ export type BootstrapGate =
   | "probing"
   | "auth"
   | "offline"
-  | "onboarding"
+  | "setup"
   | "pair"
   | "storage_error";
 
@@ -187,8 +189,8 @@ export async function resolveBootstrapFailure(options: {
       const st = await probeBootstrapAuthStatus(signal);
       if (!isCurrent()) return null;
       options.onAuthStatus(st);
-      if (st?.state === "needs_onboarding") {
-        return { gate: "onboarding", error: "", authFailed: false };
+      if (st?.state === "uninitialized") {
+        return { gate: "setup", error: "", authFailed: false };
       }
       if (st?.state === "storage_error") {
         return {

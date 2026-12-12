@@ -10,7 +10,7 @@ import (
 func AuthSummary(s auth.InspectSummary) contract.AuthSummary {
 	return contract.AuthSummary{
 		State:                  s.State,
-		OnboardingCompleted:    s.OnboardingCompleted,
+		HasPassword:            s.HasPassword,
 		PasskeyCount:           s.PasskeyCount,
 		RPIDs:                  append([]string(nil), s.RPIDs...),
 		SessionCount:           s.SessionCount,
@@ -20,14 +20,17 @@ func AuthSummary(s auth.InspectSummary) contract.AuthSummary {
 	}
 }
 
-func AuthStatus(s auth.StatusSnapshot, hostname string) contract.AuthStatusResponse {
+func AuthStatus(s auth.StatusSnapshot, hostname string, localDirect, canLocalOnly, requiresClaim bool) contract.AuthStatusResponse {
 	return contract.AuthStatusResponse{
 		State:                  s.State,
+		LocalDirect:            localDirect,
+		CanLocalOnly:           canLocalOnly,
+		RequiresClaimCode:      requiresClaim,
+		HasPassword:            s.HasPassword,
 		RPID:                   s.RPID,
 		RPIDValid:              s.RPIDValid,
 		RPIDError:              s.RPIDError,
 		HasPasskeyForRPID:      s.HasPasskeyForRPID,
-		OnboardingCompleted:    s.OnboardingCompleted,
 		PasskeyCount:           s.PasskeyCount,
 		SessionCount:           s.SessionCount,
 		RecoveryCodesRemaining: s.RecoveryCodesRemaining,
@@ -132,8 +135,8 @@ func AuthAPITokens(items []auth.APITokenInfo) contract.APITokenListResponse {
 	return contract.APITokenListResponse{Tokens: out}
 }
 
-func AuthOnboardingFinish(r auth.OnboardingCompleteResult) contract.OnboardingFinishResponse {
-	return contract.OnboardingFinishResponse{
+func AuthSetupPasskeyFinish(r auth.SetupPasskeyResult) contract.SetupPasskeyFinishResponse {
+	return contract.SetupPasskeyFinishResponse{
 		SessionToken:  r.SessionToken,
 		Session:       AuthSession(r.Session),
 		Passkey:       AuthPasskey(r.Passkey),

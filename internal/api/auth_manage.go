@@ -14,8 +14,14 @@ import (
 
 func (s *Server) authManageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/logout", s.authLogout)
+	mux.HandleFunc("POST /api/auth/upgrade/password", s.authUpgradePassword)
+	mux.HandleFunc("POST /api/auth/upgrade/passkey/begin", s.authUpgradePasskeyBegin)
+	mux.HandleFunc("POST /api/auth/upgrade/passkey/finish", s.authUpgradePasskeyFinish)
 	mux.HandleFunc("POST /api/auth/step-up/begin", s.authStepUpBegin)
 	mux.HandleFunc("POST /api/auth/step-up/finish", s.authStepUpFinish)
+	mux.HandleFunc("POST /api/auth/step-up/password", s.authStepUpPassword)
+	mux.HandleFunc("POST /api/auth/password", s.authSetPassword)
+	mux.HandleFunc("DELETE /api/auth/password", s.authRemovePassword)
 	mux.HandleFunc("GET /api/auth/passkeys", s.authListPasskeys)
 	mux.HandleFunc("POST /api/auth/passkeys/begin", s.authAddPasskeyBegin)
 	mux.HandleFunc("POST /api/auth/passkeys/finish", s.authAddPasskeyFinish)
@@ -50,7 +56,7 @@ func (s *Server) requireStepUp(w http.ResponseWriter, r *http.Request) (auth.Pri
 	}
 	p, ok := principalFrom(r)
 	if !ok || p.Kind != auth.PrincipalSession {
-		failure(w, http.StatusForbidden, errors.New("browser passkey session required for this operation"))
+		failure(w, http.StatusForbidden, errors.New("browser session required for this operation"))
 		return auth.Principal{}, false
 	}
 	if !s.Auth.VerifyStepUp(p.SessionID, strings.TrimSpace(r.Header.Get(stepUpHeader))) {
@@ -74,6 +80,139 @@ func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) authUpgradePassword(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if !s.requireAuthService(w) {
+		return
+	}
+	if !s.isDirectLoopback(r) || !s.sameOriginLoopbackAllowed(r) {
+		failure(w, http.StatusForbidden, errors.New("upgrading local-only mode requires a direct local browser"))
+		return
+	}
+	var req contract.SetupPasswordRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	res, err := s.Auth.UpgradeWithPassword(req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r))
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	reply(w, http.StatusCreated, wire.AuthLogin(res, nil))
+}
+
+func (s *Server) authUpgradePasskeyBegin(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if !s.requireAuthService(w) {
+		return
+	}
+	if !s.isDirectLoopback(r) || !s.sameOriginLoopbackAllowed(r) {
+		failure(w, http.StatusForbidden, errors.New("upgrading local-only mode requires a direct local browser"))
+		return
+	}
+	opts, err := s.Auth.BeginUpgradePasskey(s.webAuthnHost(r))
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	reply(w, http.StatusOK, wire.WebAuthnCreation(opts))
+}
+
+func (s *Server) authUpgradePasskeyFinish(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if !s.requireAuthService(w) {
+		return
+	}
+	if !s.isDirectLoopback(r) || !s.sameOriginLoopbackAllowed(r) {
+		failure(w, http.StatusForbidden, errors.New("upgrading local-only mode requires a direct local browser"))
+		return
+	}
+	var req contract.PasskeyFinishRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	res, err := s.Auth.FinishUpgradePasskey(auth.PasskeyFinishInput{
+		ChallengeID:       req.ChallengeID,
+		Name:              req.Name,
+		Origin:            s.webAuthnOrigin(r),
+		ClientDataJSON:    req.ClientDataJSON,
+		AttestationObject: req.AttestationObject,
+		Transports:        req.Transports,
+		DeviceName:        deviceNameFrom(req.DeviceName, r),
+	})
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
+	reply(w, http.StatusCreated, wire.AuthSetupPasskeyFinish(res))
+}
+
+func (s *Server) authStepUpPassword(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if !s.requireAuthService(w) {
+		return
+	}
+	p, ok := principalFrom(r)
+	if !ok || p.Kind != auth.PrincipalSession {
+		failure(w, http.StatusForbidden, errors.New("browser session required for step-up verification"))
+		return
+	}
+	if !s.local && (!s.Auth.AllowPublic("stepup:"+p.SessionID) || !s.Auth.AllowPublic("stepupip:"+remoteIPKey(r.RemoteAddr))) {
+		failure(w, http.StatusTooManyRequests, auth.ErrRateLimited)
+		return
+	}
+	var req contract.StepUpPasswordRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	res, err := s.Auth.StepUpWithPassword(p.SessionID, req.Password)
+	if err != nil {
+		stepUpFailure(w, err)
+		return
+	}
+	reply(w, http.StatusOK, wire.AuthStepUp(res))
+}
+
+func stepUpFailure(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrInvalidPassword),
+		errors.Is(err, auth.ErrInvalidAssertion),
+		errors.Is(err, auth.ErrSignCountAnomaly):
+		// Return 403 (not 401) so the browser keeps the valid Bearer session active.
+		reply(w, http.StatusForbidden, contract.AuthReasonError{Error: err.Error(), Reason: "invalid_step_up"})
+	default:
+		authFailure(w, err)
+	}
+}
+
+func (s *Server) authSetPassword(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if _, ok := s.requireStepUp(w, r); !ok {
+		return
+	}
+	var req contract.SetPasswordRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.Auth.SetPassword(req.Password); err != nil {
+		authFailure(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) authRemovePassword(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if _, ok := s.requireStepUp(w, r); !ok {
+		return
+	}
+	if err := s.Auth.RemovePassword(); err != nil {
+		authFailure(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) authStepUpBegin(w http.ResponseWriter, r *http.Request) {
 	noStore(w)
 	if !s.requireAuthService(w) {
@@ -81,7 +220,7 @@ func (s *Server) authStepUpBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	p, ok := principalFrom(r)
 	if !ok || p.Kind != auth.PrincipalSession {
-		failure(w, http.StatusForbidden, errors.New("browser passkey session required for step-up verification"))
+		failure(w, http.StatusForbidden, errors.New("browser session required for step-up verification"))
 		return
 	}
 	opts, err := s.Auth.BeginStepUp(p.SessionID, s.webAuthnHost(r))
@@ -99,7 +238,7 @@ func (s *Server) authStepUpFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	p, ok := principalFrom(r)
 	if !ok || p.Kind != auth.PrincipalSession {
-		failure(w, http.StatusForbidden, errors.New("browser passkey session required for step-up verification"))
+		failure(w, http.StatusForbidden, errors.New("browser session required for step-up verification"))
 		return
 	}
 	var req contract.AssertionFinishRequest
@@ -115,7 +254,7 @@ func (s *Server) authStepUpFinish(w http.ResponseWriter, r *http.Request) {
 		Signature:         req.Signature,
 	})
 	if err != nil {
-		authFailure(w, err)
+		stepUpFailure(w, err)
 		return
 	}
 	reply(w, http.StatusOK, wire.AuthStepUp(res))

@@ -127,7 +127,7 @@ curl -fsSL https://github.com/mzdluo123/webmux/releases/latest/download/install.
 curl -fsSL https://ghfast.top/https://github.com/mzdluo123/webmux/releases/latest/download/install.sh | sh
 ```
 
-**2. 运行**，然后在浏览器打开 <http://127.0.0.1:7681>，点击“新建会话”：
+**2. 运行**，然后在浏览器打开 <http://localhost:7681> 完成一键初始化，点击“新建会话”：
 
 ```sh
 webmux
@@ -144,7 +144,7 @@ webmux
 > [!WARNING]
 >
 > - WebMux 等同于以当前系统用户身份执行命令；默认仅监听本机回环 `127.0.0.1:7681`。
-> - 首次启动会生成带随机 token 的 0600 配置文件，可用 `webmux status --json --reveal-token` 查看。
+> - 首次在本机浏览器打开 `http://localhost:7681` 可直接选择设置访问密码、绑定 Passkey 或仅本机使用；远程或共享主机初始化可通过 `webmux auth setup` 获取一次性认领码。
 > - 局域网或远程访问可改为 `0.0.0.0:7681`（或 Windows 托盘勾选“允许局域网访问”），请配合可信 VPN / 防火墙使用。
 > - **公网访问使用显式启用的 `--tunnel`，Token 是该入口的认证屏障。**
 > - 详见 [安全策略](SECURITY.md) 与 [Cloudflare Named Tunnel 配置指南](docs/cloudflare-tunnel.md)。
