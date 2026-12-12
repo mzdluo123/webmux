@@ -47,11 +47,12 @@ async function stopChild(child) {
 // server that survives its restarts. Connector-missing cases use an isolated
 // per-config PATH instead of changing this shared agent directory.
 // All built-in features run enabled; stateFiles optionally pre-populates state_dir.
-/** @param {{noGit?: boolean, token?: string, onboarding?: boolean, stateFiles?: Record<string, string>, tunnel?: {cloudflared: string, enabled?: boolean}}} options @returns {Promise<E2EServer & {setupCode?: string, setupURL?: string}>} */
+/** @param {{noGit?: boolean, token?: string, onboarding?: boolean, requireSetupCode?: boolean, stateFiles?: Record<string, string>, tunnel?: {cloudflared: string, enabled?: boolean}}} options @returns {Promise<E2EServer & {setupCode?: string, setupURL?: string}>} */
 export async function startE2EServer({
   noGit = false,
   token = "",
   onboarding = false,
+  requireSetupCode = false,
   tunnel,
   stateFiles,
 } = {}) {
@@ -162,6 +163,7 @@ export async function startE2EServer({
       const outputStart = backendOutput.length;
       const extraArgs = [];
       if (!token && !onboarding) extraArgs.push("--insecure-no-auth");
+      if (requireSetupCode) extraArgs.push("--require-setup-code");
       if (listen) extraArgs.push("--listen", listen);
       backend = spawn(binary, ["--config", config, ...extraArgs], {
         cwd: workDir,
@@ -187,12 +189,14 @@ export async function startE2EServer({
         await delay(50);
       }
       if (onboarding) {
-        const setupDeadline = Date.now() + 10_000;
-        while (
-          !backendOutput.slice(outputStart).includes("Setup code:") &&
-          Date.now() < setupDeadline
-        ) {
-          await delay(50);
+        if (requireSetupCode) {
+          const setupDeadline = Date.now() + 10_000;
+          while (
+            !backendOutput.slice(outputStart).includes("Setup code:") &&
+            Date.now() < setupDeadline
+          ) {
+            await delay(50);
+          }
         }
         const statusResp = await fetch(`http://${address}/api/auth/status`, {
           signal: AbortSignal.timeout(10_000),
