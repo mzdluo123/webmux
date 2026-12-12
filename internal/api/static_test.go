@@ -363,3 +363,50 @@ func TestEmbeddedRendererFontLicense(t *testing.T) {
 		}
 	}
 }
+
+func TestParseFrontendBuildMeta(t *testing.T) {
+	for _, tc := range []struct {
+		name, html, want string
+	}{
+		{"valid", `<head><meta name="webmux-build" content="0123456789abcdef" /></head>`, "0123456789abcdef"},
+		{"missing", `<head><title>WebMux</title></head>`, ""},
+		{"empty", `<meta name="webmux-build" content="" />`, ""},
+		{"non-hex", `<meta name="webmux-build" content="not-hex!" />`, ""},
+		{"too-long", `<meta name="webmux-build" content="` + strings.Repeat("a", 65) + `" />`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parseFrontendBuildMeta(tc.html); got != tc.want {
+				t.Fatalf("parseFrontendBuildMeta() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStaticIndexNoStoreAndBuildHeader(t *testing.T) {
+	w := httptest.NewRecorder()
+	(&Server{}).static(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET / status=%d", w.Code)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("GET / Cache-Control=%q, want no-store", got)
+	}
+	wantBuild := parseFrontendBuildMeta(w.Body.String())
+	if wantBuild == "" {
+		t.Fatalf("embedded index.html missing webmux-build meta tag")
+	}
+	if got := frontendBuildID(); got != wantBuild {
+		t.Fatalf("frontendBuildID()=%q, want %q", got, wantBuild)
+	}
+
+	s := &Server{}
+	h := s.middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	apiRec := httptest.NewRecorder()
+	apiReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7681/api/auth/status", nil)
+	h.ServeHTTP(apiRec, apiReq)
+	if got := apiRec.Header().Get(frontendBuildHeader); got != wantBuild {
+		t.Fatalf("middleware %s=%q, want %q", frontendBuildHeader, got, wantBuild)
+	}
+}

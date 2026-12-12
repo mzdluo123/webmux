@@ -6,6 +6,7 @@ import {
 } from "../contracts/auth-schemas";
 import { ErrorSchema } from "../contracts/schemas";
 import { APIError, store } from "./api";
+import { checkFrontendBuildResponse } from "./build-version";
 import { authenticationHeaders } from "./relay-auth";
 import { activeHostInheritsAuth, storeRoot } from "./storage";
 import { currentTransport, primaryBrowserTransport } from "./transport";
@@ -51,6 +52,7 @@ export async function authRequest<T extends z.ZodType>(
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+  checkFrontendBuildResponse(response, () => transport.origin);
   if (!response.ok) {
     const raw = await response.json().catch(() => null);
     const parsed = ErrorSchema.safeParse(raw);
