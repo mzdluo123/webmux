@@ -1,13 +1,11 @@
 <script lang="ts">
   import GitFileStatusIcon from "../shared/GitFileStatusIcon.svelte";
   import IconArrowsExchange from "~icons/tabler/arrows-exchange";
-  import IconFileSearch from "~icons/tabler/file-search";
-  import IconHistory from "~icons/tabler/history";
+  import GitFileActionRow from "./GitFileActionRow.svelte";
   import IconX from "~icons/tabler/x";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
-  import { ListButton } from "$lib/components/ui/list-button";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { m } from "$lib/paraglide/messages.js";
   import type {
@@ -70,9 +68,6 @@
     const first = visibleFiles[0];
     return first ? first.newPath || first.oldPath : null;
   });
-  const inspectPath = $derived(
-    loading || compareMode?.loading || compareMode?.error ? null : activePath,
-  );
 
   function fileKey(file: GitCommitFile): string {
     return file.newPath || file.oldPath;
@@ -87,6 +82,8 @@
 
   function handleListKeydown(e: KeyboardEvent) {
     if (visibleFiles.length === 0) return;
+    if (!(e.target instanceof HTMLElement)) return;
+    if (!e.target.hasAttribute("data-commit-file-row")) return;
     const currentIdx = Math.max(
       0,
       visibleFiles.findIndex((f) => fileKey(f) === activePath),
@@ -115,10 +112,6 @@
       const lastPath = fileKey(visibleFiles[lastIdx]!);
       onSelectFile(lastPath);
       focusRowAt(lastIdx);
-    } else if (e.key === "Enter" && activePath) {
-      e.preventDefault();
-      onSelectFile(activePath);
-      onPreviewFile?.(activePath);
     }
   }
 </script>
@@ -166,39 +159,13 @@
       </div>
     {/if}
 
-    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <span class="min-w-0 truncate text-xs font-semibold text-foreground">
-        {m.s6_log_files_heading_count({ count: String(sourceFiles.length) })}
-        {#if !compareMode && rightEndpoint}
-          <span class="ml-1 font-mono font-normal text-muted-foreground">
-            {leftEndpoint || m.s6_empty_tree()} → {rightEndpoint}
-          </span>
-        {/if}
-      </span>
-      <div class="flex shrink-0 items-center gap-1">
-        {#if onInspectFile && (compareMode || inspectPath)}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!inspectPath}
-            onclick={() => inspectPath && onInspectFile(inspectPath, "history")}
-            data-testid="git-log-file-history-btn"
-          >
-            <IconHistory aria-hidden="true" />
-            {m.s6_log_files_history_btn()}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!inspectPath}
-            onclick={() => inspectPath && onInspectFile(inspectPath, "blame")}
-            data-testid="git-log-file-blame-btn"
-          >
-            <IconFileSearch aria-hidden="true" />
-            Blame
-          </Button>
-        {/if}
-      </div>
+    <div class="truncate text-xs font-semibold text-foreground">
+      {m.s6_log_files_heading_count({ count: String(sourceFiles.length) })}
+      {#if !compareMode && rightEndpoint}
+        <span class="ml-1 font-mono font-normal text-muted-foreground">
+          {leftEndpoint || m.s6_empty_tree()} → {rightEndpoint}
+        </span>
+      {/if}
     </div>
 
     {#if compareMode || sourceFiles.length > 0 || fileQuery}
@@ -213,7 +180,6 @@
     {/if}
   </div>
 
-  <!-- Interactive listbox delegates ArrowUp/ArrowDown/Enter across child option buttons. -->
   <ScrollArea
     bind:viewportRef={listEl}
     class={`min-h-8 flex-1 ${compareMode ? "max-sm:h-[min(35dvh,16rem)] max-sm:flex-none" : ""}`}
@@ -243,15 +209,13 @@
       {:else}
         {#each visibleFiles as file (`${file.status}:${file.oldPath}:${fileKey(file)}`)}
           {@const pathKey = fileKey(file)}
-          <ListButton
-            variant="compact-row"
-            role="option"
-            data-commit-file-row="true"
-            aria-selected={activePath === pathKey}
-            onclick={() => {
-              onSelectFile(pathKey);
-              onPreviewFile?.(pathKey);
-            }}
+          <GitFileActionRow
+            kind="commit"
+            path={pathKey}
+            selected={activePath === pathKey}
+            onSelect={() => onSelectFile(pathKey)}
+            onPreview={() => onPreviewFile?.(pathKey)}
+            {onInspectFile}
           >
             <GitFileStatusIcon status={file.status} />
 
@@ -278,7 +242,7 @@
                 -{file.deletions}
               </span>
             {/if}
-          </ListButton>
+          </GitFileActionRow>
         {/each}
 
         {#if compareMode?.nextCursor && onLoadMoreCompareFiles}

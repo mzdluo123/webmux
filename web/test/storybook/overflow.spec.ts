@@ -106,7 +106,7 @@ for (const story of stories) {
           name,
         ).toBeVisible();
         await expect(
-          controls.getByRole("button", { name: "打开面板", exact: true }),
+          controls.getByRole("button", { name: "面板布局", exact: true }),
           name,
         ).toBeVisible();
       }

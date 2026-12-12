@@ -194,19 +194,21 @@
   />
 {/if}
 
-{#if view.fileInspectorOpen}
+{#if view.fixtureInspector}
   <GitFileInspectorDialog
+    fixturePath={view.fixtureInspector.path}
+    fixtureTab={view.fixtureInspector.tab}
     hasWorktree={Boolean(view.context.worktreePath)}
     fixtureHistoryRows={view.fixtureHistoryRows}
     fixtureBlame={view.fixtureBlame}
     onJumpToCommit={(oid) =>
       (view = {
         ...view,
-        fileInspectorOpen: false,
+        fixtureInspector: undefined,
         mode: "log",
         selectedCommitOid: oid,
       })}
-    onClose={() => (view = { ...view, fileInspectorOpen: false })}
+    onClose={() => (view = { ...view, fixtureInspector: undefined })}
   />
 {/if}
 

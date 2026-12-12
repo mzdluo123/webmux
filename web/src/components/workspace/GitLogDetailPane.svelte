@@ -108,37 +108,11 @@
   class="flex h-full min-h-0 min-w-0 flex-col bg-background"
   aria-label={m.s6_log_detail_aria()}
 >
-  <div
-    class="flex shrink-0 items-center justify-between gap-2 border-b bg-background px-2.5 py-1.5"
-  >
-    <span
-      class="flex min-h-(--control-sm) items-center text-xs font-semibold text-foreground"
-    >
-      {compareMode
-        ? m.s6_log_detail_compare_heading()
-        : m.s6_log_detail_commit_heading()}
-    </span>
-    {#if detail && !compareMode}
-      <div class="flex items-center gap-1">
-        <span class="font-mono text-xs text-muted-foreground">
-          {detail.shortOid}
-        </span>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={m.s6_log_detail_copy_full_oid_aria()}
-          title={m.s6_log_detail_copy_full_oid_tooltip({ oid: detail.oid })}
-          onclick={() => copyOid(detail.oid)}
-        >
-          {#if copiedOid === detail.oid}
-            <IconCheck class="text-success" aria-hidden="true" />
-          {:else}
-            <IconCopy aria-hidden="true" />
-          {/if}
-        </Button>
-      </div>
-    {/if}
-  </div>
+  {#if compareMode}
+    <h3 class="border-b px-2.5 py-1.5 text-xs font-semibold">
+      {m.s6_log_detail_compare_heading()}
+    </h3>
+  {/if}
 
   <ScrollArea bind:viewportRef={detailViewport} class="min-h-8 flex-1">
     <div class="space-y-2.5 p-3 text-xs">
@@ -246,24 +220,36 @@
           </div>
         {/if}
 
-        {#if detail.refs.length > 0}
-          <div class="flex flex-wrap items-center gap-1.5">
-            {#each detail.refs as refBadge (`${refBadge.kind}:${refBadge.name}`)}
-              <Badge
-                variant={refBadge.kind === "head"
-                  ? "info"
-                  : refBadge.kind === "remote"
-                    ? "secondary"
-                    : "outline"}
-              >
-                {#if refBadge.kind === "tag"}
-                  <IconTag class="size-3 shrink-0" aria-hidden="true" />
-                {/if}
-                <span>{refBadge.name}</span>
-              </Badge>
-            {/each}
-          </div>
-        {/if}
+        <div class="flex flex-wrap items-center gap-1.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={m.s6_log_detail_copy_full_oid_aria()}
+            title={m.s6_log_detail_copy_full_oid_tooltip({ oid: detail.oid })}
+            onclick={() => copyOid(detail.oid)}
+          >
+            <span class="font-mono text-xs">{detail.shortOid}</span>
+            {#if copiedOid === detail.oid}
+              <IconCheck aria-hidden="true" />
+            {:else}
+              <IconCopy aria-hidden="true" />
+            {/if}
+          </Button>
+          {#each detail.refs as refBadge (`${refBadge.kind}:${refBadge.name}`)}
+            <Badge
+              variant={refBadge.kind === "head"
+                ? "info"
+                : refBadge.kind === "remote"
+                  ? "secondary"
+                  : "outline"}
+            >
+              {#if refBadge.kind === "tag"}
+                <IconTag class="size-3 shrink-0" aria-hidden="true" />
+              {/if}
+              <span>{refBadge.name}</span>
+            </Badge>
+          {/each}
+        </div>
 
         <div class="space-y-1.5">
           <h3 class="text-sm font-semibold wrap-anywhere text-foreground">

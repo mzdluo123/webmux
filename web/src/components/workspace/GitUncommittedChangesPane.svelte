@@ -81,6 +81,7 @@
     onListScrollChange,
     composerTarget = $bindable(),
     onSwitchToTaskReview,
+    onPreview,
     onSelectChange,
     onToggleReviewed,
     onStageChange,
@@ -103,6 +104,7 @@
     listScrollTop?: number;
     onListScrollChange?: (top: number) => void;
     onSwitchToTaskReview?: () => void;
+    onPreview?: () => void;
     composerTarget?: HTMLDivElement;
   } = $props();
 
@@ -260,7 +262,8 @@
             count: grouped.conflicted.length,
           })}
       {hasActiveWorktreeSession}
-      onOpenConflictResolver={grouped.conflicted.length > 0 &&
+      onOpenConflictResolver={!readonlyMode &&
+      grouped.conflicted.length > 0 &&
       onOpenConflictResolver
         ? () => onOpenConflictResolver(grouped.conflicted[0]?.path)
         : undefined}
@@ -397,6 +400,7 @@
                     {readonlyMode}
                     {stagingBusy}
                     onSelect={() => onSelectChange(entry.id)}
+                    {onPreview}
                     onToggleBatchSelect={toggleBatchSelect}
                     {onToggleReviewed}
                     {onStageChange}

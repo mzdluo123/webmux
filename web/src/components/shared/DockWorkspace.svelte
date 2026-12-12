@@ -2,11 +2,9 @@
   import { tick, untrack, type Snippet } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import IconCheck from "~icons/tabler/check";
-  import IconLayout from "~icons/tabler/layout-columns";
-  import { Button } from "$lib/components/ui/button";
+  import DockLayoutTools from "./DockLayoutTools.svelte";
   import DockPickerOverlay from "./DockPickerOverlay.svelte";
   import { ListButton } from "$lib/components/ui/list-button";
-  import { m } from "$lib/paraglide/messages.js";
   import {
     dockActivate,
     dockFill,
@@ -22,7 +20,12 @@
     type DockRect,
   } from "$lib/dock-layout";
   import { store, stored } from "../../platform/storage";
-  import { mountDockHost, setDock, type DockEntry } from "./dock-context";
+  import {
+    mountDockHost,
+    setDock,
+    type DockEntry,
+    type DockToggle,
+  } from "./dock-context";
   import DockDragLayer from "./DockDragLayer.svelte";
   import DockEdgeRail from "./DockEdgeRail.svelte";
   import type { DockRail } from "$lib/dock-layout";
@@ -38,6 +41,7 @@
     mobilePanel = $bindable(""),
     showPicker = $bindable(false),
     pickerTrigger = true,
+    toolbarToggles = [],
     pickerActions,
     onSelectPanel,
     children,
@@ -51,6 +55,7 @@
     mobilePanel?: string;
     showPicker?: boolean;
     pickerTrigger?: boolean;
+    toolbarToggles?: readonly DockToggle[];
     pickerActions?: Snippet<
       [() => void, DockEntry | undefined, (() => void) | undefined]
     >;
@@ -364,23 +369,17 @@
   data-dock-workspace
   data-dock-flow={flow || undefined}
 >
-  {#if pickerTrigger || (!edgeRails && !compact && minimized.length)}
-    <div class="dock-shelf">
-      {#if pickerTrigger}
-        <Button size="sm-touch" variant="ghost" onclick={openPicker}>
-          <IconLayout aria-hidden="true" />
-          {m.s4_open_panel()}
-        </Button>
-      {/if}
-      {#if !edgeRails && !compact}
-        {#each minimized as entry (entry.id)}
-          <Button size="sm" variant="ghost" onclick={() => show(entry.id)}>
-            {entry.title}
-          </Button>
-        {/each}
-      {/if}
-    </div>
-  {/if}
+  <DockLayoutTools
+    {compact}
+    {entries}
+    minimized={!edgeRails && !compact ? minimized : undefined}
+    {pickerTrigger}
+    toggles={toolbarToggles}
+    {isVisible}
+    {show}
+    {minimize}
+    {openPicker}
+  />
   <div
     class={edgeRails && !compact ? "flex min-h-0 min-w-0 flex-1" : "contents"}
   >
@@ -485,13 +484,5 @@
 
   [data-dock-flow="true"] :global([data-dock-body]) {
     overflow: visible;
-  }
-
-  .dock-shelf {
-    display: flex;
-    flex: none;
-    align-items: center;
-    overflow-x: auto;
-    border-block-end: 1px solid var(--border);
   }
 </style>

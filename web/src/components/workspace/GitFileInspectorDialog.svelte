@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import * as Tabs from "$lib/components/ui/tabs";
   import { m } from "$lib/paraglide/messages.js";
   import type {
@@ -17,6 +18,8 @@
   let {
     inspector,
     hasWorktree = false,
+    fixturePath,
+    fixtureTab = "history",
     fixtureHistoryRows,
     fixtureBlame,
     onJumpToCommit,
@@ -24,18 +27,21 @@
   }: {
     inspector?: GitFileInspectorController;
     hasWorktree?: boolean;
+    fixturePath?: string;
+    fixtureTab?: GitFileInspectorTab;
     fixtureHistoryRows?: readonly GitFileHistoryRow[];
     fixtureBlame?: GitBlameResult | null;
     onJumpToCommit?: (oid: string) => void;
     onClose?: () => void;
   } = $props();
 
-  let localTab = $state<GitFileInspectorTab>("history");
+  let localTab = $state<GitFileInspectorTab>(untrack(() => fixtureTab));
   let localSelectedOid = $state<string | null>(null);
 
   const activeTab = $derived(inspector ? inspector.tab : localTab);
   const activePath = $derived(
     inspector?.filePath ||
+      fixturePath ||
       fixtureBlame?.path ||
       fixtureHistoryRows?.[0]?.path ||
       "",

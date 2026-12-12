@@ -23,6 +23,9 @@
     returnSession,
     onSelectRepository,
     onSelectWorktree,
+    onBranchAction,
+    onUpdate,
+    onPush,
   }: {
     repositories: readonly Repository[];
     repository: Repository | undefined;
@@ -34,6 +37,12 @@
     returnSession?: SessionInfo;
     onSelectRepository: (repositoryId: string) => void;
     onSelectWorktree: (worktreeId?: string) => void;
+    onBranchAction: (
+      kind: "checkout" | "open-occupied-worktree" | "create-branch-from",
+      branch: GitBranchItem,
+    ) => void;
+    onUpdate: () => void;
+    onPush: () => void;
   } = $props();
 </script>
 
@@ -44,26 +53,27 @@
 
   <GitWorkbenchTopBar
     operations={operationLedger}
-    {repositories}
-    {repository}
-    {worktreeId}
-    {worktree}
+    targets={{
+      repositories,
+      repository,
+      worktreeId,
+      worktree,
+      canAddRepository: true,
+      onSelectRepository,
+      onSelectWorktree,
+      onAddRepository: () => {},
+      onNewWorktree: () => {},
+      onManageWorktrees: () => {},
+    }}
     {context}
     {branches}
-    branchFilter={null}
     returnSessionId={returnSession?.id}
     {returnSession}
     sessionsReady={true}
-    {onSelectRepository}
-    {onSelectWorktree}
-    onAddRepository={() => {}}
-    onNewWorktree={() => {}}
-    onManageWorktrees={() => {}}
-    onBranchFilterChange={() => {}}
-    onBranchAction={() => {}}
+    {onBranchAction}
     onFetch={() => {}}
-    onUpdate={() => {}}
-    onPush={() => {}}
+    {onUpdate}
+    {onPush}
     onReturnSession={() => {}}
     onReturnWorkbench={() => {}}
   />

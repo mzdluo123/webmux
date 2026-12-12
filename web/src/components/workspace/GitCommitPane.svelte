@@ -183,6 +183,10 @@
     onReviewScopeChange?.(next);
   }
 
+  function showDiff() {
+    if (!dock?.isVisible("diff")) dock?.show("diff");
+  }
+
   function handleNextUnreviewed() {
     if (onJumpNextUnreviewed) {
       if (onJumpNextUnreviewed(effectiveScope) && !desktop.current) {
@@ -227,6 +231,8 @@
         onSelectTaskFile?.(path);
         if (!desktop.current) dock?.show("diff");
       }}
+      onPreview={showDiff}
+      {onInspectFile}
       onSearchChange={onTaskSearchChange}
       onLoadMore={onLoadMoreTaskFiles}
       onRefresh={onRefreshTaskReview}
@@ -274,6 +280,7 @@
         onSelectChange(id);
         if (!desktop.current) dock?.show("diff");
       }}
+      onPreview={showDiff}
       {onToggleReviewed}
       {onStageChange}
       {onUnstageChange}

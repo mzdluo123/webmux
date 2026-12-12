@@ -20,6 +20,7 @@
     layout,
     selected = false,
     selectedCommitOid = null,
+    headOid = null,
     compareBaseMarkOid = null,
     taskBaselineOid = null,
     compareMode = null,
@@ -28,6 +29,7 @@
     onMarkCompareBase,
     onStartCompare,
     onSetTaskBaseline,
+    onCreateBranchFromCommit,
     onCherryPickCommit,
     onRevertCommit,
   }: {
@@ -35,6 +37,7 @@
     layout?: GitGraphRowLayout;
     selected?: boolean;
     selectedCommitOid?: string | null;
+    headOid?: string | null;
     compareBaseMarkOid?: string | null;
     taskBaselineOid?: string | null;
     compareMode?: GitCompareViewState | null;
@@ -43,6 +46,7 @@
     onMarkCompareBase?: (oid: string | null) => void;
     onStartCompare?: (baseOid: string, targetOid: string) => void;
     onSetTaskBaseline?: (baseOid: string) => void;
+    onCreateBranchFromCommit?: (oid: string) => void;
     onCherryPickCommit?: (oid: string) => void;
     onRevertCommit?: (oid: string) => void;
   } = $props();
@@ -63,6 +67,13 @@
   }
 
   let menuOpen = $state(false);
+  const canSetBaseline = $derived(
+    onSetTaskBaseline && taskBaselineOid !== row.oid,
+  );
+  const canCreateBranch = $derived(
+    onCreateBranchFromCommit &&
+      /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(row.oid),
+  );
 
   function handleContextMenu(e: MouseEvent) {
     e.preventDefault();
@@ -234,26 +245,13 @@
     <DropdownMenu.Item onclick={() => copyOid(row.oid)}>
       {m.s6_commit_row_copy_oid({ shortOid: row.shortOid })}
     </DropdownMenu.Item>
-    {#if onSetTaskBaseline && taskBaselineOid !== row.oid}
-      <DropdownMenu.Item onclick={() => onSetTaskBaseline(row.oid)}>
-        {m.s6_commit_row_set_task_baseline({ shortOid: row.shortOid })}
-      </DropdownMenu.Item>
-    {/if}
-    {#if onCherryPickCommit || onRevertCommit}
-      <DropdownMenu.Separator />
-      {#if onCherryPickCommit}
-        <DropdownMenu.Item onclick={() => onCherryPickCommit(row.oid)}>
-          {m.s6_commit_row_cherry_pick()}
-        </DropdownMenu.Item>
-      {/if}
-      {#if onRevertCommit}
-        <DropdownMenu.Item onclick={() => onRevertCommit(row.oid)}>
-          {m.s6_commit_row_revert()}
-        </DropdownMenu.Item>
-      {/if}
-    {/if}
     {#if onMarkCompareBase || onStartCompare}
       <DropdownMenu.Separator />
+      {#if onStartCompare && headOid && headOid !== row.oid}
+        <DropdownMenu.Item onclick={() => onStartCompare(row.oid, headOid)}>
+          {m.s6_commit_row_compare_with_head()}
+        </DropdownMenu.Item>
+      {/if}
       {#if onMarkCompareBase}
         {#if compareBaseMarkOid === row.oid}
           <DropdownMenu.Item onclick={() => onMarkCompareBase(null)}>
@@ -281,6 +279,29 @@
           {m.s6_commit_row_compare_with_selected({
             shortOid: selectedCommitOid.slice(0, 7),
           })}
+        </DropdownMenu.Item>
+      {/if}
+    {/if}
+    {#if canCreateBranch || canSetBaseline || onCherryPickCommit || onRevertCommit}
+      <DropdownMenu.Separator />
+      {#if canCreateBranch}
+        <DropdownMenu.Item onclick={() => onCreateBranchFromCommit?.(row.oid)}>
+          {m.s6_commit_row_create_branch()}
+        </DropdownMenu.Item>
+      {/if}
+      {#if canSetBaseline}
+        <DropdownMenu.Item onclick={() => onSetTaskBaseline?.(row.oid)}>
+          {m.s6_commit_row_set_task_baseline({ shortOid: row.shortOid })}
+        </DropdownMenu.Item>
+      {/if}
+      {#if onCherryPickCommit}
+        <DropdownMenu.Item onclick={() => onCherryPickCommit(row.oid)}>
+          {m.s6_commit_row_cherry_pick()}
+        </DropdownMenu.Item>
+      {/if}
+      {#if onRevertCommit}
+        <DropdownMenu.Item onclick={() => onRevertCommit(row.oid)}>
+          {m.s6_commit_row_revert()}
         </DropdownMenu.Item>
       {/if}
     {/if}

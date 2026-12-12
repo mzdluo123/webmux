@@ -33,10 +33,10 @@ async function openPushFromTopBar(page: Page) {
   const topbar = page.getByTestId("git-workbench-topbar");
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth >= 768) {
-    await topbar.getByRole("button", { name: /^推送/ }).click();
+    await topbar.getByRole("button", { name: "推送…", exact: true }).click();
   } else {
-    await topbar.getByRole("button", { name: "更多同步操作" }).click();
-    await page.getByRole("menuitem", { name: /^推送/ }).click();
+    await topbar.getByRole("button", { name: "更多 Git 操作" }).click();
+    await page.getByRole("menuitem", { name: "推送…", exact: true }).click();
   }
 }
 
@@ -148,7 +148,7 @@ test("recovers push-rejected diverged branch via Rebase preview -> 3-way GitConf
 
   // 3. Open Push dialog -> Push fails non-fast-forward -> Fetch -> Rebase onto origin/main!
   await openPushFromTopBar(page);
-  const pushDialog = page.getByRole("dialog");
+  const pushDialog = page.getByRole("dialog", { name: "推送确认" });
   await expect(pushDialog).toBeVisible();
   await pushDialog.getByRole("button", { name: "确认推送" }).click();
   await expect(pushDialog).toContainText("推送未完成");
@@ -309,7 +309,9 @@ test("cherry-picks commit from Log detail into binary conflict, inspects honest 
   await expect(page.getByTestId("git-workbench-topbar")).toBeVisible();
 
   // Switch scope to All History so feat/new-logo commit appears, select it, and click Cherry-pick!
+  await page.getByRole("button", { name: "提交历史筛选" }).click();
   await page.getByRole("radio", { name: "所有历史" }).click();
+  await page.keyboard.press("Escape");
   await page
     .getByRole("option", { name: /feat\(logo\): dark mode binary/ })
     .click();

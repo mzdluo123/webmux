@@ -276,6 +276,8 @@ export function resolveSwitchNewWorktreePreset(
   return {
     mode: "new",
     name: target.name,
-    ...(startIsBranch ? { startBranch: target.startPoint } : {}),
+    ...(startIsBranch
+      ? { startBranch: target.startPoint }
+      : { base: preview.target.commit }),
   };
 }

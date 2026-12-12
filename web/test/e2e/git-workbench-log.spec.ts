@@ -237,7 +237,7 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     expect(git(mainPath, ["symbolic-ref", "HEAD"]).trim()).toBe(
       "refs/heads/main",
     );
-    await page.getByRole("button", { name: "重置全部筛选" }).click();
+    await page.getByRole("button", { name: "清除分支筛选：v0.9.0" }).click();
 
     // Step 1 -> Step 2: tap merge commit row -> Commit Detail & Changed Files
     await page
@@ -317,6 +317,10 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
       page.getByRole("button", { name: "定位当前 HEAD" }),
     ).toBeVisible();
     await expect(topbar).toContainText("main");
+    await expect(topbar).not.toContainText("feat/ready-switch");
+    await expect(
+      page.getByRole("button", { name: "清除分支筛选：feat/ready-switch" }),
+    ).toBeVisible();
     expect(git(mainPath, ["symbolic-ref", "HEAD"]).trim()).toBe(
       "refs/heads/main",
     );
@@ -358,12 +362,15 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     await expect(switchDialog).toHaveCount(0);
 
     // 3. U03 Path filter indirect dashed edge + cursor pagination ("加载更多历史")
+    const filters = page.getByRole("button", { name: "提交历史筛选" });
+    await filters.click();
     const pathInput = page.getByRole("textbox", { name: "按路径筛选提交" });
     await pathInput.fill("src.ts");
     await expect(page).toHaveURL(/path=src\.ts/);
     await expect(page.getByText("筛选省略中间节点").first()).toBeVisible();
     await page.getByRole("button", { name: "重置全部筛选" }).click();
-    await expect(pathInput).toHaveValue("");
+    await expect(page).not.toHaveURL(/path=src\.ts/);
+    await page.keyboard.press("Escape");
 
     // Cursor pagination: > 100 commits yields "加载更多历史"; clicking appends initial seed commit!
     const loadMoreBtn = page.getByRole("button", { name: "加载更多历史" });
@@ -413,9 +420,21 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     });
     const switchShort7 = switchBranchOid.slice(0, 7);
     const headShort7 = headOid.slice(0, 7);
-    await page
-      .getByRole("button", { name: new RegExp(`^提交操作 ${switchShort7}`) })
-      .click();
+    const switchActions = page.getByRole("button", {
+      name: new RegExp(`^提交操作 ${switchShort7}`),
+    });
+
+    // Preview the row under the menu, not the selected merge commit.
+    await switchActions.click();
+    await page.getByRole("menuitem", { name: "从此提交新建分支…" }).click();
+    await expect(
+      switchDialog.getByRole("region", { name: "切换预览" }),
+    ).toContainText(switchBranchOid.slice(0, 8));
+    await page.keyboard.press("Escape");
+    await expect(switchDialog).toHaveCount(0);
+    expect(git(mainPath, ["rev-parse", "HEAD"]).trim()).toBe(headOid);
+
+    await switchActions.click();
     await page.getByRole("menuitem", { name: /设为比较起点/ }).click();
     await expect(
       page.getByText(new RegExp(`已设比较起点.*${switchShort7}`)),
@@ -450,11 +469,26 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     await page.getByRole("button", { name: "退出两版本比较" }).click();
     await expect(filesRegion.getByText("两版本比较")).toHaveCount(0);
 
+    // Compare from the keyboard even when the row itself is selected.
+    const switchRow = commitListbox.getByRole("option", {
+      name: /branch ready for checkout/,
+    });
+    await switchRow.click();
+    await switchRow.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "与当前 HEAD 比较" }).click();
+    await expect(
+      filesRegion.getByText(`${switchShort7} → ${headShort7}`),
+    ).toBeVisible();
+    await expect(filesListbox.getByText("switchable.ts")).toBeVisible();
+    await page.getByRole("button", { name: "退出两版本比较" }).click();
+
     // Quick scope checks: 待推送 & 远端新增 render real commits, and repo-only /git/{repoId} surfaces no_worktree notice!
+    await filters.click();
     await page
       .getByRole("radiogroup", { name: "提交范围" })
       .getByRole("radio", { name: "远端新增" })
       .click();
+    await page.keyboard.press("Escape");
     await expect(
       page.getByRole("option", { name: /incoming upstream note/ }),
     ).toBeVisible();
@@ -479,6 +513,43 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
   void baseOid;
 });
 
+test("sync counters replace stale filters and upstream updates stop at preview", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const { repo, mainWt, mainPath, headOid } = await setupRichGitLogRepository(
+    request,
+    workDir,
+  );
+  await page.goto(
+    `/git/${repo.id}/worktrees/${mainWt.id}?view=commit&q=missing&branch=feat%2Fready-switch`,
+  );
+  const bar = page.getByTestId("git-workbench-topbar");
+  const mobile = (page.viewportSize()?.width ?? 1440) < 768;
+  const more = bar.getByRole("button", { name: "更多 Git 操作" });
+  for (const [name, subject] of [
+    [/远端新增 1/, /incoming upstream note/],
+    [/待推送 [1-9]/, /update src on main before merge/],
+  ] as const) {
+    if (mobile) await more.click();
+    await page.getByRole(mobile ? "menuitem" : "button", { name }).click();
+    await expect(page.getByRole("option", { name: subject })).toBeVisible();
+    await expect(page).not.toHaveURL(/[?&](q|branch)=/);
+  }
+  for (const name of [/合并上游/, /变基到上游/]) {
+    await (
+      mobile ? more : bar.getByRole("button", { name: "更新分支" })
+    ).click();
+    await page.getByRole("menuitem", { name }).click();
+    const dialog = page.getByTestId("git-divergence-preview-dialog");
+    await expect(dialog).toContainText("origin/main");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(git(mainPath, ["rev-parse", "HEAD"]).trim()).toBe(headOid);
+  }
+});
+
 test("Docked log diff minimize and phone back preserve the reader and selected file", async ({
   page,
   request,
@@ -493,9 +564,20 @@ test("Docked log diff minimize and phone back preserve the reader and selected f
   await page.goto(route);
   const files = page.getByRole("listbox", { name: "提交变更文件" });
   const selectedFile = files.getByRole("option", { name: /feature-lane\.ts/ });
-  await selectedFile.click();
   const diff = page.getByTestId("git-log-diff-panel");
   const diffDock = page.locator('[data-dock-panel="diff"]');
+  await diffDock.getByRole("button", { name: "收起「文件差异预览」" }).click();
+  await expect(diff).toBeHidden();
+  await selectedFile.dblclick();
+  await expect(diff).toBeVisible();
+  await selectedFile.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "文件历史 (--follow)" }),
+  ).toBeVisible();
+  await page.getByRole("menuitem", { name: "逐行溯源 (Blame)" }).click();
+  await expect(page.getByTestId("git-blame-view")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("git-file-inspector-dialog")).toBeHidden();
 
   for (const codeReader of ["文件内查找", "缩放"]) {
     await expect(diff).toHaveAttribute("data-diff-presentation", "docked");
@@ -510,8 +592,9 @@ test("Docked log diff minimize and phone back preserve the reader and selected f
       .getByRole("button", { name: "收起「文件差异预览」" })
       .click();
     await expect(diff).toBeHidden();
+    await page.getByRole("button", { name: "面板布局" }).click();
     await page
-      .getByRole("button", { name: "文件差异预览", exact: true })
+      .getByRole("menuitem", { name: "文件差异预览", exact: true })
       .click();
     await expect(panelToggle).toHaveAttribute("aria-expanded", "true");
     await expect(diff).toHaveAttribute("data-diff-presentation", "docked");
@@ -568,6 +651,21 @@ test("Git mode docks restore independently and the phone selector leaves the wid
     { mode: "贮藏", id: "detail", title: "贮藏详情" },
   ];
   const workspace = page.locator("[data-dock-workspace]:visible");
+  const pickerTrigger = page.getByRole("button", {
+    name: "面板布局",
+    exact: true,
+  });
+  for (const [id, title] of [
+    ["refs", "引用与分支筛选"],
+    ["detail", "提交详情"],
+  ]) {
+    const toggle = page.getByRole("button", { name: `切换「${title}」可见性` });
+    const panel = workspace.locator(`[data-dock-panel="${id}"]`);
+    await toggle.click();
+    await expect(panel).toBeHidden();
+    await toggle.click();
+    await expect(panel).toBeVisible();
+  }
   for (const { mode, id, title } of modes) {
     await page.getByRole("tab", { name: mode, exact: true }).click();
     const panel = workspace.locator(`[data-dock-panel="${id}"]`);
@@ -588,19 +686,17 @@ test("Git mode docks restore independently and the phone selector leaves the wid
   for (const { mode, id, title } of modes) {
     await page.getByRole("tab", { name: mode, exact: true }).click();
     await expect(workspace.locator(`[data-dock-panel="${id}"]`)).toBeHidden();
+    await pickerTrigger.click();
     await expect(
-      workspace.getByRole("button", { name: title, exact: true }),
+      page.getByRole("menuitem", { name: title, exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
   }
 
   await page.getByRole("tab", { name: "历史", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   const refs = workspace.locator('[data-dock-panel="refs"]');
   await expect(refs).toBeHidden();
-  const pickerTrigger = workspace.getByRole("button", {
-    name: "打开面板",
-    exact: true,
-  });
   await expect(pickerTrigger).toHaveCount(1);
   await pickerTrigger.click();
   const picker = page.getByRole("dialog", { name: "打开面板" });
@@ -609,9 +705,11 @@ test("Git mode docks restore independently and the phone selector leaves the wid
   await expect(refs).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(refs).toBeHidden();
-  await expect(
-    workspace.getByRole("button", { name: "引用与分支筛选", exact: true }),
-  ).toBeVisible();
+  await pickerTrigger.click();
+  await page
+    .getByRole("menuitem", { name: "引用与分支筛选", exact: true })
+    .click();
+  await expect(refs).toBeVisible();
 });
 
 test("Log previews the selected Git snapshot sides and retains binary downloads", async ({

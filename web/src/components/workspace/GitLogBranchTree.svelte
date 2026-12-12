@@ -2,7 +2,6 @@
   import IconChevronDown from "~icons/tabler/chevron-down";
   import IconChevronRight from "~icons/tabler/chevron-right";
   import IconGitBranch from "~icons/tabler/git-branch";
-  import { Button } from "$lib/components/ui/button";
   import { ListButton } from "$lib/components/ui/list-button";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { m } from "$lib/paraglide/messages.js";
@@ -140,20 +139,6 @@
   class="flex h-full min-h-0 min-w-0 flex-col bg-background"
   aria-label={m.s6_log_tree_aria()}
 >
-  <div class="flex items-center justify-between gap-2 px-2.5 pt-2">
-    <span class="text-xs font-semibold text-foreground"
-      >{m.s6_log_tree_heading()}</span
-    >
-    {#if branchFilter}
-      <Button
-        size="sm"
-        variant="ghost"
-        onclick={() => onBranchFilterChange(null)}
-      >
-        {m.s6_log_tree_clear_filter()}
-      </Button>
-    {/if}
-  </div>
   <ListSearchInput
     bind:value={refQuery}
     placeholder={m.s6_log_tree_search_placeholder()}

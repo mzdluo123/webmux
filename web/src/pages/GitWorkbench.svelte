@@ -291,32 +291,28 @@
 
   <GitWorkbenchTopBar
     operations={operationLedger}
-    repositories={shell.repositories?.list ?? []}
-    {repository}
-    {worktreeId}
-    {worktree}
+    targets={{
+      repositories: shell.repositories?.list ?? [],
+      repository,
+      worktreeId,
+      worktree,
+      canAddRepository,
+      onSelectRepository: switchRepository,
+      onSelectWorktree: (wtId) => switchWorktree(wtId),
+      onAddRepository: () => shell.addRepository(),
+      onNewWorktree: openNewWorktree,
+      onManageWorktrees: openManageWorktrees,
+      onManageRepository: () =>
+        repository && shell.repositoryDetails(repository),
+      onCreateBranchFromHead: handleCreateBranchFromHead,
+    }}
     context={controller.view.context}
     branches={controller.view.branches}
-    branchFilter={controller.view.branchFilter}
     fetching={controller.fetching}
-    {canAddRepository}
     returnSessionId={controller.returnSessionId}
     {returnSession}
     {returnSessionArchived}
     sessionsReady={shell.sessions.connection === "connected"}
-    onSelectRepository={switchRepository}
-    onSelectWorktree={(wtId) => switchWorktree(wtId)}
-    onAddRepository={() => shell.addRepository()}
-    onNewWorktree={openNewWorktree}
-    onManageWorktrees={openManageWorktrees}
-    onBranchFilterChange={(branch) =>
-      controller.setBranchFilter(
-        branch,
-        repository,
-        worktree,
-        shell.sessions.sessions,
-        true,
-      )}
     onBranchAction={(kind, item) =>
       dispatchGitPageBranchAction({
         kind,
@@ -332,6 +328,28 @@
       })}
     onFetch={() => void controller.runFetch(worktree, shell.sessions.sessions)}
     onUpdate={() => handleUpdate()}
+    onIntegrate={(method, upstream) => {
+      if (method === "merge")
+        void controller.divergence.openMergePreview("remote", upstream);
+      else void controller.divergence.openRebasePreview("remote", upstream);
+    }}
+    onShowCommits={controller.conflict.open
+      ? undefined
+      : (scope) => {
+          controller.exitCompare();
+          controller.clearLogFilters(scope);
+        }}
+    onStash={writableWorktree && !controller.divergence.inProgress?.active
+      ? () => controller.stash.dialogs.openCreateDialog(false)
+      : undefined}
+    onCreateTag={repository?.availability === "available" &&
+    controller.view.context.headOid
+      ? () =>
+          controller.refsManage.openCreateTagDialog(
+            controller.view.context.headOid!,
+            controller.view.context.checkedOutBranch || "HEAD",
+          )
+      : undefined}
     onPush={() => handlePush()}
     onReturnSession={(id) => openSession({ id })}
     onReturnWorkbench={() => {
@@ -410,6 +428,13 @@
       onNewWorktree={openNewWorktree}
       onManageWorktrees={openManageWorktrees}
       onRequestCheckout={handleCheckoutRequest}
+      onCreateBranchFromCommit={(oid) => {
+        if (writableWorktree)
+          shell.switchBranch(writableWorktree, {
+            mode: "new",
+            startPoint: oid,
+          });
+      }}
       onOpenPush={(branch) => handlePush(branch)}
       onBranchAction={(kind, item) =>
         dispatchGitPageBranchAction({

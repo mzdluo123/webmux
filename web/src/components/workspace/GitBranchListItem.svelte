@@ -28,7 +28,7 @@
     currentLabel = "HEAD",
     occupiedLabelStyle = "compact",
     compareBaseOid = null,
-    compareTargetLabel: rawCompareTargetLabel,
+    compareTargetLabel,
     menuLabel,
     onSelectRow,
     onAction,
@@ -49,11 +49,6 @@
     onAction: (kind: GitSharedBranchActionKind, branch: GitBranchItem) => void;
   } = $props();
 
-  const compareTargetLabel = $derived(
-    rawCompareTargetLabel === undefined
-      ? m.s6_compare_with_head()
-      : rawCompareTargetLabel,
-  );
   const isCurrent = $derived(
     branch.kind === "local" && branch.name === context.checkedOutBranch,
   );

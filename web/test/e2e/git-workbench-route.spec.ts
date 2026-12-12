@@ -467,12 +467,19 @@ test("retains cross-view state, isolates worktree drafts, handles query popstate
   await selectGitMode(page, "提交");
   await expect(commitInput).toHaveValue("");
 
-  // Switch back to featWt: featWt's draft is still preserved!
-  await page.getByRole("button", { name: "切换操作目标工作树" }).click();
-  await page
-    .getByTestId("git-worktree-switcher-popover")
-    .getByRole("menuitemradio", { name: /feat\/route/ })
+  // A branch checked out elsewhere opens its worktree and retains that worktree's draft.
+  await page.getByRole("button", { name: "切换分支…" }).click();
+  const branches = page.getByRole("dialog", { name: "切换分支…" });
+  await branches
+    .getByRole("textbox", { name: "搜索要切换的分支" })
+    .fill("feat/route");
+  await branches
+    .getByRole("group", { name: "最近检出" })
+    .getByRole("button", { name: /^feat\/route/ })
     .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/git/${repo.id}/worktrees/${featWt.id}`),
+  );
   await expect(commitInput).toHaveValue("feat(wt): isolated draft for featWt");
 
   // Sidebar grouping keeps the Git route and the single session-list socket.

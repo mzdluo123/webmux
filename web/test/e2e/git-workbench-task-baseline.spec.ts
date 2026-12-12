@@ -193,10 +193,12 @@ test("auto-captures task baseline on worktree create, aggregates single net diff
     .getByRole("tablist", { name: "Git 工作台视图" })
     .getByRole("tab", { name: /历史/ })
     .click();
+  await page.getByRole("button", { name: "提交历史筛选" }).click();
   await page
     .getByRole("radiogroup", { name: "提交范围" })
     .getByRole("radio", { name: "当前任务" })
     .click();
+  await page.keyboard.press("Escape");
   const commitList = page.getByRole("listbox", { name: "提交记录" });
   await expect(commitList.getByText("first agent commit")).toBeVisible();
   await expect(commitList.getByText("add task-only module")).toBeVisible();

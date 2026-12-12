@@ -321,7 +321,7 @@
         : m.s6_staging_conflict_msg_plain()}
       {hasActiveWorktreeSession}
       newLabel={m.s6_staging_new_terminal_here()}
-      onOpenConflictResolver={onOpenConflictResolver
+      onOpenConflictResolver={!readonlyMode && onOpenConflictResolver
         ? () => onOpenConflictResolver(change.path)
         : undefined}
       {onOpenWorktreeTerminal}

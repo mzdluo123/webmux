@@ -86,6 +86,7 @@ function setup(
     ...main,
     branch: "feat/a",
   }),
+  initialStartPoint?: string,
 ) {
   const source = {
     branches: vi.fn<SwitchSource["branches"]>(async () => branches),
@@ -109,6 +110,8 @@ function setup(
     repository: repo,
     worktree: main,
     source,
+    initialMode: initialStartPoint ? "new" : "existing",
+    initialStartPoint,
     ...handlers,
   });
   return { source, handlers };
@@ -332,6 +335,33 @@ test("a new branch previews the typed name from the current branch", async () =>
     mode: "new",
     name: "feat/c",
     startBranch: "main",
+  });
+});
+
+test("a blocked branch from a log commit keeps that base in a new worktree", async () => {
+  const { source, handlers } = setup(
+    (target) =>
+      previewOf(target, {
+        confirmationId: "",
+        expiresAt: null,
+        blockers: [{ code: "changes", message: "有未提交的修改" }],
+      }),
+    undefined,
+    tip,
+  );
+  await dialog().getByRole("textbox", { name: "新分支名称" }).fill("feat/log");
+  await expect.element(preview()).toMatchTextContent(/将新建分支 feat\/log/);
+  expect(source.preview).toHaveBeenLastCalledWith(
+    main,
+    { kind: "new", name: "feat/log", startPoint: tip },
+    expect.any(AbortSignal),
+  );
+  await expect.element(switchButton()).toBeDisabled();
+  await dialog().getByRole("button", { name: "改为在新工作树打开" }).click();
+  expect(handlers.onnewworktree).toHaveBeenCalledWith({
+    mode: "new",
+    name: "feat/log",
+    base: tip,
   });
 });
 

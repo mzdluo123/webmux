@@ -29,7 +29,10 @@
       </ListButton>
     {/snippet}
   </DropdownMenu.Trigger>
-  <DropdownMenu.Content align="end">
+  <DropdownMenu.Content
+    align="end"
+    class="w-max max-w-(--bits-dropdown-menu-content-available-width)"
+  >
     {@render children()}
   </DropdownMenu.Content>
 </DropdownMenu.Root>

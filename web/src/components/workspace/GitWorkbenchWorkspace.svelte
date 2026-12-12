@@ -1,5 +1,4 @@
 <script lang="ts">
-  import * as Tabs from "$lib/components/ui/tabs";
   import { m } from "$lib/paraglide/messages.js";
   import type {
     GitBranchItem,
@@ -44,6 +43,7 @@
     onOpenPush,
     onBranchAction,
     onCreateBranchFromHead,
+    onCreateBranchFromCommit,
     onOpenWorktreeTerminal,
     onNewWorktreeTerminal,
     onOpenSession,
@@ -72,6 +72,7 @@
       branch: GitBranchItem,
     ) => void;
     onCreateBranchFromHead: () => void;
+    onCreateBranchFromCommit: (oid: string) => void;
     onOpenWorktreeTerminal: () => void;
     onNewWorktreeTerminal: () => void;
     onOpenSession?: (session: SessionInfo) => void;
@@ -154,27 +155,13 @@
         />{/snippet}
     </LazyModule>
   {:else}
-    <Tabs.Root
+    <GitWorkbenchModeTabs
       value={controller.view.mode}
-      onValueChange={(next) => {
-        if (
-          next === "log" ||
-          next === "commit" ||
-          next === "branches" ||
-          next === "stash"
-        ) {
-          controller.setMode(next);
-        }
-      }}
-      orientation="horizontal"
-      class="min-h-0 min-w-0 flex-1"
+      onValueChange={(next) => controller.setMode(next)}
+      stashCount={controller.stash.entries.length}
+      workingChanges={controller.view.workingChanges}
     >
-      <GitWorkbenchModeTabs stashCount={controller.stash.entries.length} />
-
-      <Tabs.Content
-        value="log"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet log()}
         <GitLogPane
           context={controller.view.context}
           historyState={controller.view.historyState}
@@ -232,6 +219,9 @@
           onSetTaskBaseline={writableWorktree
             ? (oid) => void controller.taskReview.setBaseline(oid)
             : undefined}
+          onCreateBranchFromCommit={writableWorktree
+            ? onCreateBranchFromCommit
+            : undefined}
           onCherryPickCommit={writableWorktree
             ? (oid) => void controller.divergence.openCherryPickPreview(oid)
             : undefined}
@@ -252,12 +242,9 @@
           {onRequestCheckout}
           onOpenOccupiedWorktree={(wtId) => onSwitchWorktree(wtId)}
         />
-      </Tabs.Content>
+      {/snippet}
 
-      <Tabs.Content
-        value="commit"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet commit()}
         {#if commitGuard}
           <GitWorktreeGuardState
             kind={commitGuard}
@@ -392,12 +379,9 @@
               />{/snippet}
           </LazyModule>
         {/if}
-      </Tabs.Content>
+      {/snippet}
 
-      <Tabs.Content
-        value="branches"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet branches()}
         {#if visitedBranches}
           <LazyModule load={loadGitBranchesPane} label={m.s7_git_workbench()}>
             {#snippet children(page)}<page.default
@@ -428,12 +412,9 @@
               />{/snippet}
           </LazyModule>
         {/if}
-      </Tabs.Content>
+      {/snippet}
 
-      <Tabs.Content
-        value="stash"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet stash()}
         {#if visitedStash}
           <LazyModule load={loadGitStashPane} label={m.s7_git_workbench()}>
             {#snippet children(page)}<page.default
@@ -460,7 +441,7 @@
               />{/snippet}
           </LazyModule>
         {/if}
-      </Tabs.Content>
-    </Tabs.Root>
+      {/snippet}
+    </GitWorkbenchModeTabs>
   {/if}
 </div>

@@ -6,7 +6,10 @@ import WorkspaceActions from "../../src/components/workspace/WorkspaceActions.sv
 import GitWorktreeGuardState from "../../src/components/workspace/GitWorktreeGuardState.svelte";
 import RepositoryPanelHeaderActions from "../../src/components/workspace/RepositoryPanelHeaderActions.svelte";
 import WorktreeControls from "../../src/components/workspace/WorktreeControls.svelte";
-import { GitWorktreeContextSchema } from "../../src/contracts/git-workbench-schemas";
+import {
+  GitBranchItemSchema,
+  GitWorktreeContextSchema,
+} from "../../src/contracts/git-workbench-schemas";
 import { GitOperationSchema } from "../../src/contracts/schemas";
 import { emptyGitViewState } from "../../src/hooks/workspace/git-workbench-actions";
 import { createGitWorkbenchSubControllers } from "../../src/hooks/workspace/git-workbench-subcontrollers.svelte";
@@ -212,46 +215,40 @@ test("session code workspace keeps Git navigation and all file inspectors in the
   expect(onOpenGit).toHaveBeenCalledTimes(1);
 });
 
-test("GitWorkbenchTopBar keeps fixed checked-out target distinct from history branchFilter and reports return-session state", async () => {
+test("GitWorkbenchTopBar returns to the originating session and falls back to the list if it was archived", async () => {
   const mainWt = worktree({ id: "main", branch: "main" });
   const repo = repository({ id: "repo1", name: "webmux", worktrees: [mainWt] });
   const activeSession = session({ id: "abcdefgh", title: "修复路由" });
   const onReturnSession = vi.fn();
+  const onReturnWorkbench = vi.fn();
+  const targets = {
+    repositories: [repo],
+    repository: repo,
+    worktreeId: "main",
+    worktree: mainWt,
+    canAddRepository: true,
+    onSelectRepository: vi.fn(),
+    onSelectWorktree: vi.fn(),
+    onAddRepository: vi.fn(),
+    onNewWorktree: vi.fn(),
+    onManageWorktrees: vi.fn(),
+  };
 
   // `context` collides with testing-library's Svelte mount options, so pass under `props`.
   render(GitWorkbenchTopBar, {
     props: {
-      repositories: [repo],
-      repository: repo,
-      worktreeId: "main",
-      worktree: mainWt,
-      context: createContext({ checkedOutBranch: "main" }),
-      branchFilter: "feat/other-branch",
+      targets,
+      context: createContext(),
       returnSessionId: "abcdefgh",
       returnSession: activeSession,
       sessionsReady: true,
-      onSelectRepository: vi.fn(),
-      onSelectWorktree: vi.fn(),
-      onAddRepository: vi.fn(),
-      onNewWorktree: vi.fn(),
-      onManageWorktrees: vi.fn(),
       onFetch: vi.fn(),
       onUpdate: vi.fn(),
       onPush: vi.fn(),
       onReturnSession,
-      onReturnWorkbench: vi.fn(),
+      onReturnWorkbench,
     },
   });
-
-  const targetBadge = page.getByRole("button", { name: "切换操作目标工作树" });
-  await expect.element(targetBadge).toBeVisible();
-  expect(targetBadge.element().textContent).toContain("main");
-
-  const filterBadge = page.getByTestId("git-filter-branch-badge");
-  await expect.element(filterBadge).toBeVisible();
-  expect(filterBadge.element().textContent).toContain(
-    "历史筛选：feat/other-branch",
-  );
 
   const returnBtn = page.getByRole("button", { name: "返回会话" });
   await expect.element(returnBtn).toBeVisible();
@@ -263,26 +260,17 @@ test("GitWorkbenchTopBar keeps fixed checked-out target distinct from history br
   // Closed/archived session shows non-blocking status notice while keeping top bar interactive.
   render(GitWorkbenchTopBar, {
     props: {
-      repositories: [repo],
-      repository: repo,
-      worktreeId: "main",
-      worktree: mainWt,
-      context: createContext({ checkedOutBranch: "main" }),
-      branchFilter: null,
+      targets,
+      context: createContext(),
       returnSessionId: "abcdefgh",
       returnSession: undefined,
       returnSessionArchived: true,
       sessionsReady: true,
-      onSelectRepository: vi.fn(),
-      onSelectWorktree: vi.fn(),
-      onAddRepository: vi.fn(),
-      onNewWorktree: vi.fn(),
-      onManageWorktrees: vi.fn(),
       onFetch: vi.fn(),
       onUpdate: vi.fn(),
       onPush: vi.fn(),
-      onReturnSession: vi.fn(),
-      onReturnWorkbench: vi.fn(),
+      onReturnSession,
+      onReturnWorkbench,
     },
   });
 
@@ -291,6 +279,8 @@ test("GitWorkbenchTopBar keeps fixed checked-out target distinct from history br
   expect(notice.element().textContent).toContain(
     "原会话已归档，Git 工作台继续独立可用",
   );
+  await page.getByRole("button", { name: "切换到会话列表" }).click();
+  expect(onReturnWorkbench).toHaveBeenCalledTimes(1);
 });
 
 test("GitWorktreeGuardState enforces explicit worktree selection on repo-only Commit and disables writes on broken worktrees", async () => {
@@ -358,7 +348,7 @@ test("GitWorktreeGuardState enforces explicit worktree selection on repo-only Co
   expect(onManage).toHaveBeenCalledTimes(1);
 });
 
-test("GitWorkbenchTopBar keeps unified shadcn button sizing, readable switcher labels, and radio dropdowns even with long failed operation summaries", async () => {
+test("GitWorkbenchTopBar keeps target selectors, branch picker and remote actions on one row", async () => {
   await document.fonts.ready;
   const mainWt = worktree({ id: "main", branch: "main" });
   const featWt = worktree({
@@ -369,7 +359,7 @@ test("GitWorkbenchTopBar keeps unified shadcn button sizing, readable switcher l
   });
   const repo1 = repository({
     id: "repo1",
-    name: "webmux",
+    name: "webmux-project-with-a-long-repository-name",
     worktrees: [mainWt, featWt],
   });
   const repo2 = repository({
@@ -402,7 +392,19 @@ test("GitWorkbenchTopBar keeps unified shadcn button sizing, readable switcher l
 
   const onSelectRepository = vi.fn();
   const onSelectWorktree = vi.fn();
+  const onBranchAction = vi.fn();
+  const onUpdate = vi.fn();
+  const onPush = vi.fn();
+  const branch = GitBranchItemSchema.parse({
+    name: "fix/checkout",
+    kind: "local",
+    head: "2".repeat(40),
+    shortHead: "2222222",
+    subject: "Fix checkout",
+    committedAt: "2026-11-14T06:00:00Z",
+  });
 
+  const current = { ...branch, name: "main", head: "1".repeat(40) };
   render(GitWorkbenchTopBarHarness, {
     props: {
       repositories: [repo1, repo2],
@@ -410,12 +412,29 @@ test("GitWorkbenchTopBar keeps unified shadcn button sizing, readable switcher l
       worktreeId: "main",
       worktree: mainWt,
       context: createContext({ checkedOutBranch: "main" }),
+      branches: [current, branch],
       operations: [failedUpdate],
       returnSession: session({ id: "sess1234", title: "提交改动" }),
       onSelectRepository,
       onSelectWorktree,
+      onBranchAction,
+      onUpdate,
+      onPush,
     },
   });
+
+  const bar = page.getByTestId("git-workbench-topbar");
+  const repoTrigger = bar.getByRole("button", {
+    name: `切换仓库 · ${repo1.name}`,
+  });
+  const worktreeTrigger = bar.getByRole("button", {
+    name: "切换操作目标工作树 · 主工作区",
+  });
+  const branchTrigger = bar.getByRole("button", { name: "切换分支… main" });
+  const moreTrigger = bar.getByRole("button", { name: "更多 Git 操作" });
+  const ledger = bar.getByRole("button", { name: "Git 操作记录" });
+  const push = bar.getByRole("button", { name: "推送…", exact: true });
+  const update = bar.getByRole("button", { name: "更新分支", exact: true });
 
   for (const [w, h] of [
     [1280, 900],
@@ -424,55 +443,71 @@ test("GitWorkbenchTopBar keeps unified shadcn button sizing, readable switcher l
     [320, 568],
   ] as const) {
     await page.viewport(w, h);
-
-    const repoBtn = page
-      .getByRole("button", { name: "切换仓库" })
-      .element() as HTMLElement;
-    const wtBtn = page
-      .getByRole("button", { name: "切换操作目标工作树" })
-      .element() as HTMLElement;
-    const branchBtn = page
-      .getByRole("button", { name: "分支快选" })
-      .element() as HTMLElement;
-    const opsBtn = page
-      .getByTestId("git-operations-popover-trigger")
-      .element() as HTMLElement;
-
-    const repoRect = repoBtn.getBoundingClientRect();
-    const wtRect = wtBtn.getBoundingClientRect();
-    const branchRect = branchBtn.getBoundingClientRect();
-    const opsRect = opsBtn.getBoundingClientRect();
-
-    // Switchers never collapse to icon-only boxes or clip their icons outside the border.
-    expect(repoRect.width).toBeGreaterThanOrEqual(72);
-    expect(wtRect.width).toBeGreaterThanOrEqual(72);
-    expect(repoBtn.scrollWidth).toBeLessThanOrEqual(repoBtn.clientWidth + 1);
-    expect(wtBtn.scrollWidth).toBeLessThanOrEqual(wtBtn.clientWidth + 1);
-    expect(branchBtn.scrollWidth).toBeLessThanOrEqual(
-      branchBtn.clientWidth + 1,
+    const repoRect = repoTrigger.element().getBoundingClientRect();
+    const row = [worktreeTrigger, ledger, w < 768 ? moreTrigger : update].map(
+      (control) => control.element().getBoundingClientRect(),
     );
-
-    // Every toolbar control shares the same height on desktop and compact touch.
-    expect(Math.abs(repoRect.height - wtRect.height)).toBeLessThanOrEqual(1);
-    expect(Math.abs(repoRect.height - branchRect.height)).toBeLessThanOrEqual(
-      1,
+    for (const rect of row) {
+      expect(rect.top).toBeCloseTo(repoRect.top, 0);
+      expect(rect.height).toBeCloseTo(repoRect.height, 0);
+      expect(rect.right).toBeLessThanOrEqual(w);
+    }
+    for (const trigger of [repoTrigger, worktreeTrigger, branchTrigger]) {
+      await expect.element(trigger).toBeVisible();
+    }
+    const branchRect = branchTrigger.element().getBoundingClientRect();
+    expect(branchRect.top).toBeCloseTo(repoRect.top, 0);
+    expect(branchRect.left).toBeGreaterThanOrEqual(
+      worktreeTrigger.element().getBoundingClientRect().right,
     );
-    expect(Math.abs(repoRect.height - opsRect.height)).toBeLessThanOrEqual(1);
-
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
-      window.innerWidth,
-    );
+    expect(
+      branchTrigger.getByText("main").element().getBoundingClientRect().width,
+    ).toBeGreaterThan(12);
+    if (w >= 640) {
+      await expect.element(repoTrigger.getByText(repo1.name)).toBeVisible();
+      await expect.element(worktreeTrigger.getByText("主工作区")).toBeVisible();
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(w);
   }
 
+  await expect.element(push).not.toBeInTheDocument();
+  await expect.element(update).not.toBeInTheDocument();
+  await moreTrigger.click();
+  const more = page.getByRole("menu");
+  await more.getByRole("menuitem", { name: "快进更新" }).click();
+  expect(onUpdate).toHaveBeenCalledTimes(1);
+  await moreTrigger.click();
+  await more.getByRole("menuitem", { name: "推送…", exact: true }).click();
+  expect(onPush).toHaveBeenCalledTimes(1);
+
+  await branchTrigger.click();
+  const picker = page.getByRole("dialog", { name: "切换分支…" });
+  const search = picker.getByRole("textbox", { name: "搜索要切换的分支" });
+  await expect.element(search).toHaveFocus();
+  await search.fill("does-not-match");
+  await expect.element(picker.getByText("没有匹配的分支。")).toBeVisible();
+  await picker.getByRole("button", { name: "从当前 HEAD 新建分支…" }).click();
+  expect(onBranchAction).toHaveBeenCalledWith("create-branch-from", current);
+  await branchTrigger.click();
+  await expect.element(search).toHaveValue("");
+  await search.fill("checkout");
+  await picker.getByRole("button", { name: "fix/checkout" }).click();
+  expect(onBranchAction).toHaveBeenCalledWith("checkout", branch);
+
   await page.viewport(1280, 900);
-  await page.getByRole("button", { name: "切换仓库" }).click();
+  await expect.element(push).toBeVisible();
+  await expect.element(update).toBeVisible();
+  await update.click();
+  await page.getByRole("menuitem", { name: "快进更新" }).click();
+  expect(onUpdate).toHaveBeenCalledTimes(2);
+  await repoTrigger.click();
   await page
     .getByTestId("git-repository-switcher-popover")
     .getByRole("menuitemradio", { name: /another-repository/ })
     .click();
   expect(onSelectRepository).toHaveBeenCalledWith("repo2");
 
-  await page.getByRole("button", { name: "切换操作目标工作树" }).click();
+  await worktreeTrigger.click();
   await page
     .getByTestId("git-worktree-switcher-popover")
     .getByRole("menuitemradio", { name: /feat\/long-worktree/ })

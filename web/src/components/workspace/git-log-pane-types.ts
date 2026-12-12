@@ -79,6 +79,7 @@ export interface GitLogPaneProps
   onSwapCompareDirection?: () => void;
   onExitCompare?: () => void;
   onSetTaskBaseline?: (baseOid?: string) => void;
+  onCreateBranchFromCommit?: (oid: string) => void;
   onCherryPickCommit?: (oid: string) => void;
   onRevertCommit?: (oid: string) => void;
   onCreateTagCommit?: (oid: string, subject: string) => void;

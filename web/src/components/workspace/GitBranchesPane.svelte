@@ -167,8 +167,6 @@
             {sectionId}
             currentLabel={m.s6_current_worktree_badge()}
             occupiedLabelStyle="verbose"
-            compareBaseOid={context.headOid ?? null}
-            compareTargetLabel={m.s6_compare_with_head()}
             menuLabel={m.s6_branch_actions_menu_label({ name: item.name })}
             onSelectRow={() => (selectedKey = `${item.kind}:${item.name}`)}
             onAction={routeBranchOp}

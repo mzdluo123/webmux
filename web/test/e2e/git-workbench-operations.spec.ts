@@ -70,8 +70,7 @@ test("records persistent operationId in header operation ledger, survives reload
   const barBox = await statusBar.boundingBox();
   expect(barBox!.height).toBeGreaterThanOrEqual(32);
   const peer = page.getByTestId("git-workbench-topbar").getByRole("button", {
-    name:
-      (page.viewportSize()?.width ?? 1280) < 768 ? "更多同步操作" : "获取远程",
+    name: "更多 Git 操作",
     exact: true,
   });
   expect(barBox!.height).toBeCloseTo((await peer.boundingBox())!.height, 0);

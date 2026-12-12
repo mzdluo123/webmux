@@ -27,9 +27,11 @@
     historyLoadingMore = false,
     visibleCommits,
     selectedCommitOid,
+    headOid,
     compareMode = null,
     showAuthorColumn = true,
     listScrollTop = 0,
+    refDrawerOpen = false,
     onListScrollChange,
     onOpenRefDrawer,
     onResetLayout,
@@ -38,6 +40,7 @@
     onMarkCompareBase,
     onStartCompare,
     onSetTaskBaseline,
+    onCreateBranchFromCommit,
     onCherryPickCommit,
     onRevertCommit,
     ...filterProps
@@ -50,10 +53,13 @@
       historyLoadingMore?: boolean;
       visibleCommits: readonly GitHistoryRow[];
       selectedCommitOid: string | null;
+      headOid?: string | null;
       compareMode?: GitCompareViewState | null;
       showAuthorColumn?: boolean;
       listScrollTop?: number;
+      refDrawerOpen?: boolean;
       onListScrollChange?: (top: number) => void;
+      onClearBranchFilter: () => void;
       onOpenRefDrawer?: () => void;
       onResetLayout?: () => void;
       onLoadMoreHistory?: () => void;
@@ -61,6 +67,7 @@
       onMarkCompareBase?: (oid: string | null) => void;
       onStartCompare?: (baseOid: string, targetOid: string) => void;
       onSetTaskBaseline?: (baseOid?: string) => void;
+      onCreateBranchFromCommit?: (oid: string) => void;
       onCherryPickCommit?: (oid: string) => void;
       onRevertCommit?: (oid: string) => void;
     } = $props();
@@ -158,6 +165,7 @@
 >
   <GitLogFilterBar
     {...filterProps}
+    {refDrawerOpen}
     {onOpenRefDrawer}
     {onResetLayout}
     onCancelCompareMark={onMarkCompareBase
@@ -242,6 +250,7 @@
             layout={graphLayouts[idx]}
             selected={selectedCommitOid === row.oid}
             {selectedCommitOid}
+            {headOid}
             compareBaseMarkOid={filterProps.compareBaseMarkOid}
             taskBaselineOid={taskBaseline && !taskBaseline.unborn
               ? (taskBaseline.baseOid ?? null)
@@ -252,6 +261,7 @@
             {onMarkCompareBase}
             {onStartCompare}
             {onSetTaskBaseline}
+            {onCreateBranchFromCommit}
             {onCherryPickCommit}
             {onRevertCommit}
           />

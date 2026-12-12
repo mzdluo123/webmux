@@ -34,8 +34,6 @@
           item: activeBranch,
           context,
           branchFilter,
-          compareBaseOid: context.headOid ?? null,
-          compareTargetLabel: m.s6_compare_with_head(),
         })
       : [],
   );
@@ -46,16 +44,13 @@
     {m.s6_branch_detail_empty()}
   </p>
 {:else}
-  {@const isCurrent =
-    activeBranch.kind === "local" &&
-    activeBranch.name === context.checkedOutBranch}
-  {@const pushAct = activeActions.find((a) => a.kind === "push")}
-  {@const ffAct = activeActions.find((a) => a.kind === "fast-forward")}
-  {@const delAct = activeActions.find((a) => a.kind === "delete")}
-  {@const renameAct = activeActions.find((a) => a.kind === "rename-branch")}
-  {@const upstreamAct = activeActions.find((a) => a.kind === "set-upstream")}
-  {@const createTagAct = activeActions.find((a) => a.kind === "create-tag")}
-  {@const deleteTagAct = activeActions.find((a) => a.kind === "delete-tag")}
+  {@const checkout = activeActions.find((a) => a.kind === "checkout")}
+  {@const create = activeActions.find((a) => a.kind === "create-branch-from")}
+  {@const worktree = activeActions.find((a) => a.kind === "open-new-worktree")}
+  {@const compare = activeActions.find((a) => a.kind === "compare-head")}
+  {@const push = activeActions.find((a) => a.kind === "push")}
+  {@const update = activeActions.find((a) => a.kind === "fast-forward")}
+  {@const remove = activeActions.find((a) => a.destructive && !a.disabled)}
   <div class="space-y-3" data-testid="git-branch-detail-card">
     <div>
       <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -130,136 +125,127 @@
       </InlineNotice>
     {/if}
 
-    <div class="flex flex-wrap items-center gap-2 pt-1">
-      <Button
-        size="sm"
-        variant="outline"
-        onclick={() => onRouteOp("filter-log", activeBranch)}
-      >
-        {m.s6_branch_view_in_log()}
-      </Button>
-
+    <div class="flex flex-wrap items-center gap-2">
       {#if activeBranch.occupiedBy}
         <Button
           size="sm"
-          variant="outline"
+          wrap
           onclick={() => onRouteOp("open-occupied-worktree", activeBranch)}
         >
           {m.s6_branch_open_occupied_worktree()}
         </Button>
+      {:else if checkout}
         <Button
           size="sm"
-          variant="outline"
-          onclick={() => onRouteOp("open-new-worktree", activeBranch)}
-        >
-          {m.s6_branch_new_worktree_from_commit()}
-        </Button>
-      {:else if isCurrent && pushAct}
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pushAct.disabled}
-          title={pushAct.disabledReason}
-          onclick={() => onRouteOp("push", activeBranch)}
-        >
-          {pushAct.label}
-        </Button>
-      {:else if activeBranch.kind !== "tag" && context.worktreePath}
-        <Button
-          size="sm"
-          variant="outline"
-          onclick={() => onRouteOp("checkout", activeBranch)}
+          wrap
+          onclick={() => onRouteOp(checkout.kind, activeBranch)}
         >
           {activeBranch.kind === "remote"
             ? m.s6_branch_checkout_and_track()
             : m.s6_branch_checkout_current_worktree()}
         </Button>
       {/if}
-
-      {#if !activeBranch.occupiedBy && activeBranch.kind !== "tag"}
+      {#if create}
         <Button
           size="sm"
+          wrap
           variant="outline"
-          onclick={() => onRouteOp("create-branch-from", activeBranch)}
+          onclick={() => onRouteOp(create.kind, activeBranch)}
         >
-          {m.s6_branch_create_from_here()}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onclick={() => onRouteOp("open-new-worktree", activeBranch)}
-        >
-          {m.s6_branch_open_in_new_worktree()}
+          {create.label}
         </Button>
       {/if}
+      {#if worktree}
+        <Button
+          size="sm"
+          wrap
+          variant="outline"
+          onclick={() => onRouteOp(worktree.kind, activeBranch)}
+        >
+          {worktree.label}
+        </Button>
+      {/if}
+      {#if compare}
+        <Button
+          size="sm"
+          wrap
+          variant="outline"
+          onclick={() => onRouteOp(compare.kind, activeBranch)}
+        >
+          {compare.label}
+        </Button>
+      {/if}
+      <Button
+        size="sm"
+        wrap
+        variant="outline"
+        onclick={() => onRouteOp("filter-log", activeBranch)}
+      >
+        {m.s6_branch_view_in_log()}
+      </Button>
+    </div>
 
+    <div class="flex flex-wrap items-center gap-2 border-t pt-3">
+      {#if update}
+        <Button
+          size="sm"
+          wrap
+          variant="outline"
+          onclick={() => onRouteOp(update.kind, activeBranch)}
+        >
+          {update.label}
+        </Button>
+      {/if}
+      {#if push && activeBranch.name === context.checkedOutBranch}
+        <Button
+          size="sm"
+          wrap
+          variant="outline"
+          onclick={() => onRouteOp(push.kind, activeBranch)}
+        >
+          {push.label}
+        </Button>
+      {/if}
       {#if activeBranch.kind === "local"}
-        {#if renameAct}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={renameAct.disabled}
-            title={renameAct.disabledReason}
-            onclick={() => onRouteOp("rename-branch", activeBranch)}
-            data-testid="git-branch-detail-rename-btn"
-          >
-            {m.s6_branch_rename_action()}
-          </Button>
-        {/if}
-        {#if upstreamAct}
-          <Button
-            size="sm"
-            variant="outline"
-            onclick={() => onRouteOp("set-upstream", activeBranch)}
-            data-testid="git-branch-detail-upstream-btn"
-          >
-            {m.s6_branch_set_upstream_action()}
-          </Button>
-        {/if}
-        {#if ffAct}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={ffAct.disabled}
-            title={ffAct.disabledReason}
-            onclick={() => onRouteOp("fast-forward", activeBranch)}
-          >
-            {ffAct.label}
-          </Button>
-        {/if}
-      {/if}
-
-      {#if createTagAct}
         <Button
           size="sm"
+          wrap
           variant="outline"
-          onclick={() => onRouteOp("create-tag", activeBranch)}
-          data-testid="git-branch-detail-create-tag-btn"
+          onclick={() => onRouteOp("rename-branch", activeBranch)}
+          data-testid="git-branch-detail-rename-btn"
         >
-          {m.s6_create_tag_ellipsis()}
+          {m.s6_branch_rename_action()}
         </Button>
-      {/if}
-
-      {#if activeBranch.kind === "tag" && deleteTagAct}
         <Button
           size="sm"
-          variant="destructive"
-          onclick={() => onRouteOp("delete-tag", activeBranch)}
-          data-testid="git-branch-detail-delete-tag-btn"
+          wrap
+          variant="outline"
+          onclick={() => onRouteOp("set-upstream", activeBranch)}
+          data-testid="git-branch-detail-upstream-btn"
         >
-          {m.s6_branch_delete_local_tag()}
+          {m.s6_branch_set_upstream_action()}
         </Button>
       {/if}
-
-      {#if activeBranch.kind === "local" && delAct}
+      <Button
+        size="sm"
+        wrap
+        variant="outline"
+        onclick={() => onRouteOp("create-tag", activeBranch)}
+        data-testid="git-branch-detail-create-tag-btn"
+      >
+        {m.s6_create_tag_ellipsis()}
+      </Button>
+      {#if remove}
         <Button
           size="sm"
+          wrap
           variant="destructive"
-          disabled={delAct.disabled}
-          title={delAct.disabledReason}
-          onclick={() => onRouteOp("delete", activeBranch)}
+          onclick={() => onRouteOp(remove.kind, activeBranch)}
+          data-testid={remove.kind === "delete-tag"
+            ? "git-branch-detail-delete-tag-btn"
+            : undefined}
         >
-          {delAct.label}
+          {remove.label}
         </Button>
       {/if}
     </div>
