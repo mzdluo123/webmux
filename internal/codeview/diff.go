@@ -180,7 +180,7 @@ func (b *binding) verifyChange(ctx context.Context, c Change, next Document) err
 		}
 		info, statErr := f.Stat()
 		_ = f.Close()
-		if statErr != nil || *fileIdentity(info) != *next.identity {
+		if statErr != nil || !info.Mode().IsRegular() || *fileIdentity(info) != *next.identity {
 			return problemf(ErrConflict, "读取期间 Git 来源已改变")
 		}
 	}

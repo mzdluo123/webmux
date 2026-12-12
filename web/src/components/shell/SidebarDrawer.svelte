@@ -20,9 +20,26 @@
   } = $props();
 
   let sidebarDrawer = $state<HTMLElement | null>(null);
+  // Start closed so vaul-svelte runs its normal false -> true open transition
+  // (animating cleanly and capturing bodyStyles before the first close).
+  let drawerOpen = $state(false);
+  let initialized = false;
 
   $effect(() => {
-    if (!shellUi.drawerOpen) return;
+    const target = shellUi.drawerOpen;
+    if (!initialized && target) {
+      const frame = requestAnimationFrame(() => {
+        initialized = true;
+        drawerOpen = shellUi.drawerOpen;
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    initialized = true;
+    drawerOpen = target;
+  });
+
+  $effect(() => {
+    if (!drawerOpen) return;
     const timer = setTimeout(() => {
       if (!sidebarDrawer?.contains(document.activeElement))
         sidebarDrawer
@@ -34,7 +51,15 @@
 </script>
 
 <!-- noBodyStyles: the page under it keeps its scroll position and layout. -->
-<Drawer.Root direction="left" noBodyStyles bind:open={shellUi.drawerOpen}>
+<Drawer.Root
+  direction="left"
+  noBodyStyles
+  open={drawerOpen}
+  onOpenChange={(next) => {
+    drawerOpen = next;
+    shellUi.drawerOpen = next;
+  }}
+>
   <Drawer.Content
     bind:ref={sidebarDrawer}
     class="w-80 max-w-[85vw] lg:hidden"

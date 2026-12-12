@@ -26,9 +26,10 @@ func (r *records) recoverAfterRestartWithSkip(now time.Time, skip func(id string
 		r.mu.Unlock()
 		return err
 	}
+	baseRev := r.rev
 	next := slices.Clone(r.list)
 	r.mu.Unlock()
-	changed := false
+	changedIDs := map[string]struct{}{}
 	for i, rec := range next {
 		if skip != nil && skip(rec.ID) {
 			continue
@@ -38,9 +39,10 @@ func (r *records) recoverAfterRestartWithSkip(now time.Time, skip func(id string
 		}
 		cleaned := cleanupRecordOrphans(rec.ID, rec.PID, rec.Process)
 		rec = rec.clone()
+		recChanged := false
 		if cleaned && (rec.PID != 0 || rec.Process != nil) {
 			rec.PID, rec.Process = 0, nil
-			changed = true
+			recChanged = true
 		}
 		if rec.State == StateActive {
 			at := now.UTC()
@@ -49,17 +51,20 @@ func (r *records) recoverAfterRestartWithSkip(now time.Time, skip func(id string
 				rec.Activity = "idle"
 			}
 			rec.ResumeOnOpen = true
-			changed = true
+			recChanged = true
 		}
-		next[i] = rec
+		if recChanged {
+			next[i] = rec
+			changedIDs[rec.ID] = struct{}{}
+		}
 	}
-	if !changed {
+	if len(changedIDs) == 0 {
 		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.commitMutationLocked(next, func() {
-		r.applyRecoveryLocked(next)
+	return r.commitMutationFromRevLocked(baseRev, next, func() {
+		r.applyRecoveryLocked(next, changedIDs)
 	})
 }
 
@@ -72,10 +77,7 @@ func (r *records) close() {
 		r.mu.Unlock()
 		return
 	}
-	if r.pending != nil {
-		r.pending.Stop()
-		r.pending = nil
-	}
+	r.stopPendingLocked()
 	// Mark closed before releasing mu for the final flush so no concurrent
 	// coalesced update can slip in after the final snapshot is captured.
 	r.closed = true
@@ -180,6 +182,14 @@ func (r *records) setLogger(log *slog.Logger) {
 	r.log = log
 }
 
+func (r *records) stopPendingLocked() {
+	if r.pending != nil {
+		r.pending.Stop()
+		r.pending = nil
+	}
+	r.pendingGen++
+}
+
 func (r *records) scheduleLocked() {
 	r.scheduleAfterLocked(persistDelay)
 }
@@ -188,11 +198,16 @@ func (r *records) scheduleAfterLocked(delay time.Duration) {
 	if r.closed || r.pending != nil || !r.dirty {
 		return
 	}
+	r.pendingGen++
+	gen := r.pendingGen
 	r.pending = time.AfterFunc(delay, func() {
 		r.writeMu.Lock()
 		defer r.writeMu.Unlock()
 		r.mu.Lock()
 		defer r.mu.Unlock()
+		if gen != r.pendingGen {
+			return
+		}
 		r.pending = nil
 		if r.unavailableLocked() != nil || !r.dirty {
 			return
@@ -217,10 +232,7 @@ func (r *records) commitLocked(list []Record) error {
 // targetRev. writeMu excludes concurrent commits; mu is released during I/O
 // so readers and coalesced updates never wait on fsync.
 func (r *records) commitSnapshotLocked(snapshot []Record, targetRev uint64) error {
-	if r.pending != nil {
-		r.pending.Stop()
-		r.pending = nil
-	}
+	r.stopPendingLocked()
 	r.mu.Unlock()
 	err := r.commitStore(storedRecords{V: recordsVersion, Records: snapshot})
 	r.mu.Lock()
@@ -241,24 +253,33 @@ func (r *records) commitSnapshotLocked(snapshot []Record, targetRev uint64) erro
 	return nil
 }
 
-// commitMutationLocked persists a durable mutation snapshot while allowing
-// concurrent coalesced updates under mu. When no coalesced update occurred
-// during I/O, snapshot becomes r.list directly; otherwise apply replays only
-// the durable delta onto the latest r.list and keeps the coalesced updates
-// dirty so the timer flushes the merged state.
+// commitMutationLocked persists a durable mutation snapshot computed from the
+// current r.rev.
 func (r *records) commitMutationLocked(snapshot []Record, apply func()) error {
-	baseRev := r.rev
-	if r.pending != nil {
-		r.pending.Stop()
-		r.pending = nil
-	}
+	return r.commitMutationFromRevLocked(r.rev, snapshot, apply)
+}
+
+// commitMutationFromRevLocked persists a durable mutation snapshot while
+// allowing concurrent coalesced updates under mu. When no coalesced update
+// occurred since baseRev, snapshot becomes r.list directly; otherwise apply
+// replays only the durable delta onto the latest r.list and keeps coalesced
+// updates dirty so the timer flushes the merged state.
+func (r *records) commitMutationFromRevLocked(baseRev uint64, snapshot []Record, apply func()) error {
+	r.stopPendingLocked()
 	r.mu.Unlock()
 	err := r.commitStore(storedRecords{V: recordsVersion, Records: snapshot})
 	r.mu.Lock()
 	if err != nil {
 		r.dirty = r.rev > r.persistedRev
-		if r.dirty && retryable(err) {
-			r.scheduleAfterLocked(retryDelay)
+		if r.dirty {
+			switch {
+			case retryable(err):
+				r.scheduleAfterLocked(retryDelay)
+			case !statefile.IsKind(err, statefile.CommitUncertain) && !statefile.IsKind(err, statefile.Closed):
+				// A speculative immediate mutation was rejected (e.g. TooLarge),
+				// while previously accepted coalesced updates in r.list remain valid.
+				r.scheduleAfterLocked(persistDelay)
+			}
 		}
 		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
@@ -295,10 +316,12 @@ func (r *records) applyAddLocked(rec Record, evicted []Record) {
 	}
 }
 
-func (r *records) applyRecoveryLocked(recovered []Record) {
-	byID := make(map[string]Record, len(recovered))
+func (r *records) applyRecoveryLocked(recovered []Record, changedIDs map[string]struct{}) {
+	byID := make(map[string]Record, len(changedIDs))
 	for _, rec := range recovered {
-		byID[rec.ID] = rec
+		if _, ok := changedIDs[rec.ID]; ok {
+			byID[rec.ID] = rec
+		}
 	}
 	for i, cur := range r.list {
 		rec, ok := byID[cur.ID]

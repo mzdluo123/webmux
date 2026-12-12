@@ -1,13 +1,11 @@
 <script lang="ts">
+  import RelayAuthGate from "./RelayAuthGate.svelte";
+  import RelayReconnectIndicator from "./RelayReconnectIndicator.svelte";
   import {
     relayAuth,
     relayGate,
     relayReconnecting,
   } from "../../platform/relay-auth.svelte";
-  import LazyModule from "../shared/LazyModule.svelte";
-  import RelayReconnectIndicator from "./RelayReconnectIndicator.svelte";
-
-  const loadRelayAuthGate = () => import("./RelayAuthGate.svelte");
 
   let {
     checking,
@@ -25,14 +23,12 @@
 
 {#if relayGate()}
   <div class="fixed inset-0 z-[100] overflow-y-auto bg-background">
-    <LazyModule load={loadRelayAuthGate}>
-      {#snippet children(page)}<page.default
-          reason={relayAuth.reason === "reconnecting"
-            ? undefined
-            : relayAuth.reason}
-          {returnTo}
-        />{/snippet}
-    </LazyModule>
+    <RelayAuthGate
+      reason={relayAuth.reason === "reconnecting"
+        ? undefined
+        : relayAuth.reason}
+      {returnTo}
+    />
   </div>
 {:else if relayReconnecting() && !hasShell}
   <RelayReconnectIndicator {checking} {returnTo} {onretry} />

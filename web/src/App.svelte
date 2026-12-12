@@ -5,10 +5,6 @@
   // pending branch, so later opens must render the module directly.
   let sessionPage: SessionPageModule | undefined;
 
-  function cachedSessionPage() {
-    return sessionPage;
-  }
-
   function loadSessionPage() {
     const pending = import("./pages/Terminal.svelte");
     void pending.then((mod) => {
@@ -21,7 +17,7 @@
 <script lang="ts">
   import AppShellSkeleton from "./components/shell/AppShellSkeleton.svelte";
   import BootSplash from "./components/shell/BootSplash.svelte";
-  import LazyConnectionGate from "./components/shell/LazyConnectionGate.svelte";
+  import ConnectionGate from "./components/shell/ConnectionGate.svelte";
   import RelayAccessOverlay from "./components/shell/RelayAccessOverlay.svelte";
   import AppOverlays from "./components/shell/AppOverlays.svelte";
   import { onMount, untrack } from "svelte";
@@ -117,7 +113,7 @@
   const boot = createAppBootstrap({
     route: () => route,
     preloadSessionPage: () => {
-      if (!cachedSessionPage()) void loadSessionPage().catch(() => undefined);
+      if (!sessionPage) void loadSessionPage().catch(() => undefined);
     },
     onPathNormalized: () => {
       path = normalizeLegacyNewPath(location.pathname);
@@ -213,14 +209,13 @@
   // Re-read the cached chunk when the open session changes. Filling the
   // cache during this visit must not replace the page already on screen.
   let loadedSessionPage = $state.raw<SessionPageModule | undefined>(
-    cachedSessionPage(),
+    sessionPage,
   );
   let sessionPageError = $state("");
   let loadingSessionPage = false;
   function ensureSessionPage() {
-    const existing = cachedSessionPage();
-    if (existing) {
-      loadedSessionPage = existing;
+    if (sessionPage) {
+      loadedSessionPage = sessionPage;
       return;
     }
     if (loadingSessionPage) return;
@@ -333,7 +328,7 @@
           {/snippet}
         </LazyPage>
       {:else}
-        <LazyConnectionGate
+        <ConnectionGate
           mode={boot.gate}
           authStatus={boot.authStatus}
           checking={boot.checking}

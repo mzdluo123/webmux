@@ -95,7 +95,7 @@
           {#if kind === "image"}
             <CodeImageView source={read} document={doc} />
           {:else}
-            <LazyModule load={loadCodePdfView}>
+            <LazyModule load={loadCodePdfView} label={doc.path || "PDF"}>
               {#snippet children(page)}<page.default
                   source={read}
                   document={doc}

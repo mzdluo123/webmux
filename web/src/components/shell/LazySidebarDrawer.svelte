@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "$lib/paraglide/messages.js";
   import type { Route } from "../../hooks/shared/route";
   import { shellUi } from "../../hooks/shared/shell.svelte";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
@@ -41,7 +42,15 @@
 </script>
 
 {#if mounted}
-  <LazyModule load={loadSidebarDrawer}>
+  <LazyModule
+    load={loadSidebarDrawer}
+    label={m.s1_navigation()}
+    floating
+    onclose={() => {
+      shellUi.drawerOpen = false;
+      mounted = false;
+    }}
+  >
     {#snippet children(page)}<page.default
         {route}
         {reconnection}

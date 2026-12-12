@@ -51,6 +51,7 @@ type catFilePool struct {
 	generation    uint64
 	closed        bool
 	reapTimer     *time.Timer
+	reapSeq       uint64
 	spawnHook     func(catFileKey)
 }
 
@@ -337,14 +338,22 @@ func (p *catFilePool) scheduleReapLocked() {
 	if p.closed || p.idleTTL <= 0 || p.reapTimer != nil || len(p.idle) == 0 {
 		return
 	}
-	p.reapTimer = time.AfterFunc(p.idleTTL, p.reapIdle)
+	p.reapSeq++
+	seq := p.reapSeq
+	p.reapTimer = time.AfterFunc(p.idleTTL, func() {
+		p.reapIdle(seq)
+	})
 }
 
-func (p *catFilePool) reapIdle() {
-	now := time.Now()
+func (p *catFilePool) reapIdle(seq uint64) {
 	var expired []*catFileWorker
 	p.mu.Lock()
+	if seq != p.reapSeq {
+		p.mu.Unlock()
+		return
+	}
 	p.reapTimer = nil
+	now := time.Now()
 	var nextWait time.Duration
 	for key, list := range p.idle {
 		kept := list[:0]
@@ -370,7 +379,11 @@ func (p *catFilePool) reapIdle() {
 		}
 	}
 	if !p.closed && nextWait > 0 {
-		p.reapTimer = time.AfterFunc(nextWait, p.reapIdle)
+		p.reapSeq++
+		nextSeq := p.reapSeq
+		p.reapTimer = time.AfterFunc(nextWait, func() {
+			p.reapIdle(nextSeq)
+		})
 	}
 	p.mu.Unlock()
 	for _, w := range expired {
@@ -424,6 +437,7 @@ func (p *catFilePool) drainIdle(markClosed bool) {
 		p.reapTimer.Stop()
 		p.reapTimer = nil
 	}
+	p.reapSeq++
 	for key, list := range p.idle {
 		closing = append(closing, list...)
 		delete(p.idle, key)

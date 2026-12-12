@@ -134,6 +134,11 @@ func (w *catFileWorker) runQuery(oid string, limit int) (data []byte, keep bool,
 	}
 
 	// --batch always emits <size> bytes plus a trailing '\n' after the header.
+	// Annotated tags pointing to blobs are peeled by one-shot `git cat-file blob`,
+	// so fall back on tag objects to preserve identical semantics.
+	if objType == "tag" {
+		return nil, false, false, errCatFileFallback
+	}
 	if objType != "blob" {
 		return nil, false, false, fmt.Errorf("执行 Git 读取失败: fatal: git cat-file %s: bad file", oid)
 	}

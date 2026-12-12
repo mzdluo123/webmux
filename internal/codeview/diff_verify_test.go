@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/rainchan/webmux/internal/workspace"
 )
 
 func TestVerifyChangeTargetedSemantics(t *testing.T) {
@@ -112,6 +114,7 @@ func TestVerifyChangeTargetedSemantics(t *testing.T) {
 }
 
 func BenchmarkVerifyChangeVsFullScan(b *testing.B) {
+	b.Cleanup(workspace.CloseCatFilePool)
 	ctx := context.Background()
 	root := b.TempDir()
 	gitBench := func(args ...string) {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Tabs from "$lib/components/ui/tabs";
+  import { m } from "$lib/paraglide/messages.js";
   import type {
     GitBranchItem,
     GitWorkbenchMode,
@@ -107,6 +108,17 @@
   const preferredReturnSession = $derived(
     returnSession ?? activeWorktreeSessions[0] ?? undefined,
   );
+  // Mount non-default tabs lazily on first visit, then keep them mounted so
+  // switching back to Log preserves local tab state (filters, selection).
+  let visitedCommit = $state(false);
+  let visitedBranches = $state(false);
+  let visitedStash = $state(false);
+  $effect(() => {
+    const mode = controller.view.mode;
+    if (mode === "commit") visitedCommit = true;
+    else if (mode === "branches") visitedBranches = true;
+    else if (mode === "stash") visitedStash = true;
+  });
 </script>
 
 <div
@@ -127,7 +139,11 @@
   {/if}
 
   {#if controller.conflict.open}
-    <LazyModule load={loadGitConflictView}>
+    <LazyModule
+      load={loadGitConflictView}
+      label={m.s7_git_workbench()}
+      onclose={() => controller.conflict.closeResolver()}
+    >
       {#snippet children(page)}<page.default
           conflict={controller.conflict}
           inProgress={controller.divergence.inProgress}
@@ -256,8 +272,8 @@
             {onManageWorktrees}
             onBackToLog={() => controller.setMode("log")}
           />
-        {:else if controller.view.mode === "commit"}
-          <LazyModule load={loadGitCommitPane}>
+        {:else if visitedCommit}
+          <LazyModule load={loadGitCommitPane} label={m.s7_git_workbench()}>
             {#snippet children(page)}<page.default
                 context={controller.view.context}
                 changes={controller.view.workingChanges}
@@ -382,8 +398,8 @@
         value="branches"
         class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
       >
-        {#if controller.view.mode === "branches"}
-          <LazyModule load={loadGitBranchesPane}>
+        {#if visitedBranches}
+          <LazyModule load={loadGitBranchesPane} label={m.s7_git_workbench()}>
             {#snippet children(page)}<page.default
                 context={controller.view.context}
                 branches={controller.view.branches}
@@ -418,8 +434,8 @@
         value="stash"
         class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
       >
-        {#if controller.view.mode === "stash"}
-          <LazyModule load={loadGitStashPane}>
+        {#if visitedStash}
+          <LazyModule load={loadGitStashPane} label={m.s7_git_workbench()}>
             {#snippet children(page)}<page.default
                 context={controller.view.context}
                 entries={controller.stash.entries}

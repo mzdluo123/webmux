@@ -2,7 +2,7 @@
   import { Button } from "$lib/components/ui/button";
   import { m } from "$lib/paraglide/messages.js";
   import { worktreeUpstreamConfirmation as confirmation } from "../../platform/worktree-upstream";
-  import LazyModule from "../shared/LazyModule.svelte";
+  import LazyDialog from "../shared/LazyDialog.svelte";
 
   const loadWorktreeUpstreamDialog = () =>
     import("../shared/WorktreeUpstreamDialog.svelte");
@@ -14,9 +14,13 @@
 </script>
 
 {#if $confirmation}
-  <LazyModule load={loadWorktreeUpstreamDialog}>
+  <LazyDialog
+    load={loadWorktreeUpstreamDialog}
+    label={m.worktree_upstream_title()}
+    onclose={() => confirmation.choose(null)}
+  >
     {#snippet children(page)}<page.default />{/snippet}
-  </LazyModule>
+  </LazyDialog>
 {/if}
 
 {#if ready && uploadNotice}

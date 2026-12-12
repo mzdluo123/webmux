@@ -18,7 +18,15 @@
 </script>
 
 {#if mounted}
-  <LazyModule load={loadSessionSwitcher} label={m.s1_quick_switch_session()}>
+  <LazyModule
+    load={loadSessionSwitcher}
+    label={m.s1_quick_switch_session()}
+    floating
+    onclose={() => {
+      open = false;
+      mounted = false;
+    }}
+  >
     {#snippet children(page)}<page.default bind:open {...rest} />{/snippet}
   </LazyModule>
 {/if}

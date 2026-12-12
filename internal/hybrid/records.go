@@ -208,6 +208,7 @@ type records struct {
 	persistedRev uint64
 	dirty        bool
 	pending      *time.Timer
+	pendingGen   uint64
 	closed       bool
 	// log reports coalesced writes that failed; never nil after open.
 	log *slog.Logger
@@ -447,7 +448,9 @@ func (r *records) update(id string, immediate bool, change func(*Record)) (Recor
 		if idx := r.index(id); idx >= 0 {
 			cur := r.list[idx].clone()
 			change(&cur)
-			cur.UpdatedAt = now
+			if now.After(cur.UpdatedAt) {
+				cur.UpdatedAt = now
+			}
 			r.list[idx] = cur
 			out = cur.clone()
 		}
