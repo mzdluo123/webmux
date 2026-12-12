@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
-import OverviewStatusStripHarness from "./OverviewStatusStripHarness.svelte";
+import AgentQuotaDetailsHarness from "./AgentQuotaDetailsHarness.svelte";
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -9,19 +9,12 @@ afterEach(async () => {
   await userEvent.cleanup();
 });
 
-test("renders host summary alongside exact quota and local usage pills with refresh", async () => {
+test("renders exact quota and local usage details inside secondary menu with manual refresh", async () => {
   const onrefresh = vi.fn();
   const futureReset = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
   const nowIso = new Date().toISOString();
 
-  render(OverviewStatusStripHarness, {
-    health: {
-      ok: true,
-      sessions: 3,
-      load: { one: 1.2, five: 0.9, fifteen: 0.7, cpus: 8 },
-      memory: { total: 16 * 1024 ** 3, available: 8 * 1024 ** 3 },
-      swap: null,
-    },
+  render(AgentQuotaDetailsHarness, {
     report: {
       checkedAt: nowIso,
       agents: [
@@ -67,16 +60,11 @@ test("renders host summary alongside exact quota and local usage pills with refr
     onrefresh,
   });
 
+  await expect.element(page.getByText(/Exact Agent/)).toBeVisible();
   await expect.element(page.getByText(/62%/)).toBeVisible();
-  await expect
-    .element(page.getByRole("button", { name: /Local Agent.*182k/i }))
-    .toBeVisible();
-  await expect.element(page.getByText("5h 182k")).toBeVisible();
+  await expect.element(page.getByText(/Local Agent/)).toBeVisible();
+  await expect.element(page.getByText(/182k/)).toBeVisible();
 
-  await userEvent.click(page.getByRole("button", { name: /Exact Agent/i }));
-  await expect
-    .element(page.getByRole("dialog", { name: /Exact Agent/i }))
-    .toBeVisible();
   await userEvent.click(
     page.getByRole("button", { name: /立即刷新|Refresh now/i }),
   );
@@ -85,15 +73,8 @@ test("renders host summary alongside exact quota and local usage pills with refr
 
 test("degrades gracefully with retry button when quota fetch fails", async () => {
   const onrefresh = vi.fn();
-  render(OverviewStatusStripHarness, {
-    health: {
-      ok: true,
-      sessions: 1,
-      load: { one: 0.5, five: 0.4, fifteen: 0.3, cpus: 4 },
-      memory: { total: 8 * 1024 ** 3, available: 4 * 1024 ** 3 },
-      swap: null,
-    },
-    quotaError: "timeout",
+  render(AgentQuotaDetailsHarness, {
+    error: "timeout",
     onrefresh,
   });
 

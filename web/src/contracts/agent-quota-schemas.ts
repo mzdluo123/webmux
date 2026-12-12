@@ -30,7 +30,6 @@ const AgentQuotaEntrySchema = z.object({
   truncated: z.boolean().optional(),
   windows: z.array(AgentQuotaWindowSchema),
 });
-export type AgentQuotaEntry = z.infer<typeof AgentQuotaEntrySchema>;
 
 export const AgentQuotaReportSchema = z.object({
   checkedAt: datetime,

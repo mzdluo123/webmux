@@ -18,13 +18,13 @@
 ## 3. 前端契约、共享健康态与交互组件
 
 - [x] 3.1 新增 `prompt-cache-schemas.ts` 与 `agent-quota-schemas.ts` 并更新 `chat-schemas.ts`/`schemas.ts`，补充 API 封装与双语 Paraglide 文案（`web/messages/{en,zh-CN}.json` + `compile:i18n`），运行 Vitest 契约单测验证。
-- [x] 3.2 在 `AppShell` 作用域抽取共享 `/api/health` 与 `/api/agent-quotas` 资源（主机切换重置、断线/Relay 暂停）及 `HostStatusDetails.svelte`，实现 `OverviewStatusStrip.svelte` 接入 `WorkspaceSessionList`、`SessionList` 与 `SidebarFooter`，运行 `check:arch` 与 Vitest 验证。
+- [x] 3.2 在 `AppShell` 作用域抽取共享 `/api/health` 与按需 `/api/agent-quotas` 及 `HostStatusDetails`/`AgentQuotaDetails`，接入 `SidebarFooter` 二级弹窗与 `TerminalHeader` 终端二级菜单，运行 `check:arch` 与 Vitest 验证。
 - [x] 3.3 实现 `prompt-cache-clock.svelte.ts`、`prompt-cache.svelte.ts`、`SessionCacheAlertMenuItem` 与 `PromptCacheControl`（320px 安全），接入 `WorkbenchQueueRow`、`SessionRow`、`SidebarSessionMenu` 与 `ChatComposer`，运行 `check:arch`、`check`、`lint` 与 Vitest 验证。
 - [x] 3.4 更新 `docs/user-stories/`（`US-C02`/`C12`/`Q05`/`Q09`/`A12`，新建 `overview-observability.md` 登记 `US-C21`，并在 `lifecycle-and-commands.md` 新增 `US-Q21`）及索引/覆盖率文档，运行 `make docs-check` 验证。
 
 ## 4. 跨层集成验证与 UI 证据
 
-- [x] 4.1 新增 Playwright E2E 覆盖总览状态条（宿主机、Codex 配额、本地统计、刷新与降级）及队列行/卡片/聊天页缓存倒计时与订阅切换，运行 `pnpm --dir web exec playwright test` 验证桌面、平板与 320px 手机无横向溢出。
+- [x] 4.1 新增 Playwright E2E 覆盖侧栏底部二级弹窗（宿主机、Codex 配额、本地统计、按需加载、刷新与降级）及队列行/卡片/聊天页/终端二级菜单缓存倒计时与订阅切换，运行 `pnpm --dir web exec playwright test` 验证桌面、平板与 320px 手机无横向溢出。
 - [x] 4.2 采集桌面、平板与手机视口前后对比截图与交互动图，并行运行 `make check` 与 `make test-fast`（及按需完整 `make test`），确认全部门禁通过。
 
 ## Workflow follow-up

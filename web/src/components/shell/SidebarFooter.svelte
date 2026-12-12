@@ -13,6 +13,7 @@
   import { createHostHealth } from "../../hooks/shared/host-health.svelte";
   import type { Connection } from "../../platform/ws-contracts";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
+  import AgentQuotaDetails from "../shared/AgentQuotaDetails.svelte";
   import HostStatusDetails from "../shared/HostStatusDetails.svelte";
   import RelayReconnectDetails from "./RelayReconnectDetails.svelte";
   import { m } from "$lib/paraglide/messages.js";
@@ -59,6 +60,7 @@
   onMount(() => () => fallbackHealth?.dispose());
 
   const hostHealth = $derived(shell?.hostHealth ?? fallbackHealth!);
+  const agentQuotas = $derived(shell?.agentQuotas);
   let dark = $state(document.documentElement.classList.contains("dark"));
   let detailsOpen = $state(false);
   const effectiveLatency = $derived(
@@ -94,7 +96,10 @@
 
   function detailsChanged(open: boolean) {
     detailsOpen = open;
-    if (open) void hostHealth.measure();
+    if (open) {
+      void hostHealth.measure();
+      void agentQuotas?.load(false);
+    }
   }
 
   $effect(() => {
@@ -146,7 +151,7 @@
       align="start"
       role="dialog"
       aria-label={m.s1_host_status_details()}
-      class="@container/host-status max-h-(--bits-popover-content-available-height) w-[min(18rem,calc(100vw-2rem))] gap-3 overflow-y-auto"
+      class="@container/host-status max-h-(--bits-popover-content-available-height) w-[min(20rem,calc(100vw-2rem))] gap-3 overflow-y-auto"
     >
       <HostStatusDetails
         {connection}
@@ -156,6 +161,9 @@
         measuring={hostHealth.measuring}
         p2p={p2pState}
       />
+      {#if agentQuotas}
+        <AgentQuotaDetails quotas={agentQuotas} />
+      {/if}
       {#if reconnection}
         <div class="space-y-3 border-t pt-3">
           <RelayReconnectDetails

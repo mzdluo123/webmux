@@ -834,12 +834,8 @@
   [data-slot="textarea"] {
     font-size: 1rem;
   }
-  [data-overview-status-strip] {
-    min-height: var(--control-touch-compact);
-  }
   /* Information-dense pages trade some target size for visible content. */
   .workspace-page .wm-control,
-  [data-overview-status-strip] .wm-control,
   .settings-layout .wm-control,
   .code-panel .wm-control,
   .git-workbench .wm-control {

@@ -16,7 +16,7 @@
 
 - 不改变 `session.Attention`、`status`、`unread` 语义，提供混合会话 Prompt Cache 倒计时投影与覆盖本机及远端聚合主机的持久到期前推送。
 - 以零出站、有界只读、满足持久化守卫的方式实现 `internal/agentquota`，精确解析 Codex 限额并为 Claude Code（去重）与 Antigravity（只读 SQLite + protobuf）提供 5h/7d 本地统计。
-- 抽取按当前主机作用域管理的单一 `/api/health` 轮询源，在首页各视图标题下方展示紧凑运行态状态条，保留侧边栏底部原主机弹窗。
+- 抽取按当前主机作用域管理的 `/api/health` 与按需加载的 `/api/agent-quotas`，将 Agent 配额与本地消耗统一收纳至侧栏底部 `SidebarFooter` 主机状态二级弹窗中按需查看，主界面与移动端不常驻显示配额数字。
 
 **Non-Goals:**
 
@@ -53,9 +53,9 @@
 ### 4. 前端分层、多视图覆盖与移动端约束
 
 - **契约拆分（499 行上限）**：新增 `prompt-cache-schemas.ts` 与 `agent-quota-schemas.ts`，由 `chat-schemas.ts` 与 `schemas.ts` 引用/导出。
-- **主机作用域资源**：将 `/api/health` 与 `/api/agent-quotas` 状态挂入 `AppShell`（`shell-resources.ts`），随 `{#key activeHostKey}` 重置并中止在途请求，断线或 `relayBlocked()` 时暂停；提取 `HostStatusDetails.svelte` 供 `SidebarFooter` 与总览状态条复用。
-- **核心/可选边界**：`OverviewStatusStrip.svelte` 放 `components/shared/`，按 `featureEnabled("launch")` 懒消费配额；时钟放 `hooks/sessions/prompt-cache-clock.svelte.ts`，订阅放 `domains/sessions/prompt-cache.svelte.ts`。
-- **全视图与移动适配**：状态条放页头标题下方（覆盖 `WorkspaceSessionList` 队列/分支与快速开始视图及 `SessionList`），以 `[data-overview-status-strip] .wm-control` 统一 36px 移动紧凑高度，使用唯一无障碍名称。
+- **主机作用域资源**：将 `/api/health` 与 `/api/agent-quotas` 状态挂入 `AppShell`（`shell-resources.ts`），随 `{#key activeHostKey}` 重置并中止在途请求，断线或 `relayBlocked()` 时跳过拉取；提取 `HostStatusDetails.svelte` 与 `AgentQuotaDetails.svelte` 组合在 `SidebarFooter` 主机状态二级弹窗内。
+- **核心/可选边界**：`AgentQuotaDetails.svelte` 放 `components/shared/`，按 `launch` 注入按需消费配额；时钟放 `hooks/sessions/prompt-cache-clock.svelte.ts`，订阅放 `domains/sessions/prompt-cache.svelte.ts`。
+- **全端与终端模式适配**：桌面侧栏底部、平板窄栏底部与手机抽屉侧栏底部均可点击主机状态打开二级弹窗查看配额，不占用主视口空间；`TerminalHeader` 终端/会话二级菜单同步接入 `SessionCacheAlertMenuItem`。
 - **会话与聊天交互**：`WorkbenchQueueRow` 与 `SessionRow`（含紧凑模式）展示倒计时与订阅标识，`SessionCacheAlertMenuItem.svelte` 挂入行菜单；`ChatComposer` 在 `UsageRing` 旁放单 Popover 触发器 `PromptCacheControl.svelte`（320px 安全，按需检测 `pushStatus()` 与 `/settings#push` 引导）。
 
 ## Risks / Trade-offs

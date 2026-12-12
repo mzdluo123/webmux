@@ -20,20 +20,21 @@ WebMux 已提供宿主机负载/内存观测（`internal/hoststat`）和单会�
   - **Claude Code**：离线只读扫描 `CLAUDE_CONFIG_DIR/projects` JSONL，按 `message.id`（回退 `requestRef`/`uuid`）去重多内容块重复的 `message.usage` 后聚合 5h / 7d 滚动窗口 Token 与回合/会话统计。
   - **Antigravity CLI (`agy`)**：通过 `internal/agent/agy/history` 复用只读 SQLite `open()` 与 `max(mtime(.db), mtime(.db-wal))` 新鲜度判定，解码 `steps.metadata` protobuf（`CortexStepMetadata` 时间戳与 `ModelUsageStats` Token）聚合 5h / 7d 本地消耗。
   - 新增受鉴权只读接口 `GET /api/agent-quotas`（按 `launch` 功能门控，响应自带 `id`/`title`/`icon` 保持前端 Agent 中立）。
-- **总览顶栏紧凑运行态状态条**：
-  - 抽取单一 `/api/health` 轮询源按当前主机生命周期管理（随主机切换重置、断线或 Relay 阻塞时暂停），在首页总览（工作区队列/分支视图、快速开始视图与纯会话列表页）展示紧凑运行态状态条，并排呈现宿主机资源摘要与各 Agent 配额/消耗胶囊，同时保留侧边栏底部 `SidebarFooter` 原主机状态点与弹窗。
+- **侧栏底部主机状态二级弹窗按需观测**：
+  - 将 `/api/health` 与 `/api/agent-quotas` 按当前主机生命周期挂入 `AppShell`（随主机切换重置、断线或 Relay 阻塞时跳过拉取）；
+  - 将各 Agent 配额与本地消耗收纳在 `SidebarFooter` 主机状态二级弹窗按需查看与刷新，不常驻占用主视图与移动端空间；并在 `TerminalHeader` 终端二级菜单补齐 Prompt Cache 提醒切换。
 
 ## Capabilities
 
 ### New Capabilities
 
 - `prompt-cache-alerts`: 混合会话的 Prompt Cache TTL 估算、实时倒计时投影、会话级持久提醒订阅接口与到期前预警调度。
-- `agent-quota-overview`: 离线只读 Agent 配额与滚动窗口消耗探测服务、REST 查询接口以及首页总览顶栏的宿主机与配额汇总状态条。
+- `agent-quota-overview`: 离线只读 Agent 配额与滚动窗口消耗探测服务、REST 查询接口以及侧栏底部主机状态二级弹窗内的按需配额/消耗明细。
 
 ### Modified Capabilities
 
 - `attention-push`: 扩展推送发送能力以支持本机与多主机聚合的会话级 Prompt Cache 即将过期提醒（含 `sw.js` 点击跳转所需的 `webmux` 元数据与独立 `tag`）。
-- `workspace-overview`: 在首页各视图增加紧凑运行态状态条，并在工作台队列行与混合会话卡片增加 Prompt Cache 倒计时与订阅控制。
+- `workspace-overview`: 保持首页与移动端主视图简洁，将宿主机资源与 Agent 配额收纳至侧栏底部二级弹窗按需查看，并在工作台队列行、混合会话卡片与终端二级菜单提供 Prompt Cache 倒计时与订阅控制。
 
 ## Impact
 
@@ -44,7 +45,7 @@ WebMux 已提供宿主机负载/内存观测（`internal/hoststat`）和单会�
 - **前端契约与界面**：
   - 新增 `web/src/contracts/prompt-cache-schemas.ts` 与 `web/src/contracts/agent-quota-schemas.ts`，更新 `chat-schemas.ts` 与 `schemas.ts` 汇总导出。
   - 新增 `web/src/hooks/shared/host-health.svelte.ts`、`web/src/hooks/sessions/prompt-cache-clock.svelte.ts`、`web/src/domains/sessions/prompt-cache.svelte.ts`。
-  - 新增 `HostStatusDetails.svelte`、`OverviewStatusStrip.svelte`、`SessionCacheAlertMenuItem.svelte` 与 `PromptCacheControl.svelte`。
+  - 新增 `HostStatusDetails.svelte`、`AgentQuotaDetails.svelte`、`SessionCacheAlertMenuItem.svelte` 与 `PromptCacheControl.svelte`。
   - 修改 `SidebarFooter.svelte`、`WorkspaceSessionList.svelte`、`SessionList.svelte`、`WorkbenchQueueRow.svelte`、`SessionRow.svelte`、`SidebarSessionMenu.svelte`、`ChatComposer.svelte`、`web/messages/{en,zh-CN}.json` 与 `web/src/styles.css`。
 - **安全、隐私与用户故事**：
   - 全链路严格离线只读，跳过符号链接并限制扫描规模与超时，响应不含对话内容、文件路径、凭证或终端输出。

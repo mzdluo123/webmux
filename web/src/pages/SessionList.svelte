@@ -19,7 +19,6 @@
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import SessionListEmpty from "../components/sessions/SessionListEmpty.svelte";
   import HomeUpdateNotice from "../components/shared/HomeUpdateNotice.svelte";
-  import OverviewStatusStrip from "../components/shared/OverviewStatusStrip.svelte";
   import { usePromptCacheNow } from "../hooks/sessions/prompt-cache-clock.svelte";
   import { matchesSessionQuery } from "../domains/sessions/session-location";
   import { resumesOnOpen } from "../domains/sessions/archived";
@@ -104,7 +103,6 @@
       </Button>
     </header>
     <HomeUpdateNotice update={shell.setup.value.pendingUpdate} />
-    <OverviewStatusStrip />
     <div
       class="mb-6 flex flex-wrap items-center gap-2 border-b pb-4 sm:mb-8 sm:gap-4"
     >

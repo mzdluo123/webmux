@@ -1,7 +1,4 @@
-import type {
-  AgentQuotaEntry,
-  AgentQuotaWindow,
-} from "../../contracts/schemas";
+import type { AgentQuotaWindow } from "../../contracts/schemas";
 
 /** Low remaining quota threshold (percent) that triggers warning emphasis. */
 export const LOW_QUOTA_PERCENT = 20;
@@ -65,11 +62,4 @@ export function isResetElapsed(
   if (!resetsAt) return false;
   const target = Date.parse(resetsAt);
   return Number.isFinite(target) && target <= nowMs;
-}
-
-/** Picks the primary display window for an agent quota pill. */
-export function primaryQuotaWindow(
-  entry: AgentQuotaEntry,
-): AgentQuotaWindow | undefined {
-  return entry.windows[0];
 }

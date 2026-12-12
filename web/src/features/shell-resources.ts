@@ -56,7 +56,6 @@ export function createShellSessionResources(
         if (!controller.signal.aborted) {
           void hostHealth.measure();
           if (repositories) void repositories.refresh();
-          if (agentQuotas) void agentQuotas.load(false);
         }
       });
     },

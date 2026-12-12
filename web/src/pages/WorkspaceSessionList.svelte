@@ -15,7 +15,6 @@
   import type { ArchivedSession, Worktree } from "../contracts/schemas";
   import { errorMessage } from "../platform/error";
   import HomeUpdateNotice from "../components/shared/HomeUpdateNotice.svelte";
-  import OverviewStatusStrip from "../components/shared/OverviewStatusStrip.svelte";
   import { usePromptCacheNow } from "../hooks/sessions/prompt-cache-clock.svelte";
   import { Skeleton } from "$lib/components/ui/skeleton";
   import SessionFilters from "../components/sessions/SessionFilters.svelte";
@@ -291,7 +290,6 @@
       reconnecting={shell.sessions.connection === "reconnecting"}
     />
     <HomeUpdateNotice update={setup.pendingUpdate} inset />
-    <OverviewStatusStrip inset />
     <QuickStartComposer />
   </div>
 {:else}
@@ -379,7 +377,6 @@
               {/snippet}
             </SessionFilters>
           </WorkspaceToolbar>
-          <OverviewStatusStrip />
           <SessionListNotices
             setupError={shell.setup.error}
             setupBusy={shell.setup.busy}

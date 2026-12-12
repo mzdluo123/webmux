@@ -47,7 +47,7 @@ Relay 页内配对、宿主权威流程、导航恢复与操作核对：US-A10�
 | 回合结束后审阅 Agent 报告的 Diff                                                                                                                                             | US-Q05                                                        |
 | 聊天端关注、推送、首条消息临时标题与首页混合卡片                                                                                                                             | US-Q09；US-Q02；US-C02                                        |
 | 混合会话 Prompt Cache 过期倒计时投影、会话级持久提醒订阅（`PUT /api/sessions/{id}/chat/cache-alert`）及本机/多主机解耦 Web Push 预警                                         | US-Q21；US-Q09；US-C12；US-A12                                |
-| 首页总览宿主机负载/内存摘要与离线只读 Agent 配额/本地消耗状态条（`GET /api/agent-quotas`、30s 缓存与手动刷新）                                                               | US-C21；US-C02；US-B13；US-A12                                |
+| 侧栏底部主机状态二级弹窗按需查看宿主机资源与离线只读 Agent 配额/本地消耗（`GET /api/agent-quotas`、30s 缓存与手动刷新）                                                      | US-C21；US-C02；US-B13；US-A12                                |
 | 聊天端 agent 标识：卡片与会话页头部的品牌图标和显示名                                                                                                                        | US-Q17                                                        |
 | 快速开始聊天：新建 worktree、已有工作树或直接目录、启动聊天端、预选配置、首条消息与快捷指令、窄屏空闲单行收起，幂等与失败报告                                                | US-Q18；US-J12；US-G02；US-G06                                |
 | 聊天历史：稳定排序的运行中与已归档聊天、状态、切换与按归档前模式恢复（独立于侧栏模式）                                                                                       | US-Q19；US-Q12                                                |

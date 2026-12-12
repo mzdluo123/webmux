@@ -1,12 +1,18 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, openSessionQueue, test } from "./fixtures";
+import {
+  expect,
+  openSessionQueue,
+  revealSidebar,
+  selectSessionInputSide,
+  test,
+} from "./fixtures";
 
-test("overview status strip shows host resources, offline agent quotas, and fits narrow viewports", async ({
+test("secondary host status menu shows offline agent quotas on demand with refresh and fits narrow viewports", async ({
   page,
   request,
   server,
-}) => {
+}, { project }) => {
   const home = server.env.HOME!;
   const codexDir = join(home, ".codex", "sessions", "2026", "12");
   const claudeDir = join(home, ".claude", "projects", "e2e-demo");
@@ -95,42 +101,53 @@ test("overview status strip shows host resources, offline agent quotas, and fits
     expect(claudeEntry?.windows[0]?.turns).toBe(1);
 
     await page.goto("/");
-    const strip = page.locator("[data-overview-status-strip]").first();
-    await expect(strip).toBeVisible();
-    await expect(strip.getByText(/62%/)).toBeVisible();
-    await expect(strip.getByText("5h 182k")).toBeVisible();
+    // Usage is hidden from the primary overview surface to avoid clutter.
+    await expect(page.locator("[data-agent-quota-details]")).toHaveCount(0);
 
-    // Open Codex quota popover and trigger manual refresh.
+    // Open the secondary host status popover from the sidebar footer.
+    if (project.use.isMobile) {
+      await revealSidebar(page);
+    }
+    const hostBtn = page.getByRole("button", { name: /查看主机状态/ });
+    await expect(hostBtn).toBeVisible();
+    await hostBtn.click();
+
+    const dialog = page.getByRole("dialog", { name: /主机状态详情/ });
+    await expect(dialog).toBeVisible();
+    const codexCard = dialog.locator('[data-agent-quota-card="codex"]');
+    const claudeCard = dialog.locator('[data-agent-quota-card="claudecode"]');
+    await expect(codexCard).toContainText(/Codex CLI/);
+    await expect(codexCard).toContainText(/剩余 62%/);
+    await expect(claudeCard).toContainText(/Claude Code/);
+    await expect(claudeCard).toContainText(/182k tokens/);
+
+    // Trigger manual refresh inside the secondary popover.
     const refreshPromise = page.waitForRequest(
       (req) =>
         req.method() === "GET" &&
         new URL(req.url()).pathname === "/api/agent-quotas" &&
         new URL(req.url()).searchParams.get("refresh") === "1",
     );
-    await strip.getByRole("button", { name: /Codex CLI/i }).click();
-    await expect(
-      page.getByRole("dialog", { name: /Codex CLI/i }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: /立即刷新|Refresh now/i }).click();
+    await dialog.getByRole("button", { name: /立即刷新|Refresh now/i }).click();
     await refreshPromise;
     await page.keyboard.press("Escape");
 
-    // Check queue overview and responsive viewports without horizontal overflow.
-    await openSessionQueue(page);
-    await expect(strip).toBeVisible();
-
-    for (const viewport of [
-      { width: 1280, height: 720 },
-      { width: 768, height: 1024 },
-      { width: 320, height: 568 },
-    ]) {
-      await page.setViewportSize(viewport);
-      const fits = await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      );
-      expect(fits, `overflow at ${viewport.width}x${viewport.height}`).toBe(
-        true,
-      );
+    // Check responsive viewports without horizontal overflow.
+    if (!project.use.isMobile) {
+      for (const viewport of [
+        { width: 1280, height: 900 },
+        { width: 768, height: 800 },
+        { width: 320, height: 568 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth <= window.innerWidth,
+            ),
+          )
+          .toBe(true);
+      }
     }
   } finally {
     await rm(codexFile, { force: true });
@@ -138,7 +155,7 @@ test("overview status strip shows host resources, offline agent quotas, and fits
   }
 });
 
-test("claude hybrid session shows prompt cache countdown and persists alert subscription across chat and overview", async ({
+test("claude hybrid session supports prompt cache alert toggle in chat, terminal secondary menu, and overview", async ({
   page,
   request,
   workDir,
@@ -178,7 +195,7 @@ test("claude hybrid session shows prompt cache countdown and persists alert subs
 
     // Composer displays Prompt Cache countdown and toggles subscription in popover.
     const cacheTrigger = page.getByRole("button", {
-      name: /Prompt Cache|缓存/i,
+      name: /^Prompt 缓存窗口|Prompt Cache/i,
     });
     await expect(cacheTrigger).toBeVisible();
     if (!project.use.isMobile) {
@@ -206,7 +223,16 @@ test("claude hybrid session shows prompt cache countdown and persists alert subs
     await expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
 
-    // Verify 320px phone viewport has no horizontal overflow on chat view.
+    // Switch to Terminal mode and verify Prompt Cache alert toggle is exposed in the terminal secondary menu.
+    await selectSessionInputSide(page, "terminal");
+    await expect(page.locator(".xterm")).toBeVisible();
+    await page.getByRole("button", { name: /终端菜单/ }).click();
+    await expect(
+      page.getByRole("menuitem", { name: /取消缓存过期前提醒/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Verify 320px phone viewport has no horizontal overflow.
     if (!project.use.isMobile) {
       await page.setViewportSize({ width: 320, height: 568 });
     }
@@ -224,6 +250,10 @@ test("claude hybrid session shows prompt cache countdown and persists alert subs
     }
     await page.goto("/");
     await openSessionQueue(page);
+    const idleToggle = page.getByRole("button", { name: /^空闲/ });
+    if (await idleToggle.isVisible()) {
+      await idleToggle.click();
+    }
     await expect(page.getByRole("link", { name: "Cache E2E" })).toContainText(
       /已订缓存提醒|Cache alert/i,
     );
