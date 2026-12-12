@@ -2,6 +2,7 @@ package featurewire
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -80,6 +81,7 @@ func ChatState(s hybrid.ChatState) contract.ChatState {
 		Unsupported: required(s.Unsupported), QueueLost: s.QueueLost,
 		Outdated:         each(s.Outdated, func(o hybrid.Outdated) contract.ChatOutdated { return contract.ChatOutdated(o) }),
 		ConnectorMissing: AgentConnector(s.ConnectorMissing),
+		PromptCache:      promptCache(s.PromptCache),
 	}
 	// The contract always names a mode; the zero value means auto.
 	if s.PermissionMode == hybrid.PermissionAsk {
@@ -241,6 +243,29 @@ func ChatConfigInput(configID string, r contract.ChatConfigRequest) hybrid.Confi
 
 func ChatPermissionModeInput(r contract.ChatPermissionModeRequest) hybrid.PermissionModeInput {
 	return hybrid.PermissionModeInput{ClientRequestID: r.ClientRequestID, Mode: hybrid.PermissionMode(r.Mode)}
+}
+
+func ChatCacheAlertInput(r contract.ChatCacheAlertRequest) (hybrid.CacheAlertInput, error) {
+	if r.Subscribed == nil {
+		return hybrid.CacheAlertInput{}, errors.New("subscribed 必填")
+	}
+	return hybrid.CacheAlertInput{ClientRequestID: r.ClientRequestID, Subscribed: *r.Subscribed}, nil
+}
+
+func promptCache(p *hybrid.PromptCache) *contract.PromptCache {
+	if p == nil {
+		return nil
+	}
+	out := &contract.PromptCache{
+		TTLSeconds:        p.TTLSeconds,
+		WarnBeforeSeconds: p.WarnBeforeSeconds,
+		AlertSubscribed:   p.AlertSubscribed,
+	}
+	if p.ExpiresAt != nil {
+		t := *p.ExpiresAt
+		out.ExpiresAt = &t
+	}
+	return out
 }
 
 func ViewChangeInput(r contract.ViewChangeRequest) hybrid.SwitchInput {

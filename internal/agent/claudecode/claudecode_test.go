@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rainchan/webmux/internal/agent/agenttest"
 	ap "github.com/rainchan/webmux/internal/agentprofile"
@@ -116,6 +117,14 @@ func TestSteeringUsesPromptRequired(t *testing.T) {
 	steering := Agent.(ap.Steerer)
 	if got := string(steering.SteeringMeta()); got != `{"steering":{"idleBehavior":"promptRequired"}}` {
 		t.Fatalf("steering metadata = %s", got)
+	}
+}
+
+func TestPromptCacheTTL(t *testing.T) {
+	for _, model := range []string{"", "default", "claude-sonnet-4-5", "opus"} {
+		if got := ap.PromptCacheTTL(Agent, model); got != 5*time.Minute {
+			t.Fatalf("PromptCacheTTL(%q) = %v, want 5m", model, got)
+		}
 	}
 }
 

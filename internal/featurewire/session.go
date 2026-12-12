@@ -49,7 +49,7 @@ func ProjectChat(out *contract.SessionInfo, h *hybrid.Metadata) {
 	if h.To != "" {
 		out.Transition = &contract.SessionTransition{To: View(h.To), Phase: contract.TransitionPhase(h.Phase)}
 	}
-	out.Agent = &contract.SessionAgent{Name: h.Agent, Title: h.AgentTitle, Icon: h.AgentIcon, Work: h.Work}
+	out.Agent = &contract.SessionAgent{Name: h.Agent, Title: h.AgentTitle, Icon: h.AgentIcon, Work: h.Work, PromptCache: promptCache(h.PromptCache)}
 	if h.AgentSessionID != nil {
 		id := *h.AgentSessionID
 		out.Agent.SessionID = &id

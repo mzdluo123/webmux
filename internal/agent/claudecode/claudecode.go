@@ -4,12 +4,15 @@ package claudecode
 
 import (
 	"strings"
+	"time"
 
 	ap "github.com/rainchan/webmux/internal/agentprofile"
 )
 
 // Name identifies Claude Code on the wire and in hybrid session records.
 const Name = "claudecode"
+
+const defaultPromptCacheTTL = 5 * time.Minute
 
 // Claude Code config option IDs used by claude-agent-acp.
 const (
@@ -133,6 +136,12 @@ func (adapter) ReapplyOnLoad() []string { return []string{claudeModel, claudeEff
 
 func (adapter) ForceSwitchNote() string {
 	return "cancel 只中断当前回合，后台 Bash 或子任务可能继续运行；强制切换会终止连接器并等待受管后代退出"
+}
+
+// PromptCacheTTL reports Anthropic's default 5-minute prompt cache window for
+// standard and default Claude Code models.
+func (adapter) PromptCacheTTL(string) time.Duration {
+	return defaultPromptCacheTTL
 }
 
 var permissionModes = ap.SetOf("acceptEdits", "plan", "auto", "bypassPermissions")

@@ -78,9 +78,11 @@
   const {
     sessions,
     setup,
+    hostHealth,
     archived,
     repositories,
     launchConfigs,
+    agentQuotas,
     refreshWorktrees,
   } = resources;
   const archiveSignal = createArchiveSignal();
@@ -162,7 +164,9 @@
     archived,
     archiveSignal,
     setup,
+    hostHealth,
     launchConfigs,
+    agentQuotas,
     start(entry) {
       shellUi.drawerOpen = false;
       creating = {

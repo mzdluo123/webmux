@@ -44,7 +44,7 @@ Relay 有效期上限由签发端限制、接收端仅检查绝对到期时间�
 | ---- | -------------------------------------- | ------------- |
 | A    | 连接、认证、品牌标识与访问边界         | US-A01–US-A12 |
 | B    | 创建会话与选择启动位置                 | US-B01–US-B13 |
-| C    | 会话总览、搜索与提醒                   | US-C01–US-C20 |
+| C    | 会话总览、搜索与提醒                   | US-C01–US-C21 |
 | D    | 终端操作、分屏、续接、多设备与生命周期 | US-D01–US-D15 |
 | E    | 剪贴板与文件上传                       | US-E01–US-E07 |
 | F    | 草稿编写、保存与发送确认               | US-F01–US-F09 |
@@ -58,35 +58,36 @@ Relay 有效期上限由签发端限制、接收端仅检查绝对到期时间�
 | N    | Cloudflare 公网隧道                    | US-N01–US-N08 |
 | O    | Windows/WSL 托盘管理                   | US-O01–US-O14 |
 | P    | Tailscale Serve / Funnel               | US-P01–US-P08 |
-| Q    | 混合会话、归档恢复与永久删除           | US-Q01–US-Q20 |
+| Q    | 混合会话、归档恢复与永久删除           | US-Q01–US-Q21 |
 | R    | 端口转发预览                           | US-R01–US-R04 |
 | S    | 脚本与 agent 控制                      | US-S01–US-S25 |
 
-目录共 270 条故事；A 组为 12 条，C 组为 20 条，K 组为 21 条，L 组为 16 条，S 组为 25 条。编号范围包含已保留的历史/退役条目，不表示本次重新验收全部能力。
+目录共 272 条故事；A 组为 12 条，C 组为 21 条，K 组为 21 条，L 组为 16 条，Q 组为 21 条，S 组为 25 条。编号范围包含已保留的历史/退役条目，不表示本次重新验收全部能力。
 
 ## 分组文档
 
 各分组的完整故事、验收要点与依据位于以下文件；故事编号与上方索引保持一致。
 
-| 文件                                                                              | 分组               |
-| --------------------------------------------------------------------------------- | ------------------ |
-| [连接、认证与访问边界](user-stories/access-and-sessions/connection-and-launch.md) | A                  |
-| [创建会话与选择启动位置](user-stories/access-and-sessions/launch.md)              | B                  |
-| [会话总览、搜索与提醒](user-stories/access-and-sessions/workspace.md)             | C                  |
-| [终端、输入与移动端](user-stories/terminal.md)                                    | D–E、G–H           |
-| [草稿编写、保存与发送确认](user-stories/terminal/drafts.md)                       | F                  |
-| [代码工作区与工作树](user-stories/code-and-worktrees.md)                          | I                  |
-| [仓库登记与 worktree 管理](user-stories/code-and-worktrees/worktrees.md)          | J                  |
-| [配置、运行与贡献者工具](user-stories/operations-and-tooling.md)                  | K–L                |
-| [原生客户端、隧道与托盘](user-stories/clients-network-tray.md)                    | M–P                |
-| [终端分屏用户故事](user-stories/terminal-splits.md)                               | D13–D14            |
-| [网络压缩与 P2P 直连用户故事](user-stories/terminal-network.md)                   | H10–H12            |
-| [头显与 TV 工作区（已退役）](user-stories/terminal-headset-tv.md)                 | H13–H15            |
-| [语音输入用户故事](user-stories/terminal-voice.md)                                | G07                |
-| [混合会话](user-stories/hybrid-sessions.md)                                       | Q                  |
-| [端口转发预览](user-stories/port-forwarding.md)                                   | R                  |
-| [脚本与 agent 控制](user-stories/shell-control.md)                                | S                  |
-| [功能覆盖核对与后续维护](user-stories/coverage.md)                                | 覆盖索引与维护约定 |
+| 文件                                                                                      | 分组               |
+| ----------------------------------------------------------------------------------------- | ------------------ |
+| [连接、认证与访问边界](user-stories/access-and-sessions/connection-and-launch.md)         | A                  |
+| [创建会话与选择启动位置](user-stories/access-and-sessions/launch.md)                      | B                  |
+| [会话总览、搜索与提醒](user-stories/access-and-sessions/workspace.md)                     | C                  |
+| [总览宿主机资源与 Agent 配额](user-stories/access-and-sessions/overview-observability.md) | C21                |
+| [终端、输入与移动端](user-stories/terminal.md)                                            | D–E、G–H           |
+| [草稿编写、保存与发送确认](user-stories/terminal/drafts.md)                               | F                  |
+| [代码工作区与工作树](user-stories/code-and-worktrees.md)                                  | I                  |
+| [仓库登记与 worktree 管理](user-stories/code-and-worktrees/worktrees.md)                  | J                  |
+| [配置、运行与贡献者工具](user-stories/operations-and-tooling.md)                          | K–L                |
+| [原生客户端、隧道与托盘](user-stories/clients-network-tray.md)                            | M–P                |
+| [终端分屏用户故事](user-stories/terminal-splits.md)                                       | D13–D14            |
+| [网络压缩与 P2P 直连用户故事](user-stories/terminal-network.md)                           | H10–H12            |
+| [头显与 TV 工作区（已退役）](user-stories/terminal-headset-tv.md)                         | H13–H15            |
+| [语音输入用户故事](user-stories/terminal-voice.md)                                        | G07                |
+| [混合会话](user-stories/hybrid-sessions.md)                                               | Q                  |
+| [端口转发预览](user-stories/port-forwarding.md)                                           | R                  |
+| [脚本与 agent 控制](user-stories/shell-control.md)                                        | S                  |
+| [功能覆盖核对与后续维护](user-stories/coverage.md)                                        | 覆盖索引与维护约定 |
 
 ## 核对记录
 

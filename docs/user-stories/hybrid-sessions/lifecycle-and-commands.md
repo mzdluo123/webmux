@@ -22,7 +22,7 @@
   - 遵循启动配置的提醒策略（US-B08）：`urgent` 模式抑制 `done` 但保留权限、提问与错误提醒，`off` 模式关闭聊天端自动提醒（保留 `webmux notify`），`done` 提醒同样遵守最短回合耗时与完成确认延迟，新回合、新请求、切换终端或关闭会话时取消挂起的延迟完成定时器；
   - 发送或答复后清除；
   - 状态取 running/waiting/idle；
-  - 现有 Web Push 照常推送，不新增通道；
+  - 现有 Web Push 照常推送；会话级 Prompt Cache 过期前提醒走独立解耦通道，不改动既有 `attention`、`status` 与未读状态（US-Q21）；
   - 首页卡片标出所在端（终端、聊天、切换中），聊天端以最新 agent 消息（最多三行）代替终端预览，回合进行中另起一行显示当前工作（本轮当前或最近完成的工具调用标题，或无标题时按种类与首个位置，或进行中的计划步骤；回合结束即消失），分组与排序不变。
 - **US-Q10 异常与登录**：作为使用者，我希望 agent 进程意外退出或需要登录时得到确定的结果，以便知道下一步怎么做。
   验收要点：
@@ -98,3 +98,13 @@
   - 单条超过 8 个、单文件超过 10 MiB 或合计超过 20 MiB 时上传前拒绝；
   - 上传属于会话页，已完成的待发送附件随会话草稿保存在本设备：Claude 与其他 agent 共用该状态，切换两端、切换页面与自动重连不丢失草稿文字与待发送 chip，离开会话页仅中止进行中的上传；
   - 会话不存在或已退出时拒绝上传，取消或失败不产生伪造附件；发送成功后立即释放待发送图片的 Object URL，失败恢复与手动移除分别保留或释放对应预览。
+- **US-Q21 混合会话 Prompt Cache 倒计时与到期前推送提醒**：作为间歇与多台 Claude 等 Agent 对话的使用者，我希望在 Prompt Cache 即将过期前看到倒计时并按会话订阅推送提醒，以便及时续发消息避免高额缓存重建成本。
+  验收要点：
+  - 混合 Agent 适配器可按模型声明默认 Prompt Cache TTL（Claude Code 默认 300 秒）；未声明的 Agent 不投影缓存状态，界面不展示倒计时或订阅控件；
+  - 聊天端每次正常回合结束后基于 `endedAt + ttl` 估算 `expiresAt`（含后台子进程未结束场景），并在发起新回合、切换模型、断线重连、切至终端端、中断或关闭时立即清除；
+  - `promptCache` 实时投影至 `/ws/sessions`（`SessionInfo.agent.promptCache`）与 `/ws/s/{id}/chat`（`ChatState.promptCache`）；
+  - `PUT /api/sessions/{id}/chat/cache-alert` 接受严格 JSON `{clientRequestId, subscribed}` 并返回 204（缺失字段 400、不支持返回 409 `prompt_cache_unsupported`），在活跃聊天端与终端端均允许切换，跨回合与切端持久保留直至取消或会话结束；
+  - 订阅开启且距 `expiresAt` 剩余大于 60 秒时安排单次服务端计时器，在到期前 60 秒经解耦推送入口发送 `Urgency: normal`、独立 `tag: webmux-cache-*` 且含 `webmux.sessionId`/`hostId` 的通知（已处于最后 60 秒时跳过本轮），保留原 `done`/`question` 状态；
+  - 聚合远端主机的缓存预警由主实例 `hostproxy` 监听远端 `agent.promptCache` 并调度推送；
+  - 默认队列行（`WorkbenchQueueRow`）与分支卡片（`SessionRow`）在最后 60 秒展示按需秒级倒计时徽标，行菜单支持一键订阅或取消；
+  - 聊天输入区 `UsageRing` 旁以单个紧凑 Popover 触发器展示倒计时、估算说明与固定变体 `aria-pressed` 开关，并在启用 `notifications` 且无已登记推送设备时提供应用内 `/settings#push` 引导。

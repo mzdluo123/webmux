@@ -166,6 +166,8 @@ func (a *Aggregator) streamRemoteOnce(rh *remoteHost, tracker *remoteAlertTracke
 	}()
 
 	sessions := make(map[string]contract.SessionInfo)
+	cacheScheduler := newRemoteCacheAlertScheduler(rh.cfg.ID, rh.cfg.Name, a.onCacheExpiring)
+	defer cacheScheduler.stopAll()
 	publish := func() {
 		total, attention := countRemoteSessions(sessions)
 		a.updateSummary(rh.cfg.ID, func(s *contract.HostSummary) {
@@ -217,6 +219,7 @@ func (a *Aggregator) streamRemoteOnce(rh *remoteHost, tracker *remoteAlertTracke
 				a.onAlert(remoteAttentionAlert(rh.cfg.ID, rh.cfg.Name, alerted))
 			}
 		}
+		cacheScheduler.observe(ev)
 	}
 }
 

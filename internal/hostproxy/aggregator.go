@@ -32,17 +32,18 @@ const subscriberQueueCapacity = 64
 
 // Options configures an Aggregator instance constructed by cmd/webmux.
 type Options struct {
-	LocalID       string
-	LocalName     string
-	LocalPlatform string
-	Config        config.Config
-	Manager       *session.Manager
-	Public        *transport.PublicOrigins
-	Forward       *forward.Service
-	Capabilities  func() contract.Capabilities
-	AuthRequired  func() bool
-	OnAlert       func(push.Alert)
-	Log           *slog.Logger
+	LocalID         string
+	LocalName       string
+	LocalPlatform   string
+	Config          config.Config
+	Manager         *session.Manager
+	Public          *transport.PublicOrigins
+	Forward         *forward.Service
+	Capabilities    func() contract.Capabilities
+	AuthRequired    func() bool
+	OnAlert         func(push.Alert)
+	OnCacheExpiring func(push.CacheExpiryAlert)
+	Log             *slog.Logger
 }
 
 type remoteHost struct {
@@ -66,15 +67,16 @@ type hostSubscriber struct {
 // Aggregator owns host catalog state, background remote watchers, and the
 // same-origin reverse proxies mounted under /hosts/{hostId}/*.
 type Aggregator struct {
-	localID        string
-	cfg            config.Config
-	manager        *session.Manager
-	public         *transport.PublicOrigins
-	forward        *forward.Service
-	capabilitiesFn func() contract.Capabilities
-	authRequiredFn func() bool
-	onAlert        func(push.Alert)
-	log            *slog.Logger
+	localID         string
+	cfg             config.Config
+	manager         *session.Manager
+	public          *transport.PublicOrigins
+	forward         *forward.Service
+	capabilitiesFn  func() contract.Capabilities
+	authRequiredFn  func() bool
+	onAlert         func(push.Alert)
+	onCacheExpiring func(push.CacheExpiryAlert)
+	log             *slog.Logger
 
 	order   []string
 	remotes map[string]*remoteHost
@@ -112,19 +114,20 @@ func New(opts Options) *Aggregator {
 	}
 
 	a := &Aggregator{
-		localID:        localID,
-		cfg:            opts.Config,
-		manager:        opts.Manager,
-		public:         opts.Public,
-		forward:        opts.Forward,
-		capabilitiesFn: opts.Capabilities,
-		authRequiredFn: opts.AuthRequired,
-		onAlert:        opts.OnAlert,
-		log:            logger,
-		order:          []string{localID},
-		remotes:        make(map[string]*remoteHost, len(opts.Config.Hosts)),
-		summaries:      make(map[string]contract.HostSummary, len(opts.Config.Hosts)+1),
-		subscribers:    make(map[*hostSubscriber]struct{}),
+		localID:         localID,
+		cfg:             opts.Config,
+		manager:         opts.Manager,
+		public:          opts.Public,
+		forward:         opts.Forward,
+		capabilitiesFn:  opts.Capabilities,
+		authRequiredFn:  opts.AuthRequired,
+		onAlert:         opts.OnAlert,
+		onCacheExpiring: opts.OnCacheExpiring,
+		log:             logger,
+		order:           []string{localID},
+		remotes:         make(map[string]*remoteHost, len(opts.Config.Hosts)),
+		summaries:       make(map[string]contract.HostSummary, len(opts.Config.Hosts)+1),
+		subscribers:     make(map[*hostSubscriber]struct{}),
 	}
 
 	localSessions, localAttention := localCounts(opts.Manager)

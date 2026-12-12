@@ -15,6 +15,8 @@
   import type { ArchivedSession, Worktree } from "../contracts/schemas";
   import { errorMessage } from "../platform/error";
   import HomeUpdateNotice from "../components/shared/HomeUpdateNotice.svelte";
+  import OverviewStatusStrip from "../components/shared/OverviewStatusStrip.svelte";
+  import { usePromptCacheNow } from "../hooks/sessions/prompt-cache-clock.svelte";
   import { Skeleton } from "$lib/components/ui/skeleton";
   import SessionFilters from "../components/sessions/SessionFilters.svelte";
   import SessionListNotices from "../components/sessions/SessionListNotices.svelte";
@@ -79,6 +81,16 @@
   let removingRecord = $state<ArchivedSession | null>(null);
   let recordError = $state("");
   let now = $state(Date.now());
+  const cacheClock = usePromptCacheNow(() =>
+    sessions.map((session) =>
+      session.state === "active" &&
+      session.view === "chat" &&
+      !session.transition
+        ? session.agent?.promptCache
+        : undefined,
+    ),
+  );
+  const effectiveNow = $derived(Math.max(now, cacheClock.now));
   let query = $state("");
   let statusFilter = $state<StatusFilter>("all");
   const repositoryChoice = $derived(shell.repositories?.choice ?? null);
@@ -279,6 +291,7 @@
       reconnecting={shell.sessions.connection === "reconnecting"}
     />
     <HomeUpdateNotice update={setup.pendingUpdate} inset />
+    <OverviewStatusStrip inset />
     <QuickStartComposer />
   </div>
 {:else}
@@ -366,6 +379,7 @@
               {/snippet}
             </SessionFilters>
           </WorkspaceToolbar>
+          <OverviewStatusStrip />
           <SessionListNotices
             setupError={shell.setup.error}
             setupBusy={shell.setup.busy}
@@ -400,7 +414,7 @@
                 {attentionOnly}
                 {unreadOnly}
                 {filtering}
-                {now}
+                now={effectiveNow}
                 onclear={clearFilters}
                 onrename={shell.rename}
                 onclose={shell.close}
@@ -419,7 +433,7 @@
                 {selectedWorktree}
                 {filtering}
                 {compact}
-                {now}
+                now={effectiveNow}
                 {archive}
                 bind:worktreeDetailsOpen
                 onstart={shell.start}

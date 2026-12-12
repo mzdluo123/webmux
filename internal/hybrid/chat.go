@@ -334,6 +334,31 @@ type ChatState struct {
 	// ConnectorMissing is set while the chat side cannot start because
 	// the profile's connector is not installed.
 	ConnectorMissing *agentprofile.Connector
+	// PromptCache reports the active session's estimated prompt cache window
+	// and expiry alert subscription, or nil when unsupported.
+	PromptCache *PromptCache
+}
+
+// PromptCache is the estimated prompt cache window for an active hybrid
+// session. ExpiresAt is omitted before the first completed chat turn or while
+// a turn, switch, or reconnect is in progress.
+type PromptCache struct {
+	TTLSeconds        int
+	ExpiresAt         *time.Time
+	WarnBeforeSeconds int
+	AlertSubscribed   bool
+}
+
+func (p *PromptCache) clone() *PromptCache {
+	if p == nil {
+		return nil
+	}
+	out := *p
+	if p.ExpiresAt != nil {
+		t := *p.ExpiresAt
+		out.ExpiresAt = &t
+	}
+	return &out
 }
 
 // Outdated is a program below the version its profile was verified with.

@@ -2,6 +2,7 @@ package push
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -9,6 +10,12 @@ import (
 	"github.com/rainchan/webmux/internal/attentionkind"
 	"github.com/rainchan/webmux/internal/session"
 )
+
+// CacheExpiringKind is the decoupled push kind for per-session prompt cache
+// expiry alerts. It is not a session.Attention kind or a [push].kinds entry.
+const CacheExpiringKind attentionkind.Kind = "cache_expiring"
+
+const defaultCacheWarnSeconds = 60
 
 // Alert is one attention signal worth a notification. It carries no cwd,
 // command, preview or terminal text.
@@ -22,6 +29,20 @@ type Alert struct {
 	Title     string
 	// Message is the text a script attached through webmux notify.
 	Message string
+	// WarnBeforeSeconds is the remaining-seconds label used by
+	// CacheExpiringKind notifications.
+	WarnBeforeSeconds int
+}
+
+// CacheExpiryAlert describes a per-session prompt cache expiry warning
+// dispatched independently of session.Attention.
+type CacheExpiryAlert struct {
+	HostID            string
+	HostName          string
+	SessionID         string
+	Title             string
+	ExpiresAt         time.Time
+	WarnBeforeSeconds int
 }
 
 // Notification text shared with the service worker fallback in
@@ -122,19 +143,32 @@ func payload(a Alert, origin string, includeTitle bool) ([]byte, error) {
 		title = fallbackTitle
 	}
 	body, ok := kindBodies[a.Kind]
-	if !ok {
+	if a.Kind == CacheExpiringKind {
+		secs := a.WarnBeforeSeconds
+		if secs <= 0 {
+			secs = defaultCacheWarnSeconds
+		}
+		body = fmt.Sprintf("缓存即将过期 · 约 %d 秒后失效，发送消息可续期", secs)
+	} else if !ok {
 		body = fallbackBody
 	}
 	// A script's message is session content like the title, so the same
-	// setting decides whether it leaves the server.
-	if message := cleanMessage(a.Message); includeTitle && message != "" {
-		body = message
+	// setting decides whether it leaves the server. Cache alerts never accept
+	// arbitrary message text.
+	if a.Kind != CacheExpiringKind {
+		if message := cleanMessage(a.Message); includeTitle && message != "" {
+			body = message
+		}
 	}
 	navigate := origin + "/s/" + a.SessionID
-	tag := "webmux-" + a.SessionID
+	tagPrefix := "webmux-"
+	if a.Kind == CacheExpiringKind {
+		tagPrefix = "webmux-cache-"
+	}
+	tag := tagPrefix + a.SessionID
 	if a.HostID != "" {
 		navigate = origin + "/h/" + a.HostID + "/s/" + a.SessionID
-		tag = "webmux-" + a.HostID + "-" + a.SessionID
+		tag = tagPrefix + a.HostID + "-" + a.SessionID
 	}
 	return json.Marshal(notificationPayload{
 		WebPush: 8030,

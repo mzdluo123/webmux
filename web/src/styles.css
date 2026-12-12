@@ -836,6 +836,7 @@
   }
   /* Information-dense pages trade some target size for visible content. */
   .workspace-page .wm-control,
+  [data-overview-status-strip] .wm-control,
   .settings-layout .wm-control,
   .code-panel .wm-control,
   .git-workbench .wm-control {

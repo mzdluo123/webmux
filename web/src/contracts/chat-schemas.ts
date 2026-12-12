@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PromptCacheSchema } from "./prompt-cache-schemas";
 
 // Session views, archives and the chat view's channel
 // (internal/contract/views.go and chat.go). Re-exported from schemas.ts, the
@@ -50,6 +51,7 @@ export const SessionAgentSchema = z.object({
   // Present only while the agent is working (a running turn): the
   // tool call or plan step it is on, one line. Omitted otherwise.
   work: z.string().optional(),
+  promptCache: PromptCacheSchema.optional(),
 });
 
 // What a closed or interrupted session's archive record adds.
@@ -421,6 +423,7 @@ const ChatStateSchema = z.object({
   idChange: z.object({ from: z.string(), to: z.string() }).nullable(),
   queueLost: z.number().int().nonnegative().optional(),
   recovery: z.object({ state: SessionStateSchema }).nullable(),
+  promptCache: PromptCacheSchema.optional(),
 });
 export type ChatState = z.infer<typeof ChatStateSchema>;
 

@@ -37,6 +37,7 @@ func (a *actor) sendBlocks(text string, attachments []Attachment, queueItem, tit
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &turn{acknowledgement: &promptAcknowledgement{done: make(chan struct{})}, id: result.TurnID, cancel: cancel, done: make(chan struct{}), backgroundRefresh: backgroundRefresh}
 	a.turn = t
+	a.clearPromptCacheAnchor()
 	a.snapshotProcesses()
 	a.work.endTurn()
 	startedAt := time.Now().UTC()

@@ -1,0 +1,109 @@
+# Spec Delta
+
+## Purpose
+
+定义 WebMux 离线只读采集各家 Agent 账号配额、重置倒计时或本地滚动时间窗消耗的探测服务、受鉴权只读 API，以及首页总览顶栏并排呈现宿主机资源与 Agent 配额摘要的交互行为。
+
+## ADDED Requirements
+
+### Requirement: Agent 配额探测功能门控
+
+系统 SHALL 按 `launch` 内置功能控制 Agent 配额探测服务的装配与暴露：
+
+- 启用 `launch` 时，系统 SHALL 提供离线只读探测服务与 `GET /api/agent-quotas` 接口；
+- 禁用 `launch` 时，系统 SHALL NOT 构造该服务或挂载路由，受鉴权请求访问 `GET /api/agent-quotas` SHALL 返回 404，前端总览页 SHALL NOT 加载配额逻辑或请求该接口。
+
+#### Scenario: 禁用 launch 时接口返回 404
+
+- **WHEN** 服务以 `features.enabled = []` 启动且已鉴权客户端请求 `GET /api/agent-quotas`
+- **THEN** 服务端返回 404，且不访问任何本地 Agent 数据目录
+
+### Requirement: 离线只读与安全有界扫描边界
+
+Agent 配额探测服务 MUST 严格保持离线只读与故障隔离：
+
+- MUST NOT 发起任何出站网络请求，且 SHALL NOT 列入架构守卫出站白名单；
+- MUST NOT 读取、解密或外传账号密钥、OAuth Token、Cookie 或凭据；
+- 读取本地文件时 MUST 跳过符号链接（普通文件防 FIFO 阻塞并做句柄校验，SQLite 数据库采用 `query_only` 只读），并限制文件数、字节数与单探针耗时；
+- 单个 Agent 探针失败或目录缺失 SHALL NOT 影响其余 Agent 结果。
+
+#### Scenario: 单探针目录缺失隔离
+
+- **WHEN** 宿主机存在 Codex 数据目录但不存在 Claude Code 数据目录
+- **THEN** `GET /api/agent-quotas` 返回 200，Codex 条目给出有效配额数据，Claude Code 条目报告 `status: "unavailable"` 而不中断响应
+
+### Requirement: Codex CLI 本地精确配额解析
+
+对于 Codex CLI，系统 SHALL 扫描 `CODEX_HOME`（回退 `~/.codex`）下的 `sessions` 与 `archived_sessions`，倒序查找最新含非空 `rate_limits` 的 `token_count` 事件：
+
+- `used_percent` 按浮点解析并钳位至 `[0, 100]`，计算 `remainingPercent`；Unix 浮点秒 `resets_at` 转为 UTC RFC3339；
+- 按有序窗口列表输出全部有效窗口（兼容可变 `window_minutes` 与可空 `secondary`），标注 `mode: "exact_quota"` 与 `sampledAt`；
+- 尾部有界读取时 SHALL 丢弃首段残缺行并跳过符号链接；`resetsAt` 早于当前时间时前端提示待新会话刷新，SHALL NOT 伪报满额。
+
+#### Scenario: 解析 Codex 可变窗口与可空次窗口配额
+
+- **WHEN** Codex 最新 rollout 文件中 `token_count` 的 `rate_limits.primary` 为 `used_percent: 48.0`、`window_minutes: 10080`、`resets_at` 为未来 Unix 时间戳，且 `secondary` 为 `null`
+- **THEN** `codex` 条目的 `mode` 为 `exact_quota`、`status` 为 `available`，输出包含该窗口剩余 `52%` 与对应 RFC3339 `resetsAt` 的有序列表
+
+#### Scenario: 跳过空 rate_limits 事件与符号链接
+
+- **WHEN** 最新 rollout 末尾的 `token_count` 的 `rate_limits` 为 `null`，而前一条或前一文件包含有效 `rate_limits`，且目录下混入符号链接
+- **THEN** 探针跳过符号链接与空 `rate_limits` 事件，准确返回最近一条有效配额快照
+
+### Requirement: Claude Code 与 Antigravity 本地滚动窗口消耗聚合
+
+对于本地记录不含官方剩余百分比的 Agent，系统 SHALL 执行离线只读统计并标注 `mode: "local_usage"`（SHALL NOT 伪装为官方配额百分比，响应 MUST NOT 含对话正文、路径或凭据）：
+
+- **Claude Code**：扫描 `CLAUDE_CONFIG_DIR`（回退 `~/.claude`）下的 `projects` JSONL，按 `message.id`（回退 `requestRef`/`uuid`）去重多块重复 `message.usage` 后，聚合近 5h/7d Token 与回合/会话数（含 `isSidechain`）。
+- **Antigravity CLI (`agy`)**：复用 `agy` 只读 SQLite 打开路径扫描 `~/.gemini/antigravity-cli/conversations` 下 `.db` 库，以 `max(mtime(.db), mtime(.db-wal))` 判活跃，解码 `steps.metadata` protobuf 聚合近 5h/7d Token 与回合/会话数。
+
+#### Scenario: Claude Code 对多块重复 usage 去重聚合
+
+- **WHEN** `~/.claude/projects` 中同一次 API 响应拆成 thinking 与 tool_use 两行 JSONL 并重复写入相同 `message.id` 与 `message.usage`
+- **THEN** `claudecode` 条目的 `mode` 为 `local_usage`，该次响应只计入一次 Token 与回合，不发生重复累加
+
+#### Scenario: Antigravity 在 WAL 模式下按 WAL 修改时间识别活跃会话
+
+- **WHEN** `~/.gemini/antigravity-cli/conversations` 下某 `.db` 主文件修改时间超过 7 天，但配套 `.db-wal` 刚写入带 `model_usage` 的步骤
+- **THEN** 探针以主文件与 WAL 的最大修改时间纳入扫描，正确统计近 5 小时与 7 天窗口的 Token 与回合数
+
+### Requirement: 配额接口契约、内存缓存与手动刷新
+
+`GET /api/agent-quotas` SHALL 返回 `Cache-Control: no-store` 的 JSON 快照，含 `checkedAt` 与固定顺序的 `agents` 列表；每项含 `id`、`title`、`icon`、`mode`、`status`、可选 `sampledAt`/`truncated` 及有序 `windows`。
+
+- 服务端 SHALL 提供 30 秒内存缓存（不落盘）与不受单调用取消中断的 singleflight 合并；
+- 复用既有 `refresh` 参数校验（接受 `1`/`true`/`0`/`false`，其余或未知参数返回 400），传 `1`/`true` 时绕过缓存重扫。
+
+#### Scenario: 并发请求合并且单调用取消不影响同行
+
+- **WHEN** 缓存失效瞬间有多个并发请求访问 `GET /api/agent-quotas`，其中一个调用方中途取消
+- **THEN** 服务端仅执行一次本地扫描，其余未取消请求正常收到完整快照
+
+#### Scenario: 非法查询参数返回 400
+
+- **WHEN** 客户端请求 `GET /api/agent-quotas?refresh=yes` 或附带未知查询参数
+- **THEN** 服务端返回 400，不触发本地目录扫描
+
+### Requirement: 总览顶栏并排展示宿主机摘要与 Agent 配额胶囊
+
+首页总览 SHALL 在标题栏下方提供紧凑运行态状态条（覆盖工作区队列/分支视图、快速开始视图与纯会话列表页）：
+
+- 宿主机摘要触发器复用单一共享 `/api/health` 轮询展示 CPU 负载与可用内存，点击展开详情；保留 `SidebarFooter` 原主机弹窗，两者使用互不冲突的唯一可访问名称；
+- `launch` 启用时展示 Agent 配额触发器：`exact_quota` 显示品牌图标、主窗口剩余百分比与重置倒计时，`local_usage` 显示品牌图标与 5h 本地消耗并标注“本地统计”；点击展开各窗口明细、采样时间与「立即刷新」。
+
+#### Scenario: 桌面与手机总览并排展示资源与配额
+
+- **WHEN** 用户在桌面或手机打开首页总览且 `/api/health` 与 `/api/agent-quotas` 均有数据
+- **THEN** 状态条并排展示当前主机的 CPU/内存摘要与各 Agent 配额/本地统计胶囊，点击任一胶囊可展开明细与刷新按钮
+
+### Requirement: 总览状态条多主机生命周期、响应式与降级隔离
+
+总览状态条在桌面、平板与 320px 手机下 SHALL 自然折行并采用紧凑触控高度，不造成横向溢出；全部响应经 Zod 校验。
+
+- 共享健康态与配额状态随活动主机切换立即清空并中止在途请求，断线或 Relay 阻塞期间暂停轮询；
+- `/api/agent-quotas` 超时、失败或禁用 `launch` 时，会话列表、工作树与宿主机摘要 SHALL 正常展示。
+
+#### Scenario: 切换主机清空旧状态且接口失败时降级
+
+- **WHEN** 用户从主机 A 切换至主机 B，且主机 B 的 `/api/agent-quotas` 暂时超时
+- **THEN** 状态条立即清除主机 A 的配额数据，正常展示主机 B 的会话列表与宿主机摘要，仅配额区显示轻量降级提示

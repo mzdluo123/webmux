@@ -1,6 +1,7 @@
 import { api } from "./api";
 import { newRequestId } from "./ids";
 import {
+  ChatCacheAlertRequestSchema,
   ChatPermissionModeRequestSchema,
   NoContentSchema,
   SessionInputResultSchema,
@@ -41,6 +42,7 @@ export interface ChatActions {
   answer(requestId: string, answer: RequestAnswer): Promise<unknown>;
   setConfig(configId: string, value: ConfigValue): Promise<unknown>;
   setPermissionMode(mode: ChatPermissionMode): Promise<unknown>;
+  setCacheAlert(subscribed: boolean): Promise<unknown>;
 }
 
 /** The chat commands of session `id`. */
@@ -89,7 +91,20 @@ export function chatActions(id: string): ChatActions {
         undefined,
         ChatPermissionModeRequestSchema,
       ),
+    setCacheAlert: (subscribed) => setSessionCacheAlert(id, subscribed),
   };
+}
+
+/** Updates an active hybrid session's prompt cache expiry alert subscription. */
+export function setSessionCacheAlert(id: string, subscribed: boolean) {
+  return api(
+    `/sessions/${encodeURIComponent(id)}/chat/cache-alert`,
+    NoContentSchema,
+    "PUT",
+    { clientRequestId: newRequestId(), subscribed },
+    undefined,
+    ChatCacheAlertRequestSchema,
+  );
 }
 
 /**

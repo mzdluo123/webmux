@@ -19,6 +19,8 @@
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import SessionListEmpty from "../components/sessions/SessionListEmpty.svelte";
   import HomeUpdateNotice from "../components/shared/HomeUpdateNotice.svelte";
+  import OverviewStatusStrip from "../components/shared/OverviewStatusStrip.svelte";
+  import { usePromptCacheNow } from "../hooks/sessions/prompt-cache-clock.svelte";
   import { matchesSessionQuery } from "../domains/sessions/session-location";
   import { resumesOnOpen } from "../domains/sessions/archived";
   import { archiveRecord } from "../features/history";
@@ -42,6 +44,14 @@
   const sessions = $derived(
     shell.sessions.sessions.filter((session) => session.state === "active"),
   );
+  const cacheClock = usePromptCacheNow(() =>
+    sessions.map((session) =>
+      session.view === "chat" && !session.transition
+        ? session.agent?.promptCache
+        : undefined,
+    ),
+  );
+  const effectiveNow = $derived(Math.max(now, cacheClock.now));
   const unreadCount = $derived(
     sessions.filter((session) => sessionUnread.isVisuallyUnread(session))
       .length,
@@ -94,6 +104,7 @@
       </Button>
     </header>
     <HomeUpdateNotice update={shell.setup.value.pendingUpdate} />
+    <OverviewStatusStrip />
     <div
       class="mb-6 flex flex-wrap items-center gap-2 border-b pb-4 sm:mb-8 sm:gap-4"
     >
@@ -141,7 +152,12 @@
         class={compact ? undefined : "grid session-preview-columns gap-3"}
       >
         {#each visible as session (session.id)}
-          <SessionRow {session} {now} {compact} onclose={shell.close} />
+          <SessionRow
+            {session}
+            now={effectiveNow}
+            {compact}
+            onclose={shell.close}
+          />
         {/each}
       </Item.Group>
     {/if}

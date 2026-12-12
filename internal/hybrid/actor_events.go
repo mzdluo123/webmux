@@ -15,7 +15,11 @@ func (a *actor) emit(events ...Event) {
 		case EventCommands:
 			a.chat.Commands = e.Commands
 		case EventConfig:
+			oldModel := a.currentModel()
 			a.chat.Config = e.Config
+			if a.currentModel() != oldModel {
+				a.clearPromptCacheAnchor()
+			}
 			values := configValues(e.Config)
 			a.record(false, func(r *Record) { r.Config = values })
 			a.svc.options.remember(a.configID, e.Config, time.Now())

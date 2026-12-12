@@ -73,6 +73,9 @@ type ChatState struct {
 	// ConnectorMissing is set while the chat side cannot start because the
 	// profile's connector is not installed (reconnect, rollback).
 	ConnectorMissing *AgentConnector `json:"connectorMissing,omitempty"`
+	// PromptCache reports the active session's estimated prompt cache window
+	// and alert subscription; omitted when unsupported or archived.
+	PromptCache *PromptCache `json:"promptCache,omitempty"`
 }
 
 // ChatOutdated is one program below its verified version; the chat view
@@ -420,6 +423,12 @@ const (
 type ChatPermissionModeRequest struct {
 	ClientRequestID string             `json:"clientRequestId"`
 	Mode            ChatPermissionMode `json:"mode"`
+}
+
+// ChatCacheAlertRequest is the body of PUT /api/sessions/{id}/chat/cache-alert.
+type ChatCacheAlertRequest struct {
+	ClientRequestID string `json:"clientRequestId"`
+	Subscribed      *bool  `json:"subscribed"`
 }
 
 // ChatMessageMatch is a bounded excerpt of a cached chat message.

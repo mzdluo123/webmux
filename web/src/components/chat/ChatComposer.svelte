@@ -26,6 +26,7 @@
   import ChatSessionOptions from "./ChatSessionOptions.svelte";
   import ChatUploadButton from "./ChatUploadButton.svelte";
   import ComposerCard from "./ComposerCard.svelte";
+  import PromptCacheControl from "./PromptCacheControl.svelte";
   import UsageRing from "./UsageRing.svelte";
 
   import { editDraftKey } from "../../domains/terminal/draft-key";
@@ -379,6 +380,10 @@
     </span>
   {/snippet}
   {#snippet status()}
+    {#if chat.promptCache}<PromptCacheControl
+        cache={chat.promptCache}
+        ontoggle={(subscribed) => actions.setCacheAlert(subscribed)}
+      />{/if}
     {#if chat.usage}<UsageRing usage={chat.usage} />{/if}
   {/snippet}
   {#snippet accessories({ size, variant })}

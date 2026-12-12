@@ -33,6 +33,7 @@ func hybridStatus(err error) (status int, ok bool) {
 		errors.Is(err, hybrid.ErrConnectorMissing), errors.Is(err, hybrid.ErrSessionAmbiguous),
 		errors.Is(err, hybrid.ErrExternalWriter), errors.Is(err, hybrid.ErrNoChatView),
 		errors.Is(err, hybrid.ErrNotActive), errors.Is(err, hybrid.ErrNotArchived),
+		errors.Is(err, hybrid.ErrPromptCacheUnsupported),
 		errors.Is(err, session.ErrInputFailed), errors.Is(err, session.ErrWrongInputDestination):
 		return http.StatusConflict, true
 	case errors.Is(err, hybrid.ErrAgent), errors.Is(err, hybrid.ErrAgentCall):
@@ -83,6 +84,8 @@ func hybridReason(err error) string {
 		return "session_ambiguous"
 	case errors.Is(err, hybrid.ErrExternalWriter):
 		return "occupied_external"
+	case errors.Is(err, hybrid.ErrPromptCacheUnsupported):
+		return "prompt_cache_unsupported"
 	}
 	return ""
 }

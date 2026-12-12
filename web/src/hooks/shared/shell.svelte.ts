@@ -8,8 +8,10 @@ import type { ArchiveSignal } from "../../domains/sessions/archive-signal";
 import type { BranchOperation } from "../../domains/workspace/branch-actions";
 import type { Archived } from "../sessions/archived.svelte";
 import type { LaunchConfigs } from "../settings/launch-configs.svelte";
+import type { AgentQuotas } from "../settings/agent-quotas.svelte";
 import type { Repositories } from "../workspace/repositories.svelte";
 import type { ServerSetup } from "./server-setup.svelte";
+import type { HostHealth } from "./host-health.svelte";
 import type { SessionList } from "../sessions/session-list.svelte";
 import type { LaunchEntry } from "../../domains/sessions/new-session-defaults";
 import type {
@@ -98,7 +100,9 @@ export interface Shell {
   /** The user archived a session from the shell; open pages may leave it. */
   readonly archiveSignal: ArchiveSignal;
   readonly setup: ServerSetup;
+  readonly hostHealth: HostHealth;
   readonly launchConfigs?: LaunchConfigs;
+  readonly agentQuotas?: AgentQuotas;
   /** Opens the new-session dialog, optionally at a contextual entry. */
   start(entry?: LaunchEntry): void;
   /** Opens the shared rename dialog for a live session. */

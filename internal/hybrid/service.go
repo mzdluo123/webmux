@@ -89,11 +89,15 @@ type timing struct {
 	// bgPoll is how often a finished turn with unfinished tool or background
 	// work checks the agent's process tree before starting a status refresh.
 	bgPoll time.Duration
+	// cacheWarnBefore is how long before prompt cache expiry an alert fires.
+	cacheWarnBefore time.Duration
+	// cacheTTLOverride optionally shortens prompt cache TTL in tests.
+	cacheTTLOverride time.Duration
 }
 
 var defaultTiming = timing{
 	interrupt: 10 * time.Second, close: closeTimeout, probeDelay: time.Second, observe: 500 * time.Millisecond,
-	connectorRecheck: connectorRecheck, bgPoll: bgPoll,
+	connectorRecheck: connectorRecheck, bgPoll: bgPoll, cacheWarnBefore: defaultPromptCacheWarnBefore,
 }
 
 // Service owns the hybrid sessions of one server.
@@ -105,15 +109,16 @@ type Service struct {
 	records       *records
 	// options remembers each launch config's agent options for display
 	// before a session starts (agent-options.json).
-	options    *agentOptions
-	capacity   int
-	version    string
-	log        *slog.Logger
-	timing     timing
-	uploads    func(id, path string) (string, error)
-	workspace  func(id string) *WorkspaceRef
-	metadataMu sync.RWMutex
-	metadata   map[string]*Metadata
+	options             *agentOptions
+	capacity            int
+	version             string
+	log                 *slog.Logger
+	timing              timing
+	uploads             func(id, path string) (string, error)
+	workspace           func(id string) *WorkspaceRef
+	cacheExpiryNotifier func(CacheExpiryAlert)
+	metadataMu          sync.RWMutex
+	metadata            map[string]*Metadata
 	// agents recognises launch commands and terminal signals.
 	agents *agentprofile.Registry
 	// userHome is the service user's home directory, where agents keep

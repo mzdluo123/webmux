@@ -6,9 +6,14 @@ import {
   createServerSetup,
   type ServerSetup,
 } from "../hooks/shared/server-setup.svelte";
+import {
+  createHostHealth,
+  type HostHealth,
+} from "../hooks/shared/host-health.svelte";
 import type { Repositories } from "../hooks/workspace/repositories.svelte";
 import type { Archived } from "../hooks/sessions/archived.svelte";
 import type { LaunchConfigs } from "../hooks/settings/launch-configs.svelte";
+import type { AgentQuotas } from "../hooks/settings/agent-quotas.svelte";
 import type { TerminalDrafts } from "../domains/terminal/terminal-draft.svelte";
 import { retainedTerminalDraftIds } from "../domains/terminal/terminal-draft-owners";
 import { featureContributions } from "./registry.svelte";
@@ -17,9 +22,11 @@ import { requestFeatureHostRefresh } from "../platform/feature-host.svelte";
 export interface ShellSessionResources {
   sessions: SessionList;
   setup: ServerSetup;
+  hostHealth: HostHealth;
   repositories?: Repositories;
   archived?: Archived;
   launchConfigs?: LaunchConfigs;
+  agentQuotas?: AgentQuotas;
   refreshWorktrees(): void;
   dispose(): void;
 }
@@ -46,8 +53,11 @@ export function createShellSessionResources(
     drafts,
     onreconnect: () => {
       void requestFeatureHostRefresh().then(() => {
-        if (!controller.signal.aborted && repositories)
-          void repositories.refresh();
+        if (!controller.signal.aborted) {
+          void hostHealth.measure();
+          if (repositories) void repositories.refresh();
+          if (agentQuotas) void agentQuotas.load(false);
+        }
       });
     },
     onEvent: (event, previous) => {
@@ -75,6 +85,13 @@ export function createShellSessionResources(
       }
     },
   });
+  const hostHealth = createHostHealth(
+    () => sessions.connection === "connected",
+    () => featureContributions.entries.p2p?.p2pState,
+  );
+  const agentQuotas = entries.launch?.createAgentQuotas(
+    () => sessions.connection === "connected",
+  );
   void setup.load(controller.signal);
   if (launchConfigs) void launchConfigs.load(true);
   const onVisible = () => {
@@ -92,9 +109,11 @@ export function createShellSessionResources(
   return {
     sessions,
     setup,
+    hostHealth,
     repositories,
     archived,
     launchConfigs,
+    agentQuotas,
     refreshWorktrees() {
       if (repositories) void repositories.refresh();
       if (archived)
@@ -116,6 +135,8 @@ export function createShellSessionResources(
         window.removeEventListener("pageshow", onVisible);
       }
       sessions.close();
+      hostHealth.dispose();
+      agentQuotas?.dispose();
       entries.forward?.disconnectSessionFeed();
       controller.abort();
       archived?.dispose();

@@ -48,6 +48,13 @@ func (s *Server) chatRoutes(mux transport.Registrar) {
 	serveInDone(mux, "PUT "+base+"permission-mode", sessionCommandFailure, chatCommand(s, func(h *hybrid.Service, r *http.Request, req contract.ChatPermissionModeRequest) error {
 		return h.SetPermissionMode(r.Context(), r.PathValue("id"), wire.ChatPermissionModeInput(req))
 	}))
+	serveInDone(mux, "PUT "+base+"cache-alert", sessionCommandFailure, chatCommand(s, func(h *hybrid.Service, r *http.Request, req contract.ChatCacheAlertRequest) error {
+		input, err := wire.ChatCacheAlertInput(req)
+		if err != nil {
+			return &badRequest{err}
+		}
+		return h.SetCacheAlert(r.Context(), r.PathValue("id"), input)
+	}))
 }
 
 // chatCommand adapts a command on the hybrid service to a serveInDone

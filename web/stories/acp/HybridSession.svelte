@@ -371,6 +371,14 @@
       update({ permissionMode: mode });
       return done();
     },
+    setCacheAlert(subscribed) {
+      if (chat.promptCache) {
+        update({
+          promptCache: { ...chat.promptCache, alertSubscribed: subscribed },
+        });
+      }
+      return done();
+    },
   };
 
   // The phases a switch passes through, as the server reports them.

@@ -246,6 +246,11 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 				features.push.Notify(alert)
 			}
 		},
+		OnCacheExpiring: func(alert push.CacheExpiryAlert) {
+			if features.push != nil {
+				features.push.NotifyCacheExpiring(alert)
+			}
+		},
 		Log: slog.Default(),
 	})
 	hostsAgg.Start(ctx)

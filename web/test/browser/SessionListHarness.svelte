@@ -3,6 +3,7 @@
   import { createTerminalDrafts } from "../../src/domains/terminal/terminal-draft.svelte";
   import type { Archived } from "../../src/hooks/sessions/archived.svelte";
   import type { SessionList as SessionListFeed } from "../../src/hooks/sessions/session-list.svelte";
+  import type { HostHealth } from "../../src/hooks/shared/host-health.svelte";
   import { createServerSetup } from "../../src/hooks/shared/server-setup.svelte";
   import { setShell, type Shell } from "../../src/hooks/shared/shell.svelte";
   import type {
@@ -54,6 +55,21 @@
     dispose: () => {},
   };
 
+  const hostHealth: HostHealth = {
+    health: null,
+    latency: null,
+    measuring: false,
+    p2p: {
+      mode: "ws",
+      p2pRttMs: null,
+      candidateType: "",
+      ipFamily: "",
+      streams: [],
+    },
+    measure: async () => {},
+    dispose: () => {},
+  };
+
   const shell: Shell = {
     drafts,
     setActivePane: () => {},
@@ -61,6 +77,7 @@
     archived,
     archiveSignal,
     setup,
+    hostHealth,
     start: () => {},
     rename: () => {},
     close: () => {},
