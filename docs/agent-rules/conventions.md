@@ -68,6 +68,7 @@ Run from the repository root.
 - `pnpm --dir web exec vp build`: build the frontend without the separate Svelte type check; use `pnpm --dir web build` for both.
 - `make web`: install dependencies, run Svelte/TypeScript checks, and build `web/dist`.
 - `make build`: build the frontend first, then the embedded Go executable `bin/webmux`.
+- `make build-fast`: local iteration with cached dependencies and embedded assets. Skips type checking and uses faster Brotli compression. Run `make frontend-fast` for the archive alone; use `make build` for a checked, fully compressed binary.
 - `make release`: build every release artifact into `bin/`: Linux, macOS and Windows binaries, Windows trays and NSIS installers, deb/rpm packages, `install.sh` and `SHA256SUMS`, then sign it.
   - `VERSION=X.Y.Z-dev.N` builds a development release with versioned file names, signed with `WEBMUX_DEV_SIGNING_KEY` instead of `WEBMUX_RELEASE_SIGNING_KEY`.
 - `./bin/webmux --listen 127.0.0.1:7681`: run the backend and embedded production app.

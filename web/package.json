@@ -7,7 +7,8 @@
   "scripts": {
     "compile:i18n": "paraglide-js compile --project ./project.inlang --silent",
     "prepare": "pnpm run compile:i18n",
-    "build": "pnpm run compile:i18n && svelte-check --tsrs --tsconfig ./tsconfig.json --fail-on-warnings && vp build",
+    "build": "pnpm run compile:i18n && pnpm run build:prepared",
+    "build:prepared": "svelte-check --tsrs --tsconfig ./tsconfig.json --fail-on-warnings && vp build",
     "check": "pnpm run compile:i18n && svelte-check --tsrs --tsconfig ./tsconfig.json --fail-on-warnings",
     "check:test": "pnpm run compile:i18n && svelte-check --tsrs --tsconfig ./tsconfig.test.json --fail-on-warnings",
     "format": "vp fmt .",

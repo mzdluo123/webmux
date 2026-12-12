@@ -13,6 +13,7 @@
   - 构建使用 `pnpm --dir web exec vp build`；`pnpm --dir web build` 先运行拒绝 warning 的 `svelte-check --tsrs` 再构建；
   - Vite+ 开发服务器代理 API/WebSocket 到独立后端并需配置开发 Origin；
   - `make web/build/install` 提供检查、打包与安装；
+  - 本地 `make frontend-fast` 跳过类型检查并降低 Brotli 压缩级别，`make build-fast` 继续编译 Go。前端输入未变且归档校验通过时复用归档；依赖配置变化时重新按锁文件安装。完整构建和发布保留类型检查与原压缩级别；
   - CI 将 pnpm store、Go 模块与 Go 构建/测试缓存分开，构建缓存使用按周滚动且随模块文件变化的 key 在 `main` 刷新。
   - CI 的格式与构建作业复用依赖安装时生成的 Paraglide 声明，分别检查测试和生产源码类型，再构建前端。
 - **US-L02 分层验证与诊断**：作为贡献者，我希望运行 Go race、前端单元、浏览器与隔离 E2E 测试，以便验证会话、安全和交互行为。

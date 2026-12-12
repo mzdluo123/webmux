@@ -49,9 +49,15 @@ FRPC_PREPARE = sh .github/scripts/prepare-frpc.sh "$(GO)"
 .PHONY: web build tray installer frpc-test linux-packages release release-hosts release-build release-sign check docs-check persistence-check go-lint test test-fast test-go test-frontend test-unit test-browser test-storybook test-e2e test-e2e-built test-performance test-browsers-install cover cover-go cover-web frontend e2e-runtime format format-check install baseline test-install
 web:
 	$(PNPM) --dir web install --frozen-lockfile
-	$(PNPM) --dir web build
+	$(PNPM) --dir web run build:prepared
 
+.PHONY: build-fast frontend-fast
+frontend-fast:
+	cd web && node scripts/build-fast.mjs "$(PNPM)"
+
+build-fast: frontend-fast
 build: web
+build build-fast:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/webmux ./cmd/webmux
 
 frpc-test:
