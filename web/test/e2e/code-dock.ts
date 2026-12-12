@@ -1,5 +1,5 @@
 import type { FrameLocator, Locator, Page } from "@playwright/test";
-import { expect, narrowSessionHeader, toggleCode } from "./fixtures";
+import { expect, narrowSessionHeader } from "./fixtures";
 
 export const fileTree = (page: Page) =>
   page.getByRole("region", { name: "文件树", exact: true });
@@ -26,12 +26,13 @@ export async function openCodeMenu(scope: Page | FrameLocator | Locator) {
 export async function showFileTree(page: Page) {
   const tree = fileTree(page);
   if (!(await tree.isVisible())) {
+    const filesButton = page.getByRole("button", { name: /^文件树 · / });
     const back = codeReader(page).getByRole("button", {
       name: "文件导航",
       exact: true,
     });
-    if (await back.isVisible()) await back.click();
-    else await toggleCode(page);
+    if (await filesButton.isVisible()) await filesButton.click();
+    else await back.click();
   }
   await expect(tree).toBeVisible();
   return tree;
