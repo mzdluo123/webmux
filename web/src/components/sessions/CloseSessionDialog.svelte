@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from "$lib/paraglide/messages.js";
-  import { api, APIError } from "../../platform/api";
+  import { api, APIError, hostApi } from "../../platform/api";
   import { lookupSessionRecord } from "../../domains/sessions/recoverable";
   import { NoContentSchema, type SessionInfo } from "../../contracts/schemas";
   import ConfirmDialog from "../shared/ConfirmDialog.svelte";
@@ -11,11 +11,13 @@
   // by the user disappears instead of lingering as an exited record.
   let {
     session,
+    baseUrl,
     onclose,
     onremoved,
     onarchived,
   }: {
     session: SessionInfo;
+    baseUrl?: string | null;
     onclose: () => void;
     onremoved?: () => void;
     onarchived?: (session: SessionInfo) => void;
@@ -32,10 +34,26 @@
   const REMOVE_ATTEMPTS = 25;
   const REMOVE_INTERVAL_MS = 200;
 
+  function deleteSession(path: string) {
+    return baseUrl
+      ? hostApi(
+          baseUrl,
+          path,
+          NoContentSchema,
+          "DELETE",
+          undefined,
+          undefined,
+          {
+            ignoreAuthEvent: true,
+          },
+        )
+      : api(path, NoContentSchema, "DELETE");
+  }
+
   async function removeWhenExited(id: string) {
     for (let attempt = 1; ; attempt++) {
       try {
-        await api(`/sessions/${id}?remove=1`, NoContentSchema, "DELETE");
+        await deleteSession(`/sessions/${id}?remove=1`);
         return;
       } catch (err) {
         if (err instanceof APIError && err.status === 404) return;
@@ -54,10 +72,8 @@
     const isPlain = plain;
     const isHybridClose = !isRemoving && !isPlain;
     try {
-      await api(
+      await deleteSession(
         `/sessions/${target.id}${isRemoving ? "?remove=1" : ""}`,
-        NoContentSchema,
-        "DELETE",
       );
     } catch (err) {
       if (err instanceof APIError && err.status === 404) {

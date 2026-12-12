@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import { errorMessage } from "../../platform/error";
-  import { api } from "../../platform/api";
+  import { api, hostApi } from "../../platform/api";
   import {
     RegisterRepositoryRequestSchema,
     RepositorySchema,
@@ -10,29 +11,68 @@
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { getFeatureContributions } from "../../features/context";
+  import type { HostSidebarSource } from "../../hooks/shared/shell.svelte";
+  import HostTargetSelect from "../shared/HostTargetSelect.svelte";
   const DirectoryPicker = getFeatureContributions().creation.DirectoryPicker;
   import { ResponsiveDialog } from "$lib/components/ui/responsive-dialog";
+
   let {
     defaultCwd,
+    hostSources,
+    initialHostId,
     onclose,
     onchange,
-  }: { defaultCwd: string; onclose: () => void; onchange: () => void } =
-    $props();
+  }: {
+    defaultCwd: string;
+    hostSources?: readonly HostSidebarSource[];
+    initialHostId?: string;
+    onclose: () => void;
+    onchange: () => void;
+  } = $props();
+
+  const hosts = $derived(hostSources?.map((s) => s.host) ?? []);
+  let selectedHostId = $state(
+    untrack(() => initialHostId ?? hostSources?.[0]?.host.id ?? ""),
+  );
+  const selectedSource = $derived(
+    hostSources?.find((s) => s.host.id === selectedHostId),
+  );
+  const targetBaseUrl = $derived(
+    selectedSource && !selectedSource.isActive ? selectedSource.baseUrl : null,
+  );
+  const targetDefaultCwd = $derived(selectedSource?.setup?.cwd ?? defaultCwd);
+
   let path = $state("");
   let busy = $state(false);
   let error = $state("");
+
   async function add() {
     busy = true;
     error = "";
     try {
-      await api(
-        "/repositories",
-        RepositorySchema,
-        "POST",
-        { path },
-        undefined,
-        RegisterRepositoryRequestSchema,
-      );
+      if (targetBaseUrl) {
+        await hostApi(
+          targetBaseUrl,
+          "/repositories",
+          RepositorySchema,
+          "POST",
+          { path },
+          undefined,
+          {
+            bodySchema: RegisterRepositoryRequestSchema,
+            ignoreAuthEvent: true,
+          },
+        );
+      } else {
+        await api(
+          "/repositories",
+          RepositorySchema,
+          "POST",
+          { path },
+          undefined,
+          RegisterRepositoryRequestSchema,
+        );
+      }
       onchange();
       onclose();
     } catch (err) {
@@ -56,20 +96,38 @@
       void add();
     }}
   >
+    {#if hosts.length > 1}
+      <div class="space-y-2">
+        <Label>{m.host_target_label()}</Label>
+        <HostTargetSelect
+          {hosts}
+          value={selectedHostId}
+          disabled={busy}
+          onchange={(next) => {
+            selectedHostId = next;
+            path = "";
+            error = "";
+          }}
+        />
+      </div>
+    {/if}
     <div class="space-y-2">
       <Label for="repository-path">{m.s8_add_repo_dir_label()}</Label>
       <div class="flex gap-2">
         <Input
           id="repository-path"
           bind:value={path}
-          placeholder={defaultCwd}
+          placeholder={targetDefaultCwd}
           required
           autocomplete="off"
           autocapitalize="off"
           autocorrect="off"
           spellcheck={false}
         />
-        {#if DirectoryPicker}<DirectoryPicker bind:value={path} />{/if}
+        {#if DirectoryPicker}<DirectoryPicker
+            bind:value={path}
+            baseUrl={targetBaseUrl}
+          />{/if}
       </div>
     </div>
     <p class="text-sm text-muted-foreground">

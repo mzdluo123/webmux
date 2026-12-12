@@ -21,12 +21,14 @@
   import { resumesOnOpen } from "../../domains/sessions/archived";
   import {
     defaultNodeOpen,
+    multiHostWorkbenchTree,
     readFolderMemory,
     reconcileFolderMemory,
     workbenchTree,
     type FolderMemory,
     type TreeNode,
   } from "../../domains/workspace/workbench-tree";
+  import type { HostSidebarSource } from "../../hooks/shared/shell.svelte";
   import IconAlertCircle from "~icons/tabler/alert-circle";
   import IconChevronRight from "~icons/tabler/chevron-right";
   import IconFolder from "~icons/tabler/folder";
@@ -38,17 +40,16 @@
   import { ListButton } from "$lib/components/ui/list-button";
   import { store, stored } from "../../platform/api";
   import LaunchConfigIcon from "../settings/LaunchConfigIcon.svelte";
+  import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
   import RowStatus from "../shared/RowStatus.svelte";
   import MainWorktreeMark from "../workspace/MainWorktreeMark.svelte";
   import PinnedWorktreeMark from "../workspace/PinnedWorktreeMark.svelte";
   import UpstreamStatus from "../workspace/UpstreamStatus.svelte";
   import SidebarProjectAvatar from "./SidebarProjectAvatar.svelte";
-  import SidebarRepositoryMenu from "./SidebarRepositoryMenu.svelte";
-  import SidebarSessionMenu from "./SidebarSessionMenu.svelte";
-  import SidebarWorktreeMenu, {
-    type SidebarWorktreeActionProps,
-  } from "./SidebarWorktreeMenu.svelte";
   import WorkbenchTreeCounts from "./WorkbenchTreeCounts.svelte";
+  import WorkbenchTreeRowMenu, {
+    type WorkbenchTreeRowActionProps,
+  } from "./WorkbenchTreeRowMenu.svelte";
   import {
     notableUpstream,
     treeNodeAriaLabel,
@@ -61,6 +62,8 @@
     repositories,
     sessions,
     records,
+    hostSources,
+    activeHostId,
     resuming = "",
     home,
     pins = worktreePins.value,
@@ -93,6 +96,8 @@
     repositories: readonly Repository[];
     sessions: readonly SessionInfo[];
     records: readonly ArchivedSession[];
+    hostSources?: readonly HostSidebarSource[];
+    activeHostId?: string;
     resuming?: string;
     home: HomeWorktrees;
     pins?: WorktreePins;
@@ -102,40 +107,62 @@
     current: string;
     canCreate: boolean;
     configIcons: ReadonlyMap<string, string>;
-    onscope: (scope: string, worktreeId?: string) => void;
-    onopen: (session: SessionInfo) => void;
-    onnewworktree: (repositoryId: string) => void;
-    onhomeworktrees: (repositoryId: string) => void;
-    onmanageworktrees: (repositoryId: string) => void;
-    onrepositorydetails: (repositoryId: string) => void;
-    onrepositorysettings?: (repositoryId: string) => void;
-    onrename: (session: SessionInfo) => void;
-    onclose: (session: SessionInfo) => void;
-    onresume: (record: ArchivedSession) => void;
-    onarchive?: (record: ArchivedSession) => void;
-    onremove: (record: ArchivedSession) => void;
-  } & SidebarWorktreeActionProps = $props();
+    onscope: (scope: string, worktreeId?: string, hostId?: string) => void;
+    onopen: (session: SessionInfo, hostId?: string) => void;
+  } & WorkbenchTreeRowActionProps = $props();
 
-  const fullTree = $derived(
-    workbenchTree(repositories, sessions, home, records, pins),
+  const multiHost = $derived(Boolean(hostSources && hostSources.length > 1));
+  const fullTree = $derived.by(() => {
+    if (hostSources && hostSources.length > 1) {
+      return multiHostWorkbenchTree(
+        hostSources.map((source) => {
+          const live = source.sessions.filter((s) => s.state === "active");
+          const pinnedSet = new Set(source.sessionPins);
+          return {
+            host: source.host,
+            baseUrl: source.baseUrl,
+            repositories: source.repositories,
+            sessions: live.filter((s) => !pinnedSet.has(s.id)),
+            home: source.homeWorktrees,
+            records: source.archived.filter((r) => !pinnedSet.has(r.id)),
+            pins: source.worktreePins,
+          };
+        }),
+      );
+    }
+    return workbenchTree(repositories, sessions, home, records, pins);
+  });
+  const memoryKey = $derived(
+    multiHost ? "unifiedWorkbenchTree" : "workbenchTree",
   );
   let saved = $state<FolderMemory>(
     readFolderMemory(stored("workbenchTree", "{}")),
   );
+  let savedKey = "";
+  $effect(() => {
+    const key = memoryKey;
+    if (key !== savedKey) {
+      savedKey = key;
+      saved = readFolderMemory(stored(key, "{}"));
+    }
+  });
   const effective = $derived(reconcileFolderMemory(saved, fullTree));
   $effect(() => {
     const next = effective;
     if (next !== saved) {
       saved = next;
-      store("workbenchTree", JSON.stringify(next));
+      store(memoryKey, JSON.stringify(next));
     }
   });
   // The current session's repository and worktree open without being saved.
   const forced = $derived.by(() => {
     const find = (list: TreeNode[], path: string[]): string[] => {
       for (const node of list) {
+        const sameHost =
+          !node.hostId || !activeHostId || node.hostId === activeHostId;
         if (
           current &&
+          sameHost &&
           (node.session?.id === current || node.record?.id === current)
         )
           return path;
@@ -157,7 +184,7 @@
       open: { ...effective.open, [node.key]: open },
       sessions: effective.sessions,
     };
-    store("workbenchTree", JSON.stringify(saved));
+    store(memoryKey, JSON.stringify(saved));
   }
   const visible = $derived.by(() => {
     const rows: TreeNode[] = [];
@@ -217,30 +244,58 @@
     if (next) void focusRow(next.key);
   }
   function isCurrent(node: TreeNode) {
+    const sameHost =
+      !node.hostId || !activeHostId || node.hostId === activeHostId;
     if (node.session || node.record)
-      return (node.session?.id ?? node.record?.id) === current;
+      return sameHost && (node.session?.id ?? node.record?.id) === current;
     if (current || node.kind === "missing") return false;
+    if (node.kind === "all") return scope === "all";
+    if (!sameHost) return false;
     if (node.kind === "worktree")
       return scope === node.repositoryId && worktree === node.worktreeId;
+    if (node.kind === "direct") return scope === "direct";
     return node.kind === "repository"
       ? scope === node.repositoryId && !worktree
       : scope === node.key;
   }
   function activate(node: TreeNode) {
     focusKey = node.key;
-    if (node.session) onopen(node.session);
-    else if (node.record) onresume(node.record);
-    else if (node.kind === "worktree" || node.kind === "missing")
-      onscope(node.repositoryId ?? "all", node.worktreeId);
-    else
-      onscope(
-        node.kind === "repository" ? (node.repositoryId ?? "all") : node.key,
-      );
+    if (node.session) {
+      if (node.hostId) onopen(node.session, node.hostId);
+      else onopen(node.session);
+    } else if (node.record) {
+      if (node.hostId) onresume(node.record, node.hostId);
+      else onresume(node.record);
+    } else if (node.kind === "worktree" || node.kind === "missing") {
+      if (node.hostId)
+        onscope(node.repositoryId ?? "all", node.worktreeId, node.hostId);
+      else onscope(node.repositoryId ?? "all", node.worktreeId);
+    } else if (node.kind === "direct") {
+      if (node.hostId) onscope("direct", undefined, node.hostId);
+      else onscope("direct");
+    } else {
+      const target =
+        node.kind === "repository" ? (node.repositoryId ?? "all") : node.key;
+      if (node.hostId) onscope(target, undefined, node.hostId);
+      else onscope(target);
+    }
   }
-  function sessionIcon(session: SessionInfo) {
+  function nodeConfigIcons(node: TreeNode) {
+    if (node.hostId && hostSources) {
+      return (
+        hostSources.find((s) => s.host.id === node.hostId)?.configIcons ??
+        configIcons
+      );
+    }
+    return configIcons;
+  }
+  function sessionIcon(
+    session: SessionInfo,
+    icons: ReadonlyMap<string, string>,
+  ) {
     return (
       session.agent?.icon ??
-      (session.configId ? configIcons.get(session.configId) : undefined) ??
+      (session.configId ? icons.get(session.configId) : undefined) ??
       ""
     );
   }
@@ -316,18 +371,20 @@
         {:else if node.kind === "repository"}<SidebarProjectAvatar
             name={node.label}
             repositoryId={node.repositoryId}
+            baseUrl={node.baseUrl}
           />
         {:else if node.kind === "direct"}<IconFolder aria-hidden="true" />
         {:else if node.kind === "worktree" || node.kind === "missing"}<IconGitBranch
             aria-hidden="true"
           />
-        {:else if node.session || node.record}<span
-            class="relative inline-flex shrink-0"
+        {:else if node.session || node.record}
+          {@const icons = nodeConfigIcons(node)}
+          <span class="relative inline-flex shrink-0"
             ><LaunchConfigIcon
               icon={node.session
-                ? sessionIcon(node.session)
+                ? sessionIcon(node.session, icons)
                 : node.record?.configId
-                  ? (configIcons.get(node.record.configId) ?? "")
+                  ? (icons.get(node.record.configId) ?? "")
                   : ""}
               size="xs"
             />{#if unread}<span
@@ -335,6 +392,16 @@
                 aria-hidden="true"
               ></span>{/if}</span
           >{/if}
+        {#if multiHost && node.host && (node.kind === "repository" || node.kind === "direct")}
+          <HostPlatformIcon
+            platform={node.host.platform}
+            distro={node.host.distro}
+            name={node.host.name}
+            size="sm"
+            class="text-muted-foreground"
+            title={node.host.name}
+          />
+        {/if}
         <span class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
           <span
             class={[
@@ -376,63 +443,35 @@
             reserve={!!upstream || mainWorktree || !!node.pinned}
           />{/if}
       </ListButton>
-      {#if node.kind === "repository" && canCreate}
-        <SidebarRepositoryMenu
-          unavailable={!!node.reason}
-          label={node.label}
-          tabindex={tabStop === node.key ? 0 : -1}
-          onnewworktree={() => onnewworktree(node.repositoryId ?? "")}
-          onhome={() => onhomeworktrees(node.repositoryId ?? "")}
-          onmanage={() => onmanageworktrees(node.repositoryId ?? "")}
-          ondetails={() => onrepositorydetails(node.repositoryId ?? "")}
-          onsettings={onrepositorysettings &&
-            (() => onrepositorysettings(node.repositoryId ?? ""))}
-          ongit={onopengit && (() => onopengit(node.repositoryId ?? ""))}
-        />
-      {:else if node.kind === "worktree" && node.repositoryId && node.worktreeId}
-        <SidebarWorktreeMenu
-          label={node.label}
-          tabindex={tabStop === node.key ? 0 : -1}
-          repositoryId={node.repositoryId}
-          worktreeId={node.worktreeId}
-          worktree={node.worktree}
-          removable={node.removable}
-          {repositories}
-          {sessions}
-          {home}
-          {pins}
-          {onnewsession}
-          {onworktreedetails}
-          {onswitchbranch}
-          {onremoveworktree}
-          {ontoggletoppin}
-          {onmovetoppin}
-          {onbranchoperation}
-          {onopengit}
-        />
-      {:else if node.session}
-        <SidebarSessionMenu
-          label={node.label}
-          tabindex={tabStop === node.key ? 0 : -1}
-          target={{ kind: "live", session: node.session, onrename, onclose }}
-        />
-      {:else if node.record}
-        {@const record = node.record}
-        <SidebarSessionMenu
-          label={node.label}
-          tabindex={tabStop === node.key ? 0 : -1}
-          disabled={!!resuming}
-          target={{
-            kind: "archived",
-            onresume: () => onresume(record),
-            onarchive:
-              resumesOnOpen(record) && onarchive
-                ? () => onarchive(record)
-                : undefined,
-            onremove: () => onremove(record),
-          }}
-        />
-      {/if}
+      <WorkbenchTreeRowMenu
+        {node}
+        tabindex={tabStop === node.key ? 0 : -1}
+        {canCreate}
+        {resuming}
+        {repositories}
+        {sessions}
+        {home}
+        {pins}
+        {hostSources}
+        {onnewworktree}
+        {onhomeworktrees}
+        {onmanageworktrees}
+        {onrepositorydetails}
+        {onrepositorysettings}
+        {onnewsession}
+        {onworktreedetails}
+        {onremoveworktree}
+        {onswitchbranch}
+        {ontoggletoppin}
+        {onmovetoppin}
+        {onbranchoperation}
+        {onopengit}
+        {onrename}
+        {onclose}
+        {onresume}
+        {onarchive}
+        {onremove}
+      />
     </div>
   </li>
   {#if open}

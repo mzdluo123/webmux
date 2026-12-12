@@ -6,20 +6,25 @@
   let {
     name,
     repositoryId,
+    baseUrl,
   }: {
     name: string;
     repositoryId?: string;
+    baseUrl?: string | null;
   } = $props();
 
   const initials = $derived(
     Array.from(name.toUpperCase()).slice(0, 2).join(""),
   );
   const avatars = getSidebarProjectAvatars();
-  const src = $derived(repositoryId ? avatars.src(repositoryId) : null);
+  const src = $derived(
+    repositoryId ? avatars.src(repositoryId, baseUrl) : null,
+  );
 
   $effect(() => {
     const id = repositoryId;
-    if (id) untrack(() => avatars.load(id));
+    const url = baseUrl;
+    if (id) untrack(() => avatars.load(id, url));
   });
 </script>
 

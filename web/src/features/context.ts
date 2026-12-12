@@ -91,7 +91,11 @@ export interface CreationContributions {
     ondismiss?: () => void;
     class?: string;
   }>;
-  DirectoryPicker?: Component<{ value: string }, {}, "value">;
+  DirectoryPicker?: Component<
+    { value: string; baseUrl?: string | null },
+    {},
+    "value"
+  >;
   LaunchAttentionFields?: Component<
     {
       config: LaunchConfig | null;

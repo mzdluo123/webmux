@@ -127,6 +127,7 @@ func hostSummaryEqual(a, b contract.HostSummary) bool {
 	return a.ID == b.ID &&
 		a.Name == b.Name &&
 		a.Platform == b.Platform &&
+		a.Distro == b.Distro &&
 		a.BaseURL == b.BaseURL &&
 		a.Local == b.Local &&
 		a.Online == b.Online &&

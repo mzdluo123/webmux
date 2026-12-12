@@ -11,10 +11,12 @@
   import { toggleTheme } from "../../hooks/settings/theme";
   import { findShell } from "../../hooks/shared/shell.svelte";
   import { createHostHealth } from "../../hooks/shared/host-health.svelte";
+  import { hostCatalog } from "../../hooks/shared/hosts.svelte";
   import type { Connection } from "../../platform/ws-contracts";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
   import AgentQuotaDetails from "../shared/AgentQuotaDetails.svelte";
   import HostStatusDetails from "../shared/HostStatusDetails.svelte";
+  import MultiHostStatusPopover from "../shared/MultiHostStatusPopover.svelte";
   import RelayReconnectDetails from "./RelayReconnectDetails.svelte";
   import { m } from "$lib/paraglide/messages.js";
 
@@ -73,18 +75,36 @@
       ? hostStrain(effectiveLatency, hostHealth.health)
       : "",
   );
+  const multiHost = $derived(hostCatalog.multiHost);
+  const onlineHostCount = $derived(hostCatalog.onlineHosts.length);
+  const offlineHostCount = $derived(hostCatalog.offlineHosts.length);
+  const totalHostCount = $derived(hostCatalog.hosts.length);
+  const multiHostText = $derived(
+    offlineHostCount > 0
+      ? m.host_footer_offline_summary({
+          online: String(onlineHostCount),
+          total: String(totalHostCount),
+          offline: String(offlineHostCount),
+        })
+      : m.host_footer_summary({
+          online: String(onlineHostCount),
+          total: String(totalHostCount),
+        }),
+  );
   const statusLabel = $derived(
-    connection === "connected"
-      ? hostname
-        ? strain
-          ? m.s1_host_online_strained({ hostname, strain })
-          : m.s1_host_online({ hostname })
-        : strain
-          ? m.s1_online_strained({ strain })
-          : m.s1_online()
-      : connection === "reconnecting"
-        ? m.s1_disconnected_reconnecting()
-        : m.s1_connecting(),
+    multiHost && connection === "connected"
+      ? multiHostText
+      : connection === "connected"
+        ? hostname
+          ? strain
+            ? m.s1_host_online_strained({ hostname, strain })
+            : m.s1_host_online({ hostname })
+          : strain
+            ? m.s1_online_strained({ strain })
+            : m.s1_online()
+        : connection === "reconnecting"
+          ? m.s1_disconnected_reconnecting()
+          : m.s1_connecting(),
   );
   const connectionLabel = $derived(
     connection === "connected"
@@ -97,8 +117,13 @@
   function detailsChanged(open: boolean) {
     detailsOpen = open;
     if (open) {
-      void hostHealth.measure();
-      void agentQuotas?.load(false);
+      if (multiHost && shell) {
+        void shell.measureAllHostHealth();
+        void shell.loadAllAgentQuotas(false);
+      } else {
+        void hostHealth.measure();
+        void agentQuotas?.load(false);
+      }
     }
   }
 
@@ -137,10 +162,12 @@
       <!-- min-h-4 is the text line: the hostname arriving later must not move the dot. -->
       <span aria-hidden="true" class="flex min-h-4 min-w-0 items-center gap-2">
         <span
-          class={`status-dot shrink-0 ${connection === "connected" && !strain ? "status-running" : "status-waiting"}`}
+          class={`status-dot shrink-0 ${connection === "connected" && !strain && offlineHostCount === 0 ? "status-running" : "status-waiting"}`}
         ></span>{#if !rail && connection === "reconnecting"}<span
             class="truncate text-warning"
             >{m.s1_disconnected_reconnecting()}</span
+          >{:else if !rail && connection === "connected" && multiHost}<span
+            class="truncate">{multiHostText}</span
           >{:else if !rail && connection === "connected" && setupSettled}<span
             class="truncate">{hostname || m.s1_online()}</span
           >{/if}
@@ -153,16 +180,25 @@
       aria-label={m.s1_host_status_details()}
       class="@container/host-status max-h-(--bits-popover-content-available-height) w-[min(20rem,calc(100vw-2rem))] gap-3 overflow-y-auto"
     >
-      <HostStatusDetails
-        {connection}
-        {hostname}
-        health={hostHealth.health}
-        latency={hostHealth.latency}
-        measuring={hostHealth.measuring}
-        p2p={p2pState}
-      />
-      {#if agentQuotas}
-        <AgentQuotaDetails quotas={agentQuotas} />
+      {#if multiHost && shell}
+        <MultiHostStatusPopover
+          hosts={hostCatalog.hosts}
+          sources={shell.hostSources}
+          p2p={p2pState}
+          onrefreshquotas={() => void shell.loadAllAgentQuotas(true)}
+        />
+      {:else}
+        <HostStatusDetails
+          {connection}
+          {hostname}
+          health={hostHealth.health}
+          latency={hostHealth.latency}
+          measuring={hostHealth.measuring}
+          p2p={p2pState}
+        />
+        {#if agentQuotas}
+          <AgentQuotaDetails quotas={agentQuotas} />
+        {/if}
       {/if}
       {#if reconnection}
         <div class="space-y-3 border-t pt-3">

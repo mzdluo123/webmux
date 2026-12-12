@@ -20,6 +20,7 @@ name = "WSL Ubuntu"
 url = "http://127.0.0.1:7682/"
 token = "downstream-secret"
 platform = "WSL"
+distro = "Ubuntu"
 
 [[hosts]]
 id = "mac-local"
@@ -43,6 +44,9 @@ url = "http://[::1]:7683"
 	}
 	if cfg.Hosts[0].Platform != "wsl" {
 		t.Fatalf("platform not lowercased: %q", cfg.Hosts[0].Platform)
+	}
+	if cfg.Hosts[0].Distro != "ubuntu" {
+		t.Fatalf("distro not lowercased: %q", cfg.Hosts[0].Distro)
 	}
 	if cfg.Hosts[1].Name != "mac-local" {
 		t.Fatalf("empty name should default to id, got %q", cfg.Hosts[1].Name)
@@ -117,6 +121,11 @@ func TestHostsValidationRejectsUnsafeAndInvalidEntries(t *testing.T) {
 			name:  "invalid platform rejected",
 			hosts: []HostConfig{{ID: "wsl", URL: "http://127.0.0.1:7682", Platform: "freebsd"}},
 			want:  "platform",
+		},
+		{
+			name:  "invalid distro rejected",
+			hosts: []HostConfig{{ID: "wsl", URL: "http://127.0.0.1:7682", Platform: "wsl", Distro: "bad/distro"}},
+			want:  "distro",
 		},
 		{
 			name:  "invalid scheme rejected",

@@ -2,10 +2,26 @@
   import type { BranchOperation } from "../../domains/workspace/branch-actions";
 
   export interface SidebarWorktreeActionProps {
-    onnewsession?: (repositoryId: string, worktreeId: string) => void;
-    onworktreedetails: (repositoryId: string, worktreeId: string) => void;
-    onremoveworktree: (repositoryId: string, worktreeId: string) => void;
-    onswitchbranch: (repositoryId: string, worktreeId: string) => void;
+    onnewsession?: (
+      repositoryId: string,
+      worktreeId: string,
+      hostId?: string,
+    ) => void;
+    onworktreedetails: (
+      repositoryId: string,
+      worktreeId: string,
+      hostId?: string,
+    ) => void;
+    onremoveworktree: (
+      repositoryId: string,
+      worktreeId: string,
+      hostId?: string,
+    ) => void;
+    onswitchbranch: (
+      repositoryId: string,
+      worktreeId: string,
+      hostId?: string,
+    ) => void;
     ontoggletoppin?: (repositoryId: string, worktreeId: string) => void;
     onmovetoppin?: (
       repositoryId: string,
@@ -15,11 +31,13 @@
     onbranchoperation?: (
       repositoryId: string,
       operation: BranchOperation,
+      hostId?: string,
     ) => void;
     onopengit?: (
       repositoryId: string,
       worktreeId?: string,
       view?: "commit",
+      hostId?: string,
     ) => void;
   }
 </script>

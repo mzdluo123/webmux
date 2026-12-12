@@ -26,6 +26,10 @@ func (s *Server) hostsSnapshot() contract.HostListResponse {
 	if platform == "linux" && wsl.Detected() {
 		platform = "wsl"
 	}
+	distro := ""
+	if platform == "linux" || platform == "wsl" {
+		distro = wsl.Distro()
+	}
 	if name == "" {
 		name = platform
 	}
@@ -51,6 +55,7 @@ func (s *Server) hostsSnapshot() contract.HostListResponse {
 			ID:             config.LocalHostID,
 			Name:           name,
 			Platform:       platform,
+			Distro:         distro,
 			BaseURL:        "",
 			Local:          true,
 			Online:         true,

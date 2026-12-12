@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/wsl"
 )
 
 const (
@@ -252,8 +253,15 @@ func (a *Aggregator) syncRemoteCapabilities(ctx context.Context, rh *remoteHost)
 			if ctx.Err() != nil {
 				return
 			}
+			distro := a.fetchRemoteDistro(ctx, rh)
+			if ctx.Err() != nil {
+				return
+			}
 			a.updateSummary(rh.cfg.ID, func(s *contract.HostSummary) {
 				s.Capabilities = caps
+				if distro != "" {
+					s.Distro = distro
+				}
 			})
 			return
 		}
@@ -269,6 +277,44 @@ func (a *Aggregator) syncRemoteCapabilities(ctx context.Context, rh *remoteHost)
 		}
 		retry = min(retry*2, watchRetryMax)
 	}
+}
+
+func (a *Aggregator) fetchRemoteDistro(ctx context.Context, rh *remoteHost) string {
+	if rh.client == nil {
+		return ""
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	targetOrigin := rh.target.Scheme + "://" + rh.target.Host
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetOrigin+"/api/hosts", nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Origin", targetOrigin)
+	if rh.cfg.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+rh.cfg.Token)
+	}
+	resp, err := rh.client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+	}()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var catalog contract.HostListResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&catalog); err != nil {
+		return ""
+	}
+	for _, host := range catalog.Hosts {
+		if host.Local || host.ID == catalog.LocalID {
+			return wsl.NormalizeDistro(host.Distro)
+		}
+	}
+	return ""
 }
 
 func (a *Aggregator) fetchRemoteCapabilities(ctx context.Context, rh *remoteHost) ([]string, bool) {

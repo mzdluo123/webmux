@@ -1,5 +1,5 @@
 import { m } from "$lib/paraglide/messages.js";
-import { api, APIError, parseArgs, store } from "../../platform/api";
+import { api, APIError, hostApi, parseArgs, store } from "../../platform/api";
 import {
   visibleLaunchConfigs,
   type LaunchConfigsState,
@@ -243,6 +243,7 @@ export async function submitNewSessionRequest(
     makeDirectory: boolean;
     recent: readonly string[];
     adoptTree: (tree: Worktree) => void;
+    baseUrl?: string | null;
   },
 ): Promise<{ kind: "tree" } | { kind: "session"; session: SessionInfo }> {
   // Paint the pending state before a fast local response can immediately
@@ -257,35 +258,69 @@ export async function submitNewSessionRequest(
   // Only a worktree: create it on its own. With a session, the create
   // request makes the worktree first.
   if (input.kind === "new-worktree" && input.onlyTree) {
-    const tree = await api(
-      `/repositories/${input.repositoryId}/worktrees`,
-      WorktreeSchema,
-      "POST",
-      {
-        path: input.newPath,
-        mode: input.branchMode,
-        branch: input.branch,
-        ...(input.branchMode === "new" ? { base: input.base } : {}),
-      },
-      undefined,
-      CreateWorktreeRequestSchema,
-    );
+    const worktreeBody = {
+      path: input.newPath,
+      mode: input.branchMode,
+      branch: input.branch,
+      ...(input.branchMode === "new" ? { base: input.base } : {}),
+    };
+    const tree = input.baseUrl
+      ? await hostApi(
+          input.baseUrl,
+          `/repositories/${input.repositoryId}/worktrees`,
+          WorktreeSchema,
+          "POST",
+          worktreeBody,
+          undefined,
+          { bodySchema: CreateWorktreeRequestSchema, ignoreAuthEvent: true },
+        )
+      : await api(
+          `/repositories/${input.repositoryId}/worktrees`,
+          WorktreeSchema,
+          "POST",
+          worktreeBody,
+          undefined,
+          CreateWorktreeRequestSchema,
+        );
     input.adoptTree(tree);
     return { kind: "tree" };
   }
   const payload = buildCreateSessionRequest({ ...input, cmd });
-  if (input.makeDirectory)
-    await api("/fs/mkdir", NoContentSchema, "POST", { path: input.cwd });
+  if (input.makeDirectory) {
+    if (input.baseUrl) {
+      await hostApi(
+        input.baseUrl,
+        "/fs/mkdir",
+        NoContentSchema,
+        "POST",
+        { path: input.cwd },
+        undefined,
+        { ignoreAuthEvent: true },
+      );
+    } else {
+      await api("/fs/mkdir", NoContentSchema, "POST", { path: input.cwd });
+    }
+  }
   let result;
   try {
-    result = await api(
-      "/sessions",
-      CreateSessionResultSchema,
-      "POST",
-      payload,
-      undefined,
-      CreateSessionRequestSchema,
-    );
+    result = input.baseUrl
+      ? await hostApi(
+          input.baseUrl,
+          "/sessions",
+          CreateSessionResultSchema,
+          "POST",
+          payload,
+          undefined,
+          { bodySchema: CreateSessionRequestSchema, ignoreAuthEvent: true },
+        )
+      : await api(
+          "/sessions",
+          CreateSessionResultSchema,
+          "POST",
+          payload,
+          undefined,
+          CreateSessionRequestSchema,
+        );
   } catch (err) {
     // A worktree the request made stays; a retry starts the session in
     // it instead of making another.

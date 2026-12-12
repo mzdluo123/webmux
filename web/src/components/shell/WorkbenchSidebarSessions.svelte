@@ -12,6 +12,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import type {
     ArchivedSession,
+    HostSummary,
     Repository,
     SessionInfo,
   } from "../../contracts/schemas";
@@ -26,8 +27,24 @@
     type QueueFilter,
   } from "../../domains/workspace/workbench-layout.svelte";
   import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
+  import type { HostSidebarSource } from "../../hooks/shared/shell.svelte";
+  import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
   import SidebarSessionRow from "./SidebarSessionRow.svelte";
   import SidebarProjectAvatar from "./SidebarProjectAvatar.svelte";
+
+  interface ProjectGroup {
+    key: string;
+    id: string;
+    name: string;
+    hostId?: string;
+    host?: HostSummary;
+    baseUrl?: string | null;
+    repository?: Repository;
+    configIcons: ReadonlyMap<string, string>;
+    pinnedIds: ReadonlySet<string>;
+    dormant: ReadonlyMap<string, ArchivedSession>;
+    sessions: SessionInfo[];
+  }
 
   let {
     sessions,
@@ -35,6 +52,8 @@
     pinned,
     repositories,
     configIcons,
+    hostSources,
+    activeHostId,
     current,
     loading,
     allCurrent,
@@ -53,70 +72,164 @@
     pinned: readonly SessionInfo[];
     repositories: readonly Repository[];
     configIcons: ReadonlyMap<string, string>;
+    hostSources?: readonly HostSidebarSource[];
+    activeHostId?: string;
     current: string;
     loading: boolean;
     allCurrent: boolean;
     unreadCurrent?: boolean;
     attentionCurrent: boolean;
     onfilter: (filter: QueueFilter) => void;
-    oncreate: (repositoryId?: string) => void;
-    onopen: (session: SessionInfo) => void;
-    onrename: (session: SessionInfo) => void;
-    onclose: (session: SessionInfo) => void;
-    onarchive?: (record: ArchivedSession) => void;
-    onremove: (record: ArchivedSession) => void;
+    oncreate: (repositoryId?: string, hostId?: string) => void;
+    onopen: (session: SessionInfo, hostId?: string) => void;
+    onrename: (session: SessionInfo, hostId?: string) => void;
+    onclose: (session: SessionInfo, hostId?: string) => void;
+    onarchive?: (record: ArchivedSession, hostId?: string) => void;
+    onremove: (record: ArchivedSession, hostId?: string) => void;
   } = $props();
 
-  const pinnedIds = $derived(new Set(pinned.map((session) => session.id)));
+  const multiHost = $derived(Boolean(hostSources && hostSources.length > 1));
   const queueFilter = $derived(workbenchLayout.queueFilter);
   const filtered = $derived(queueFilter !== "all");
-  const dormant = $derived.by(() => {
+  let menuSessionKey = $state<string | null>(null);
+
+  const normalizedHosts = $derived.by(() => {
+    if (hostSources && hostSources.length > 1) {
+      return hostSources.map((source) => {
+        const live = source.sessions.filter(
+          (session) => session.state === "active",
+        );
+        const liveById = new Map(live.map((s) => [s.id, s]));
+        const hostPinned = source.sessionPins
+          .map((id) => liveById.get(id))
+          .filter((item): item is SessionInfo => Boolean(item));
+        const hostPinnedIds = new Set(hostPinned.map((s) => s.id));
+        const liveIds = new Set(live.map((s) => s.id));
+        const dormant = new Map(
+          source.archived
+            .filter(
+              (record) =>
+                !hostPinnedIds.has(record.id) &&
+                resumesOnOpen(record) &&
+                !liveIds.has(record.id),
+            )
+            .map((record) => [record.id, record]),
+        );
+        return {
+          hostId: source.host.id,
+          host: source.host,
+          baseUrl: source.baseUrl,
+          sessions: live,
+          repositories: source.repositories,
+          pinned: hostPinned,
+          pinnedIds: hostPinnedIds,
+          dormant,
+          configIcons: source.configIcons,
+        };
+      });
+    }
+    const pinnedIds = new Set(pinned.map((session) => session.id));
     const liveIds = new Set(sessions.map((session) => session.id));
-    return new Map(
+    const dormant = new Map(
       records
         .filter((record) => resumesOnOpen(record) && !liveIds.has(record.id))
         .map((record) => [record.id, record]),
     );
+    return [
+      {
+        hostId: activeHostId,
+        host: hostSources?.[0]?.host,
+        baseUrl: hostSources?.[0]?.baseUrl ?? null,
+        sessions,
+        repositories,
+        pinned,
+        pinnedIds,
+        dormant,
+        configIcons,
+      },
+    ];
   });
-  let menuSessionId = $state<string | null>(null);
-  const pending = $derived(
-    sessions.filter((session) => queueGroup(session) === "attention"),
-  );
-  const unreadSessions = $derived(
-    sessions.filter((session) => sessionUnread.isVisuallyUnread(session)),
-  );
-  const visibleSessions = $derived.by(() => {
-    if (queueFilter === "all") return [...sessions, ...dormant.values()];
-    const base = queueFilter === "unread" ? unreadSessions : pending;
-    const held = sessions.find((session) => session.id === menuSessionId);
-    return held && !base.includes(held) ? [...base, held] : base;
-  });
-  const groups = $derived.by(() => {
-    const byRepository = new Map(
-      repositories.map((repository) => [
-        repository.id,
-        {
-          id: repository.id,
-          name: repository.name,
-          repository,
-          sessions: [] as SessionInfo[],
-        },
-      ]),
-    );
-    const direct = {
-      id: "direct",
-      name: m.s3_scope_direct_sessions(),
-      repository: undefined,
-      sessions: [] as SessionInfo[],
-    };
-    for (const session of sessionsByPin(visibleSessions, pinned)) {
-      const group =
-        byRepository.get(session.workspace?.repositoryId ?? "") ?? direct;
-      group.sessions.push(session);
+
+  const pendingCount = $derived.by(() => {
+    let total = 0;
+    for (const h of normalizedHosts) {
+      for (const s of h.sessions) {
+        if (queueGroup(s) === "attention") total++;
+      }
     }
-    return [...byRepository.values(), direct].filter(
-      (group) => group.sessions.length > 0,
-    );
+    return total;
+  });
+
+  const unreadCount = $derived.by(() => {
+    let total = 0;
+    for (const h of normalizedHosts) {
+      for (const s of h.sessions) {
+        if (sessionUnread.isVisuallyUnread(s)) total++;
+      }
+    }
+    return total;
+  });
+
+  const groups = $derived.by<ProjectGroup[]>(() => {
+    const repoGroups: ProjectGroup[] = [];
+    const directGroups: ProjectGroup[] = [];
+    for (const h of normalizedHosts) {
+      const visible =
+        queueFilter === "all"
+          ? [...h.sessions, ...h.dormant.values()]
+          : (() => {
+              const base =
+                queueFilter === "unread"
+                  ? h.sessions.filter((s) => sessionUnread.isVisuallyUnread(s))
+                  : h.sessions.filter((s) => queueGroup(s) === "attention");
+              const held = h.sessions.find(
+                (s) =>
+                  (multiHost ? `${h.hostId}:${s.id}` : s.id) === menuSessionKey,
+              );
+              return held && !base.includes(held) ? [...base, held] : base;
+            })();
+      const byRepository = new Map<string, ProjectGroup>(
+        h.repositories.map((repository) => [
+          repository.id,
+          {
+            key: multiHost ? `${h.hostId}:${repository.id}` : repository.id,
+            id: repository.id,
+            name: repository.name,
+            hostId: h.hostId,
+            host: h.host,
+            baseUrl: h.baseUrl,
+            repository,
+            configIcons: h.configIcons,
+            pinnedIds: h.pinnedIds,
+            dormant: h.dormant,
+            sessions: [],
+          },
+        ]),
+      );
+      const direct: ProjectGroup = {
+        key: multiHost ? `${h.hostId}:direct` : "direct",
+        id: "direct",
+        name: m.s3_scope_direct_sessions(),
+        hostId: h.hostId,
+        host: h.host,
+        baseUrl: h.baseUrl,
+        repository: undefined,
+        configIcons: h.configIcons,
+        pinnedIds: h.pinnedIds,
+        dormant: h.dormant,
+        sessions: [],
+      };
+      for (const session of sessionsByPin(visible, h.pinned)) {
+        const group =
+          byRepository.get(session.workspace?.repositoryId ?? "") ?? direct;
+        group.sessions.push(session);
+      }
+      for (const group of byRepository.values()) {
+        if (group.sessions.length > 0) repoGroups.push(group);
+      }
+      if (direct.sessions.length > 0) directGroups.push(direct);
+    }
+    return [...repoGroups, ...directGroups];
   });
 
   let navigation = $state<HTMLDivElement | null>(null);
@@ -124,7 +237,6 @@
   let attentionFilter = $state<HTMLElement | null>(null);
   $effect.pre(() => {
     if (!filtered) return;
-    const matchingSessions = visibleSessions;
     const matchingProjects = groups;
     const focused = document.activeElement;
     if (!focused || !navigation?.contains(focused)) return;
@@ -134,11 +246,14 @@
     const projectId = focused
       .closest("[data-sidebar-project-id]")
       ?.getAttribute("data-sidebar-project-id");
-    if (
-      (sessionId &&
-        !matchingSessions.some((session) => session.id === sessionId)) ||
-      (projectId && !matchingProjects.some((group) => group.id === projectId))
-    ) {
+    const hasSession =
+      !sessionId ||
+      matchingProjects.some((group) =>
+        group.sessions.some((session) => session.id === sessionId),
+      );
+    const hasProject =
+      !projectId || matchingProjects.some((group) => group.key === projectId);
+    if (!hasSession || !hasProject) {
       (queueFilter === "unread" ? unreadFilter : attentionFilter)?.focus();
     }
   });
@@ -163,16 +278,14 @@
     <SegmentedControlItem value="all">{m.s3_filter_all()}</SegmentedControlItem>
     <SegmentedControlItem value="attention" bind:ref={attentionFilter}>
       <span class="min-w-0 wrap-anywhere">{m.s8_sidebar_attention()}</span>
-      {#if !loading && pending.length}
-        <span class="shrink-0 font-mono tabular-nums">{pending.length}</span>
+      {#if !loading && pendingCount}
+        <span class="shrink-0 font-mono tabular-nums">{pendingCount}</span>
       {/if}
     </SegmentedControlItem>
     <SegmentedControlItem value="unread" bind:ref={unreadFilter}>
       <span class="min-w-0 wrap-anywhere">{m.session_filter_unread()}</span>
-      {#if !loading && unreadSessions.length}
-        <span class="shrink-0 font-mono tabular-nums"
-          >{unreadSessions.length}</span
-        >
+      {#if !loading && unreadCount}
+        <span class="shrink-0 font-mono tabular-nums">{unreadCount}</span>
       {/if}
     </SegmentedControlItem>
   </SegmentedControl>
@@ -197,28 +310,59 @@
         : m.s8_queue_empty_attention()}
     </p>
   {/if}
-  {#each loading ? [] : groups as group (group.id)}
-    {@const open = workbenchLayout.isProjectOpen(group.id)}
+  {#each loading ? [] : groups as group (group.key)}
+    {@const open = workbenchLayout.isProjectOpen(group.key, multiHost)}
     {@const repositoryId = group.id === "direct" ? undefined : group.id}
+    {@const hostLabel = multiHost && group.host ? group.host.name : ""}
+    {@const sectionLabel = hostLabel
+      ? `${group.name} · ${hostLabel}`
+      : group.name}
     {@const createLabel = repositoryId
-      ? m.s8_sidebar_create_session({ project: group.name })
-      : m.s8_sidebar_create_direct_session()}
-    <section aria-label={group.name} data-sidebar-project-id={group.id}>
+      ? m.s8_sidebar_create_session({ project: sectionLabel })
+      : hostLabel
+        ? `${m.s8_sidebar_create_direct_session()} · ${hostLabel}`
+        : m.s8_sidebar_create_direct_session()}
+    <section
+      aria-label={sectionLabel}
+      data-sidebar-project-id={group.key}
+      data-host-id={multiHost ? group.hostId : undefined}
+    >
       <Collapsible.MotionRoot
         {open}
-        onOpenChange={(next) => workbenchLayout.setProjectOpen(group.id, next)}
+        onOpenChange={(next) =>
+          workbenchLayout.setProjectOpen(group.key, next, multiHost)}
       >
         {#snippet header()}
           <div
             class="flex items-center gap-1"
-            data-layout-row={repositoryId ? `r:${repositoryId}` : "direct"}
+            data-layout-row={repositoryId
+              ? multiHost
+                ? `h:${group.hostId}:r:${repositoryId}`
+                : `r:${repositoryId}`
+              : multiHost
+                ? `h:${group.hostId}:direct`
+                : "direct"}
           >
             <h2 class="min-w-0 flex-1">
               <Collapsible.Trigger>
                 {#snippet child({ props })}
                   <ListButton {...props} variant="section-header">
-                    <SidebarProjectAvatar name={group.name} {repositoryId} />
-                    <span class="min-w-0 flex-1 truncate" title={group.name}
+                    <SidebarProjectAvatar
+                      name={group.name}
+                      {repositoryId}
+                      baseUrl={group.baseUrl}
+                    />
+                    {#if multiHost && group.host}
+                      <HostPlatformIcon
+                        platform={group.host.platform}
+                        distro={group.host.distro}
+                        name={group.host.name}
+                        size="sm"
+                        class="text-muted-foreground"
+                        title={group.host.name}
+                      />
+                    {/if}
+                    <span class="min-w-0 flex-1 truncate" title={sectionLabel}
                       >{group.name}</span
                     >
                     <span class="font-mono font-normal tabular-nums"
@@ -240,39 +384,46 @@
               size="icon-touch-sm"
               aria-label={createLabel}
               title={createLabel}
-              onclick={() => oncreate(repositoryId)}
+              onclick={() => oncreate(repositoryId, group.hostId)}
             >
               <IconPlus aria-hidden="true" />
             </Button>
           </div>
         {/snippet}
-        <ul class="ms-3 mt-1 space-y-1" aria-label={group.name}>
-          {#each group.sessions as session (session.id)}
+        <ul class="ms-3 mt-1 space-y-1" aria-label={sectionLabel}>
+          {#each group.sessions as session (multiHost ? `${group.hostId}:${session.id}` : session.id)}
             {@const location = queueWorkspaceLocation(
               session,
               group.repository,
             )}
-            {@const record = dormant.get(session.id)}
+            {@const record = group.dormant.get(session.id)}
+            {@const rowKey = multiHost
+              ? `${group.hostId}:${session.id}`
+              : session.id}
+            {@const isCurrentHost =
+              !multiHost || !activeHostId || group.hostId === activeHostId}
             <SidebarSessionRow
               {session}
-              {current}
+              current={isCurrentHost ? current : ""}
               location={location.text}
               locationIsBranch={location.branch}
               icon={session.agent?.icon ??
-                configIcons.get(session.configId ?? "") ??
+                group.configIcons.get(session.configId ?? "") ??
                 ""}
-              pinned={pinnedIds.has(session.id)}
+              pinned={group.pinnedIds.has(session.id)}
               compact
-              {onopen}
-              {onrename}
-              {onclose}
+              onopen={(item) => onopen(item, group.hostId)}
+              onrename={(item) => onrename(item, group.hostId)}
+              onclose={(item) => onclose(item, group.hostId)}
               onarchive={record && onarchive
-                ? () => onarchive(record)
+                ? () => onarchive(record, group.hostId)
                 : undefined}
-              onremove={record ? () => onremove(record) : undefined}
-              onmenuopen={(open) => {
-                if (open) menuSessionId = session.id;
-                else if (menuSessionId === session.id) menuSessionId = null;
+              onremove={record
+                ? () => onremove(record, group.hostId)
+                : undefined}
+              onmenuopen={(isOpen) => {
+                if (isOpen) menuSessionKey = rowKey;
+                else if (menuSessionKey === rowKey) menuSessionKey = null;
               }}
             />
           {/each}

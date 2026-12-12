@@ -256,7 +256,7 @@ export function connect(
         return;
       }
       state("reconnecting");
-      if (ownerStream && relayAuthStatus().relay) {
+      if (ownerStream && !options.ignoreAuthEvent && relayAuthStatus().relay) {
         window.dispatchEvent(new Event("webmux:relay-check"));
         if (isSuspended() || disposed) return;
       }
@@ -282,9 +282,9 @@ export function connect(
     const target = resolveTarget();
     targetPath = target;
     normalizedTargetPath = normalizePath(target);
-    const transport = options.primary
-      ? primaryBrowserTransport()
-      : currentTransport();
+    const transport =
+      options.transport ??
+      (options.primary ? primaryBrowserTransport() : currentTransport());
     const next = transport.openStream(target, {
       token: authenticationToken(),
       compress: wsCompression(),
@@ -452,7 +452,8 @@ export function connect(
   window.addEventListener("webmux:relay-revoked", revoked);
   window.addEventListener("webmux:relay-restored", restoredAuth);
   liveSockets.add(reopen);
-  if (!options.primary) handoffs.add(handoffController.handoff);
+  if (!options.primary && !options.transport)
+    handoffs.add(handoffController.handoff);
   open();
   return api;
 }

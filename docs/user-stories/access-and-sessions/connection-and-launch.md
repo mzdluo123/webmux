@@ -140,25 +140,27 @@
   - 同一设置区支持查看/撤销已登录设备会话、重生成恢复码与创建/吊销可选命名 API 令牌；敏感变更要求 5 分钟内 Step-Up 二次验证（支持 Passkey 断言或当前密码确认）；
   - 本机 CLI 提供 `webmux auth status|setup|pair|reset`（经同用户 Unix 套接字操作运行中实例，`reset --force` 支持在线与离线恢复；禁止 WebMux 会话内进程调用任何 `/local/v1/auth/*` 写操作）。
 
-- **US-A12 同源多主机聚合与前端主机切换**：作为在同一台机器同时运行多套 WebMux 实例（例如 Windows 原生与 WSL）的使用者，我希望通过主实例的单一入口地址与统一认证查看并切换各个本地主机，并在同一条公网入口下使用远端主机的终端、聊天、工作区、端口转发和后台推送。
+- **US-A12 同源多主机聚合与统一多主机侧栏**：作为在同一台机器同时运行多套 WebMux 实例（例如 Windows 原生与 WSL）的使用者，我希望通过主实例的单一入口地址与统一认证在同一侧栏中直接看到各个本地主机的项目与会话，并在同一条公网入口下使用远端主机的终端、聊天、工作区、端口转发和后台推送。
   验收要点：
-  - 主实例配置 `[[hosts]]`（`id`、`name`、`url`、`token`、`platform`）时，仅允许指向本机回环地址（`127.0.0.1`、`::1`、`localhost`）以防 SSRF，`id` 校验同前端命名空间规则并保留 `local` 给主实例；
-  - `webmux config host set|remove` 支持以 `--token-stdin` 经标准输入安全写入或移除 `[[hosts]]` 条目（避免下游凭据出现在命令行参数中），保留其余配置与用户自定义主机并在发布前完成完整配置校验；
-  - 诊断配置与 `GET /api/hosts` 仅暴露安全元数据，不泄露下游 `token` 或内部监听地址；
-  - 入口层暴露 `GET /api/hosts` 只读目录与 `GET /ws/hosts` 轻量汇总流，实时同步本机与各远端主机的在线状态、活跃会话数、待关注计数与已启用功能能力摘要；未配置额外主机时隐藏主机切换器并维持根路径 `/`；
+  - 主实例配置 `[[hosts]]`（`id`、`name`、`url`、`token`、`platform`、可选 `distro`）时，仅允许指向本机回环地址（`127.0.0.1`、`::1`、`localhost`）以防 SSRF，`id` 校验同前端命名空间规则并保留 `local` 给主实例；
+  - `webmux config host set|remove` 支持以 `--token-stdin` 经标准输入安全写入或移除 `[[hosts]]` 条目（避免下游凭据出现在命令行参数中，可选 `--distro` 透传发行版标识），保留其余配置与用户自定义主机并在发布前完成完整配置校验；
+  - 诊断配置与 `GET /api/hosts` 仅暴露安全元数据（含系统 `platform` 与 Linux/WSL 发行版 `distro`），不泄露下游 `token` 或内部监听地址；
+  - 入口层暴露 `GET /api/hosts` 只读目录与 `GET /ws/hosts` 轻量汇总流，实时同步本机与各远端主机的在线状态、发行版标识、活跃会话数、待关注计数与已启用功能能力摘要；单主机模式下不展示多余主机图标与目标主机选择器并维持根路径 `/`；
   - 远端主机的 `/hosts/<hostId>/api/*` 与 `/hosts/<hostId>/ws/*` 由主实例经 TCP 反向代理至下游回环监听，复用主入口认证（主 Token / Passkey / Official Relay）与 Origin 校验；
   - 代理出站清除外部 `X-Forwarded-*`、主入口凭据与 Cookie，改写 `Host`/`Origin` 并按需注入下游凭据（HTTP `Authorization: Bearer`、WS `webmux.token.*` 子协议）；
   - 代理层阻断 `/hosts/<hostId>/local/*`、`/hosts/<hostId>/mcp*`、`/hosts/<hostId>/api/auth/*`、`/hosts/<hostId>/api/relay/*`、`/hosts/<hostId>/api/push/*`、`/hosts/<hostId>/api/hosts*`、`/hosts/<hostId>/ws/hosts` 与嵌套 `/hosts/<hostId>/hosts/*`，全部返回 404；
   - 远端端口转发隔离在 `/hosts/<hostId>/forward/{port}/`，由主入口签发 `Path=/hosts/<hostId>/forward/` 的 `webmux_forward` Cookie，并在服务端自动换取缓存下游转发 Cookie；
   - 下游识别回环聚合前缀以完整支持 `prefix: "keep"` 与 `X-Forwarded-Prefix`，响应改写保持 `Location`、`Set-Cookie Path` 与 `Access-Control-Allow-Origin` 携带完整主机前缀；
   - 远端主机注意力信号与已订阅的 Prompt Cache 即将过期提醒均由主入口观察器接入单 Origin Web Push，载荷携带可选 `hostId`，`web/public/sw.js` 点击携带合法 `hostId` 的通知时打开 `/h/<hostId>/s/<sessionId>`，缺省时保持 `/s/<sessionId>` 兼容；
-  - 前端在多主机模式下于侧栏顶部显示主机切换器与跨主机待关注徽章，本机主实例保留根路径 `/`（同时兼容 `/h/local/...` 别名），远端主机使用 `/h/<hostId>/...`；
-  - 切换主机时同步切换 `activeHostId` 与 `ClientTransport` 路径前缀，终端 `clientId` 与本地存储按 `hostId` 独立保存，并清理/重载会话、仓库、草稿、端口转发及总览健康态与 Agent 配额状态；远端主机离线时保留切换入口并提供重试与切回本机操作。
+  - 前端在多主机模式下将所有在线主机的项目、工作树与直连会话整合到同一侧边栏（队列与工作区树同步聚合，包含置顶、收起轨道与 `Cmd+K` 切换），并在项目与直连行标注 Windows、macOS 或对应 Linux/WSL 发行版图标（Debian、Ubuntu、Red Hat、Arch、Fedora、Alpine、openSUSE、Kali、NixOS 及通用 Linux）；
+  - 本机主实例保留根路径 `/`（兼容 `/h/local/...`），远端主机使用 `/h/<hostId>/...`；跨主机点击项目或会话时侧栏保持常驻不卸载，仅切换 `activeHostId`、`ClientTransport` 前缀与主内容区并按主机缓存能力发现结果；终端 `clientId` 与本地存储按 `hostId` 独立保存；
+  - 新建会话、快速开始 Composer、添加仓库、端口转发与设置页提供按需目标主机选择器，底部状态弹层聚合展示各主机在线状态、健康度与 Agent 配额；若有远端主机离线，侧栏显示紧凑离线提示与重试入口。
 
 依据：
 
-- [主机配置校验](../../../internal/config/hosts.go)、[主机配置 CLI](../../../cmd/webmux/config_host.go)、[多主机聚合与转发](../../../internal/hostproxy/aggregator.go)、[远端反向代理](../../../internal/hostproxy/proxy.go)、[远端端口转发网关](../../../internal/hostproxy/forward.go)
-- [多主机前端状态](../../../web/src/hooks/shared/hosts.svelte.ts)、[主机切换器](../../../web/src/components/shell/HostSwitcher.svelte)、[主机路由前缀](../../../web/src/platform/host-path.ts)、[推送 Service Worker](../../../web/public/sw.js)
+- [主机配置校验](../../../internal/config/hosts.go)、[主机配置 CLI](../../../cmd/webmux/config_host.go)、[发行版探测](../../../internal/wsl/distro.go)、[多主机聚合](../../../internal/hostproxy/aggregator.go)
+- [远端反向代理](../../../internal/hostproxy/proxy.go)、[远端端口转发网关](../../../internal/hostproxy/forward.go)、[主机路由前缀](../../../web/src/platform/host-path.ts)、[推送 Service Worker](../../../web/public/sw.js)
+- [多主机前端状态](../../../web/src/hooks/shared/hosts.svelte.ts)、[从主机实时池](../../../web/src/hooks/shared/peer-hosts.svelte.ts)、[主机平台图标](../../../web/src/components/shared/HostPlatformIcon.svelte)、[主机目标选择器](../../../web/src/components/shared/HostTargetSelect.svelte)
 
 - [认证服务](../../../internal/auth/service.go)、[密码认证](../../../internal/auth/password.go)、[WebAuthn 校验](../../../internal/auth/webauthn.go)、[认证接口](../../../internal/api/auth.go)、[本机直连边界](../../../internal/api/loopback.go)、[认证 CLI](../../../cmd/webmux/authcmd.go)
 - [单屏初始化页](../../../web/src/pages/SetupPage.svelte)、[引导进入动效](../../../web/src/hooks/shared/onboarding-enter-transition.ts)、[设备配对页](../../../web/src/pages/PairDevicePage.svelte)、[安全与登录设置](../../../web/src/components/settings/SecuritySettings.svelte)

@@ -26,7 +26,7 @@
   import LazyPage from "./components/shared/LazyPage.svelte";
   import LazySessionSwitcher from "./components/shell/LazySessionSwitcher.svelte";
   import AppShell from "./components/shell/AppShell.svelte";
-  import HostSwitcher from "./components/shell/HostSwitcher.svelte";
+  import HostOfflineNotice from "./components/shell/HostOfflineNotice.svelte";
   import FeaturePage from "./features/FeaturePage.svelte";
   import FeatureLoadNotices from "./features/FeatureLoadNotices.svelte";
   import type TerminalPage from "./pages/Terminal.svelte";
@@ -42,13 +42,11 @@
   import {
     hostCatalog,
     selectHost,
-    syncHostFromPath,
+    selectHostPath,
   } from "./hooks/shared/hosts.svelte";
-  import { stripHostPrefix } from "./platform/host-path";
-  import { openSession, shellUi } from "./hooks/shared/shell.svelte";
+  import { openSession } from "./hooks/shared/shell.svelte";
   import { createTerminalDrafts } from "./domains/terminal/terminal-draft.svelte";
   import { activeBrowserDraftStorage } from "./domains/terminal/draft-storage";
-  import { workbenchLayout } from "./domains/workspace/workbench-layout.svelte";
   import { sessionPins } from "./domains/sessions/session-pins.svelte";
   import { sessionUnread } from "./domains/sessions/session-unread.svelte";
   import { sessionListSnapshot } from "./hooks/sessions/session-list.svelte";
@@ -65,7 +63,10 @@
   } from "./platform/relay-auth.svelte";
   import { useRouteFocus } from "./hooks/shared/route-focus";
   import { createAppBootstrap } from "./app/app-bootstrap.svelte";
-  import { createAppLinkHandler } from "./app/app-link-navigation";
+  import {
+    createAppLinkHandler,
+    normalizeLegacyNewPath,
+  } from "./app/app-link-navigation";
   import { createSessionCache } from "./hooks/shared/session-cache.svelte";
   import { resetTerminalFeaturesCache } from "./features/terminal";
   import { m } from "$lib/paraglide/messages.js";
@@ -75,24 +76,15 @@
   const sessionCache = createSessionCache();
   let uploadNotice = $state("");
 
-  function normalizeLegacyNewPath(rawPathname: string): string {
-    const pathname = syncHostFromPath(rawPathname);
-    if (stripHostPrefix(pathname) !== "/new") return pathname;
-    workbenchLayout.value = "queue";
-    workbenchLayout.attentionOnly = false;
-    workbenchLayout.queueView = "composer";
-    const rootPath = hostCatalog.activeRemoteId
-      ? `/h/${hostCatalog.activeRemoteId}`
-      : "/";
-    history.replaceState(null, "", rootPath);
-    shellUi.requestQuickStartFocus("auto");
-    return rootPath;
-  }
-
   let path = $state(normalizeLegacyNewPath(location.pathname));
   let search = $state(location.search);
   const route = $derived(matchRoute(path));
   const activeHostKey = $derived(hostCatalog.activeId);
+  const activeHostName = $derived(
+    hostCatalog.activeHost?.name ??
+      hostCatalog.activeRemoteId ??
+      hostCatalog.activeId,
+  );
   const contributions = $derived(featureContributions.entries);
   const requiredFeature = $derived(routeFeature(route));
   const routeUnavailable = $derived(
@@ -168,8 +160,16 @@
     switcherInvoker = null;
   }
 
-  function selectSession(id: string, messageId?: string) {
+  function selectSession(id: string, messageId?: string, hostId?: string) {
     switcherInvoker = null;
+    if (hostId && hostId !== hostCatalog.activeId) {
+      const target = messageId
+        ? `/s/${id}?${new URLSearchParams({ message: messageId, messageSession: id })}`
+        : `/s/${id}`;
+      pendingSessionOpen = id;
+      selectHostPath(hostId, target);
+      return;
+    }
     if (messageId) {
       const anchor = terminal?.activateSession(id) ? sessionId : id;
       const query = new URLSearchParams({
@@ -348,27 +348,12 @@
     <main class="mx-auto max-w-xl p-6" aria-busy="true">
       <InlineNotice>{m.s1_reconnecting_capabilities()}</InlineNotice>
     </main>
-  {:else if boot.remoteHostError}
-    <main class="mx-auto max-w-xl space-y-4 p-6">
-      <HostSwitcher />
-      <h1 class="text-2xl font-semibold">
-        {m.host_offline_title({
-          name:
-            hostCatalog.activeHost?.name ??
-            hostCatalog.activeRemoteId ??
-            hostCatalog.activeId,
-        })}
-      </h1>
-      <InlineNotice tone="warning">
-        {m.host_offline_description()}
-      </InlineNotice>
-      <div class="flex flex-wrap gap-2">
-        <Button onclick={boot.retryConnection}>{m.host_retry()}</Button>
-        <Button variant="outline" onclick={() => selectHost(null)}>
-          {m.host_switch_to_local()}
-        </Button>
-      </div>
-    </main>
+  {:else if boot.remoteHostError && !shellRoute}
+    <HostOfflineNotice
+      name={activeHostName}
+      onretry={boot.retryConnection}
+      onlocal={() => selectHost(null)}
+    />
   {:else if routeUnavailable}
     <main class="mx-auto max-w-xl space-y-4 p-6">
       <h1 class="text-2xl font-semibold">{m.s1_feature_disabled()}</h1>
@@ -405,47 +390,59 @@
   {:else if !shellRoute}
     <FeaturePage {route} {search} />
   {:else if shellRoute}
-    {#key activeHostKey}
-      <AppShell
-        bind:this={shell}
-        route={shellRoute}
-        {drafts}
-        reconnection={relayReconnecting()
-          ? {
-              checking: boot.reconnectChecking,
-              returnTo: path + search + location.hash,
-              onretry: boot.retryRelayReconnect,
-            }
-          : undefined}
-      >
-        {#if loadedSessionPage && sessionCache.entries.length > 0}
-          {#each sessionCache.entries as entry (entry.id)}
-            {@render cachedSession(loadedSessionPage, entry.id)}
-          {/each}
-        {:else if sessionId}
-          <main class="mx-auto max-w-xl p-6" aria-busy={!sessionPageError}>
-            {#if sessionPageError}
-              <InlineNotice tone="warning">{sessionPageError}</InlineNotice>
+    <AppShell
+      bind:this={shell}
+      route={shellRoute}
+      {drafts}
+      reconnection={relayReconnecting()
+        ? {
+            checking: boot.reconnectChecking,
+            returnTo: path + search + location.hash,
+            onretry: boot.retryRelayReconnect,
+          }
+        : undefined}
+    >
+      {#key activeHostKey}
+        {#if boot.switchingHost}
+          <main class="mx-auto max-w-xl p-6" aria-busy="true">
+            <InlineNotice>{m.s1_reconnecting_capabilities()}</InlineNotice>
+          </main>
+        {:else if boot.remoteHostError}
+          <HostOfflineNotice
+            name={activeHostName}
+            onretry={boot.retryConnection}
+            onlocal={() => selectHost(null)}
+          />
+        {:else}
+          {#if loadedSessionPage && sessionCache.entries.length > 0}
+            {#each sessionCache.entries as entry (entry.id)}
+              {@render cachedSession(loadedSessionPage, entry.id)}
+            {/each}
+          {:else if sessionId}
+            <main class="mx-auto max-w-xl p-6" aria-busy={!sessionPageError}>
+              {#if sessionPageError}
+                <InlineNotice tone="warning">{sessionPageError}</InlineNotice>
+              {:else}
+                <InlineNotice
+                  >{m.s1_loading_target({ label: pageLabel })}</InlineNotice
+                >
+              {/if}
+            </main>
+          {/if}
+          {#if !sessionId}
+            {#if route.name !== "sessions" || contributions.workspace}
+              <FeaturePage {route} {search} />
             {:else}
-              <InlineNotice
-                >{m.s1_loading_target({ label: pageLabel })}</InlineNotice
+              <LazyPage
+                load={() => import("./pages/SessionList.svelte")}
+                label={m.s1_sessions()}
+                >{#snippet children(page)}<page.default />{/snippet}</LazyPage
               >
             {/if}
-          </main>
-        {/if}
-        {#if !sessionId}
-          {#if route.name !== "sessions" || contributions.workspace}
-            <FeaturePage {route} {search} />
-          {:else}
-            <LazyPage
-              load={() => import("./pages/SessionList.svelte")}
-              label={m.s1_sessions()}
-              >{#snippet children(page)}<page.default />{/snippet}</LazyPage
-            >
           {/if}
         {/if}
-      </AppShell>
-    {/key}
+      {/key}
+    </AppShell>
   {/if}
 </div>
 

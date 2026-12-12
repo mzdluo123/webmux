@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/wsl"
 )
 
 // WSLCompanionState describes the optional WSL secondary host when the tray
@@ -386,6 +387,7 @@ func (c *WSLCompanion) syncLocked(ctx context.Context, startIfStopped bool) WSLC
 		Name:     WSLHostDisplayName(o.Distro),
 		URL:      localURL,
 		Platform: "wsl",
+		Distro:   wsl.InferDistroFromName(o.Distro),
 		Token:    token,
 	})
 	if release != nil {

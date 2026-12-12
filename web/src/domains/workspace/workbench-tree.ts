@@ -10,6 +10,7 @@ import { isWorktreePinned } from "./worktree-pins";
 import type {
   ArchivedSession,
   HomeWorktrees,
+  HostSummary,
   Repository,
   SessionInfo,
   Worktree,
@@ -33,6 +34,10 @@ export type TreeNode = {
   /** Repository or worktree ID; the session for session rows. */
   repositoryId?: string;
   worktreeId?: string;
+  /** Aggregated host metadata when rendered in a unified multi-host tree. */
+  hostId?: string;
+  host?: HostSummary;
+  baseUrl?: string | null;
   session?: SessionInfo;
   /** The archived record of an archived row. */
   record?: ArchivedSession;
@@ -382,4 +387,80 @@ export function defaultNodeOpen(node: TreeNode): boolean {
     (node.kind !== "missing" && node.count > 0) ||
     node.children.some((child) => child.record && resumesOnOpen(child.record))
   );
+}
+
+export interface MultiHostTreeInput {
+  host: HostSummary;
+  baseUrl: string | null;
+  repositories: readonly Repository[];
+  sessions: readonly SessionInfo[];
+  home: HomeWorktrees;
+  records: readonly ArchivedSession[];
+  pins: WorktreePins;
+}
+
+function namespaceNode(
+  node: TreeNode,
+  host: HostSummary,
+  baseUrl: string | null,
+): TreeNode {
+  const prefix = `h:${host.id}:`;
+  return {
+    ...node,
+    key: prefix + node.key,
+    parent: node.parent ? prefix + node.parent : undefined,
+    hostId: host.id,
+    host,
+    baseUrl,
+    children: node.children.map((child) => namespaceNode(child, host, baseUrl)),
+  };
+}
+
+/**
+ * Composes a unified workbench tree across all online hosts: one combined "all"
+ * root, every host's repositories (tagged with host metadata), then each host's
+ * direct sessions.
+ */
+export function multiHostWorkbenchTree(
+  inputs: readonly MultiHostTreeInput[],
+): TreeNode[] {
+  let count = 0;
+  let waiting = 0;
+  let unread = 0;
+  const repoNodes: TreeNode[] = [];
+  const directNodes: TreeNode[] = [];
+  for (const input of inputs) {
+    const nodes = workbenchTree(
+      input.repositories,
+      input.sessions,
+      input.home,
+      input.records,
+      input.pins,
+    );
+    for (const node of nodes) {
+      if (node.kind === "all") {
+        count += node.count;
+        waiting += node.waiting;
+        unread += node.unread;
+      } else if (node.kind === "repository") {
+        repoNodes.push(namespaceNode(node, input.host, input.baseUrl));
+      } else if (node.kind === "direct") {
+        directNodes.push(namespaceNode(node, input.host, input.baseUrl));
+      }
+    }
+  }
+  return [
+    {
+      key: "all",
+      level: 1,
+      kind: "all",
+      label: m.s8_tree_all_repos(),
+      children: [],
+      count,
+      waiting,
+      unread,
+    },
+    ...repoNodes,
+    ...directNodes,
+  ];
 }

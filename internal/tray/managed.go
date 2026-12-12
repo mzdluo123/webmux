@@ -12,6 +12,7 @@ type HostEntry struct {
 	Name     string
 	URL      string
 	Platform string
+	Distro   string
 	Token    string
 }
 

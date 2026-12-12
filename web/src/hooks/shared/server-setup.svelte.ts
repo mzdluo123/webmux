@@ -1,8 +1,27 @@
+import type { z } from "zod";
 import { m } from "$lib/paraglide/messages.js";
 import { api } from "../../platform/api";
 import { configurePerf } from "../../platform/perf";
 import { homeCache, type HomeSetup } from "../../domains/workspace/home-cache";
 import { ConfigSchema } from "../../contracts/schemas";
+
+/** Extracts the shell's cached HomeSetup fields from a `/api/config` payload. */
+export function homeSetupFromConfig(
+  config: z.output<typeof ConfigSchema>,
+): HomeSetup {
+  return {
+    cwd: config.defaultCwd,
+    hostname: config.hostname,
+    pendingUpdate: config.pendingUpdate,
+    gitReady: config.workspace.gitAvailable,
+    registryReady: config.workspace.registryAvailable,
+    capabilityError: [config.workspace.gitError, config.workspace.registryError]
+      .filter(Boolean)
+      .join(" · "),
+    portDetection: config.portDetection,
+    voice: config.voice,
+  };
+}
 
 /** Server settings the shell's pages read: host, Git capability, defaults. */
 export interface ServerSetup {
@@ -57,21 +76,7 @@ export function createServerSetup(): ServerSetup {
           undefined,
           signal,
         );
-        value = {
-          cwd: config.defaultCwd,
-          hostname: config.hostname,
-          pendingUpdate: config.pendingUpdate,
-          gitReady: config.workspace.gitAvailable,
-          registryReady: config.workspace.registryAvailable,
-          capabilityError: [
-            config.workspace.gitError,
-            config.workspace.registryError,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          portDetection: config.portDetection,
-          voice: config.voice,
-        };
+        value = homeSetupFromConfig(config);
         homeCache.rememberSetup(value);
         configurePerf(config.perf);
         loadFailed = false;

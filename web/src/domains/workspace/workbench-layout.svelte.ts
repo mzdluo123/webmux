@@ -21,25 +21,25 @@ function setQueueFilter(value: QueueFilter) {
 }
 
 const projectStorageKey = "workbenchCollapsedProjects";
+const unifiedProjectStorageKey = "unifiedCollapsedProjects";
 const collapsedProjectsSchema = z.array(z.string());
 
-function readCollapsedProjects() {
+function readCollapsedProjects(key = projectStorageKey) {
   try {
     return new SvelteSet(
-      collapsedProjectsSchema.parse(
-        JSON.parse(stored(projectStorageKey, "[]")),
-      ),
+      collapsedProjectsSchema.parse(JSON.parse(stored(key, "[]"))),
     );
   } catch {
     return new SvelteSet<string>();
   }
 }
 
-let collapsedProjects = $state(readCollapsedProjects());
+let collapsedProjects = $state(readCollapsedProjects(projectStorageKey));
+let unifiedCollapsedProjects = $state(
+  readCollapsedProjects(unifiedProjectStorageKey),
+);
 onActiveHostChange(() => {
-  collapsedProjects = readCollapsedProjects();
-  setQueueFilter("all");
-  queueView = "composer";
+  collapsedProjects = readCollapsedProjects(projectStorageKey);
 });
 
 export const workbenchLayout = {
@@ -56,18 +56,29 @@ export const workbenchLayout = {
   set queueView(next: QueueView) {
     queueView = next;
   },
-  isProjectOpen(id: string) {
+  isProjectOpen(id: string, unified = false) {
     return !(
-      queueFilter !== "all" ? collapsedFilteredProjects : collapsedProjects
+      queueFilter !== "all"
+        ? collapsedFilteredProjects
+        : unified
+          ? unifiedCollapsedProjects
+          : collapsedProjects
     ).has(id);
   },
-  setProjectOpen(id: string, open: boolean) {
+  setProjectOpen(id: string, open: boolean, unified = false) {
     const projects =
-      queueFilter !== "all" ? collapsedFilteredProjects : collapsedProjects;
+      queueFilter !== "all"
+        ? collapsedFilteredProjects
+        : unified
+          ? unifiedCollapsedProjects
+          : collapsedProjects;
     if (open) projects.delete(id);
     else projects.add(id);
     if (queueFilter === "all")
-      store(projectStorageKey, JSON.stringify([...projects]));
+      store(
+        unified ? unifiedProjectStorageKey : projectStorageKey,
+        JSON.stringify([...projects]),
+      );
   },
   get queueFilter() {
     return queueFilter;

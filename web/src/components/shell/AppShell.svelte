@@ -4,29 +4,15 @@
   import IconLayoutSidebarLeftExpand from "~icons/tabler/layout-sidebar-left-expand";
   import IconPlus from "~icons/tabler/plus";
   import { Button } from "$lib/components/ui/button";
-  import type { BranchOperation } from "../../domains/workspace/branch-actions";
-  import { createArchiveSignal } from "../../domains/sessions/archive-signal";
-  import {
-    resolveLaunchScope,
-    type LaunchEntry,
-    type LaunchScope,
-  } from "../../domains/sessions/new-session-defaults";
   import type { Route } from "../../hooks/shared/route";
-  import type {
-    ArchivedSession,
-    Repository,
-    SessionInfo,
-    Worktree,
-  } from "../../contracts/schemas";
   import {
+    openHostSession,
     openPage,
     openSession,
     setShell,
     shellUi,
     sidebarWidthMax,
     sidebarWidthMin,
-    type RepositoryTab,
-    type Shell,
   } from "../../hooks/shared/shell.svelte";
   import { dragWidth, keyWidth } from "../../hooks/shared/splitter";
   import { provideSidebarProjectAvatars } from "../../hooks/shared/sidebar-project-avatars";
@@ -38,7 +24,8 @@
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
   import CoreShellDialogs from "./CoreShellDialogs.svelte";
   import { featureContributions } from "../../features/registry.svelte";
-  import { createShellSessionResources } from "../../features/shell-resources";
+  import { createShellHostFleet } from "../../features/shell-host-fleet.svelte";
+  import { createShellController } from "../../features/shell-controller.svelte";
   import AppSidebar from "./AppSidebar.svelte";
   import LazySidebarDrawer from "./LazySidebarDrawer.svelte";
   import RelayReconnectIndicator from "./RelayReconnectIndicator.svelte";
@@ -49,10 +36,8 @@
 
   // The layout around the home page, quick start and session pages: the
   // sidebar (a rail when collapsed on desktop, a left drawer on phones) and
-  // the page. It owns the data those pages share — one session-list
-  // connection, the repositories, archived records, server setup and launch
-  // configs — and the dialogs any of them can open. Navigating between its
-  // pages keeps this instance, so the sidebar's scroll and folds survive.
+  // the page. Navigating between hosts keeps this instance mounted so the
+  // unified sidebar's scroll, folds and peer feeds survive intact.
   let {
     route,
     drafts,
@@ -68,193 +53,66 @@
     children: Snippet;
   } = $props();
 
-  // The drafts store lives as long as the app; the shell never swaps it.
   const ownDrafts = untrack(() => drafts);
   const contributions = featureContributions.entries;
   const workspace = contributions.workspace;
-  const resources = createShellSessionResources(ownDrafts, () =>
+  const fleet = createShellHostFleet(ownDrafts, () =>
     route.name === "terminal" ? route.id : undefined,
   );
-  const {
-    sessions,
-    setup,
-    hostHealth,
-    archived,
-    repositories,
-    launchConfigs,
-    agentQuotas,
-    refreshWorktrees,
-  } = resources;
-  const archiveSignal = createArchiveSignal();
+  let pendingHostAction = $state<{ hostId: string; run: () => void } | null>(
+    null,
+  );
+  const controller = createShellController({
+    drafts: ownDrafts,
+    fleet,
+    route: () => route,
+    onPendingHostAction(hostId, run) {
+      pendingHostAction = { hostId, run };
+    },
+  });
+  const { shell, dialogs } = controller;
+
+  const resources = $derived(fleet.active);
+  const sessions = $derived(resources.sessions);
+  const setup = $derived(resources.setup);
+  const archived = $derived(resources.archived);
+  const repositories = $derived(resources.repositories);
+  const launchConfigs = $derived(resources.launchConfigs);
+
   export function sessionSwitcherSource() {
-    return { sessions, repositories, archived };
+    return {
+      sessions,
+      repositories,
+      archived,
+      hostSources: fleet.hostSources,
+      activeHostId: fleet.activeHostId,
+    };
   }
 
-  let creating = $state<{
-    entry?: LaunchEntry;
-    scope?: LaunchScope;
-  } | null>(null);
-  let renaming = $state<SessionInfo | null>(null);
-  let closing = $state<SessionInfo | null>(null);
-  let removingWorktree = $state<{
-    worktree: Worktree;
-    onremoved?: () => void;
-    forgetRecords?: readonly ArchivedSession[];
-  } | null>(null);
-  let choosingHome = $state<Repository | null>(null);
-  let viewingRepository = $state<{
-    repository: Repository;
-    tab: RepositoryTab;
-  } | null>(null);
-  let viewingWorktree = $state<Worktree | null>(null);
-  let switchingBranch = $state<{
-    worktree: Worktree;
-    initialBranch?: string;
-    initialMode?: "existing" | "new";
-    initialStartPoint?: string;
-  } | null>(null);
-  let releasingWorktree = $state<Worktree | null>(null);
-  let operating = $state<{
-    repositoryId: string;
-    operation: BranchOperation;
-  } | null>(null);
-  let forwarding = $state(false);
-  let adding = $state(false);
-  let configuring = $state<Repository | null>(null);
-  // The home view's repository; elsewhere the toolbar has no settings button.
-  const settingsRepository = $derived(
-    route.name === "sessions" && setup.value.registryReady
-      ? (repositories?.list.find((repo) => repo.id === repositories.choice) ??
-          ((repositories?.choice ?? "all") === "all" &&
-          repositories?.list.length === 1
-            ? repositories.list[0]
-            : undefined))
-      : undefined,
-  );
+  $effect(() => {
+    const activeId = hostCatalog.activeId;
+    const hosts = hostCatalog.hosts;
+    untrack(() => fleet.syncHost(activeId, hosts));
+  });
+  $effect(() => {
+    const pending = pendingHostAction;
+    if (!pending || fleet.activeHostId !== pending.hostId) return;
+    if (repositories && !repositories.initialSettled) return;
+    untrack(() => {
+      pendingHostAction = null;
+      pending.run();
+    });
+  });
 
-  let activePane = $state("");
-  const activeSessionId = $derived(
-    route.name === "terminal" ? activePane || route.id : "",
-  );
   useActiveSessionRead(
-    () => activeSessionId,
+    () => controller.activeSessionId,
     () => sessions.sessions,
   );
-  const activeChat = $derived(
-    route.name === "terminal"
-      ? sessions.sessions.find(
-          (session) =>
-            session.id === activePane &&
-            session.view === "chat" &&
-            session.state === "active" &&
-            !session.transition,
-        )
-      : undefined,
-  );
-  const shell: Shell = {
-    drafts: ownDrafts,
-    get activeChat() {
-      return activeChat;
-    },
-    setActivePane(id) {
-      activePane = id;
-    },
-    sessions,
-    repositories,
-    archived,
-    archiveSignal,
-    setup,
-    hostHealth,
-    launchConfigs,
-    agentQuotas,
-    start(entry) {
-      shellUi.drawerOpen = false;
-      creating = {
-        entry,
-        scope: repositories
-          ? resolveLaunchScope({
-              entry,
-              home: route.name === "sessions",
-              choice: repositories.choice,
-              worktreeId: repositories.worktree,
-              repositories: repositories.list,
-            })
-          : undefined,
-      };
-      // Pick up configs and worktrees changed elsewhere since the page loaded.
-      if (launchConfigs) void launchConfigs.load();
-      if (repositories) void repositories.refresh();
-    },
-    rename(session) {
-      shellUi.drawerOpen = false;
-      renaming = session;
-    },
-    close(session) {
-      shellUi.drawerOpen = false;
-      closing = session;
-    },
-    removeWorktree(worktree, options) {
-      shellUi.drawerOpen = false;
-      removingWorktree = { worktree, ...options };
-    },
-    chooseHomeWorktrees(repository) {
-      shellUi.drawerOpen = false;
-      choosingHome = repository;
-      if (repositories) void repositories.refresh();
-    },
-    repositoryDetails(repository, tab = "overview") {
-      shellUi.drawerOpen = false;
-      viewingRepository = { repository, tab };
-      // The panel shows the last snapshot while Git is read again.
-      if (repositories) void repositories.refresh();
-    },
-    worktreeDetails(worktree) {
-      shellUi.drawerOpen = false;
-      viewingWorktree = worktree;
-      if (repositories) void repositories.refresh();
-    },
-    switchBranch(worktree, initial) {
-      shellUi.drawerOpen = false;
-      if (typeof initial === "string" || initial === undefined) {
-        switchingBranch = { worktree, initialBranch: initial };
-      } else {
-        switchingBranch = {
-          worktree,
-          initialBranch: initial.branch,
-          initialMode: initial.mode,
-          initialStartPoint: initial.startPoint,
-        };
-      }
-    },
-    releaseWorktree(worktree) {
-      shellUi.drawerOpen = false;
-      releasingWorktree = worktree;
-    },
-    branchOperation(repositoryId, operation) {
-      shellUi.drawerOpen = false;
-      operating = { repositoryId, operation };
-    },
-    forward() {
-      shellUi.drawerOpen = false;
-      forwarding = true;
-    },
-    addRepository() {
-      shellUi.drawerOpen = false;
-      adding = true;
-    },
-    get settingsRepository() {
-      return settingsRepository;
-    },
-    openRepositorySettings(repository) {
-      shellUi.drawerOpen = false;
-      configuring = repository;
-    },
-  };
+
   setShell(shell);
   provideSidebarProjectAvatars();
   onDestroy(() => {
-    resources.dispose();
-    // Leaving the shell (settings) must not reopen the drawer on return.
+    fleet.dispose();
     shellUi.drawerOpen = false;
   });
 
@@ -262,25 +120,23 @@
   // session navigates away, and the dialog must not follow it there.
   const page = $derived(
     route.name === "terminal"
-      ? route.id
+      ? `${fleet.activeHostId}:${route.id}`
       : route.name === "git"
-        ? `git:${route.repositoryId}:${route.worktreeId ?? ""}`
-        : route.name,
+        ? `${fleet.activeHostId}:git:${route.repositoryId}:${route.worktreeId ?? ""}`
+        : `${fleet.activeHostId}:${route.name}`,
   );
   $effect(() => {
     void page;
-    untrack(() => (creating = null));
+    untrack(() => (dialogs.creating = null));
   });
 
-  // A session started elsewhere names a worktree this page has not read yet.
-  // Read the repositories once per unknown worktree: if it is still missing
-  // afterwards (for example a released one), "已不可用工作区" is correct and
-  // asking again would only repeat the Git discovery.
   const askedFor = new SvelteSet<string>();
   $effect(() => {
     if (!repositories?.settled || !workspace) return;
+    const hostKey = fleet.activeHostId;
     const unknown = workspace
       .unknownWorkspaces(sessions.sessions, repositories.list)
+      .map((key) => `${hostKey}:${key}`)
       .filter((key) => !askedFor.has(key));
     if (!unknown.length) return;
     for (const key of unknown) askedFor.add(key);
@@ -304,7 +160,6 @@
     }
     shell.start();
   }
-  // Dragging or arrow keys on the sidebar's edge set its width.
   const setWidth = (width: number) => shellUi.setWidth(width);
   function resizeStart(event: PointerEvent) {
     dragWidth(event, shellUi.width, setWidth);
@@ -333,7 +188,6 @@
         ? `${m.s1_expand_sidebar()} · ${m.host_other_attention_title({ count: String(hostCatalog.otherAttentionCount) })}`
         : m.s1_expand_sidebar()}
       onclick={() => {
-        // Tablets keep the rail and show the full sidebar as a drawer.
         if (matchMedia("(max-width: 1023px)").matches)
           shellUi.drawerOpen = true;
         else shellUi.setCollapsed(false);
@@ -360,8 +214,25 @@
       sessions={sessions.sessions.filter(
         (item) => item.state === "active" && item.status !== "exited",
       )}
+      items={fleet.hostSources.length > 1
+        ? fleet.hostSources.flatMap((source) =>
+            source.sessions
+              .filter(
+                (item) => item.state === "active" && item.status !== "exited",
+              )
+              .map((session) => ({
+                key: `${source.host.id}:${session.id}`,
+                hostId: source.host.id,
+                host: source.host,
+                session,
+              })),
+          )
+        : undefined}
+      activeHostId={fleet.activeHostId}
+      multiHost={fleet.hostSources.length > 1}
       current={route.name === "terminal" ? route.id : ""}
       onopen={openSession}
+      onopenHost={openHostSession}
     />
     <div class="mt-auto w-full">
       <SidebarFooter
@@ -400,10 +271,6 @@
     {@render children()}
   </div>
   {#if reconnection}
-    <!-- The content area's lower left, always past the sidebar and its own
-         status footer; --app-sidebar-width lives on .app-shell. Where the
-         expanded sidebar already shows the reconnecting label, its footer
-         carries the details instead of a second indicator. -->
     <RelayReconnectIndicator
       checking={reconnection.checking}
       returnTo={reconnection.returnTo}
@@ -418,27 +285,27 @@
 
 <CoreShellDialogs
   {shell}
-  bind:creating
-  bind:renaming
-  bind:closing
-  bind:forwarding
+  bind:creating={dialogs.creating}
+  bind:renaming={dialogs.renaming}
+  bind:closing={dialogs.closing}
+  bind:forwarding={dialogs.forwarding}
   {repositories}
   {launchConfigs}
   {archived}
-  onrefreshworktrees={refreshWorktrees}
+  onrefreshworktrees={() => resources.refreshWorktrees()}
 />
 {#if workspace}
   <workspace.Dialogs
     {shell}
-    bind:removingWorktree
-    bind:choosingHome
-    bind:viewingRepository
-    bind:viewingWorktree
-    bind:switchingBranch
-    bind:releasingWorktree
-    bind:operating
-    bind:adding
-    bind:configuring
-    onrefreshworktrees={refreshWorktrees}
+    bind:removingWorktree={dialogs.removingWorktree}
+    bind:choosingHome={dialogs.choosingHome}
+    bind:viewingRepository={dialogs.viewingRepository}
+    bind:viewingWorktree={dialogs.viewingWorktree}
+    bind:switchingBranch={dialogs.switchingBranch}
+    bind:releasingWorktree={dialogs.releasingWorktree}
+    bind:operating={dialogs.operating}
+    bind:adding={dialogs.adding}
+    bind:configuring={dialogs.configuring}
+    onrefreshworktrees={() => resources.refreshWorktrees()}
   />
 {/if}

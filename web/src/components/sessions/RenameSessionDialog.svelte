@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api } from "../../platform/api";
+  import { api, hostApi } from "../../platform/api";
   import { errorMessage } from "../../platform/error";
   import { SessionInfoSchema, type SessionInfo } from "../../contracts/schemas";
   import { Button } from "$lib/components/ui/button";
@@ -14,9 +14,11 @@
   // every device through the session list, so nothing is stored here.
   let {
     session,
+    baseUrl,
     onclose,
   }: {
     session: SessionInfo;
+    baseUrl?: string | null;
     onclose: () => void;
   } = $props();
   // The field starts from the title shown when the dialog opened.
@@ -28,9 +30,21 @@
     busy = true;
     error = "";
     try {
-      await api(`/sessions/${session.id}`, SessionInfoSchema, "PATCH", {
-        name: name.trim(),
-      });
+      if (baseUrl) {
+        await hostApi(
+          baseUrl,
+          `/sessions/${session.id}`,
+          SessionInfoSchema,
+          "PATCH",
+          { name: name.trim() },
+          undefined,
+          { ignoreAuthEvent: true },
+        );
+      } else {
+        await api(`/sessions/${session.id}`, SessionInfoSchema, "PATCH", {
+          name: name.trim(),
+        });
+      }
       onclose();
     } catch (err) {
       error = errorMessage(err);

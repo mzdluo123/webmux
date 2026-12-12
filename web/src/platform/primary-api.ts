@@ -8,7 +8,11 @@ import {
   relayAuthStatus,
 } from "./relay-auth";
 import { recordApiTiming } from "./perf";
-import { primaryBrowserTransport, type ClientTransport } from "./transport";
+import {
+  hostBrowserTransport,
+  primaryBrowserTransport,
+  type ClientTransport,
+} from "./transport";
 
 export class APIError extends Error {
   constructor(
@@ -31,12 +35,14 @@ export function responseError(
   body: unknown,
   fallback: string,
   authRevision: number,
+  options: { ignoreAuthEvent?: boolean } = {},
 ) {
   const detail = ErrorSchema.safeParse(body);
   const relay = z
     .object({ relay: z.literal(true), reason: RelayAuthReasonSchema })
     .safeParse(body);
   if (
+    !options.ignoreAuthEvent &&
     authRevision === relayAuthRevision() &&
     (status === 401 || (status === 503 && relay.success))
   ) {
@@ -62,6 +68,7 @@ export async function requestWithTransport(
   method = "GET",
   body?: unknown,
   signal?: AbortSignal,
+  options: { ignoreAuthEvent?: boolean } = {},
 ): Promise<Response> {
   const authRevision = relayAuthRevision();
   const started = performance.now();
@@ -87,6 +94,7 @@ export async function requestWithTransport(
       await response.json().catch(() => null),
       response.statusText,
       authRevision,
+      options,
     );
   return response;
 }
@@ -107,6 +115,30 @@ export async function primaryApi<T extends z.ZodType>(
     method,
     payload,
     signal,
+  );
+  return schema.parse(
+    response.status === 204 ? undefined : await response.json(),
+  );
+}
+
+/** Calls an API endpoint targeting one specific host baseUrl (empty/null for primary). */
+export async function hostApi<T extends z.ZodType>(
+  baseUrl: string | null,
+  path: string,
+  schema: T,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+  options: { bodySchema?: z.ZodType; ignoreAuthEvent?: boolean } = {},
+): Promise<z.output<T>> {
+  const payload = options.bodySchema ? options.bodySchema.parse(body) : body;
+  const response = await requestWithTransport(
+    hostBrowserTransport(baseUrl),
+    path,
+    method,
+    payload,
+    signal,
+    { ignoreAuthEvent: options.ignoreAuthEvent },
   );
   return schema.parse(
     response.status === 204 ? undefined : await response.json(),

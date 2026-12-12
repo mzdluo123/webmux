@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { onDestroy, untrack } from "svelte";
   import ForwardModeChoice from "./ForwardModeChoice.svelte";
+  import ForwardDetectedSection from "./ForwardDetectedSection.svelte";
+  import HostTargetSelect from "../shared/HostTargetSelect.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { m } from "$lib/paraglide/messages.js";
   import IconAdjustments from "~icons/tabler/adjustments";
@@ -17,16 +20,11 @@
   import { copyText } from "../../platform/clipboard";
   import { errorMessage } from "../../platform/error";
   import {
-    setForwardPreview,
-    addForward,
-    changeForward,
     defaultForwardOptions,
-    forwardHref,
-    forwardLink,
-    forwards,
     isPromptedPort,
-    removeForward,
   } from "../../domains/workspace/forwards.svelte";
+  import { createHostForwardsController } from "../../hooks/shared/host-forwards.svelte";
+  import type { HostSidebarSource } from "../../hooks/shared/shell.svelte";
   import type {
     Forward,
     ForwardMode,
@@ -34,20 +32,49 @@
     SessionInfo,
   } from "../../contracts/schemas";
 
-  // The "端口转发" dialog: add a forward, manage the server's forwards and
-  // forward ports the sessions listen on. The list itself comes from the
-  // live forwards store; every change goes to the server.
   let {
     sessions,
     detection,
+    hostSources,
+    initialHostId,
     onclose,
   }: {
     /** Sessions whose listening ports are offered for forwarding. */
     sessions: readonly SessionInfo[];
     /** Whether the server detects listening ports on its platform. */
     detection: boolean;
+    hostSources?: readonly HostSidebarSource[];
+    initialHostId?: string;
     onclose: () => void;
   } = $props();
+
+  const hosts = $derived(hostSources?.map((source) => source.host) ?? []);
+  let selectedHostId = $state(
+    untrack(() => initialHostId ?? hostSources?.[0]?.host.id ?? ""),
+  );
+  const selectedSource = $derived(
+    hostSources?.find((source) => source.host.id === selectedHostId),
+  );
+  const targetBaseUrl = $derived(
+    selectedSource && !selectedSource.isActive ? selectedSource.baseUrl : null,
+  );
+  const targetSessions = $derived(
+    selectedSource && !selectedSource.isActive
+      ? selectedSource.sessions
+      : sessions,
+  );
+  const targetDetection = $derived(
+    selectedSource && !selectedSource.isActive
+      ? (selectedSource.setup?.portDetection ?? true)
+      : detection,
+  );
+  const hostForwards = createHostForwardsController(
+    untrack(() => targetBaseUrl),
+  );
+  $effect(() => {
+    hostForwards.setBaseUrl(targetBaseUrl);
+  });
+  onDestroy(() => hostForwards.dispose());
 
   let mode = $state<ForwardMode>("webmux");
   let selected = $state<{ session: string; process: string } | null>(null);
@@ -66,7 +93,7 @@
   let rowErrors = $state<Record<string, string>>({});
   const busy = new SvelteSet<string>();
 
-  const taken = $derived(new Set(forwards.list.map((entry) => entry.port)));
+  const taken = $derived(new Set(hostForwards.list.map((entry) => entry.port)));
   const inputError = $derived.by(() => {
     const text = port.trim();
     if (!text) return attempted ? m.s8_fwd_err_empty_port() : "";
@@ -80,10 +107,10 @@
     port.trim() && !inputError ? Number(port.trim()) : null,
   );
   const titles = $derived(
-    new Map(sessions.map((session) => [session.id, session.title])),
+    new Map(targetSessions.map((session) => [session.id, session.title])),
   );
   const detected = $derived(
-    sessions
+    targetSessions
       .flatMap((session) =>
         session.listeningPorts
           .filter(
@@ -127,7 +154,7 @@
     adding = true;
     addError = "";
     try {
-      await addForward({
+      await hostForwards.add({
         port: Number(port.trim()),
         mode,
         ...selected,
@@ -155,7 +182,7 @@
   }
   async function save(target: number) {
     const saved = await run(`edit:${target}`, () =>
-      changeForward(target, {
+      hostForwards.change(target, {
         label: draftLabel.trim(),
         options: $state.snapshot(draftOptions),
       }),
@@ -166,7 +193,7 @@
     const link =
       forward.mode === "cloudflare"
         ? forward.previewUrl
-        : forwardLink(forward.path);
+        : hostForwards.link(forward.path);
     if (!link) return;
     if (await copyText(link)) {
       copied = forward.port;
@@ -185,6 +212,18 @@
   {onclose}
 >
   <div class="space-y-6">
+    {#if hosts.length > 1}
+      <HostTargetSelect
+        {hosts}
+        value={selectedHostId}
+        onchange={(next) => {
+          selectedHostId = next;
+          editingPort = null;
+          addError = "";
+          rowErrors = {};
+        }}
+      />
+    {/if}
     <form class="space-y-3" onsubmit={submit} novalidate>
       <div class="space-y-2">
         <Label for="forward-port">{m.s8_fwd_port_label()}</Label>
@@ -235,13 +274,13 @@
       <h3 id="forward-list-title" class="text-sm font-medium">
         {m.s8_fwd_forwarded_heading()}
         <span class="text-muted-foreground tabular-nums"
-          >{forwards.list.length}</span
+          >{hostForwards.list.length}</span
         >
       </h3>
-      {#if forwards.list.length}
+      {#if hostForwards.list.length}
         <ul class="divide-y">
-          {#each forwards.list as forward (forward.port)}
-            {@const href = forwardHref(forward)}
+          {#each hostForwards.list as forward (forward.port)}
+            {@const href = hostForwards.href(forward)}
             {@const open = editingPort === forward.port}
             {@const key = `forward:${forward.port}`}
             <li
@@ -331,7 +370,7 @@
                   title={m.s8_fwd_remove()}
                   disabled={busy.has(key)}
                   onclick={() =>
-                    void run(key, () => removeForward(forward.port))}
+                    void run(key, () => hostForwards.remove(forward.port))}
                   ><IconTrash aria-hidden="true" /></Button
                 >
               </div>
@@ -345,7 +384,7 @@
                       disabled={busy.has(key)}
                       onclick={() =>
                         void run(key, () =>
-                          setForwardPreview(forward.port, true),
+                          hostForwards.setPreview(forward.port, true),
                         )}>{m.preview_retry()}</Button
                     >
                     {#if forward.previewError}<span role="alert"
@@ -359,7 +398,7 @@
                       disabled={busy.has(key)}
                       onclick={() =>
                         void run(key, () =>
-                          setForwardPreview(forward.port, false),
+                          hostForwards.setPreview(forward.port, false),
                         )}>{m.preview_stop()}</Button
                     >
                   {/if}
@@ -437,59 +476,19 @@
       </p>
     </section>
 
-    <section class="space-y-2" aria-labelledby="forward-detected-title">
-      <h3 id="forward-detected-title" class="text-sm font-medium">
-        {m.s8_fwd_detected_heading()}
-      </h3>
-      {#if !detection}
-        <p class="text-sm text-muted-foreground">
-          {m.s8_fwd_no_detection()}
-        </p>
-      {:else if detected.length}
-        <ul class="divide-y">
-          {#each detected as entry (`${entry.session}:${entry.port}`)}
-            {@const key = `detected:${entry.session}:${entry.port}`}
-            {@const text = [entry.process, entry.title]
-              .filter(Boolean)
-              .join(" · ")}
-            <li
-              class="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2"
-            >
-              <span class="font-mono text-sm font-medium tabular-nums"
-                >{entry.port}</span
-              >
-              <span
-                class="min-w-0 truncate text-sm text-muted-foreground"
-                title={text}>{text}</span
-              >
-              <Button
-                variant="outline"
-                size="sm-touch"
-                aria-label={m.s8_fwd_port_aria({ port: String(entry.port) })}
-                disabled={busy.has(key)}
-                onclick={() => {
-                  port = String(entry.port);
-                  selected = { session: entry.session, process: entry.process };
-                  mode = "webmux";
-                  addError = "";
-                  portInput?.focus();
-                }}>{m.s8_fwd_action()}</Button
-              >
-              {#if rowErrors[key]}<p
-                  class="col-span-full text-xs text-destructive wrap-anywhere"
-                  role="alert"
-                >
-                  {rowErrors[key]}
-                </p>{/if}
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="text-sm text-muted-foreground">
-          {m.s8_fwd_no_listening_ports()}
-        </p>
-      {/if}
-    </section>
+    <ForwardDetectedSection
+      detection={targetDetection}
+      {detected}
+      {busy}
+      {rowErrors}
+      onpick={(entry) => {
+        port = String(entry.port);
+        selected = { session: entry.session, process: entry.process };
+        mode = "webmux";
+        addError = "";
+        portInput?.focus();
+      }}
+    />
 
     <p class="text-xs text-muted-foreground">
       {m.s8_fwd_same_origin_security_note()}

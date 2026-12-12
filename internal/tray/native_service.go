@@ -242,6 +242,9 @@ func (s *NativeService) SetHost(ctx context.Context, host HostEntry) (bool, erro
 	if host.Platform != "" {
 		args = append(args, "--platform", host.Platform)
 	}
+	if host.Distro != "" {
+		args = append(args, "--distro", host.Distro)
+	}
 	var stdin *strings.Reader
 	if host.Token != "" {
 		args = append(args, "--token-stdin")

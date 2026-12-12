@@ -16,6 +16,7 @@ type HostSummary struct {
 	ID             string   `json:"id"`
 	Name           string   `json:"name"`
 	Platform       string   `json:"platform"`
+	Distro         string   `json:"distro,omitempty"`
 	BaseURL        string   `json:"baseUrl"`
 	Local          bool     `json:"local"`
 	Online         bool     `json:"online"`

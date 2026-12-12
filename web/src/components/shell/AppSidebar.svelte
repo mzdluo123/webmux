@@ -3,26 +3,16 @@
   import IconRefresh from "~icons/tabler/refresh";
   import { Button } from "$lib/components/ui/button";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
-  import { APIError } from "../../platform/api";
-  import { errorMessage } from "../../platform/error";
-  import { sessionConflict } from "../../domains/sessions/session-conflict";
   import { sessionPins } from "../../domains/sessions/session-pins.svelte";
   import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import type { Route } from "../../hooks/shared/route";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
-  import type {
-    ArchivedSession,
-    HybridRelease,
-    SessionInfo,
-    AgentConnector,
-  } from "../../contracts/schemas";
   import {
     getShell,
+    openHostSession,
     openPage,
-    openSession,
     shellUi,
   } from "../../hooks/shared/shell.svelte";
-  import { resumesOnOpen } from "../../domains/sessions/archived";
   import {
     workbenchLayout,
     type QueueFilter,
@@ -37,21 +27,18 @@
   import SidebarPinnedSessions from "./SidebarPinnedSessions.svelte";
   import SidebarFooter from "./SidebarFooter.svelte";
   import SidebarHeader from "./SidebarHeader.svelte";
-  import HostSwitcher from "./HostSwitcher.svelte";
+  import OfflineHostsNotice from "./OfflineHostsNotice.svelte";
+  import { createSidebarArchiveActions } from "./sidebar-archive-actions.svelte";
+  import {
+    buildUnifiedPinnedItems,
+    buildUnifiedPlainItems,
+  } from "./sidebar-host-items";
   import { featureContributions } from "../../features/registry.svelte";
   import LazyDialog from "../shared/LazyDialog.svelte";
   import { m } from "$lib/paraglide/messages.js";
   const workspace = featureContributions.entries.workspace;
   const chat = featureContributions.entries.chat;
   const notifications = featureContributions.entries.notifications;
-  const recordTitle = (record: ArchivedSession) =>
-    chat?.recordTitle(record) ?? record.title;
-  const connectorMissingText = (connector: AgentConnector) =>
-    chat?.connectorMissingText(connector) ?? "";
-  const archiveRecord = (id: string) => chat!.archiveRecord(id);
-  const removeRecord = (id: string) => chat!.removeRecord(id);
-  const resumeSession = (id: string, view: SessionInfo["view"]) =>
-    chat!.resumeSession(id, view);
 
   // The sidebar body, the same on desktop and in the phone drawer: brand and
   // mode switch, the mode's primary action, its navigation, then the global
@@ -94,13 +81,20 @@
   const showWorkspaces = $derived(
     Boolean(shell.repositories?.settled || shell.repositories?.list.length),
   );
+  const multiHost = $derived(shell.hostSources.length > 1);
   const pinned = $derived(sessionPins.ordered(live));
+  const pinnedItems = $derived(
+    multiHost ? buildUnifiedPinnedItems(shell.hostSources) : undefined,
+  );
   const records = $derived(
     shell.archived?.records.filter((record) => !pinnedIDs.has(record.id)) ?? [],
   );
   const pinnedIDs = $derived(new Set(pinned.map((session) => session.id)));
   const unpinned = $derived(
     live.filter((session) => !pinnedIDs.has(session.id)),
+  );
+  const plainUnpinnedItems = $derived(
+    multiHost ? buildUnifiedPlainItems(shell.hostSources) : undefined,
   );
   const configs = $derived(
     featureContributions.entries.launch &&
@@ -112,111 +106,11 @@
     new Map(configs.map((config) => [config.id, config.icon ?? ""])),
   );
   const setup = $derived(shell.setup.value);
-
-  let resuming = $state("");
-  // The last failed sidebar action (resume or record deletion), shown above
-  // the list.
-  let resumeErrorFn = $state<(() => string) | null>(null);
-  const resumeError = $derived(resumeErrorFn?.() ?? "");
-  let removing = $state<ArchivedSession | null>(null);
-  let removeOpen = $state(false);
-  function askRemove(record: ArchivedSession) {
-    removing = record;
-    removeOpen = true;
-  }
-  async function archiveDormant(record: ArchivedSession) {
-    resumeErrorFn = null;
-    try {
-      await archiveRecord(record.id);
-      sessionPins.refreshEnded(record.id);
-      shell.archiveSignal.emit(record.id);
-      await shell.archived?.refresh();
-    } catch (err) {
-      const cause = errorMessage(err);
-      resumeErrorFn = () =>
-        m.s1_archive_session_failed({
-          title: recordTitle(record),
-          error: cause,
-        });
-    }
-  }
-  async function confirmRemove() {
-    const record = removing;
-    removeOpen = false;
-    if (!record) return;
-    resumeErrorFn = null;
-    try {
-      await removeRecord(record.id);
-      sessionPins.refreshEnded(record.id);
-      shell.drafts.remove(record.id);
-      await shell.archived?.refresh();
-    } catch (err) {
-      const cause = errorMessage(err);
-      resumeErrorFn = () =>
-        m.s1_record_delete_failed({
-          title: recordTitle(record),
-          error: cause,
-        });
-    }
-  }
-  // Resume on the recorded view, independent of the sidebar's mode. Choices
-  // that need the user are made on the record's own page. A released record's
-  // worktree is rebuilt first, once the user confirms how.
-  let rebuilding = $state<{
-    record: ArchivedSession;
-    released: HybridRelease;
-  } | null>(null);
-  function open(record: ArchivedSession) {
-    if (resumesOnOpen(record)) {
-      openSession(record);
-      return;
-    }
-    if (record.released && !workspace)
-      resumeErrorFn = () => m.s1_archive_requires_workspace_feature();
-    else if (record.released)
-      rebuilding = { record, released: record.released };
-    else void resume(record);
-  }
-  function rebuilt() {
-    const target = rebuilding;
-    rebuilding = null;
-    if (!target) return;
-    // The worktree is back and the release cleared, whatever the resume does.
-    void shell.repositories?.refresh();
-    void shell.archived?.refresh();
-    void resume(target.record);
-  }
-  async function resume(record: ArchivedSession) {
-    resuming = record.id;
-    resumeErrorFn = null;
-    try {
-      const outcome = await resumeSession(record.id, record.view);
-      if (outcome.status === "resumed") {
-        void shell.archived?.refresh();
-        openSession(outcome.session);
-      } else if (outcome.status === "connector_missing") {
-        resumeErrorFn = () =>
-          m.s1_connector_missing_combined({
-            message: outcome.message,
-            detail: connectorMissingText(outcome.connector),
-          });
-      } else openPage(`/s/${record.id}`);
-    } catch (err) {
-      if (sessionConflict(err)?.reason === "not_archived") {
-        void shell.archived?.refresh();
-        openPage(`/s/${record.id}`);
-        return;
-      }
-      if (err instanceof APIError && err.status === 404) {
-        void shell.archived?.refresh();
-      }
-      const cause = errorMessage(err);
-      resumeErrorFn = () =>
-        m.s1_resume_session_failed({ title: record.title, error: cause });
-    } finally {
-      resuming = "";
-    }
-  }
+  const archive = createSidebarArchiveActions({
+    shell,
+    hasWorkspace: () => Boolean(workspace),
+    chat: () => chat,
+  });
   let drawer = $state<HTMLElement | null>(null);
   let navigationViewport = $state<HTMLElement | null>(null);
 
@@ -231,11 +125,8 @@
     workbenchLayout.queueFilter = filter;
     if (route.name !== "sessions") openPage("/");
   }
-  function scope(next: string, worktreeId?: string) {
-    workbenchLayout.queueFilter = "all";
-    workbenchLayout.queueView = "queue";
-    shell.repositories?.select(next, worktreeId);
-    openPage("/");
+  function scope(next: string, worktreeId?: string, hostId?: string) {
+    shell.selectHostScope(hostId ?? shell.activeHostId, next, worktreeId);
   }
   function startNewSession() {
     if (
@@ -265,10 +156,10 @@
     {current}
     {configIcons}
     onscope={scope}
-    {resuming}
-    onresume={open}
-    onarchive={archiveDormant}
-    onremove={askRemove}
+    resuming={archive.resuming}
+    onresume={archive.open}
+    onarchive={archive.archiveDormant}
+    onremove={archive.askRemove}
   />
 {/snippet}
 
@@ -295,7 +186,6 @@
         }
       : undefined}
   />
-  <HostSwitcher onselect={onclose} />
   <div class="sidebar-actions flex flex-col gap-1.5 pt-1">
     <div class="flex items-center gap-1.5">
       <Button
@@ -322,7 +212,7 @@
             ? m.s1_refreshing_workspaces()
             : m.s1_refresh_workspaces()}
           aria-busy={shell.repositories.refreshing}
-          onclick={() => void shell.repositories?.refresh(true)}
+          onclick={() => void shell.refreshAllRepositories(true)}
         >
           <IconRefresh
             class={shell.repositories.refreshing
@@ -334,6 +224,7 @@
       {/if}
     </div>
   </div>
+  <OfflineHostsNotice />
   {#if !workspace}
     <div class="px-2 pt-2">
       <Button
@@ -355,20 +246,23 @@
     class="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]]:overscroll-contain [&_[data-slot=scroll-area-viewport]>div]:!block"
   >
     <div id={navigationId} class="px-2 py-2" bind:this={navigationRows}>
-      {#if pinned.length && !queue}
+      {#if (pinnedItems ? pinnedItems.length : pinned.length) > 0 && !queue}
         <SidebarPinnedSessions
           sessions={pinned}
+          items={pinnedItems}
           {current}
+          activeHostId={shell.activeHostId}
           {configIcons}
+          {multiHost}
           showLocation={false}
         />
       {/if}
 
-      {#if resumeError || sessionPins.error || sessionUnread.error}<p
+      {#if archive.resumeError || sessionPins.error || sessionUnread.error}<p
           role="alert"
           class="mb-2 rounded-md border border-destructive/40 px-3 py-2 text-xs text-destructive"
         >
-          {resumeError || sessionPins.error || sessionUnread.error}
+          {archive.resumeError || sessionPins.error || sessionUnread.error}
         </p>{/if}
       <div>
         {#if queue}
@@ -379,6 +273,8 @@
             {pinned}
             repositories={shell.repositories?.list ?? []}
             {configIcons}
+            hostSources={multiHost ? shell.hostSources : undefined}
+            activeHostId={shell.activeHostId}
             {current}
             allCurrent={route.name === "sessions" &&
               workbenchLayout.queueView === "queue" &&
@@ -392,34 +288,49 @@
               workbenchLayout.queueView === "queue" &&
               workbenchLayout.attentionOnly}
             onfilter={filterQueue}
-            oncreate={(repositoryId) =>
+            oncreate={(repositoryId, hostId) =>
               shell.start(
                 repositoryId
                   ? { kind: "repository", repositoryId }
                   : { kind: "directory", cwd: "", workspace: null },
+                hostId,
               )}
-            onopen={openSession}
-            onrename={shell.rename}
-            onclose={shell.close}
-            onarchive={archiveDormant}
-            onremove={askRemove}
+            onopen={(session, hostId) => openHostSession(hostId, session)}
+            onrename={(session, hostId) => shell.rename(session, hostId)}
+            onclose={(session, hostId) => shell.close(session, hostId)}
+            onarchive={archive.archiveDormant}
+            onremove={archive.askRemove}
           />
         {:else if workspace && shell.repositories && !shell.sessions.loading && showWorkspaces}
           {@render workspaces()}
         {:else if !workspace || !shell.repositories}
           <ul class="space-y-0.5">
-            {#each unpinned as session (session.id)}
-              <SidebarSessionRow
-                {session}
-                {current}
-                icon={session.agent?.icon ??
-                  configIcons.get(session.configId ?? "") ??
-                  ""}
-                onopen={openSession}
-                onrename={shell.rename}
-                onclose={shell.close}
-              />
-            {/each}
+            {#if plainUnpinnedItems}
+              {#each plainUnpinnedItems as item (item.key)}
+                <SidebarSessionRow
+                  session={item.session}
+                  current={item.hostId === shell.activeHostId ? current : ""}
+                  icon={item.icon}
+                  host={item.host}
+                  onopen={(session) => openHostSession(item.hostId, session)}
+                  onrename={(session) => shell.rename(session, item.hostId)}
+                  onclose={(session) => shell.close(session, item.hostId)}
+                />
+              {/each}
+            {:else}
+              {#each unpinned as session (session.id)}
+                <SidebarSessionRow
+                  {session}
+                  {current}
+                  icon={session.agent?.icon ??
+                    configIcons.get(session.configId ?? "") ??
+                    ""}
+                  onopen={(item) => openHostSession(undefined, item)}
+                  onrename={shell.rename}
+                  onclose={shell.close}
+                />
+              {/each}
+            {/if}
           </ul>
         {/if}
       </div>
@@ -439,28 +350,28 @@
 </nav>
 
 <ConfirmDialog
-  bind:open={removeOpen}
+  bind:open={archive.removeOpen}
   title={m.s1_delete_record_confirm_title({
-    title: removing ? recordTitle(removing) : "",
+    title: archive.removing ? archive.recordTitle(archive.removing.record) : "",
   })}
-  onconfirm={() => void confirmRemove()}
+  onconfirm={() => void archive.confirmRemove()}
 >
   {m.s1_delete_record_confirm_body()}
 </ConfirmDialog>
-{#if rebuilding && workspace && chat}
-  {@const { record, released } = rebuilding}
+{#if archive.rebuilding && workspace && chat}
+  {@const { record, released } = archive.rebuilding}
   <LazyDialog
     load={chat.rebuild}
     label={m.s1_rebuild_worktree()}
-    onclose={() => (rebuilding = null)}
+    onclose={() => (archive.rebuilding = null)}
   >
     {#snippet children(page)}
       <page.default
         id={record.id}
-        title={recordTitle(record)}
+        title={archive.recordTitle(record)}
         {released}
-        onclose={() => (rebuilding = null)}
-        onrebuilt={rebuilt}
+        onclose={() => (archive.rebuilding = null)}
+        onrebuilt={archive.rebuilt}
       />
     {/snippet}
   </LazyDialog>
