@@ -14,11 +14,13 @@ const stored = { level: 0, mtime: new Date(1980, 0, 1) } as const;
 // archive, whose paths retain the existing fs.Sub(Assets, "dist") contract.
 export function embedAssets(): Plugin {
   let outDir: string;
+  let quality: number;
   return {
     name: "webmux-embed-assets",
     apply: "build",
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
+      quality = config.mode === "fast" ? 5 : 11;
     },
     async writeBundle() {
       const files: Zippable = {};
@@ -37,7 +39,7 @@ export function embedAssets(): Plugin {
             (async () => {
               const br = await brotli(data, {
                 params: {
-                  [constants.BROTLI_PARAM_QUALITY]: 11,
+                  [constants.BROTLI_PARAM_QUALITY]: quality,
                   [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
                 },
               });
