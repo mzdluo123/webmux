@@ -254,8 +254,10 @@ for (const [story, shows] of [
       ]) {
         await expect
           .soft(async () => {
-            await control.scrollIntoViewIfNeeded();
-            await expect(control).toBeInViewport({ ratio: 0.99 });
+            // Drawer reflow can undo the first scroll. Leave time to scroll
+            // again within toPass's deadline instead of only polling visibility.
+            await control.scrollIntoViewIfNeeded({ timeout: 1_000 });
+            await expect(control).toBeInViewport({ ratio: 0.99, timeout: 500 });
           }, name)
           .toPass({ timeout: 5_000 });
       }
