@@ -31,9 +31,31 @@ interface RenderedPlacement {
   spec: KittyPlacementSpec;
   buffer: IBuffer;
   pixels: number;
+  joined?: boolean;
   anchor?: ReturnType<typeof graphicsAnchor>;
   dismissed: () => void;
   closed: boolean;
+}
+
+// Direct Kitty renderers such as omp place one source band per terminal
+// row. Only join matching neighbours; a standalone crop still letterboxes.
+function adjacentSlices(a: RenderedPlacement, b: RenderedPlacement) {
+  const x = a.spec;
+  const y = b.spec;
+  if (
+    !y.rowSlice ||
+    a.image !== b.image ||
+    a.buffer !== b.buffer ||
+    x.column !== y.column ||
+    x.columns !== y.columns ||
+    x.z !== y.z
+  )
+    return false;
+  const delta = (b.anchor?.line ?? y.line) - (a.anchor?.line ?? x.line);
+  return (
+    (delta === 1 && x.sourceY + x.sourceHeight === y.sourceY) ||
+    (delta === -1 && y.sourceY + y.sourceHeight === x.sourceY)
+  );
 }
 
 export function attachTerminalGraphics(
@@ -194,9 +216,19 @@ export function attachTerminalGraphics(
     for (const placement of rendered) {
       if (placement.closed) continue;
       try {
-        if (resized)
-          Object.assign(placement.spec, placement.spec.relayout(cell));
-        if (redraw || resized) draw(placement);
+        const { spec } = placement;
+        const fitRow =
+          placement.joined &&
+          (spec.drawWidth !== spec.columns * cell.width ||
+            spec.drawHeight !== cell.height);
+        if (fitRow) {
+          spec.drawWidth = spec.columns * cell.width;
+          spec.drawHeight = cell.height;
+          spec.offsetX = 0;
+          spec.offsetY = 0;
+        } else if (resized && !placement.joined)
+          Object.assign(spec, spec.relayout(cell));
+        if (redraw || resized || fitRow) draw(placement);
       } catch {
         // A later resize/DPR change has no protocol command to reject.
         // Dismiss the placement rather than retain an invalid backing store.
@@ -209,7 +241,13 @@ export function attachTerminalGraphics(
         continue;
       }
       const left = placement.spec.column * cell.width + placement.spec.offsetX;
-      const top = (line - viewportY) * cell.height + placement.spec.offsetY;
+      let top = (line - viewportY) * cell.height + placement.spec.offsetY;
+      if (placement.joined) {
+        // Snap shared edges, not heights, at fractional device scales.
+        const bottom = Math.round((line - viewportY + 1) * cell.height * dpr);
+        top = Math.round(top * dpr) / dpr;
+        placement.canvas.style.height = `${bottom / dpr - top}px`;
+      }
       const visible =
         placement.buffer === buffer &&
         line + placement.spec.rows > viewportY &&
@@ -291,6 +329,14 @@ export function attachTerminalGraphics(
             () => placement.spec.rows,
             () => remove(placement),
           );
+          if (spec.rowSlice) {
+            for (const other of rendered) {
+              if (!adjacentSlices(placement, other)) continue;
+              // Keep the fit when a neighbour scrolls out or is deleted.
+              placement.joined = true;
+              other.joined = true;
+            }
+          }
           layer.appendChild(canvas);
           rendered.add(placement);
           schedule();

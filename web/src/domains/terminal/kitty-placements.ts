@@ -254,6 +254,14 @@ export async function addKittyPlacement(
       column: cursor.column,
       line: cursor.line,
       z,
+      rowSlice:
+        params.C === "1" &&
+        params.c !== undefined &&
+        params.r === "1" &&
+        !Number(params.X ?? 0) &&
+        !Number(params.Y ?? 0) &&
+        layout.sourceWidth === stored.image.width &&
+        layout.sourceHeight < stored.image.height,
       relayout: (next) => kittyLayout(params, stored.image, next),
     },
     () => {

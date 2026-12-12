@@ -61,6 +61,7 @@ export interface KittyPlacementSpec {
   column: number;
   line: number;
   z: number;
+  rowSlice?: boolean;
   relayout(cell: KittyCellSize): KittyLayout;
 }
 
