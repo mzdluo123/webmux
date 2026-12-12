@@ -81,16 +81,19 @@ func ControlState(c session.ControlState) contract.ControlState {
 	return out
 }
 
-func Health(sessions int, load *hoststat.Load, mem *hoststat.Memory, swap *hoststat.Swap) contract.APIHealth {
+func Health(sessions int, snap hoststat.Snapshot) contract.APIHealth {
 	h := contract.APIHealth{OK: true, Sessions: sessions}
-	if load != nil {
-		h.Load = &contract.HostLoad{One: load.One, Five: load.Five, Fifteen: load.Fifteen, CPUs: load.CPUs}
+	if snap.Load != nil {
+		h.Load = &contract.HostLoad{One: snap.Load.One, Five: snap.Load.Five, Fifteen: snap.Load.Fifteen, CPUs: snap.Load.CPUs}
 	}
-	if mem != nil {
-		h.Memory = &contract.HostMemory{Total: mem.Total, Available: mem.Available}
+	if snap.CPU != nil {
+		h.CPU = &contract.HostCPU{Percent: snap.CPU.Percent, CPUs: snap.CPU.CPUs}
 	}
-	if swap != nil {
-		h.Swap = &contract.HostSwap{Total: swap.Total, Used: swap.Used}
+	if snap.Memory != nil {
+		h.Memory = &contract.HostMemory{Total: snap.Memory.Total, Available: snap.Memory.Available}
+	}
+	if snap.Swap != nil {
+		h.Swap = &contract.HostSwap{Total: snap.Swap.Total, Used: snap.Swap.Used}
 	}
 	return h
 }

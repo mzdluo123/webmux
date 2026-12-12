@@ -73,12 +73,12 @@ func (r *Recorder) sampleLoop() {
 				prevSelfCPU = selfStat.cpuTicks
 				haveSelfPrev = true
 			}
-			load, hostMem, _ := hoststat.Read()
-			if load != nil {
-				metrics.HostLoad1 = round2(load.One)
+			snap := hoststat.Read()
+			if snap.Load != nil {
+				metrics.HostLoad1 = round2(snap.Load.One)
 			}
-			if hostMem != nil {
-				metrics.HostAvailMB = round2(float64(hostMem.Available) / (1 << 20))
+			if snap.Memory != nil {
+				metrics.HostAvailMB = round2(float64(snap.Memory.Available) / (1 << 20))
 			}
 
 			var topProcs []ProcSample

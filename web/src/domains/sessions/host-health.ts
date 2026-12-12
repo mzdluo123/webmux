@@ -5,6 +5,8 @@ import type { Health } from "../../contracts/schemas";
 export const SLOW_LATENCY_MS = 200;
 /** One-minute load above this share of the cores marks the host as busy. */
 export const BUSY_LOAD_RATIO = 0.5;
+/** Sampled CPU utilization above this percentage marks the host as busy. */
+export const BUSY_CPU_PERCENT = 80;
 
 /** Why the host looks strained, or "" when it does not. */
 export function hostStrain(latency: number | null, health: Health | null) {
@@ -13,7 +15,33 @@ export function hostStrain(latency: number | null, health: Health | null) {
   const load = health?.load;
   if (load && load.one > load.cpus * BUSY_LOAD_RATIO)
     return m.s3_host_high_load();
+  const cpu = health?.cpu;
+  if (cpu && cpu.percent > BUSY_CPU_PERCENT) return m.s3_host_high_load();
   return "";
+}
+
+export interface HostStrainInput {
+  readonly name: string;
+  readonly online: boolean;
+  readonly latency: number | null;
+  readonly health: Health | null;
+}
+
+export interface HostStrainAlert {
+  readonly hostName: string;
+  readonly strain: string;
+}
+
+/** Returns the first strained online host across an aggregated fleet, or null. */
+export function aggregateHostStrain(
+  hosts: readonly HostStrainInput[],
+): HostStrainAlert | null {
+  for (const item of hosts) {
+    if (!item.online) continue;
+    const strain = hostStrain(item.latency, item.health);
+    if (strain) return { hostName: item.name, strain };
+  }
+  return null;
 }
 
 const units = ["B", "KB", "MB", "GB", "TB"];

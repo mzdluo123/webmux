@@ -1,7 +1,7 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package hoststat
 
-func readLoad() *Load     { return nil }
-func readMemory() *Memory { return nil }
-func readSwap() *Swap     { return nil }
+func readLoad() *Load                     { return nil }
+func readCPU() *CPU                       { return nil }
+func readMemoryAndSwap() (*Memory, *Swap) { return nil, nil }

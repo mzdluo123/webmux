@@ -6,7 +6,10 @@
   import IconSun from "~icons/tabler/sun";
   import { Button } from "$lib/components/ui/button";
   import * as Popover from "$lib/components/ui/popover";
-  import { hostStrain } from "../../domains/sessions/host-health";
+  import {
+    aggregateHostStrain,
+    hostStrain,
+  } from "../../domains/sessions/host-health";
   import { featureContributions } from "../../features/registry.svelte";
   import { toggleTheme } from "../../hooks/settings/theme";
   import { findShell } from "../../hooks/shared/shell.svelte";
@@ -15,6 +18,7 @@
   import type { Connection } from "../../platform/ws-contracts";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
   import AgentQuotaDetails from "../shared/AgentQuotaDetails.svelte";
+  import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
   import HostStatusDetails from "../shared/HostStatusDetails.svelte";
   import MultiHostStatusPopover from "../shared/MultiHostStatusPopover.svelte";
   import RelayReconnectDetails from "./RelayReconnectDetails.svelte";
@@ -79,6 +83,31 @@
   const onlineHostCount = $derived(hostCatalog.onlineHosts.length);
   const offlineHostCount = $derived(hostCatalog.offlineHosts.length);
   const totalHostCount = $derived(hostCatalog.hosts.length);
+  const footerHosts = $derived(hostCatalog.hosts.slice(0, 3));
+  const fleetStrain = $derived.by(() => {
+    if (!multiHost || connection !== "connected" || !shell) return null;
+    const byId = new Map(
+      shell.hostSources.map((source) => [source.host.id, source]),
+    );
+    return aggregateHostStrain(
+      hostCatalog.hosts.map((host) => {
+        const source = byId.get(host.id);
+        const latency =
+          host.local && p2pState.mode === "p2p" && p2pState.p2pRttMs !== null
+            ? p2pState.p2pRttMs
+            : (source?.latency ?? null);
+        return {
+          name: host.name,
+          online: host.online,
+          latency,
+          health: source?.health ?? null,
+        };
+      }),
+    );
+  });
+  const anyStrain = $derived(
+    multiHost ? Boolean(fleetStrain) : Boolean(strain),
+  );
   const multiHostText = $derived(
     offlineHostCount > 0
       ? m.host_footer_offline_summary({
@@ -93,7 +122,13 @@
   );
   const statusLabel = $derived(
     multiHost && connection === "connected"
-      ? multiHostText
+      ? fleetStrain
+        ? m.host_footer_strained_summary({
+            summary: multiHostText,
+            host: fleetStrain.hostName,
+            strain: fleetStrain.strain,
+          })
+        : multiHostText
       : connection === "connected"
         ? hostname
           ? strain
@@ -157,17 +192,34 @@
       title={statusLabel}
       class={rail
         ? "flex size-11 cursor-pointer items-center justify-center rounded-sm hover:bg-muted/60 sm:size-8"
-        : "flex h-8 min-w-5 flex-1 cursor-pointer items-center gap-2 rounded-sm px-1 text-xs text-muted-foreground hover:bg-muted/60"}
+        : "@container/footer-trigger flex h-8 min-w-5 flex-1 cursor-pointer items-center gap-2 rounded-sm px-1 text-xs text-muted-foreground hover:bg-muted/60"}
     >
       <!-- min-h-4 is the text line: the hostname arriving later must not move the dot. -->
-      <span aria-hidden="true" class="flex min-h-4 min-w-0 items-center gap-2">
+      <span
+        aria-hidden="true"
+        class="flex min-h-4 min-w-0 items-center gap-1.5"
+      >
         <span
-          class={`status-dot shrink-0 ${connection === "connected" && !strain && offlineHostCount === 0 ? "status-running" : "status-waiting"}`}
+          class={`status-dot shrink-0 ${connection === "connected" && !anyStrain && offlineHostCount === 0 ? "status-running" : "status-waiting"}`}
         ></span>{#if !rail && connection === "reconnecting"}<span
             class="truncate text-warning"
             >{m.s1_disconnected_reconnecting()}</span
           >{:else if !rail && connection === "connected" && multiHost}<span
-            class="truncate">{multiHostText}</span
+            class="hidden shrink-0 items-center gap-0.5 @min-[7rem]/footer-trigger:inline-flex"
+            data-footer-host-icons
+          >
+            {#each footerHosts as host (host.id)}
+              <HostPlatformIcon
+                platform={host.platform}
+                distro={host.distro}
+                name={host.name}
+                size="xs"
+                class={host.online
+                  ? "text-foreground/80"
+                  : "text-muted-foreground/50"}
+              />
+            {/each}
+          </span><span class="truncate">{multiHostText}</span
           >{:else if !rail && connection === "connected" && setupSettled}<span
             class="truncate">{hostname || m.s1_online()}</span
           >{/if}
@@ -178,10 +230,16 @@
       align="start"
       role="dialog"
       aria-label={m.s1_host_status_details()}
-      class="@container/host-status max-h-(--bits-popover-content-available-height) w-[min(20rem,calc(100vw-2rem))] gap-3 overflow-y-auto"
+      class={[
+        "@container/host-status max-h-(--bits-popover-content-available-height) gap-3 overflow-y-auto",
+        multiHost
+          ? "w-[min(22rem,calc(100vw-2rem))]"
+          : "w-[min(20rem,calc(100vw-2rem))]",
+      ]}
     >
       {#if multiHost && shell}
         <MultiHostStatusPopover
+          {connection}
           hosts={hostCatalog.hosts}
           sources={shell.hostSources}
           p2p={p2pState}
