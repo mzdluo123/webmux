@@ -111,7 +111,7 @@ test.describe("Web-first local setup and authentication", () => {
       // One click to enter locally without setting a password.
       await page
         .getByRole("button", {
-          name: /仅在本机使用，直接进入|Use locally without a password/,
+          name: /仅本机免密进入|Enter locally without password/,
         })
         .click();
       await expect(
@@ -130,9 +130,7 @@ test.describe("Web-first local setup and authentication", () => {
       await page
         .getByLabel(/确认密码|Confirm password/)
         .fill("local-upgrade-pass");
-      await page
-        .getByRole("button", { name: /设置访问密码|Set password/ })
-        .click();
+      await page.getByRole("button", { name: /设置密码|Set password/ }).click();
 
       await expect(
         page.getByRole("heading", { name: /访问密码|Access password/ }),
@@ -192,14 +190,14 @@ test.describe("Web-first local setup and authentication", () => {
       // Step-Up dialog appears; submit wrong password first and verify session is NOT logged out.
       await expect(
         page.getByRole("heading", {
-          name: /验证当前密码|Confirm your password/,
+          name: /验证密码|Verify password/,
         }),
       ).toBeVisible();
       await page.locator("#step-up-password").fill("wrong-step-up");
       await page.getByRole("button", { name: /^确认$|^Confirm$/ }).click();
       await expect(
         page.getByRole("heading", {
-          name: /验证当前密码|Confirm your password/,
+          name: /验证密码|Verify password/,
         }),
       ).toBeVisible();
 

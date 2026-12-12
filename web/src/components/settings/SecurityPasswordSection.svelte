@@ -46,21 +46,16 @@
 
 <div class="space-y-3">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="space-y-0.5">
-      <div class="flex flex-wrap items-center gap-2">
-        <h3 class="text-sm font-medium flex items-center gap-1.5">
-          <IconLock class="size-4" aria-hidden="true" />
-          {m.settings_password_heading()}
-        </h3>
-        <Badge variant={hasPassword ? "secondary" : "outline"}>
-          {hasPassword
-            ? m.settings_password_configured()
-            : m.settings_password_not_configured()}
-        </Badge>
-      </div>
-      <p class="text-xs text-muted-foreground">
-        {m.settings_password_desc()}
-      </p>
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="text-sm font-medium flex items-center gap-1.5">
+        <IconLock class="size-4" aria-hidden="true" />
+        {m.settings_password_heading()}
+      </h3>
+      <Badge variant={hasPassword ? "secondary" : "outline"}>
+        {hasPassword
+          ? m.settings_password_configured()
+          : m.settings_password_not_configured()}
+      </Badge>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <Button

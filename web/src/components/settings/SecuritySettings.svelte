@@ -196,7 +196,6 @@
 <Card.Root flat id="security" class="scroll-mt-4">
   <Card.Header>
     <Card.Title>{m.settings_nav_security()}</Card.Title>
-    <Card.Description>{m.settings_security_desc()}</Card.Description>
   </Card.Header>
   <Card.Content class="space-y-6">
     {#if error}

@@ -26,7 +26,7 @@
     id={passwordId}
     type="password"
     bind:value={password}
-    placeholder={m.auth_password_placeholder()}
+    placeholder={m.auth_password_new_placeholder()}
     autocomplete="new-password"
     minlength={8}
     {disabled}

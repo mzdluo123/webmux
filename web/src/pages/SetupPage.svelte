@@ -175,9 +175,6 @@
 
     {#if activeMethod === "password"}
       <form class="space-y-4" onsubmit={(e) => void handlePasswordSetup(e)}>
-        <p class="text-xs text-muted-foreground leading-relaxed">
-          {m.setup_password_hint()}
-        </p>
         <PasswordConfirmFields
           bind:password
           bind:confirm={confirmPassword}
@@ -202,8 +199,8 @@
     {:else}
       <form class="space-y-4" onsubmit={(e) => void handlePasskeySetup(e)}>
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <span class="text-muted-foreground leading-relaxed">
-            {m.setup_passkey_hint({ domain: rpId })}
+          <span class="text-muted-foreground">
+            {m.setup_passkey_domain_label()}
           </span>
           <Badge variant="outline">{rpId}</Badge>
         </div>
@@ -233,23 +230,18 @@
 
     {#if canLocalOnly}
       <Separator />
-      <div class="space-y-3">
-        <p class="text-xs text-muted-foreground leading-relaxed">
-          {m.setup_local_only_hint()}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          class="w-full"
-          disabled={busy !== null}
-          onclick={() => void handleLocalOnly()}
-        >
-          <IconDeviceDesktop class="size-4" aria-hidden="true" />
-          {busy === "local"
-            ? m.setup_local_only_submitting()
-            : m.setup_local_only_button()}
-        </Button>
-      </div>
+      <Button
+        type="button"
+        variant="outline"
+        class="w-full"
+        disabled={busy !== null}
+        onclick={() => void handleLocalOnly()}
+      >
+        <IconDeviceDesktop class="size-4" aria-hidden="true" />
+        {busy === "local"
+          ? m.setup_local_only_submitting()
+          : m.setup_local_only_button()}
+      </Button>
     {/if}
   </div>
 </AuthGateFrame>
