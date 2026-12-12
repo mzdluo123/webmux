@@ -46,6 +46,34 @@ test("a kitty image displays above the grid and is acknowledged", async () => {
   await expect.poll(() => replies(socket)).toContain("\x1b_Gi=1;OK\x1b\\");
 });
 
+test.each([2, 12])(
+  "Kitty bands share edges across %i columns while isolated crops retain their aspect ratio",
+  async (columns) => {
+    const { socket } = await openTerminal();
+    const band = (row: number, y: number) =>
+      `\x1b[${row};1H\x1b_Ga=p,i=8,p=${row},C=1,c=${columns},r=1,y=${y},h=1\x1b\\`;
+    socket.receive(
+      0,
+      `\x1b_Ga=t,f=32,s=2,v=2,i=8;${pixels}\x1b\\` + band(2, 1),
+    );
+    const rect = (index: number) => canvases()[index]?.getBoundingClientRect();
+    await expect.poll(() => rect(0)?.width).toBeGreaterThan(0);
+    expect(rect(0).width).toBeCloseTo(rect(0).height * 2, 1);
+    socket.receive(0, band(1, 0) + band(4, 0));
+    await expect.poll(() => rect(2)?.width).toBeGreaterThan(0);
+    for (const scale of [1, 1.25]) {
+      setDpr(scale);
+      await expect
+        .poll(() => canvases()[0].width)
+        .toBe(Math.round(rect(0).width * scale));
+      expect(rect(1).bottom).toBeCloseTo(rect(0).top, 1);
+      expect(rect(0).width).toBe(rect(1).width);
+      expect(rect(2).width).toBeCloseTo(rect(2).height * 2, 1);
+      if (columns === 12) expect(rect(0).width).toBeGreaterThan(rect(2).width);
+    }
+  },
+);
+
 test("chunks split across socket frames display one image", async () => {
   const { socket } = await openTerminal();
   socket.receive(
