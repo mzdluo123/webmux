@@ -556,15 +556,16 @@ export async function openSessionMenu(page: Page) {
 
 export async function openSessionSwitcher(page: Page) {
   const name = "快速切换会话";
-  const direct = page
-    .getByRole("button", { name, exact: true })
-    .filter({ visible: true })
-    .first();
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
+  const onSessionPage = /^\/s\/[^/]+/.test(new URL(page.url()).pathname);
+  if (narrowSessionHeader(page) && onSessionPage) {
     const picker = await openPanelPicker(page);
     await picker.getByRole("button", { name, exact: true }).click();
+  } else {
+    await page
+      .getByRole("button", { name, exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
   }
   return page.getByRole("dialog", { name, exact: true });
 }
