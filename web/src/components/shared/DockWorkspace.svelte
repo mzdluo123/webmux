@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack, type Component, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import IconCheck from "~icons/tabler/check";
   import DockLayoutTools from "./DockLayoutTools.svelte";
@@ -20,7 +20,12 @@
     type DockRect,
   } from "$lib/dock-layout";
   import { store, stored } from "../../platform/storage";
-  import { mountDockHost, setDock, type DockEntry } from "./dock-context";
+  import {
+    mountDockHost,
+    setDock,
+    type DockEntry,
+    type DockToggle,
+  } from "./dock-context";
   import DockDragLayer from "./DockDragLayer.svelte";
   import DockEdgeRail from "./DockEdgeRail.svelte";
   import type { DockRail } from "$lib/dock-layout";
@@ -50,7 +55,7 @@
     mobilePanel?: string;
     showPicker?: boolean;
     pickerTrigger?: boolean;
-    toolbarToggles?: readonly { id: string; icon: Component }[];
+    toolbarToggles?: readonly DockToggle[];
     pickerActions?: Snippet<
       [() => void, DockEntry | undefined, (() => void) | undefined]
     >;

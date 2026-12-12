@@ -2,7 +2,9 @@
   import { MediaQuery } from "svelte/reactivity";
   import IconArrowLeft from "~icons/tabler/arrow-left";
   import IconSidebarLeft from "~icons/tabler/layout-sidebar";
+  import IconSidebarLeftFilled from "~icons/tabler/layout-sidebar-filled";
   import IconSidebarRight from "~icons/tabler/layout-sidebar-right";
+  import IconSidebarRightFilled from "~icons/tabler/layout-sidebar-right-filled";
   import { Button } from "$lib/components/ui/button";
   import * as Drawer from "$lib/components/ui/drawer";
   import { dockGroup, dockSplit } from "$lib/dock-layout";
@@ -26,8 +28,12 @@
   const desktop = new MediaQuery("(min-width: 1280px)");
   const multiColumn = new MediaQuery("(min-width: 640px)");
   const toolbarToggles = [
-    { id: "refs", icon: IconSidebarLeft },
-    { id: "detail", icon: IconSidebarRight },
+    { id: "refs", icon: IconSidebarLeft, visibleIcon: IconSidebarLeftFilled },
+    {
+      id: "detail",
+      icon: IconSidebarRight,
+      visibleIcon: IconSidebarRightFilled,
+    },
   ];
 
   const commitPanes = dockSplit(

@@ -1,11 +1,10 @@
 <script lang="ts">
-  import type { Component } from "svelte";
   import IconCheck from "~icons/tabler/check";
   import IconLayout from "~icons/tabler/layout-grid";
   import { Button } from "$lib/components/ui/button";
   import * as Menu from "$lib/components/ui/dropdown-menu";
   import { m } from "$lib/paraglide/messages.js";
-  import type { DockEntry } from "./dock-context";
+  import type { DockEntry, DockToggle } from "./dock-context";
   import { getDockToolbar } from "./DockToolbarScope.svelte";
 
   let {
@@ -23,7 +22,7 @@
     entries: ReadonlyMap<string, DockEntry>;
     minimized?: readonly DockEntry[];
     pickerTrigger: boolean;
-    toggles: readonly { id: string; icon: Component }[];
+    toggles: readonly DockToggle[];
     isVisible: (id: string) => boolean;
     show: (id: string) => void;
     minimize: (id: string) => void;
@@ -66,14 +65,15 @@
     </Button>
   {:else}
     {#if toggles.length}
-      <div class="hidden shrink-0 items-center gap-1 xl:flex">
-        {#each toggles as { id, icon: Icon } (id)}
+      <div class="hidden shrink-0 items-center xl:flex">
+        {#each toggles as { id, icon, visibleIcon } (id)}
           {@const entry = entries.get(id)}
           {#if entry}
             {@const shown = isVisible(id)}
+            {@const Icon = shown ? visibleIcon : icon}
             {@const label = m.dock_toggle_visibility({ title: entry.title })}
             <Button
-              variant="ghost"
+              variant="mode"
               size="icon-touch-sm"
               aria-label={label}
               title={label}

@@ -1,6 +1,12 @@
 import { createContext, tick, type Component, type Snippet } from "svelte";
 import type { DockEdge, DockRail, DockRect } from "$lib/dock-layout";
 
+export type DockToggle = {
+  id: string;
+  icon: Component;
+  visibleIcon: Component;
+};
+
 export type DockEntry = {
   id: string;
   title: string;
