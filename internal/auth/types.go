@@ -7,18 +7,20 @@ import (
 
 // Auth lifecycle states reported to clients and CLI diagnostics.
 const (
-	StateNeedsOnboarding = "needs_onboarding"
-	StateReady           = "ready"
-	StateStorageError    = "storage_error"
-	StateDisabled        = "disabled"
-	StateLegacyToken     = "legacy_token"
+	StateUninitialized = "uninitialized"
+	StateLocalOnly     = "local_only"
+	StateReady         = "ready"
+	StateStorageError  = "storage_error"
+	StateDisabled      = "disabled"
+	StateLegacyToken   = "legacy_token"
 )
 
-// PrincipalKind identifies how a Bearer / WS subprotocol credential authenticated.
+// PrincipalKind identifies how an HTTP or WebSocket request authenticated.
 const (
 	PrincipalSession     = "session"
 	PrincipalAPIToken    = "api_token"
 	PrincipalLegacyToken = "legacy_token"
+	PrincipalLocalOnly   = "local_only"
 	PrincipalDisabled    = "disabled"
 )
 
@@ -27,17 +29,18 @@ var (
 	ErrStorageUnavailable = errors.New("auth storage unavailable")
 	ErrLocked             = errors.New("auth store is locked by another running instance")
 	ErrInvalidSetupCode   = errors.New("invalid or expired setup code")
-	ErrInvalidTicket      = errors.New("invalid or expired onboarding ticket")
+	ErrInvalidPassword    = errors.New("invalid password")
 	ErrInvalidChallenge   = errors.New("invalid or expired WebAuthn challenge")
 	ErrInvalidAssertion   = errors.New("invalid WebAuthn signature")
 	ErrSignCountAnomaly   = errors.New("passkey signature counter anomaly detected")
 	ErrAlreadyInitialized = errors.New("WebMux authentication is already initialized")
-	ErrNotInitialized     = errors.New("WebMux onboarding has not been completed")
+	ErrNotInitialized     = errors.New("WebMux authentication has not been initialized")
+	ErrLocalOnlyRequired  = errors.New("instance is not in local-only mode")
 	ErrInvalidPairingCode = errors.New("invalid or expired pairing code")
 	ErrInvalidRecovery    = errors.New("invalid or already used recovery code")
 	ErrInvalidRPID        = errors.New("invalid WebAuthn RP ID")
 	ErrNoPasskeyForRPID   = errors.New("no passkey registered for this domain")
-	ErrStepUpRequired     = errors.New("step-up passkey verification required")
+	ErrStepUpRequired     = errors.New("step-up verification required")
 	ErrNotFound           = errors.New("auth resource not found")
 	ErrLimitReached       = errors.New("resource limit reached")
 	ErrInvalidInput       = errors.New("invalid auth input")
@@ -63,7 +66,7 @@ type Options struct {
 // InspectSummary is returned by offline Inspect and live status diagnostics.
 type InspectSummary struct {
 	State                  string
-	OnboardingCompleted    bool
+	HasPassword            bool
 	PasskeyCount           int
 	RPIDs                  []string
 	SessionCount           int
@@ -78,25 +81,20 @@ type StatusSnapshot struct {
 	RPID                   string
 	RPIDValid              bool
 	RPIDError              string
+	HasPassword            bool
 	HasPasskeyForRPID      bool
-	OnboardingCompleted    bool
 	PasskeyCount           int
 	SessionCount           int
 	RecoveryCodesRemaining int
 	Error                  string
 }
 
-// SetupGrant describes the active in-memory one-time setup code for onboarding.
+// SetupGrant describes the active in-memory one-time setup code for remote or
+// strict setup claiming.
 type SetupGrant struct {
 	Code        string
 	DisplayCode string
 	ExpiresAt   time.Time
-}
-
-// OnboardingTicket authorizes registering the first Passkey after claiming ownership.
-type OnboardingTicket struct {
-	Ticket    string
-	ExpiresAt time.Time
 }
 
 // PairingGrant is a short-lived single-use code to register a Passkey on another
@@ -161,8 +159,8 @@ type AssertionFinishInput struct {
 	DeviceName        string
 }
 
-// OnboardingCompleteResult returns the new session token and one-time recovery codes.
-type OnboardingCompleteResult struct {
+// SetupPasskeyResult returns the new session token, passkey, and recovery codes.
+type SetupPasskeyResult struct {
 	SessionToken  string
 	Session       SessionInfo
 	Passkey       PasskeyInfo

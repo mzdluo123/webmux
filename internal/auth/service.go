@@ -11,7 +11,6 @@ import (
 
 const (
 	setupCodeTTL       = 30 * time.Minute
-	onboardingTicketTT = 10 * time.Minute
 	challengeTTL       = 5 * time.Minute
 	pairingCodeTTL     = 5 * time.Minute
 	stepUpTTL          = 5 * time.Minute
@@ -28,14 +27,11 @@ type setupEntry struct {
 	expiresAt time.Time
 }
 
-type ticketEntry struct {
-	expiresAt time.Time
-}
-
 type challengeKind string
 
 const (
-	challengeOnboarding challengeKind = "onboarding"
+	challengeSetup      challengeKind = "setup"
+	challengeUpgrade    challengeKind = "upgrade"
 	challengeLogin      challengeKind = "login"
 	challengePair       challengeKind = "pair"
 	challengeStepUp     challengeKind = "step_up"
@@ -68,17 +64,18 @@ type rateBucket struct {
 	count       int
 }
 
-// Service owns Passkey authentication, revocable sessions, onboarding grants,
-// recovery codes, and optional named API tokens for one WebMux instance.
+// Service owns authentication (local-only mode, master password, Passkeys),
+// revocable sessions, remote setup claim grants, recovery codes, and optional
+// named API tokens for one WebMux instance.
 type Service struct {
 	mu         sync.Mutex
+	argonSem   chan struct{}
 	opts       Options
 	now        func() time.Time
 	handle     *statefile.Handle[storedAuth]
 	doc        storedAuth
 	storageErr error
 	setup      *setupEntry
-	tickets    map[string]ticketEntry
 	challenges map[string]challengeEntry
 	pairings   map[string]pairingEntry
 	stepUps    map[string]stepUpEntry
@@ -87,7 +84,7 @@ type Service struct {
 }
 
 // Open opens <stateDir>/auth.json with a lifetime lock and returns a fail-closed
-// authentication service. A missing file initializes cleanly into needs_onboarding.
+// authentication service. A missing file initializes cleanly into uninitialized.
 func Open(stateDir string, opts Options) *Service {
 	nowFn := opts.Now
 	if nowFn == nil {
@@ -100,10 +97,10 @@ func Open(stateDir string, opts Options) *Service {
 		opts.UserName = "webmux"
 	}
 	s := &Service{
+		argonSem:   make(chan struct{}, 4),
 		opts:       opts,
 		now:        nowFn,
 		doc:        emptyStoredAuth(),
-		tickets:    map[string]ticketEntry{},
 		challenges: map[string]challengeEntry{},
 		pairings:   map[string]pairingEntry{},
 		stepUps:    map[string]stepUpEntry{},
@@ -128,7 +125,7 @@ func Open(stateDir string, opts Options) *Service {
 	default:
 		s.storageErr = err
 	}
-	if s.storageErr == nil && len(s.doc.Passkeys) == 0 && s.opts.LegacyToken == "" {
+	if s.storageErr == nil && s.stateLocked() == StateUninitialized {
 		s.ensureSetupLocked()
 	}
 	return s
@@ -146,6 +143,9 @@ func normalizeDoc(doc storedAuth) storedAuth {
 	}
 	if doc.APITokens == nil {
 		doc.APITokens = []APITokenRecord{}
+	}
+	if doc.Mode == "" && (doc.Password != nil || len(doc.Passkeys) > 0) {
+		doc.Mode = ModeProtected
 	}
 	return doc
 }
@@ -179,8 +179,12 @@ func (s *Service) StorageError() error {
 	return nil
 }
 
-// Ready reports whether Passkey authentication is initialized and healthy
-// enough to expose remote entry points without relying on a legacy static token.
+func (s *Service) hasCredentialsLocked() bool {
+	return s.doc.Password != nil || len(s.doc.Passkeys) > 0
+}
+
+// Ready reports whether persistent authentication (password and/or Passkey) is
+// initialized and healthy enough to expose remote entry points.
 func (s *Service) Ready() bool {
 	if s == nil {
 		return false
@@ -190,7 +194,7 @@ func (s *Service) Ready() bool {
 	if s.opts.Disabled || s.storageFailedLocked() {
 		return false
 	}
-	return len(s.doc.Passkeys) > 0
+	return s.hasCredentialsLocked()
 }
 
 // State reports the overall auth lifecycle state without host-specific details.
@@ -210,13 +214,16 @@ func (s *Service) stateLocked() string {
 	if s.storageFailedLocked() {
 		return StateStorageError
 	}
-	if len(s.doc.Passkeys) > 0 {
+	if s.doc.Mode == ModeLocalOnly && !s.hasCredentialsLocked() {
+		return StateLocalOnly
+	}
+	if s.hasCredentialsLocked() {
 		return StateReady
 	}
 	if s.opts.LegacyToken != "" {
 		return StateLegacyToken
 	}
-	return StateNeedsOnboarding
+	return StateUninitialized
 }
 
 func (s *Service) storageFailedLocked() bool {
@@ -247,7 +254,7 @@ func (s *Service) Summary() InspectSummary {
 	s.pruneExpiredSessionsLocked(s.now().UTC())
 	return InspectSummary{
 		State:                  state,
-		OnboardingCompleted:    s.doc.OnboardingCompleted,
+		HasPassword:            s.doc.Password != nil,
 		PasskeyCount:           len(s.doc.Passkeys),
 		RPIDs:                  uniqueRPIDs(s.doc.Passkeys),
 		SessionCount:           len(s.doc.Sessions),
@@ -263,7 +270,7 @@ func (s *Service) Status(host string) StatusSnapshot {
 	state := s.stateLocked()
 	snap := StatusSnapshot{
 		State:                  state,
-		OnboardingCompleted:    s.doc.OnboardingCompleted,
+		HasPassword:            s.doc.Password != nil,
 		PasskeyCount:           len(s.doc.Passkeys),
 		RecoveryCodesRemaining: s.remainingRecoveryLocked(),
 	}
@@ -314,7 +321,7 @@ func (s *Service) AllowPublic(key string) bool {
 	return true
 }
 
-// SetupInfo returns the active in-memory setup code for needs_onboarding,
+// SetupInfo returns the active in-memory setup code for uninitialized,
 // refreshing it automatically if expired.
 func (s *Service) SetupInfo() (SetupGrant, error) {
 	s.mu.Lock()
@@ -325,14 +332,14 @@ func (s *Service) SetupInfo() (SetupGrant, error) {
 	if s.storageFailedLocked() {
 		return SetupGrant{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) > 0 {
+	if s.stateLocked() != StateUninitialized {
 		return SetupGrant{}, ErrAlreadyInitialized
 	}
 	s.ensureSetupLocked()
 	return SetupGrant{Code: s.setup.code, DisplayCode: s.setup.display, ExpiresAt: s.setup.expiresAt}, nil
 }
 
-// RefreshSetupCode rotates the in-memory setup code while in needs_onboarding.
+// RefreshSetupCode rotates the in-memory setup code while uninitialized.
 func (s *Service) RefreshSetupCode() (SetupGrant, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -342,7 +349,7 @@ func (s *Service) RefreshSetupCode() (SetupGrant, error) {
 	if s.storageFailedLocked() {
 		return SetupGrant{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) > 0 {
+	if s.stateLocked() != StateUninitialized {
 		return SetupGrant{}, ErrAlreadyInitialized
 	}
 	s.setup = nil
@@ -350,56 +357,41 @@ func (s *Service) RefreshSetupCode() (SetupGrant, error) {
 	return SetupGrant{Code: s.setup.code, DisplayCode: s.setup.display, ExpiresAt: s.setup.expiresAt}, nil
 }
 
-// VerifySetupCode validates the one-time setup code (either raw or hyphenated
-// display form) and issues a short-lived onboarding ticket.
-func (s *Service) VerifySetupCode(raw string) (OnboardingTicket, error) {
+// SetupLocalOnly commits local-only mode on a loopback-only uninitialized instance.
+func (s *Service) SetupLocalOnly() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.storageFailedLocked() {
-		return OnboardingTicket{}, ErrStorageUnavailable
+	if s.opts.Disabled {
+		return ErrDisabled
 	}
-	if len(s.doc.Passkeys) > 0 {
-		return OnboardingTicket{}, ErrAlreadyInitialized
-	}
-	now := s.now().UTC()
-	if s.setup == nil || now.After(s.setup.expiresAt) {
-		return OnboardingTicket{}, ErrInvalidSetupCode
-	}
-	normalized := normalizeCodeInput(raw)
-	if normalized == "" {
-		return OnboardingTicket{}, ErrInvalidSetupCode
-	}
-	matchRaw := constantTimeStringEqual(strings.TrimSpace(raw), s.setup.code)
-	matchDisplay := constantTimeStringEqual(normalized, normalizeCodeInput(s.setup.display))
-	if !matchRaw && !matchDisplay {
-		return OnboardingTicket{}, ErrInvalidSetupCode
-	}
-	s.prunePendingLocked(now)
-	ticket := randomToken(24)
-	exp := now.Add(onboardingTicketTT)
-	s.tickets[ticket] = ticketEntry{expiresAt: exp}
-	return OnboardingTicket{Ticket: ticket, ExpiresAt: exp}, nil
-}
-
-// CompleteOnboarding marks the optional post-passkey onboarding steps finished.
-func (s *Service) CompleteOnboarding() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.storageFailedLocked() {
 		return ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) == 0 {
-		return ErrNotInitialized
-	}
-	if s.doc.OnboardingCompleted {
-		return nil
+	if s.stateLocked() != StateUninitialized {
+		return ErrAlreadyInitialized
 	}
 	next := s.cloneDocLocked()
-	next.OnboardingCompleted = true
+	next.V = storeVersion
+	next.Mode = ModeLocalOnly
 	if err := s.commitLocked(next); err != nil {
 		return err
 	}
+	s.setup = nil
+	s.challenges = map[string]challengeEntry{}
 	return nil
+}
+
+func (s *Service) matchSetupCodeLocked(raw string, now time.Time) bool {
+	if s.setup == nil || now.After(s.setup.expiresAt) {
+		return false
+	}
+	normalized := normalizeCodeInput(raw)
+	if normalized == "" {
+		return false
+	}
+	matchRaw := constantTimeStringEqual(strings.TrimSpace(raw), s.setup.code)
+	matchDisplay := constantTimeStringEqual(normalized, normalizeCodeInput(s.setup.display))
+	return matchRaw || matchDisplay
 }
 
 // AuthenticateBearer validates a Bearer or WebSocket subprotocol token against
@@ -466,7 +458,6 @@ func (s *Service) Reset() (SetupGrant, error) {
 	}
 	s.storageErr = nil
 	s.doc = emptyStoredAuth()
-	s.tickets = map[string]ticketEntry{}
 	s.challenges = map[string]challengeEntry{}
 	s.pairings = map[string]pairingEntry{}
 	s.stepUps = map[string]stepUpEntry{}

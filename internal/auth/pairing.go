@@ -17,7 +17,7 @@ func (s *Service) CreatePairingCode(targetURL string) (PairingGrant, error) {
 	if s.storageFailedLocked() {
 		return PairingGrant{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) == 0 {
+	if !s.hasCredentialsLocked() {
 		return PairingGrant{}, ErrNotInitialized
 	}
 	if len(s.doc.Passkeys) >= maxPasskeys {
@@ -48,7 +48,7 @@ func (s *Service) BeginPair(rawCode, host string) (RegistrationOptions, error) {
 	if s.storageFailedLocked() {
 		return RegistrationOptions{}, ErrStorageUnavailable
 	}
-	if len(s.doc.Passkeys) == 0 {
+	if !s.hasCredentialsLocked() {
 		return RegistrationOptions{}, ErrNotInitialized
 	}
 	if len(s.doc.Passkeys) >= maxPasskeys {
@@ -64,13 +64,17 @@ func (s *Service) BeginPair(rawCode, host string) (RegistrationOptions, error) {
 		return RegistrationOptions{}, fmt.Errorf("%w: %s", ErrInvalidRPID, err.Error())
 	}
 	s.prunePendingLocked(now)
+	userHandle := s.doc.UserHandle
+	if userHandle == "" {
+		userHandle = randomToken(32)
+	}
 	id := randomToken(16)
 	challenge := randomToken(32)
 	s.challenges[id] = challengeEntry{
 		kind:        challengePair,
 		challenge:   challenge,
 		rpID:        rpID,
-		userHandle:  s.doc.UserHandle,
+		userHandle:  userHandle,
 		pairingCode: pairKey,
 		expiresAt:   now.Add(challengeTTL),
 	}
@@ -79,7 +83,7 @@ func (s *Service) BeginPair(rawCode, host string) (RegistrationOptions, error) {
 		Challenge:   challenge,
 		RPID:        rpID,
 		RPName:      s.opts.RPDisplayName,
-		UserID:      s.doc.UserHandle,
+		UserID:      userHandle,
 		UserName:    s.opts.UserName,
 		DisplayName: "WebMux Owner",
 		ExcludeIDs:  s.credentialIDsForRPIDLocked(rpID),
@@ -123,6 +127,10 @@ func (s *Service) FinishPair(in PasskeyFinishInput) (LoginResult, PasskeyInfo, e
 		return LoginResult{}, PasskeyInfo{}, fmt.Errorf("%w: credential already registered", ErrInvalidInput)
 	}
 	next := s.cloneDocLocked()
+	next.V = storeVersion
+	if next.UserHandle == "" {
+		next.UserHandle = ch.userHandle
+	}
 	pk := PasskeyRecord{
 		ID:             verified.CredentialID,
 		RPID:           ch.rpID,
