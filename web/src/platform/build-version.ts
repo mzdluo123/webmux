@@ -9,7 +9,11 @@ let lastProbeAt = 0;
 
 /** Returns the frontend build hash embedded into index.html, or empty in dev. */
 export function clientBuildId(): string {
-  if (typeof document === "undefined") return "";
+  if (
+    typeof document === "undefined" ||
+    typeof document.querySelector !== "function"
+  )
+    return "";
   return (
     document
       .querySelector(BUILD_META_SELECTOR)
@@ -120,7 +124,12 @@ export async function probeFrontendBuild(force = false): Promise<boolean> {
 
 /** Watches chunk preload failures and foreground resumes for frontend updates. */
 export function watchFrontendBuild(): () => void {
-  if (typeof window === "undefined" || typeof document === "undefined")
+  if (
+    typeof window === "undefined" ||
+    typeof document === "undefined" ||
+    typeof window.addEventListener !== "function" ||
+    typeof document.addEventListener !== "function"
+  )
     return () => {};
   const onPreloadError = () => {
     void probeFrontendBuild(true);
