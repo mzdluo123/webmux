@@ -184,6 +184,9 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	var handler http.Handler
 	handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer baseHeaders(w)()
+		if buildID := frontendBuildID(); buildID != "" {
+			w.Header().Set(frontendBuildHeader, buildID)
+		}
 		if r.URL.Path == "/api/relay" || strings.HasPrefix(r.URL.Path, "/api/relay/") {
 			relayAuthHeaders(w)
 		}

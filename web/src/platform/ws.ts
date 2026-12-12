@@ -14,6 +14,7 @@ import {
 import { createManagedHandoff } from "./ws-handoff";
 import { InputHandoffFence } from "./ws-input-fence";
 import { isPerfActive, normalizePath, recordWsMessage } from "./perf";
+import { probeFrontendBuild } from "./build-version";
 import type {
   Connection,
   ConnectOptions,
@@ -184,6 +185,7 @@ export function connect(
       if (closed) return;
       onReady();
       if (socket !== next) return;
+      if (attempt > 0) void probeFrontendBuild();
       stableTimer = window.setTimeout(() => {
         if (socket === next) attempt = 0;
       }, 10000);
