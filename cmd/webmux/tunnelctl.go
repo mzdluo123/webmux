@@ -62,7 +62,7 @@ func (tc *tunnelController) enableErrorLocked() error {
 		return nil
 	}
 	if len(tc.token) < minTunnelTokenLength {
-		return fmt.Errorf("%w: a public tunnel requires Passkey authentication (complete onboarding first) or a legacy token of at least %d characters", tunnelsettings.ErrEnableBlocked, minTunnelTokenLength)
+		return fmt.Errorf("%w: a public tunnel requires an access password or Passkey (configure in Settings -> Security & Login) or a legacy token of at least %d characters", tunnelsettings.ErrEnableBlocked, minTunnelTokenLength)
 	}
 	return nil
 }

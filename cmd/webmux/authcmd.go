@@ -95,6 +95,7 @@ func authStatusCmd(args []string, stdout, stderr io.Writer) int {
 		return contract.ExitOK
 	}
 	_, _ = fmt.Fprintf(stdout, "Auth state:      %s\n", summary.State)
+	_, _ = fmt.Fprintf(stdout, "Password:        %s\n", map[bool]string{true: "configured", false: "not configured"}[summary.HasPassword])
 	_, _ = fmt.Fprintf(stdout, "Passkeys:        %d\n", summary.PasskeyCount)
 	if len(summary.RPIDs) > 0 {
 		_, _ = fmt.Fprintf(stdout, "Domains (RP ID): %s\n", strings.Join(summary.RPIDs, ", "))
@@ -206,13 +207,13 @@ func authResetCmd(args []string, stdout, stderr io.Writer) int {
 	var asJSON, force *bool
 	path, explicit, ok := authFlags("reset", args, stderr, func(f *flag.FlagSet) {
 		asJSON = f.Bool("json", false, "print JSON")
-		force = f.Bool("force", false, "confirm resetting all passkeys and active sessions")
+		force = f.Bool("force", false, "confirm resetting password, passkeys, and active sessions")
 	})
 	if !ok {
 		return contract.ExitUsage
 	}
 	if !*force {
-		_, _ = fmt.Fprintln(stderr, "webmux auth reset: pass --force to revoke all passkeys, sessions, and recovery codes")
+		_, _ = fmt.Fprintln(stderr, "webmux auth reset: pass --force to revoke password, passkeys, sessions, and recovery codes")
 		return contract.ExitUsage
 	}
 	target := client.Locate(path, explicit)
@@ -234,7 +235,7 @@ func authResetCmd(args []string, stdout, stderr io.Writer) int {
 			writeJSON(stdout, resp)
 			return contract.ExitOK
 		}
-		_, _ = fmt.Fprintln(stdout, "Authentication reset. Complete onboarding in your browser:")
+		_, _ = fmt.Fprintln(stdout, "Authentication reset. Open WebMux in your browser to set up access again:")
 		_, _ = fmt.Fprintf(stdout, "Setup URL:   %s\n", resp.SetupURL)
 		_, _ = fmt.Fprintf(stdout, "Setup code:  %s\n", resp.DisplayCode)
 		return contract.ExitOK
@@ -247,6 +248,6 @@ func authResetCmd(args []string, stdout, stderr io.Writer) int {
 		writeJSON(stdout, contract.Ack{OK: true})
 		return contract.ExitOK
 	}
-	_, _ = fmt.Fprintln(stdout, "Authentication reset (offline). Start WebMux to run onboarding.")
+	_, _ = fmt.Fprintln(stdout, "Authentication reset (offline). Start WebMux and open it in your browser to finish setup.")
 	return contract.ExitOK
 }

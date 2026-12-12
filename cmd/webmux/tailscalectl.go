@@ -115,7 +115,7 @@ func newTailscaleController(o tailscaleControllerOptions) *tailscaleController {
 // enableErrorLocked reports why this process may not publish an entry.
 func (tc *tailscaleController) enableErrorLocked() error {
 	if (tc.authReady == nil || !tc.authReady()) && len(tc.token) < minTunnelTokenLength {
-		return fmt.Errorf("%w: Tailscale Serve/Funnel requires Passkey authentication (complete onboarding first) or a legacy token of at least %d characters", tailscalesettings.ErrEnableBlocked, minTunnelTokenLength)
+		return fmt.Errorf("%w: Tailscale Serve/Funnel requires an access password or Passkey (configure in Settings -> Security & Login) or a legacy token of at least %d characters", tailscalesettings.ErrEnableBlocked, minTunnelTokenLength)
 	}
 	if tc.listenBlocked != "" {
 		return fmt.Errorf("%w: %s", tailscalesettings.ErrEnableBlocked, tc.listenBlocked)

@@ -69,7 +69,8 @@ func parseServerRun(name string, args []string, stderr io.Writer) (serverRun, er
 	flags.SetOutput(stderr)
 	path := flags.String("config", config.DefaultPath(), "TOML configuration path")
 	listen := flags.String("listen", "", "HTTP listen address")
-	token := flags.String("token", "", "legacy static access token (deprecated; prefer Passkey onboarding)")
+	token := flags.String("token", "", "legacy static access token (deprecated; configure auth in browser)")
+	requireSetupCode := flags.Bool("require-setup-code", false, "require the one-time setup code even for direct loopback setup (for shared hosts)")
 	insecureNoAuth := flags.Bool("insecure-no-auth", false, "disable TCP authentication (loopback only; for local dev/tests)")
 	tunnelFlag := flags.Bool("tunnel", false, "expose webmux through a Cloudflare Tunnel")
 	logFile := flags.String("log-file", "", "write stdout and stderr to this file, keeping the previous one as .1")
@@ -117,6 +118,10 @@ func parseServerRun(name string, args []string, stderr io.Writer) (serverRun, er
 	if explicit["token"] {
 		c.Token = *token
 		c.SetSource("token", "cli")
+	}
+	if explicit["require-setup-code"] {
+		c.Auth.RequireSetupCode = *requireSetupCode
+		c.SetSource("auth.require_setup_code", "cli")
 	}
 	if c.StateDir == "" {
 		c.StateDir = config.DefaultStateDir()

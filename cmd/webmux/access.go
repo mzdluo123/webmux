@@ -41,6 +41,18 @@ func browserOrigin(addr net.Addr) string {
 	return localOrigin(addr)
 }
 
+func browserListenURL(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "http://" + listen
+	}
+	ip := net.ParseIP(host)
+	if strings.EqualFold(host, "localhost") || (ip != nil && (ip.IsUnspecified() || ip.IsLoopback())) {
+		return "http://" + net.JoinHostPort("localhost", port)
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
 // loopbackListen reports whether listen binds only a loopback address;
 // wildcards, interface addresses and other host names reach the network.
 func loopbackListen(listen string) bool {
