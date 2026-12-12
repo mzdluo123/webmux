@@ -128,6 +128,29 @@ export default defineConfig({
     emptyOutDir: true,
     // Preserve the browser baseline used before the Vite 8 upgrade.
     target: ["chrome107", "edge107", "firefox104", "safari16"],
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "svelte-vendor",
+              test: /[\\/]node_modules[\\/]svelte[\\/]/,
+              priority: 30,
+            },
+            {
+              name: "zod-vendor",
+              test: /[\\/]node_modules[\\/]zod[\\/]/,
+              priority: 25,
+            },
+            {
+              name: "ui-core-vendor",
+              test: /[\\/]node_modules[\\/](?:tailwind-variants|@floating-ui|runed|svelte-toolbelt|motion|motion-dom|motion-utils|bits-ui[\\/]dist[\\/]bits[\\/](?:scroll-area|collapsible|dropdown-menu|utilities))[\\/]/,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
   },
   // The terminal page is lazy. Without pre-bundling, the dev server discovers
   // xterm on the first terminal visit, re-optimizes and force-reloads the page.

@@ -10,8 +10,6 @@
   import type { Archived } from "../../hooks/sessions/archived.svelte";
   import { featureContributions } from "../../features/registry.svelte";
   import LazyDialog from "../shared/LazyDialog.svelte";
-  import RenameSessionDialog from "../sessions/RenameSessionDialog.svelte";
-  import CloseSessionDialog from "../sessions/CloseSessionDialog.svelte";
   import { m } from "$lib/paraglide/messages.js";
 
   let {
@@ -88,22 +86,37 @@
       />{/snippet}
   </LazyDialog>
 {/if}
-{#if renaming}<RenameSessionDialog
-    session={renaming}
+{#if renaming}
+  {@const target = renaming}
+  <LazyDialog
+    load={() => import("../sessions/RenameSessionDialog.svelte")}
+    label={m.s3_rename_title()}
     onclose={() => (renaming = null)}
-  />{/if}
+  >
+    {#snippet children(page)}<page.default
+        session={target}
+        onclose={() => (renaming = null)}
+      />{/snippet}
+  </LazyDialog>
+{/if}
 {#if closing}
   {@const target = closing}
-  <CloseSessionDialog
-    session={target}
-    onremoved={() => {
-      if (!target.views.includes("chat")) shell.drafts.remove(target.id);
-      shell.archiveSignal.emit(target.id);
-    }}
-    onarchived={(session) => {
-      if (archived) void archived.refresh();
-      shell.archiveSignal.emit(session.id);
-    }}
+  <LazyDialog
+    load={() => import("../sessions/CloseSessionDialog.svelte")}
+    label={m.s1_close_session()}
     onclose={() => (closing = null)}
-  />
+  >
+    {#snippet children(page)}<page.default
+        session={target}
+        onremoved={() => {
+          if (!target.views.includes("chat")) shell.drafts.remove(target.id);
+          shell.archiveSignal.emit(target.id);
+        }}
+        onarchived={(session) => {
+          if (archived) void archived.refresh();
+          shell.archiveSignal.emit(session.id);
+        }}
+        onclose={() => (closing = null)}
+      />{/snippet}
+  </LazyDialog>
 {/if}

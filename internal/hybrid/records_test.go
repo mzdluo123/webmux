@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -464,5 +465,167 @@ func TestRecordsImmediateFailureKeepsAcceptedUpdateDirty(t *testing.T) {
 	file := readFile(t, dir)
 	if !strings.Contains(file, `"title": "accepted"`) || strings.Contains(file, "rejected") {
 		t.Fatalf("final records file = %s", file)
+	}
+}
+
+func TestRecordsCoalescedUpdateDoesNotWaitForSlowCommit(t *testing.T) {
+	dir := t.TempDir()
+	r := openTestRecords(t, dir)
+	seedRecords(t, r, []Record{testRecord("abcdefgh"), testRecord("abcdefgi")})
+
+	realCommit := r.commitStore
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var slowOnce sync.Once
+	r.commitStore = func(s storedRecords) error {
+		slowOnce.Do(func() {
+			close(entered)
+			<-release
+		})
+		return realCommit(s)
+	}
+
+	immDone := make(chan error, 1)
+	go func() {
+		_, err := r.update("abcdefgh", true, func(rec *Record) { rec.Title = "immediate-a" })
+		immDone <- err
+	}()
+
+	<-entered
+	start := time.Now()
+	if _, err := r.update("abcdefgi", false, func(rec *Record) { rec.Title = "coalesced-b" }); err != nil {
+		close(release)
+		t.Fatalf("coalesced update during slow commit: %v", err)
+	}
+	if _, err := r.update("abcdefgh", false, func(rec *Record) { rec.Activity = "working" }); err != nil {
+		close(release)
+		t.Fatalf("same-record coalesced update during slow commit: %v", err)
+	}
+	elapsed := time.Since(start)
+	if elapsed > 25*time.Millisecond {
+		close(release)
+		t.Fatalf("coalesced update waited on slow commit: %v", elapsed)
+	}
+
+	// Keep slow commit blocked briefly to prove the coalesced update finished long before fsync.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	if err := <-immDone; err != nil {
+		t.Fatalf("immediate update failed: %v", err)
+	}
+
+	// Both updates must survive in memory, and dirty must stay true so coalesced fields flush.
+	gotA, ok := r.get("abcdefgh")
+	if !ok || gotA.Title != "immediate-a" || gotA.Activity != "working" {
+		t.Fatalf("record A after merge = %+v (ok=%v)", gotA, ok)
+	}
+	gotB, ok := r.get("abcdefgi")
+	if !ok || gotB.Title != "coalesced-b" {
+		t.Fatalf("record B after merge = %+v (ok=%v)", gotB, ok)
+	}
+	r.mu.Lock()
+	dirty := r.dirty
+	r.mu.Unlock()
+	if !dirty {
+		t.Fatal("dirty cleared despite concurrent coalesced updates during immediate commit")
+	}
+
+	r.close()
+	reopened := openTestRecords(t, dir)
+	diskA, ok := reopened.get("abcdefgh")
+	if !ok || diskA.Title != "immediate-a" || diskA.Activity != "working" {
+		t.Fatalf("persisted record A = %+v (ok=%v)", diskA, ok)
+	}
+	diskB, ok := reopened.get("abcdefgi")
+	if !ok || diskB.Title != "coalesced-b" {
+		t.Fatalf("persisted record B = %+v (ok=%v)", diskB, ok)
+	}
+}
+
+func TestRecordsConcurrentCoalescedAndDurableStress(t *testing.T) {
+	dir := t.TempDir()
+	r := openTestRecords(t, dir)
+	ids := []string{"sessaaaa", "sessaabb", "sessaacc"}
+	seedRecords(t, r, []Record{testRecord(ids[0]), testRecord(ids[1]), testRecord(ids[2])})
+
+	realCommit := r.commitStore
+	r.commitStore = func(s storedRecords) error {
+		time.Sleep(5 * time.Millisecond)
+		return realCommit(s)
+	}
+
+	var wg sync.WaitGroup
+	errCh := make(chan error, 64)
+
+	// High-frequency coalesced updaters across persistent sessions.
+	for _, id := range ids {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			for i := range 40 {
+				title := fmt.Sprintf("%s-title-%02d", id, i)
+				if _, err := r.update(id, false, func(rec *Record) { rec.Title = title }); err != nil {
+					errCh <- fmt.Errorf("coalesced %s: %w", id, err)
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}(id)
+	}
+
+	// Concurrent immediate add + immediate update + remove on ephemeral records.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := range 10 {
+			ephemeral := fmt.Sprintf("ephemaa%c", 'a'+i)
+			if _, err := r.add(testRecord(ephemeral), nil); err != nil {
+				errCh <- fmt.Errorf("add %s: %w", ephemeral, err)
+				return
+			}
+			if _, err := r.update(ephemeral, true, func(rec *Record) { rec.Name = "renamed" }); err != nil {
+				errCh <- fmt.Errorf("immediate update %s: %w", ephemeral, err)
+				return
+			}
+			if err := r.remove(ephemeral); err != nil {
+				errCh <- fmt.Errorf("remove %s: %w", ephemeral, err)
+				return
+			}
+		}
+	}()
+
+	// Concurrent immediate update on ids[0]'s Name while coalesced updater writes Title.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := range 10 {
+			name := fmt.Sprintf("name-%02d", i)
+			if _, err := r.update(ids[0], true, func(rec *Record) { rec.Name = name }); err != nil {
+				errCh <- fmt.Errorf("immediate %s: %w", ids[0], err)
+				return
+			}
+		}
+	}()
+
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
+
+	r.close()
+	reopened := openTestRecords(t, dir)
+	for _, id := range ids {
+		got, ok := reopened.get(id)
+		wantTitle := fmt.Sprintf("%s-title-39", id)
+		if !ok || got.Title != wantTitle {
+			t.Fatalf("%s persisted title = %q (ok=%v), want %q", id, got.Title, ok, wantTitle)
+		}
+	}
+	if got, _ := reopened.get(ids[0]); got.Name != "name-09" {
+		t.Fatalf("%s persisted name = %q, want name-09", ids[0], got.Name)
+	}
+	if len(reopened.all()) != 3 {
+		t.Fatalf("persisted record count = %d, want 3", len(reopened.all()))
 	}
 }

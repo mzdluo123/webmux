@@ -194,18 +194,22 @@ func validateRecords(f storedRecords) error {
 // answer ErrUnavailable while ordinary sessions keep working, and the file
 // is left untouched.
 type records struct {
-	// writeMu serializes read-modify-write transactions while mu is released
-	// for filesystem operations, so readers never wait for durable storage.
-	writeMu     sync.Mutex
-	mu          sync.Mutex
-	path        string
-	store       *statefile.Handle[storedRecords]
-	commitStore func(storedRecords) error
-	broken      error
-	list        []Record
-	dirty       bool
-	pending     *time.Timer
-	closed      bool
+	// writeMu serializes filesystem commits so older snapshots never overwrite
+	// newer ones on disk. Coalesced update(id, false, ...) only acquires mu and
+	// never waits on disk I/O.
+	writeMu      sync.Mutex
+	mu           sync.Mutex
+	path         string
+	store        *statefile.Handle[storedRecords]
+	commitStore  func(storedRecords) error
+	broken       error
+	list         []Record
+	rev          uint64
+	persistedRev uint64
+	dirty        bool
+	pending      *time.Timer
+	pendingGen   uint64
+	closed       bool
 	// log reports coalesced writes that failed; never nil after open.
 	log *slog.Logger
 }
@@ -367,10 +371,11 @@ func (r *records) add(rec Record, skip func(string) bool) (evicted []Record, err
 		}
 		next = append(slices.Clone(base), rec.clone())
 	}
-	if err := r.commitLocked(next); err != nil {
+	if err := r.commitMutationLocked(next, func() {
+		r.applyAddLocked(rec, evicted)
+	}); err != nil {
 		return nil, err
 	}
-	r.list = next
 	return evicted, nil
 }
 
@@ -391,16 +396,36 @@ func (r *records) restore(rec Record) error {
 		return ErrLimit
 	}
 	next := append(slices.Clone(r.list), rec.clone())
-	if err := r.commitLocked(next); err != nil {
-		return err
-	}
-	r.list = next
-	return nil
+	return r.commitMutationLocked(next, func() {
+		if r.index(rec.ID) < 0 {
+			r.list = append(r.list, rec.clone())
+		}
+	})
 }
 
 // update changes a record. Immediate writes the file now (state changes
-// a restart must see); otherwise the write is coalesced.
+// a restart must see); otherwise the write is coalesced without waiting on
+// disk I/O.
 func (r *records) update(id string, immediate bool, change func(*Record)) (Record, error) {
+	if !immediate {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if err := r.unavailableLocked(); err != nil {
+			return Record{}, err
+		}
+		i := r.index(id)
+		if i < 0 {
+			return Record{}, ErrNotFound
+		}
+		rec := r.list[i].clone()
+		change(&rec)
+		rec.UpdatedAt = time.Now().UTC()
+		r.list[i] = rec
+		r.rev++
+		r.dirty = true
+		r.scheduleLocked()
+		return rec.clone(), nil
+	}
 	r.writeMu.Lock()
 	defer r.writeMu.Unlock()
 	r.mu.Lock()
@@ -412,25 +437,27 @@ func (r *records) update(id string, immediate bool, change func(*Record)) (Recor
 	if i < 0 {
 		return Record{}, ErrNotFound
 	}
-	if !immediate {
-		rec := r.list[i].clone()
-		change(&rec)
-		rec.UpdatedAt = time.Now().UTC()
-		r.list[i] = rec
-		r.dirty = true
-		r.scheduleLocked()
-		return rec.clone(), nil
-	}
+	now := time.Now().UTC()
 	next := slices.Clone(r.list)
 	rec := next[i].clone()
 	change(&rec)
-	rec.UpdatedAt = time.Now().UTC()
+	rec.UpdatedAt = now
 	next[i] = rec
-	if err := r.commitLocked(next); err != nil {
+	out := rec.clone()
+	if err := r.commitMutationLocked(next, func() {
+		if idx := r.index(id); idx >= 0 {
+			cur := r.list[idx].clone()
+			change(&cur)
+			if now.After(cur.UpdatedAt) {
+				cur.UpdatedAt = now
+			}
+			r.list[idx] = cur
+			out = cur.clone()
+		}
+	}); err != nil {
 		return Record{}, err
 	}
-	r.list = next
-	return rec.clone(), nil
+	return out, nil
 }
 
 func (r *records) remove(id string) error {
@@ -446,9 +473,9 @@ func (r *records) remove(id string) error {
 		return ErrNotFound
 	}
 	next := slices.Delete(slices.Clone(r.list), i, i+1)
-	if err := r.commitLocked(next); err != nil {
-		return err
-	}
-	r.list = next
-	return nil
+	return r.commitMutationLocked(next, func() {
+		if idx := r.index(id); idx >= 0 {
+			r.list = slices.Delete(r.list, idx, idx+1)
+		}
+	})
 }

@@ -5,10 +5,6 @@
   // pending branch, so later opens must render the module directly.
   let sessionPage: SessionPageModule | undefined;
 
-  function cachedSessionPage() {
-    return sessionPage;
-  }
-
   function loadSessionPage() {
     const pending = import("./pages/Terminal.svelte");
     void pending.then((mod) => {
@@ -28,17 +24,16 @@
   import { navigate } from "./platform/api";
   import { Button } from "$lib/components/ui/button";
   import LazyPage from "./components/shared/LazyPage.svelte";
+  import LazySessionSwitcher from "./components/shell/LazySessionSwitcher.svelte";
   import AppShell from "./components/shell/AppShell.svelte";
   import HostSwitcher from "./components/shell/HostSwitcher.svelte";
   import FeaturePage from "./features/FeaturePage.svelte";
   import FeatureLoadNotices from "./features/FeatureLoadNotices.svelte";
-  import SessionSwitcher from "./components/shell/SessionSwitcher.svelte";
   import type TerminalPage from "./pages/Terminal.svelte";
   import {
     watchSessionSwitcherShortcut,
     provideSessionSwitcher,
   } from "./hooks/shared/session-switcher";
-  import SessionList from "./pages/SessionList.svelte";
   import {
     matchRoute,
     routeFeature,
@@ -118,7 +113,7 @@
   const boot = createAppBootstrap({
     route: () => route,
     preloadSessionPage: () => {
-      if (!cachedSessionPage()) void loadSessionPage().catch(() => undefined);
+      if (!sessionPage) void loadSessionPage().catch(() => undefined);
     },
     onPathNormalized: () => {
       path = normalizeLegacyNewPath(location.pathname);
@@ -214,14 +209,13 @@
   // Re-read the cached chunk when the open session changes. Filling the
   // cache during this visit must not replace the page already on screen.
   let loadedSessionPage = $state.raw<SessionPageModule | undefined>(
-    cachedSessionPage(),
+    sessionPage,
   );
   let sessionPageError = $state("");
   let loadingSessionPage = false;
   function ensureSessionPage() {
-    const existing = cachedSessionPage();
-    if (existing) {
-      loadedSessionPage = existing;
+    if (sessionPage) {
+      loadedSessionPage = sessionPage;
       return;
     }
     if (loadingSessionPage) return;
@@ -443,7 +437,11 @@
           {#if route.name !== "sessions" || contributions.workspace}
             <FeaturePage {route} {search} />
           {:else}
-            <SessionList />
+            <LazyPage
+              load={() => import("./pages/SessionList.svelte")}
+              label={m.s1_sessions()}
+              >{#snippet children(page)}<page.default />{/snippet}</LazyPage
+            >
           {/if}
         {/if}
       </AppShell>
@@ -488,7 +486,7 @@
 {/snippet}
 
 {#if canSwitch}
-  <SessionSwitcher
+  <LazySessionSwitcher
     bind:open={switcherOpen}
     source={shell?.sessionSwitcherSource()}
     onselect={selectSession}

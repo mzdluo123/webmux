@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Tabs from "$lib/components/ui/tabs";
+  import { m } from "$lib/paraglide/messages.js";
   import type {
     GitBranchItem,
     GitWorkbenchMode,
@@ -12,14 +13,16 @@
   } from "../../contracts/schemas";
   import type { GitSharedBranchActionKind } from "../../domains/workspace/git-branches-model";
   import type { createGitWorkbenchController } from "../../hooks/workspace/git-workbench-controller.svelte";
-  import GitBranchesPane from "./GitBranchesPane.svelte";
-  import GitCommitPane from "./GitCommitPane.svelte";
-  import GitConflictView from "./GitConflictView.svelte";
+  import LazyModule from "../shared/LazyModule.svelte";
   import GitInProgressBanner from "./GitInProgressBanner.svelte";
   import GitLogPane from "./GitLogPane.svelte";
-  import GitStashPane from "./GitStashPane.svelte";
   import GitWorkbenchModeTabs from "./GitWorkbenchModeTabs.svelte";
   import GitWorktreeGuardState from "./GitWorktreeGuardState.svelte";
+
+  const loadGitConflictView = () => import("./GitConflictView.svelte");
+  const loadGitCommitPane = () => import("./GitCommitPane.svelte");
+  const loadGitBranchesPane = () => import("./GitBranchesPane.svelte");
+  const loadGitStashPane = () => import("./GitStashPane.svelte");
 
   let {
     controller,
@@ -105,6 +108,17 @@
   const preferredReturnSession = $derived(
     returnSession ?? activeWorktreeSessions[0] ?? undefined,
   );
+  // Mount non-default tabs lazily on first visit, then keep them mounted so
+  // switching back to Log preserves local tab state (filters, selection).
+  let visitedCommit = $state(false);
+  let visitedBranches = $state(false);
+  let visitedStash = $state(false);
+  $effect(() => {
+    const mode = controller.view.mode;
+    if (mode === "commit") visitedCommit = true;
+    else if (mode === "branches") visitedBranches = true;
+    else if (mode === "stash") visitedStash = true;
+  });
 </script>
 
 <div
@@ -125,13 +139,20 @@
   {/if}
 
   {#if controller.conflict.open}
-    <GitConflictView
-      conflict={controller.conflict}
-      inProgress={controller.divergence.inProgress}
-      divergenceBusy={controller.divergence.submitting}
-      onContinueOperation={() => void controller.divergence.continueOperation()}
-      onClose={() => controller.conflict.closeResolver()}
-    />
+    <LazyModule
+      load={loadGitConflictView}
+      label={m.s7_git_workbench()}
+      onclose={() => controller.conflict.closeResolver()}
+    >
+      {#snippet children(page)}<page.default
+          conflict={controller.conflict}
+          inProgress={controller.divergence.inProgress}
+          divergenceBusy={controller.divergence.submitting}
+          onContinueOperation={() =>
+            void controller.divergence.continueOperation()}
+          onClose={() => controller.conflict.closeResolver()}
+        />{/snippet}
+    </LazyModule>
   {:else}
     <Tabs.Root
       value={controller.view.mode}
@@ -251,115 +272,125 @@
             {onManageWorktrees}
             onBackToLog={() => controller.setMode("log")}
           />
-        {:else}
-          <GitCommitPane
-            context={controller.view.context}
-            changes={controller.view.workingChanges}
-            activeChangeId={controller.view.activeChangeId}
-            reviewedPaths={controller.view.reviewedPaths}
-            commitMessage={controller.view.commitMessage}
-            reviewScope={controller.view.reviewScope}
-            taskReview={controller.view.taskReview}
-            taskDiffReader={controller.taskReview.diffReader}
-            stagingDiff={controller.staging.reader}
-            stagingBusy={controller.stagingBusy}
-            uncertainBlocked={controller.operations.hasUncertainUnresolved ||
-              controller.view.lastCommitOutcome?.status === "uncertain"}
-            draftSaving={controller.commitDraft.saving}
-            draftRevision={controller.commitDraft.revision}
-            draftConflict={controller.commitDraft.conflict}
-            commitAmend={controller.commitOptions.amend}
-            commitAmendPushed={controller.commitOptions.amendPushed}
-            commitAuthorOverride={controller.commitOptions.authorOverride}
-            commitSignoff={controller.commitOptions.signoff}
-            commitSignoffTrailer={controller.commitOptions.signoffTrailer}
-            amendDraftPrompt={controller.commitOptions.draftPrompt}
-            activeDiffStale={controller.staging.activeDiffStale}
-            activeDiffStaleReason={controller.staging.activeDiffStaleReason}
-            uncommittedProgress={controller.reviews.uncommittedProgress}
-            taskProgress={controller.reviews.taskProgress}
-            {hasActiveWorktreeSession}
-            activeSessionCount={activeWorktreeSessions.length}
-            exitedSessionCount={exitedWorktreeSessions.length}
-            archivedSessionCount={archivedWorktreeCount}
-            listScrollTop={controller.scrollOffsets.commitList}
-            onListScrollChange={(top) =>
-              controller.setScroll("commitList", top)}
-            onReviewScopeChange={(s) => controller.taskReview.setReviewScope(s)}
-            onSelectChange={(id) => controller.selectChange(id)}
-            onToggleReviewed={(change) => controller.toggleReviewed(change)}
-            onToggleTaskReviewed={(path) =>
-              void controller.toggleTaskReviewed(path)}
-            onJumpNextUnreviewed={(scope) =>
-              controller.jumpNextUnreviewed(scope)}
-            onStageChange={(id) => void controller.stageOrUnstage("stage", id)}
-            onUnstageChange={(id) =>
-              void controller.stageOrUnstage("unstage", id)}
-            onStageGroup={(_op, group) =>
-              void controller.stageOrUnstageGroup(group)}
-            onStageHunk={(id, hId) =>
-              void controller.stageOrUnstage("stage", id, hId)}
-            onUnstageHunk={(id, hId) =>
-              void controller.stageOrUnstage("unstage", id, hId)}
-            onStageLines={(id, sel) =>
-              void controller.stageOrUnstage("stage", id, undefined, sel)}
-            onUnstageLines={(id, sel) =>
-              void controller.stageOrUnstage("unstage", id, undefined, sel)}
-            onDiscardChanges={(ids, paths) =>
-              controller.discard.openDiscardFiles(ids, paths)}
-            onDiscardHunk={(id, hId) =>
-              controller.discard.openDiscardHunk(id, hId)}
-            onDiscardLines={(id, sel) =>
-              controller.discard.openDiscardLines(id, sel)}
-            onRefreshSnapshot={() => void controller.refreshActiveSnapshot()}
-            onCommitMessageChange={(msg) => controller.setCommitMessage(msg)}
-            onOpenCommitPreview={(followUpPush) =>
-              void controller.openCommitPreview(followUpPush)}
-            onOpenPush={() => onOpenPush()}
-            {onCreateBranchFromHead}
-            onResolveDraftKeepLocal={() =>
-              void controller.commitDraft.resolveKeepLocal()}
-            onResolveDraftAdoptRemote={() =>
-              controller.commitDraft.resolveAdoptRemote()}
-            onResolveDraftMergeBoth={() =>
-              void controller.commitDraft.resolveMergeBoth()}
-            onToggleCommitAmend={(checked) =>
-              void controller.commitOptions.toggleAmend(checked)}
-            onResolveAmendDraft={(choice) =>
-              controller.commitOptions.resolveAmendDraft(choice)}
-            onCommitAuthorOverrideChange={(v) =>
-              controller.commitOptions.setAuthorOverride(v)}
-            onToggleCommitSignoff={(checked) =>
-              controller.commitOptions.setSignoff(checked)}
-            onOpenStashCreate={(incUntracked) =>
-              controller.stash.dialogs.openCreateDialog(incUntracked)}
-            onInspectFile={(path, tab) =>
-              controller.fileInspector.openInspector({ path, tab })}
-            onOpenConflictResolver={(path) =>
-              void controller.conflict.openResolver(path)}
-            {onOpenWorktreeTerminal}
-            {onNewWorktreeTerminal}
-            onSelectTaskFile={(p) => controller.taskReview.selectFile(p)}
-            onTaskSearchChange={(q) => controller.taskReview.setSearchQuery(q)}
-            onLoadMoreTaskFiles={() => void controller.taskReview.loadMore()}
-            onRefreshTaskReview={() => void controller.taskReview.refresh()}
-            onSetTaskBaseline={(oid) =>
-              void controller.taskReview.setBaseline(oid)}
-            onClearTaskBaseline={() =>
-              void controller.taskReview.clearBaseline()}
-            onOpenLogToPickBaseline={() => {
-              if (controller.view.scope === "task") controller.setScope("all");
-              controller.setMode("log");
-            }}
-            onInspectCommit={(oid) => controller.inspectCommitInLog(oid)}
-            onReturnSession={preferredReturnSession && onOpenSession
-              ? () => onOpenSession(preferredReturnSession)
-              : undefined}
-            onArchiveSession={exitedWorktreeSessions[0] && onArchiveSession
-              ? () => onArchiveSession(exitedWorktreeSessions[0]!)
-              : undefined}
-            {onRemoveWorktree}
-          />
+        {:else if visitedCommit}
+          <LazyModule load={loadGitCommitPane} label={m.s7_git_workbench()}>
+            {#snippet children(page)}<page.default
+                context={controller.view.context}
+                changes={controller.view.workingChanges}
+                activeChangeId={controller.view.activeChangeId}
+                reviewedPaths={controller.view.reviewedPaths}
+                commitMessage={controller.view.commitMessage}
+                reviewScope={controller.view.reviewScope}
+                taskReview={controller.view.taskReview}
+                taskDiffReader={controller.taskReview.diffReader}
+                stagingDiff={controller.staging.reader}
+                stagingBusy={controller.stagingBusy}
+                uncertainBlocked={controller.operations
+                  .hasUncertainUnresolved ||
+                  controller.view.lastCommitOutcome?.status === "uncertain"}
+                draftSaving={controller.commitDraft.saving}
+                draftRevision={controller.commitDraft.revision}
+                draftConflict={controller.commitDraft.conflict}
+                commitAmend={controller.commitOptions.amend}
+                commitAmendPushed={controller.commitOptions.amendPushed}
+                commitAuthorOverride={controller.commitOptions.authorOverride}
+                commitSignoff={controller.commitOptions.signoff}
+                commitSignoffTrailer={controller.commitOptions.signoffTrailer}
+                amendDraftPrompt={controller.commitOptions.draftPrompt}
+                activeDiffStale={controller.staging.activeDiffStale}
+                activeDiffStaleReason={controller.staging.activeDiffStaleReason}
+                uncommittedProgress={controller.reviews.uncommittedProgress}
+                taskProgress={controller.reviews.taskProgress}
+                {hasActiveWorktreeSession}
+                activeSessionCount={activeWorktreeSessions.length}
+                exitedSessionCount={exitedWorktreeSessions.length}
+                archivedSessionCount={archivedWorktreeCount}
+                listScrollTop={controller.scrollOffsets.commitList}
+                onListScrollChange={(top) =>
+                  controller.setScroll("commitList", top)}
+                onReviewScopeChange={(s) =>
+                  controller.taskReview.setReviewScope(s)}
+                onSelectChange={(id) => controller.selectChange(id)}
+                onToggleReviewed={(change) => controller.toggleReviewed(change)}
+                onToggleTaskReviewed={(path) =>
+                  void controller.toggleTaskReviewed(path)}
+                onJumpNextUnreviewed={(scope) =>
+                  controller.jumpNextUnreviewed(scope)}
+                onStageChange={(id) =>
+                  void controller.stageOrUnstage("stage", id)}
+                onUnstageChange={(id) =>
+                  void controller.stageOrUnstage("unstage", id)}
+                onStageGroup={(_op, group) =>
+                  void controller.stageOrUnstageGroup(group)}
+                onStageHunk={(id, hId) =>
+                  void controller.stageOrUnstage("stage", id, hId)}
+                onUnstageHunk={(id, hId) =>
+                  void controller.stageOrUnstage("unstage", id, hId)}
+                onStageLines={(id, sel) =>
+                  void controller.stageOrUnstage("stage", id, undefined, sel)}
+                onUnstageLines={(id, sel) =>
+                  void controller.stageOrUnstage("unstage", id, undefined, sel)}
+                onDiscardChanges={(ids, paths) =>
+                  controller.discard.openDiscardFiles(ids, paths)}
+                onDiscardHunk={(id, hId) =>
+                  controller.discard.openDiscardHunk(id, hId)}
+                onDiscardLines={(id, sel) =>
+                  controller.discard.openDiscardLines(id, sel)}
+                onRefreshSnapshot={() =>
+                  void controller.refreshActiveSnapshot()}
+                onCommitMessageChange={(msg) =>
+                  controller.setCommitMessage(msg)}
+                onOpenCommitPreview={(followUpPush) =>
+                  void controller.openCommitPreview(followUpPush)}
+                onOpenPush={() => onOpenPush()}
+                {onCreateBranchFromHead}
+                onResolveDraftKeepLocal={() =>
+                  void controller.commitDraft.resolveKeepLocal()}
+                onResolveDraftAdoptRemote={() =>
+                  controller.commitDraft.resolveAdoptRemote()}
+                onResolveDraftMergeBoth={() =>
+                  void controller.commitDraft.resolveMergeBoth()}
+                onToggleCommitAmend={(checked) =>
+                  void controller.commitOptions.toggleAmend(checked)}
+                onResolveAmendDraft={(choice) =>
+                  controller.commitOptions.resolveAmendDraft(choice)}
+                onCommitAuthorOverrideChange={(v) =>
+                  controller.commitOptions.setAuthorOverride(v)}
+                onToggleCommitSignoff={(checked) =>
+                  controller.commitOptions.setSignoff(checked)}
+                onOpenStashCreate={(incUntracked) =>
+                  controller.stash.dialogs.openCreateDialog(incUntracked)}
+                onInspectFile={(path, tab) =>
+                  controller.fileInspector.openInspector({ path, tab })}
+                onOpenConflictResolver={(path) =>
+                  void controller.conflict.openResolver(path)}
+                {onOpenWorktreeTerminal}
+                {onNewWorktreeTerminal}
+                onSelectTaskFile={(p) => controller.taskReview.selectFile(p)}
+                onTaskSearchChange={(q) =>
+                  controller.taskReview.setSearchQuery(q)}
+                onLoadMoreTaskFiles={() =>
+                  void controller.taskReview.loadMore()}
+                onRefreshTaskReview={() => void controller.taskReview.refresh()}
+                onSetTaskBaseline={(oid) =>
+                  void controller.taskReview.setBaseline(oid)}
+                onClearTaskBaseline={() =>
+                  void controller.taskReview.clearBaseline()}
+                onOpenLogToPickBaseline={() => {
+                  if (controller.view.scope === "task")
+                    controller.setScope("all");
+                  controller.setMode("log");
+                }}
+                onInspectCommit={(oid) => controller.inspectCommitInLog(oid)}
+                onReturnSession={preferredReturnSession && onOpenSession
+                  ? () => onOpenSession(preferredReturnSession)
+                  : undefined}
+                onArchiveSession={exitedWorktreeSessions[0] && onArchiveSession
+                  ? () => onArchiveSession(exitedWorktreeSessions[0]!)
+                  : undefined}
+                {onRemoveWorktree}
+              />{/snippet}
+          </LazyModule>
         {/if}
       </Tabs.Content>
 
@@ -367,60 +398,68 @@
         value="branches"
         class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
       >
-        <GitBranchesPane
-          context={controller.view.context}
-          branches={controller.view.branches}
-          remotes={controller.view.remotes}
-          remotesController={controller.refsManage.remotes}
-          branchFilter={controller.view.branchFilter}
-          onFilterInLog={(branch) =>
-            controller.setBranchFilter(
-              branch,
-              repository,
-              worktree,
-              sessions,
-              true,
-            )}
-          {onRequestCheckout}
-          onOpenOccupiedWorktree={(wtId) => onSwitchWorktree(wtId)}
-          onOpenPush={(branch) => onOpenPush(branch)}
-          {onBranchAction}
-          onOpenCreateTagFromHead={controller.view.context.headOid
-            ? () =>
-                controller.refsManage.openCreateTagDialog(
-                  controller.view.context.headOid!,
-                  controller.view.context.checkedOutBranch || "HEAD",
-                )
-            : undefined}
-        />
+        {#if visitedBranches}
+          <LazyModule load={loadGitBranchesPane} label={m.s7_git_workbench()}>
+            {#snippet children(page)}<page.default
+                context={controller.view.context}
+                branches={controller.view.branches}
+                remotes={controller.view.remotes}
+                remotesController={controller.refsManage.remotes}
+                branchFilter={controller.view.branchFilter}
+                onFilterInLog={(branch) =>
+                  controller.setBranchFilter(
+                    branch,
+                    repository,
+                    worktree,
+                    sessions,
+                    true,
+                  )}
+                {onRequestCheckout}
+                onOpenOccupiedWorktree={(wtId) => onSwitchWorktree(wtId)}
+                onOpenPush={(branch) => onOpenPush(branch)}
+                {onBranchAction}
+                onOpenCreateTagFromHead={controller.view.context.headOid
+                  ? () =>
+                      controller.refsManage.openCreateTagDialog(
+                        controller.view.context.headOid!,
+                        controller.view.context.checkedOutBranch || "HEAD",
+                      )
+                  : undefined}
+              />{/snippet}
+          </LazyModule>
+        {/if}
       </Tabs.Content>
 
       <Tabs.Content
         value="stash"
         class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
       >
-        <GitStashPane
-          context={controller.view.context}
-          entries={controller.stash.entries}
-          selectedStashOid={controller.stash.selectedStashOid}
-          detail={controller.stash.detail}
-          selectedFileKey={controller.stash.selectedFileKey}
-          diffReader={controller.stash.reader}
-          loadingList={controller.stash.loadingList}
-          loadingDetail={controller.stash.loadingDetail}
-          onRefresh={() => void controller.stash.refreshList()}
-          onSelectStash={(oid) => void controller.stash.selectStash(oid)}
-          onSelectFile={(f) => controller.stash.selectFile(f)}
-          onOpenCreate={writableWorktree
-            ? () => controller.stash.dialogs.openCreateDialog(false)
-            : undefined}
-          onOpenApply={writableWorktree
-            ? (entry, mode) =>
-                controller.stash.dialogs.openApplyDialog(entry, mode)
-            : undefined}
-          onOpenDrop={(entry) =>
-            void controller.stash.dialogs.openDropDialog(entry)}
-        />
+        {#if visitedStash}
+          <LazyModule load={loadGitStashPane} label={m.s7_git_workbench()}>
+            {#snippet children(page)}<page.default
+                context={controller.view.context}
+                entries={controller.stash.entries}
+                selectedStashOid={controller.stash.selectedStashOid}
+                detail={controller.stash.detail}
+                selectedFileKey={controller.stash.selectedFileKey}
+                diffReader={controller.stash.reader}
+                loadingList={controller.stash.loadingList}
+                loadingDetail={controller.stash.loadingDetail}
+                onRefresh={() => void controller.stash.refreshList()}
+                onSelectStash={(oid) => void controller.stash.selectStash(oid)}
+                onSelectFile={(f) => controller.stash.selectFile(f)}
+                onOpenCreate={writableWorktree
+                  ? () => controller.stash.dialogs.openCreateDialog(false)
+                  : undefined}
+                onOpenApply={writableWorktree
+                  ? (entry, mode) =>
+                      controller.stash.dialogs.openApplyDialog(entry, mode)
+                  : undefined}
+                onOpenDrop={(entry) =>
+                  void controller.stash.dialogs.openDropDialog(entry)}
+              />{/snippet}
+          </LazyModule>
+        {/if}
       </Tabs.Content>
     </Tabs.Root>
   {/if}

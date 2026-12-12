@@ -246,6 +246,7 @@ func (s *Service) Close() {
 	s.closeOperations()
 	s.closeTaskBaselines()
 	s.closeWorkbenchCollab()
+	CloseCatFilePool()
 }
 func (s *Service) Capability() Capability { s.mu.Lock(); defer s.mu.Unlock(); return s.capability }
 
@@ -441,6 +442,7 @@ func (s *Service) Unregister(id string) error {
 	s.purgeRepositoryBaselines(r, id)
 	s.purgeRepositoryCollabState(id)
 	s.purgeRepositoryWorktreePins(id)
+	defaultCatFilePool.evictCommonDir(r.entry.CommonDir)
 	for _, info := range s.manager.List() {
 		if association := s.Association(info.ID); association != nil && association.RepositoryID == id {
 			s.commitAssociation(info, nil, false)
