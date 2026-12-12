@@ -137,15 +137,21 @@
   }
 </script>
 
-{#if visible}
-  <section
-    data-overview-status-strip
-    aria-label={m.overview_status_strip_label()}
-    class={[
-      "flex min-w-0 flex-wrap items-center gap-1.5",
-      inset ? "shrink-0 border-b px-4 py-1.5 sm:px-6" : "mb-3",
-    ]}
-  >
+<section
+  data-overview-status-strip
+  aria-label={visible ? m.overview_status_strip_label() : undefined}
+  aria-hidden={visible ? undefined : "true"}
+  class={[
+    "flex min-h-(--control-xs) min-w-0 flex-wrap items-center gap-1.5",
+    inset
+      ? [
+          "box-content shrink-0 border-b px-4 py-1.5 sm:px-6",
+          visible ? "border-border" : "border-transparent",
+        ]
+      : "mb-3",
+  ]}
+>
+  {#if visible}
     {#if hostSummaryParts.length > 0}
       {@const summary = hostSummaryParts.join(" · ")}
       {@const loadBusy = Boolean(
@@ -391,5 +397,5 @@
         <span>{m.quota_load_failed()} · {m.quota_retry()}</span>
       </Button>
     {/if}
-  </section>
-{/if}
+  {/if}
+</section>
