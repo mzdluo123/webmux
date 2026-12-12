@@ -27,6 +27,7 @@ import type { HostSidebarSource } from "./shell.svelte";
 import { homeSetupFromConfig } from "./server-setup.svelte";
 import { errorMessage } from "../../platform/error";
 import { hostApi } from "../../platform/primary-api";
+import { relayBlocked } from "../../platform/relay-auth.svelte";
 import { hostBrowserTransport } from "../../platform/transport";
 import { connect } from "../../platform/ws";
 import type { Connection, SocketConnection } from "../../platform/ws-contracts";
@@ -101,6 +102,10 @@ export function createPeerHost(
   let settled = $state(Boolean(seed?.sessions || seed?.repositories));
 
   let disposed = false;
+  let healthGen = 0;
+  let quotaGen = 0;
+  let healthController: AbortController | null = null;
+  let quotaController: AbortController | null = null;
   let repoCoalesceTimer: ReturnType<typeof setTimeout> | undefined;
   const abort = new AbortController();
 
@@ -204,9 +209,12 @@ export function createPeerHost(
   }
 
   async function measureHealth() {
-    if (disposed || measuring) return;
+    if (disposed || measuring || relayBlocked()) return;
     measuring = true;
+    const gen = ++healthGen;
+    healthController?.abort();
     const controller = new AbortController();
+    healthController = controller;
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     const started = performance.now();
     try {
@@ -219,25 +227,30 @@ export function createPeerHost(
         controller.signal,
         { ignoreAuthEvent: true },
       );
-      if (disposed) return;
+      if (disposed || gen !== healthGen) return;
       latency = Math.max(0, Math.round(performance.now() - started));
       health = next;
     } catch {
-      if (disposed) return;
+      if (disposed || gen !== healthGen) return;
       latency = null;
       health = null;
     } finally {
       clearTimeout(timeout);
-      measuring = false;
+      if (healthController === controller) healthController = null;
+      if (gen === healthGen) measuring = false;
     }
   }
 
   async function loadQuotas(refresh = false) {
-    if (disposed || !hostHasCapability(host, "launch")) return;
+    if (disposed || !hostHasCapability(host, "launch") || relayBlocked())
+      return;
     if (!refresh && (quotaLoading || quotaRefreshing)) return;
+    const gen = ++quotaGen;
+    quotaController?.abort();
+    const controller = new AbortController();
+    quotaController = controller;
     if (quotaReport === null) quotaLoading = true;
     else quotaRefreshing = true;
-    const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const next = await hostApi(
@@ -249,16 +262,19 @@ export function createPeerHost(
         controller.signal,
         { ignoreAuthEvent: true },
       );
-      if (disposed) return;
+      if (disposed || gen !== quotaGen) return;
       quotaReport = next;
       quotaError = "";
     } catch (err: unknown) {
-      if (disposed) return;
+      if (disposed || gen !== quotaGen) return;
       quotaError = errorMessage(err);
     } finally {
       clearTimeout(timeout);
-      quotaLoading = false;
-      quotaRefreshing = false;
+      if (quotaController === controller) quotaController = null;
+      if (gen === quotaGen) {
+        quotaLoading = false;
+        quotaRefreshing = false;
+      }
     }
   }
 
@@ -304,6 +320,7 @@ export function createPeerHost(
           state === "connected" && connection === "reconnecting";
         connection = state;
         if (reconnected) {
+          void measureHealth();
           void refreshRepositories(false);
           void refreshLaunchConfigs();
         }
@@ -361,6 +378,7 @@ export function createPeerHost(
 
   void loadSetup();
   void loadSettings();
+  void measureHealth();
   void refreshRepositories(false);
   void refreshLaunchConfigs();
 
@@ -447,6 +465,12 @@ export function createPeerHost(
     },
     dispose() {
       disposed = true;
+      healthGen++;
+      quotaGen++;
+      healthController?.abort();
+      healthController = null;
+      quotaController?.abort();
+      quotaController = null;
       if (repoCoalesceTimer !== undefined) {
         clearTimeout(repoCoalesceTimer);
         repoCoalesceTimer = undefined;

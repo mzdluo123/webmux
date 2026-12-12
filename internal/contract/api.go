@@ -4,8 +4,9 @@ package contract
 type APIHealth struct {
 	OK       bool `json:"ok"`
 	Sessions int  `json:"sessions"`
-	// Load, Memory and Swap are omitted where the platform cannot report them.
+	// Load, CPU, Memory and Swap are omitted where the platform cannot report them.
 	Load   *HostLoad   `json:"load,omitempty"`
+	CPU    *HostCPU    `json:"cpu,omitempty"`
 	Memory *HostMemory `json:"memory,omitempty"`
 	Swap   *HostSwap   `json:"swap,omitempty"`
 }
@@ -16,6 +17,13 @@ type HostLoad struct {
 	One     float64 `json:"one"`
 	Five    float64 `json:"five"`
 	Fifteen float64 `json:"fifteen"`
+	CPUs    int     `json:"cpus"`
+}
+
+// HostCPU is the host's sampled CPU utilization percentage (0-100) and its
+// logical CPU count, reported on platforms without UNIX load averages.
+type HostCPU struct {
+	Percent float64 `json:"percent"`
 	CPUs    int     `json:"cpus"`
 }
 
