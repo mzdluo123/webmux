@@ -38,9 +38,14 @@ func TestPromptCacheCountdownAndAlertLifecycle(t *testing.T) {
 	// First turn completes: anchor is set and alert fires once before expiry
 	// while keeping the existing done attention untouched.
 	chatTurn(t, h, id, "first turn")
+	// Synchronize with the actor loop after EventTurnEnd so turnEnded and
+	// flush() have published the updated PromptCache anchor.
+	if st := h.chatState(id); st.PromptCache == nil || st.PromptCache.ExpiresAt == nil || !st.PromptCache.AlertSubscribed {
+		t.Fatalf("post-turn chatState promptCache = %+v", st.PromptCache)
+	}
 	meta = h.svc.Metadata(id)
-	if meta.PromptCache == nil || meta.PromptCache.ExpiresAt == nil || !meta.PromptCache.AlertSubscribed {
-		t.Fatalf("post-turn promptCache = %+v", meta.PromptCache)
+	if meta == nil || meta.PromptCache == nil || meta.PromptCache.ExpiresAt == nil || !meta.PromptCache.AlertSubscribed {
+		t.Fatalf("post-turn promptCache = %+v", meta)
 	}
 
 	select {
@@ -78,8 +83,8 @@ func TestPromptCacheCountdownAndAlertLifecycle(t *testing.T) {
 func TestPromptCacheAlertCancelledOnNewTurnAndSkippedInsideWarningWindow(t *testing.T) {
 	h := newHarness(t, 0)
 	h.fast()
-	h.svc.timing.cacheTTLOverride = 500 * time.Millisecond
-	h.svc.timing.cacheWarnBefore = 250 * time.Millisecond
+	h.svc.timing.cacheTTLOverride = 800 * time.Millisecond
+	h.svc.timing.cacheWarnBefore = 350 * time.Millisecond
 
 	alerts := make(chan CacheExpiryAlert, 4)
 	h.svc.SetCacheExpiryNotifier(func(a CacheExpiryAlert) {
@@ -92,17 +97,20 @@ func TestPromptCacheAlertCancelledOnNewTurnAndSkippedInsideWarningWindow(t *test
 	// Finish a turn unsubscribed, wait until inside warning window, then subscribe:
 	// deterministic rule skips pushing for this already-in-warning turn.
 	chatTurn(t, h, id, "inside window")
-	time.Sleep(300 * time.Millisecond)
+	if st := h.chatState(id); st.PromptCache == nil || st.PromptCache.ExpiresAt == nil {
+		t.Fatalf("post-turn chatState promptCache = %+v", st.PromptCache)
+	}
+	time.Sleep(500 * time.Millisecond)
 	if err := h.svc.SetCacheAlert(context.Background(), id, CacheAlertInput{ClientRequestID: "cache-sub-win", Subscribed: true}); err != nil {
 		t.Fatalf("SetCacheAlert(true): %v", err)
 	}
 	select {
 	case got := <-alerts:
 		t.Fatalf("unexpected immediate alert inside warning window: %+v", got)
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(450 * time.Millisecond):
 	}
 
-	// Next turn starts; unsubscribe before the 250ms delay elapses -> no alert.
+	// Next turn starts; unsubscribe before the 450ms delay elapses -> no alert.
 	chatTurn(t, h, id, "cancel before fire")
 	if err := h.svc.SetCacheAlert(context.Background(), id, CacheAlertInput{ClientRequestID: "cache-unsub-1", Subscribed: false}); err != nil {
 		t.Fatalf("SetCacheAlert(false): %v", err)
@@ -110,7 +118,7 @@ func TestPromptCacheAlertCancelledOnNewTurnAndSkippedInsideWarningWindow(t *test
 	select {
 	case got := <-alerts:
 		t.Fatalf("alert fired after unsubscribe: %+v", got)
-	case <-time.After(400 * time.Millisecond):
+	case <-time.After(550 * time.Millisecond):
 	}
 }
 
