@@ -129,6 +129,7 @@
       {#if activeBranch.occupiedBy}
         <Button
           size="sm"
+          wrap
           onclick={() => onRouteOp("open-occupied-worktree", activeBranch)}
         >
           {m.s6_branch_open_occupied_worktree()}
@@ -136,6 +137,7 @@
       {:else if checkout}
         <Button
           size="sm"
+          wrap
           onclick={() => onRouteOp(checkout.kind, activeBranch)}
         >
           {activeBranch.kind === "remote"
@@ -146,6 +148,7 @@
       {#if create}
         <Button
           size="sm"
+          wrap
           variant="outline"
           onclick={() => onRouteOp(create.kind, activeBranch)}
         >
@@ -155,6 +158,7 @@
       {#if worktree}
         <Button
           size="sm"
+          wrap
           variant="outline"
           onclick={() => onRouteOp(worktree.kind, activeBranch)}
         >
@@ -164,6 +168,7 @@
       {#if compare}
         <Button
           size="sm"
+          wrap
           variant="outline"
           onclick={() => onRouteOp(compare.kind, activeBranch)}
         >
@@ -172,6 +177,7 @@
       {/if}
       <Button
         size="sm"
+        wrap
         variant="outline"
         onclick={() => onRouteOp("filter-log", activeBranch)}
       >
@@ -183,6 +189,7 @@
       {#if update}
         <Button
           size="sm"
+          wrap
           variant="outline"
           onclick={() => onRouteOp(update.kind, activeBranch)}
         >
@@ -192,6 +199,7 @@
       {#if push && activeBranch.name === context.checkedOutBranch}
         <Button
           size="sm"
+          wrap
           variant="outline"
           onclick={() => onRouteOp(push.kind, activeBranch)}
         >
@@ -201,6 +209,7 @@
       {#if activeBranch.kind === "local"}
         <Button
           size="sm"
+          wrap
           variant="outline"
           onclick={() => onRouteOp("rename-branch", activeBranch)}
           data-testid="git-branch-detail-rename-btn"
@@ -209,6 +218,7 @@
         </Button>
         <Button
           size="sm"
+          wrap
           variant="outline"
           onclick={() => onRouteOp("set-upstream", activeBranch)}
           data-testid="git-branch-detail-upstream-btn"
@@ -218,6 +228,7 @@
       {/if}
       <Button
         size="sm"
+        wrap
         variant="outline"
         onclick={() => onRouteOp("create-tag", activeBranch)}
         data-testid="git-branch-detail-create-tag-btn"
@@ -227,6 +238,7 @@
       {#if remove}
         <Button
           size="sm"
+          wrap
           variant="destructive"
           onclick={() => onRouteOp(remove.kind, activeBranch)}
           data-testid={remove.kind === "delete-tag"

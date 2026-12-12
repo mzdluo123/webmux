@@ -50,7 +50,7 @@
 
 <div
   {...attributes}
-  class="group/row relative flex min-w-0 items-center gap-1 rounded-sm pr-7 max-sm:pr-(--control-touch-compact) any-pointer-coarse:pr-(--control-touch-compact)"
+  class="group/row relative flex min-w-0 flex-wrap items-center gap-1 rounded-sm pr-7 max-sm:pr-(--control-touch-compact) any-pointer-coarse:pr-(--control-touch-compact)"
   oncontextmenu={openMenu}
   onkeydown={(event) => {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
@@ -58,7 +58,7 @@
   }}
 >
   {@render before?.()}
-  <div class="min-w-0 flex-1">
+  <div class="min-w-0 grow basis-24">
     <ListButton
       variant="compact-row"
       role="option"
