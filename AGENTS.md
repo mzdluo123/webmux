@@ -26,7 +26,7 @@ Run from the repository root; the full list is in [conventions](docs/agent-rules
 
 - `make web`: install frontend dependencies, run Svelte/TypeScript checks, build `web/dist`.
 - `make build`: build the frontend, then the embedded Go binary `bin/webmux`. Rebuild the frontend first (`web/embed.go` embeds `web/dist`).
-- `make check`: build the frontend, check test types and formatting, run the doc, persistence and architecture guards, Oxlint, `go vet` and `golangci-lint` (v2.15.0).
+- `make check`: build the frontend, check test types and formatting, run the doc, persistence and architecture guards, Oxlint, `go vet` and `golangci-lint` (v2.16.0).
 - `make format`: apply gofmt and Oxfmt.
 - `pnpm --dir web check:arch`: frontend architecture guard; run it before finishing frontend work.
 - `pnpm --dir web dev`: Vite+ at `http://127.0.0.1:5173`, proxying `/api` and `/ws` to backend port 7681. Run the backend separately and add `allowed_origins = ["http://127.0.0.1:5173"]` to its TOML or browser writes are rejected.
@@ -45,7 +45,7 @@ Run from the repository root; the full list is in [conventions](docs/agent-rules
 - Any visible UI change: follow the `webmux-ui` skill (`.agents/skills/webmux-ui/SKILL.md`).
 - Icons: Iconify with the `tabler` collection, bundled locally. Icon-only controls need an accessible name and a visible tooltip; decorative icons use `aria-hidden="true"` ([docs/design-system.md](docs/design-system.md#icons)).
 - Names: PascalCase Svelte components, camelCase TypeScript functions, `*Schema` Zod contracts, Playwright `*.spec.ts`; files per [naming](docs/agent-rules/naming.md) (kebab-case TS, snake_case Go).
-- Use pnpm with the frozen lockfile. Go 1.27+, Node 26.13.0 (`.nvmrc`), GNU Make. Release builds use `CGO_ENABLED=0`.
+- Use pnpm with the frozen lockfile. Go 1.27+, Node 26.15.0 (`.nvmrc`), GNU Make. Release builds use `CGO_ENABLED=0`.
 
 ## Testing
 

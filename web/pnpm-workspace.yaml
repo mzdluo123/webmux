@@ -1,20 +1,31 @@
 allowBuilds:
   esbuild: true
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.6.0
-  vitest: 5.1.0
-  vite-plus: 1.6.0
-  "@vitest/browser-playwright": 5.1.0
-  "@vitest/coverage-v8": 5.1.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vitest: 5.1.2
+  vite-plus: 1.10.0
+  "@vitest/browser-playwright": 5.1.2
+  "@vitest/coverage-v8": 5.1.2
+minimumReleaseAgeExclude:
+  - "@storybook/builder-vite@11.0.5"
+  - "@storybook/svelte-vite@11.0.5"
+  - "@storybook/svelte@11.0.5"
+  - "@sveltejs/load-config@0.2.4"
+  - bits-ui@2.24.1
+  - eslint-scope@9.1.3
+  - eslint@10.17.0
+  - storybook@11.0.5
+  - svelte-check@4.8.0
 overrides:
+  # Keep the optional WASI resolver on stable emnapi releases.
+  "@oxc-resolver/binding-wasm32-wasi@11.25.0>@emnapi/core": 1.11.3
+  "@oxc-resolver/binding-wasm32-wasi@11.25.0>@emnapi/runtime": 1.11.3
   vite@*: "catalog:"
   vitest@*: "catalog:"
-patchedDependencies:
-  svelte-check@4.7.8: patches/svelte-check@4.7.8.patch
-peerDependencyRules:
-  allowAny:
-    - vite
-    - vitest
-  allowedVersions:
-    vite: "*"
-    vitest: "*"
+  # Keep the existing compiler until tsrs publishes a stable release.
+  tsrs@*: 7.1.0-beta.tsrs2
+packageExtensions:
+  # ESLint's optional native peer requires 7.1; only svelte-check uses 7.0.
+  svelte-check@4.8.0:
+    dependencies:
+      "@typescript/native": npm:typescript@7.0.2

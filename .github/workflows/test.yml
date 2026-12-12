@@ -118,13 +118,13 @@ jobs:
       # declarations from this checkout. Reuse them for both type checks.
       - name: Check frontend test types
         if: needs.changes.outputs.web == 'true'
-        run: pnpm --dir web exec svelte-check --tsrs --tsconfig ./tsconfig.test.json --fail-on-warnings
+        run: pnpm --dir web exec svelte-check --tsgo --tsconfig ./tsconfig.test.json --fail-on-warnings
       - name: Check frontend architecture
         if: needs.changes.outputs.web == 'true'
         run: pnpm --dir web check:arch
       - name: Check frontend source types
         if: needs.changes.outputs.web == 'true'
-        run: pnpm --dir web exec svelte-check --tsrs --tsconfig ./tsconfig.json --fail-on-warnings
+        run: pnpm --dir web exec svelte-check --tsgo --tsconfig ./tsconfig.json --fail-on-warnings
       - name: Build frontend
         if: needs.changes.outputs.web == 'true'
         run: pnpm --dir web exec vp build
@@ -137,7 +137,7 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
           args: --timeout=5m
           only-new-issues: false
       - name: Save pnpm cache

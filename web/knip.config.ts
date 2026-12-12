@@ -18,11 +18,7 @@ export default {
     ...generatedUI.map((file) => `src/lib/components/ui/${file}`),
     "src/lib/paraglide/**",
   ],
-  ignoreDependencies: [
-    "@inlang/plugin-message-format",
-    "tsrs", // Loaded by the svelte-check patch.
-    "shadcn-svelte",
-  ],
+  ignoreDependencies: ["@inlang/plugin-message-format", "shadcn-svelte"],
   rules: {
     files: "error",
     duplicates: "error",

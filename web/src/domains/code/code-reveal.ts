@@ -333,14 +333,12 @@ async function locateRevealTarget(
       return { origin, location, usedRawPath: !!candidate.raw };
     } catch (e) {
       if (i === 0) firstError = e;
-      if (
-        !(
-          e instanceof APIError &&
-          (e.status === 404 ||
-            e.status === 409 ||
-            (!target.fromUri && e.status === 403))
-        )
-      )
+      if (!(
+        e instanceof APIError &&
+        (e.status === 404 ||
+          e.status === 409 ||
+          (!target.fromUri && e.status === 403))
+      ))
         break;
     }
   }

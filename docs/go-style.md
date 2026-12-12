@@ -28,11 +28,11 @@ Zod 明确允许 nullable 的字段才可返回 `null`。请求字段的缺省�
 
 ## 固定工具与本地执行
 
-本机与 CI 固定使用 **golangci-lint v2.15.0**（v2 配置），Go 版本遵循 `go.mod`
+本机与 CI 固定使用 **golangci-lint v2.16.0**（v2 配置），Go 版本遵循 `go.mod`
 及 `AGENTS.md`。安装：
 
 ```sh
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 ```
 
 确保 `$(go env GOPATH)/bin` 在 PATH 中，或通过 `GOLANGCI_LINT` 指定可执行路径。

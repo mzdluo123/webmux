@@ -1359,6 +1359,7 @@ test("a hundred progress messages use a bounded directory without hiding the tra
       .querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
     await expect.poll(() => viewport.clientHeight).toBeLessThanOrEqual(288);
     expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
+    await expect.element(dialog.getByRole("button").first()).toHaveFocus();
     const focused = document.activeElement;
     const transcript = page.getByRole("list", { name: "对话" });
     expect(

@@ -46,7 +46,7 @@ export default defineConfig({
   lint: {
     options: {
       typeAware: true,
-      // Svelte-aware type checking remains with svelte-check --tsrs.
+      // Svelte-aware type checking remains with svelte-check --tsgo.
       typeCheck: false,
     },
     categories: { correctness: "error" },
