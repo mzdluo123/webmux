@@ -136,3 +136,13 @@
 - 端到端测试：`pnpm --dir web exec playwright test test/e2e/passkey-onboarding.spec.ts` 6/6 用例通过（覆盖 `127.0.0.1`→`localhost` 自动跳转、免码 Passkey 一键初始化、仅本机一键进入与设置页升级、密码初始化与输错 Step-Up 密码保留会话重试）。
 - 多视口视觉核对：采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色主题的前后对比截图（`.github/pr-assets/web-first-setup/`），并在 `320×568` 核对零横向溢出。
 - 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，悬停态、真机生物识别（Touch ID / Face ID / Windows Hello）及物理触屏未验证。
+
+## 2026-12-12 · Git 工作台双行导航
+
+覆盖 US-D14、US-J20–US-J23、US-J26。以下前端命令在 `web/` 下运行。
+
+- `pnpm check`、`pnpm check:test`、`pnpm lint`、`pnpm check:arch`、`pnpm exec vp build` 通过；仓库根目录 `make format-check`、`make docs-check` 通过。
+- `pnpm exec vp test run --config vitest.browser.config.ts test/browser/GitWorkbench test/browser/GitLogListPane.test.ts test/browser/GitLogController.test.ts`：50 项通过。
+- `pnpm exec playwright test test/e2e/git-workbench-{log,route,task-baseline,operations,commit-push,conflicts}.spec.ts`：桌面和手机共 38 项通过。
+- `pnpm exec playwright test --config playwright.storybook.config.ts test/storybook/git-workbench.spec.ts test/storybook/overflow.spec.ts -g 'git workbench|native git controls|git-workbench-shell'`：27 项通过，覆盖长文本和 200% 字号。
+- 隔离仓库中检查了 320、375、390、667、768、1280px 宽度的浅色和深色页面。用 Chromium 录制筛选、面板显隐和切换分支入口；未验证物理触屏和真机悬停。

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import * as Tabs from "$lib/components/ui/tabs";
+  import type { Snippet } from "svelte";
+  import { m } from "$lib/paraglide/messages.js";
   import GitWorkbenchFrame from "./GitWorkbenchFrame.svelte";
   import type {
     GitBranchItem,
@@ -49,7 +50,7 @@
   import GitStashPane from "./GitStashPane.svelte";
   import GitWorkbenchModeTabs from "./GitWorkbenchModeTabs.svelte";
   import GitWorkbenchShellDialogs from "./GitWorkbenchShellDialogs.svelte";
-  import GitWorkbenchShellHeader from "./GitWorkbenchShellHeader.svelte";
+  import GitWorkbenchTopBar from "./GitWorkbenchTopBar.svelte";
   import GitWorkbenchShellLogTab from "./GitWorkbenchShellLogTab.svelte";
   import GitOperationsPopover from "./GitOperationsPopover.svelte";
 
@@ -160,8 +161,9 @@
 </script>
 
 {#snippet workbench()}
-  {#snippet operationLedger()}
+  {#snippet operationLedger(actions: Snippet<[() => void]>)}
     <GitOperationsPopover
+      {actions}
       worktreePath={view.context.worktreePath}
       statusBanner={view.statusBanner}
       lastFetchedAt={view.lastFetchedAt}
@@ -172,16 +174,21 @@
     />
   {/snippet}
 
-  <GitWorkbenchShellHeader
+  <GitWorkbenchTopBar
     operations={operationLedger}
     context={view.context}
     branches={view.branches}
-    branchFilter={view.branchFilter}
-    compareBaseOid={view.context.headOid ?? view.commits[0]?.oid ?? null}
-    {readonlyMode}
-    onSelectAllBranches={() => handleBranchFilter(null)}
     onBranchAction={handleBranchAction}
-    onOpenPush={() => openPushDialog()}
+    onFetch={() =>
+      (view = { ...view, statusBanner: m.s7_shell_fetch_triggered() })}
+    onUpdate={() =>
+      (view = {
+        ...view,
+        statusBanner: m.s7_shell_ff_preview_opened({
+          branch: view.context.checkedOutBranch ?? "",
+        }),
+      })}
+    onPush={() => openPushDialog()}
   />
 
   {#if view.lastCommitOutcome && view.lastCommitOutcome.status !== "matched"}
@@ -212,18 +219,13 @@
       onClose={() => (view = { ...view, conflictOpen: false })}
     />
   {:else}
-    <Tabs.Root
+    <GitWorkbenchModeTabs
       value={view.mode}
       onValueChange={setMode}
-      orientation="horizontal"
-      class="min-h-0 min-w-0 flex-1 max-sm:min-h-112"
+      stashCount={view.stashes?.length ?? 0}
+      class="max-sm:min-h-112"
     >
-      <GitWorkbenchModeTabs stashCount={view.stashes?.length ?? 0} />
-
-      <Tabs.Content
-        value="log"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet log()}
         <GitWorkbenchShellLogTab
           bind:view
           {readonlyMode}
@@ -234,12 +236,9 @@
           onRequestCheckout={handleRequestCheckout}
           onOpenOccupiedWorktree={handleOpenOccupiedWorktree}
         />
-      </Tabs.Content>
+      {/snippet}
 
-      <Tabs.Content
-        value="commit"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet commit()}
         <GitCommitPane
           storageKey="git.fixture.commit"
           context={view.context}
@@ -356,12 +355,9 @@
           onOpenConflictResolver={() =>
             (view = { ...view, conflictOpen: true })}
         />
-      </Tabs.Content>
+      {/snippet}
 
-      <Tabs.Content
-        value="branches"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet branches()}
         <GitBranchesPane
           storageKey="git.fixture.branches"
           context={view.context}
@@ -379,12 +375,9 @@
           onOpenPush={(branch) => openPushDialog(branch)}
           onBranchAction={handleBranchAction}
         />
-      </Tabs.Content>
+      {/snippet}
 
-      <Tabs.Content
-        value="stash"
-        class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
-      >
+      {#snippet stash()}
         <GitStashPane
           storageKey="git.fixture.stash"
           context={view.context}
@@ -405,8 +398,8 @@
           onOpenDrop={(entry) =>
             (view = applyShellStashBanner(view, "drop", entry.stashRef))}
         />
-      </Tabs.Content>
-    </Tabs.Root>
+      {/snippet}
+    </GitWorkbenchModeTabs>
   {/if}
 
   <GitWorkbenchShellDialogs

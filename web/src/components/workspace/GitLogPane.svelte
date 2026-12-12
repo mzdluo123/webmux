@@ -1,6 +1,8 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
   import IconArrowLeft from "~icons/tabler/arrow-left";
+  import IconSidebarLeft from "~icons/tabler/layout-sidebar";
+  import IconSidebarRight from "~icons/tabler/layout-sidebar-right";
   import { Button } from "$lib/components/ui/button";
   import * as Drawer from "$lib/components/ui/drawer";
   import { dockGroup, dockSplit } from "$lib/dock-layout";
@@ -23,6 +25,10 @@
 
   const desktop = new MediaQuery("(min-width: 1280px)");
   const multiColumn = new MediaQuery("(min-width: 640px)");
+  const toolbarToggles = [
+    { id: "refs", icon: IconSidebarLeft },
+    { id: "detail", icon: IconSidebarRight },
+  ];
 
   const commitPanes = dockSplit(
     "vertical",
@@ -145,6 +151,7 @@
     compareMode={props.compareMode}
     showAuthorColumn={multiColumn.current}
     listScrollTop={props.listScrollTop ?? 0}
+    {refDrawerOpen}
     onListScrollChange={props.onListScrollChange}
     onOpenRefDrawer={!desktop.current
       ? () => (refDrawerOpen = true)
@@ -158,6 +165,7 @@
     onSinceChange={props.onSinceChange}
     onUntilChange={props.onUntilChange}
     onPathFilterChange={props.onPathFilterChange}
+    onClearBranchFilter={() => props.onBranchFilterChange(null)}
     onClearFilters={props.onClearFilters}
     onJumpToHead={props.onJumpToHead}
     onDismissSelectionNotice={props.onDismissSelectionNotice}
@@ -268,6 +276,7 @@
     {initial}
     storageKey={props.storageKey ?? "git.log"}
     compact={!multiColumn.current}
+    {toolbarToggles}
     bind:mobilePanel
     bind:showPicker
     bind:this={dock}
@@ -285,7 +294,7 @@
       </GitCompactPanelContent>
     </DockPanel>
 
-    <DockPanel id="list" title={m.s7_mode_tab_log()}>
+    <DockPanel id="list" title={m.s6_log_list_listbox_aria()} hideCompactTitle>
       {@render commitListSection()}
     </DockPanel>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import GitOperationsPopover from "../../src/components/workspace/GitOperationsPopover.svelte";
   import GitWorkbenchTopBar from "../../src/components/workspace/GitWorkbenchTopBar.svelte";
   import type {
@@ -23,6 +24,9 @@
     returnSession,
     onSelectRepository,
     onSelectWorktree,
+    onBranchAction,
+    onUpdate,
+    onPush,
   }: {
     repositories: readonly Repository[];
     repository: Repository | undefined;
@@ -34,36 +38,47 @@
     returnSession?: SessionInfo;
     onSelectRepository: (repositoryId: string) => void;
     onSelectWorktree: (worktreeId?: string) => void;
+    onBranchAction: (
+      kind: "checkout" | "open-occupied-worktree",
+      branch: GitBranchItem,
+    ) => void;
+    onUpdate: () => void;
+    onPush: () => void;
   } = $props();
 </script>
 
 <div class="git-workbench bg-background text-foreground">
-  {#snippet operationLedger()}
-    <GitOperationsPopover worktreePath={context.worktreePath} {operations} />
+  {#snippet operationLedger(actions: Snippet<[() => void]>)}
+    <GitOperationsPopover
+      worktreePath={context.worktreePath}
+      {operations}
+      {actions}
+    />
   {/snippet}
 
   <GitWorkbenchTopBar
     operations={operationLedger}
-    {repositories}
-    {repository}
-    {worktreeId}
-    {worktree}
+    targets={{
+      repositories,
+      repository,
+      worktreeId,
+      worktree,
+      canAddRepository: true,
+      onSelectRepository,
+      onSelectWorktree,
+      onAddRepository: () => {},
+      onNewWorktree: () => {},
+      onManageWorktrees: () => {},
+    }}
     {context}
     {branches}
-    branchFilter={null}
     returnSessionId={returnSession?.id}
     {returnSession}
     sessionsReady={true}
-    {onSelectRepository}
-    {onSelectWorktree}
-    onAddRepository={() => {}}
-    onNewWorktree={() => {}}
-    onManageWorktrees={() => {}}
-    onBranchFilterChange={() => {}}
-    onBranchAction={() => {}}
+    {onBranchAction}
     onFetch={() => {}}
-    onUpdate={() => {}}
-    onPush={() => {}}
+    {onUpdate}
+    {onPush}
     onReturnSession={() => {}}
     onReturnWorkbench={() => {}}
   />

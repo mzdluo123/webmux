@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
 import {
@@ -157,9 +157,11 @@ test("needs_review commit outcome in Commit & Push aborts auto-opening Push dial
     .toBeVisible();
 });
 
-test("TopBar popover, Log branch tree, and Branches pane expose identical context-menu and Shift+F10 actions (UI-05, U08)", async () => {
+test("Occupied branches can be opened from either the worktree switcher or a branch context menu", async () => {
   await page.viewport(1280, 900);
-  render(Harness, { initialState: fixture("log-merge") });
+  const initialState = fixture("log-merge");
+  const onOpenWorktree = vi.fn();
+  render(Harness, { initialState, onOpenWorktree });
 
   // 1. Log left branch tree: keyboard Shift+F10 on occupied branch feat/git-workbench
   const logTree = page.getByRole("complementary", { name: "历史引用筛选树" });
@@ -176,23 +178,21 @@ test("TopBar popover, Log branch tree, and Branches pane expose identical contex
     .not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
 
-  // 2. TopBar searchable branch popover: right-click contextmenu on same occupied branch
-  await page.getByTestId("git-topbar-branch-popover-trigger").click();
-  const topSearch = page.getByRole("textbox", { name: "顶栏搜索分支" });
-  await expect.element(topSearch).toBeVisible();
-  const popMenuBtn = page
-    .getByRole("button", { name: "顶栏分支操作 feat/git-workbench" })
-    .first();
-  popMenuBtn
-    .element()
-    .parentElement?.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
-    );
-  await expect
-    .element(page.getByRole("menuitem", { name: /打开所在工作树/ }))
-    .toBeVisible();
-  await userEvent.keyboard("{Escape}");
-  await userEvent.keyboard("{Escape}");
+  // The search under the worktree breadcrumb opens the occupied worktree instead of checking it out.
+  await page.getByRole("button", { name: "切换操作目标工作树" }).click();
+  await page.getByRole("menuitem", { name: "切换分支…" }).click();
+  const picker = page.getByRole("dialog", { name: "切换分支…" });
+  await picker
+    .getByRole("textbox", { name: "搜索要切换的分支" })
+    .fill("git-workbench");
+  await picker.getByRole("button", { name: /^feat\/git-workbench/ }).click();
+  const occupied = initialState.branches.find(
+    (branch) => branch.name === "feat/git-workbench",
+  )!.occupiedBy!;
+  expect(onOpenWorktree).toHaveBeenCalledWith(
+    occupied.worktreeId,
+    occupied.worktreePath,
+  );
 
   // 3. Branches pane: trailing '...' menu on same occupied branch
   await page.getByRole("tab", { name: /分支/ }).click();

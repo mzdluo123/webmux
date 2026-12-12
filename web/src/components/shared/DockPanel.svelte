@@ -15,6 +15,7 @@
   let {
     id,
     title,
+    hideCompactTitle = false,
     onactivate,
     children,
     header,
@@ -27,6 +28,7 @@
   }: {
     id: string;
     title: string;
+    hideCompactTitle?: boolean;
     onactivate?: () => void;
     children: Snippet<[boolean]>;
     header?: Snippet;
@@ -110,7 +112,9 @@
 </script>
 
 {#snippet titleLabel()}
-  {#if showTitle && !showTabs}<span class="truncate" {title}>{title}</span>{/if}
+  {#if !showTabs}
+    {#if showTitle}<span class="truncate" {title}>{title}</span>{/if}
+  {/if}
 {/snippet}
 
 <div class="dock-source">
@@ -136,7 +140,7 @@
       onactivate?.();
     }}
   >
-    {#if !hideSingleTitle}
+    {#if !hideSingleTitle && !(hideCompactTitle && compact && !dock.canGoBack())}
       <div
         class="dock-title"
         data-compact-dock-title={compact || undefined}

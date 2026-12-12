@@ -126,10 +126,10 @@ Relay 页内配对、宿主权威流程、导航恢复与操作核对：US-A10�
 | 仓库面板“获取远程”：逐远程结果、非交互与脱敏、并发合并与时限、快照刷新；CLI `repo fetch` 与 `worktree prune`                                                                 | US-J17；US-J14；US-J15                                        |
 | 分支快进、推送与发布、删除与“清理分支（N）”：统一入口规则、预览凭证、会话确认、两组删除与恢复命令、面板子视图与独立弹窗                                                      | US-J18；US-J14；US-J15                                        |
 | 仓库与工作树级 Git 只读上下文、任意两提交比较、分页拓扑历史图、提交详情、真实 `index` 整文件/Hunk 暂存、提交预览与三态提交结果 REST API 及前端契约封装                       | US-J19；US-I06–US-I08；US-I12；US-L05                         |
-| 独立 `/git` 工作台路由、零会话独立运行、仓库/工作树/会话代码区三入口接线、无损返回会话、双上下文顶栏、只读门禁及按工作树与设备档位隔离状态记忆                               | US-J20；US-I01–US-I02；US-C16–US-C17                          |
+| 独立 `/git` 工作台路由、零会话独立运行、仓库/工作树/会话代码区三入口接线、无损返回会话、双行导航与面板布局、只读门禁及按工作树与设备档位隔离状态记忆                         | US-J20；US-I01–US-I02；US-C16–US-C17                          |
 | Git 工作台历史视图：引用树与标签筛选不切检出、快捷范围与字面路径/作者/日期筛选、`%P` 拓扑分页与 `refsChanged`、合并父节点切换、任意两版本比较及 Pierre Diff 底部双栏停靠阅读 | US-J21；US-J19–US-J20；US-I05–US-I07                          |
-| Git 工作台提交暂存闭环、三态核对预览、顶栏/`Log`/`Branches` 三处共享分支动作与占用保护、~900px 宽幅双栏推送确认框及两步独立失败恢复                                          | US-J22；US-J16；US-J18–US-J20；US-I05–US-I07                  |
-| 持久 Git 操作账本（`git-operations.json`）、`clientRequestId` 幂等合并与重放、服务重启真实 reflog/引用对账、底部 24–28px 状态栏与 `uncertain` 安全门禁                       | US-J23；US-J16–US-J19；US-J22；US-L05；US-L10                 |
+| Git 工作台提交暂存闭环、三态核对预览、工作树菜单切换分支、引用树与分支视图的管理操作及占用保护、~900px 宽幅双栏推送确认框及两步独立失败恢复                                  | US-J22；US-J16；US-J18–US-J20；US-I05–US-I07                  |
+| 持久 Git 操作账本（`git-operations.json`）、`clientRequestId` 幂等合并与重放、服务重启真实 reflog/引用对账、顶栏操作记录与 `uncertain` 安全门禁                              | US-J23；US-J16–US-J19；US-J22；US-L05；US-L10                 |
 | 工作树固定任务审阅基线（`git-task-baselines.json` 与 `refs/webmux/baselines/*`）、单份净变更审阅（含干净工作区）、`Log` 当前任务范围与交付收尾摘要                           | US-J24；US-J08；US-J18–US-J22；US-L05；US-L10                 |
 | Git 工作台跨设备审阅进度同步与自动失效、“下一处未审阅”、`baseRevision` 乐观锁提交草稿与 409 并排恢复                                                                         | US-J25；US-J19–US-J24；US-L05；US-L10                         |
 | Git 工作台 Merge/Rebase/Cherry-pick/Revert 两阶段方向预览、推送被拒分叉恢复、无状态重进恢复横幅、诚实 Abort 预览与内置三方冲突解决器（四步递进与二进制/删改裁决卡）          | US-J26；US-J16–US-J23；US-L05；US-L10                         |

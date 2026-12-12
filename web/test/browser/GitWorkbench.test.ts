@@ -380,9 +380,11 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
   const filesListbox = page.getByRole("listbox", { name: "提交变更文件" });
   const diffPanel = page.getByTestId("git-log-diff-panel");
 
-  await expect
-    .element(page.getByRole("button", { name: "分支快选" }))
-    .toBeVisible();
+  const contextBar = page.getByTestId("git-workbench-topbar");
+  const targetWorktree = contextBar.getByRole("button", {
+    name: "切换操作目标工作树",
+  });
+  await expect.element(targetWorktree).toHaveTextContent("main");
   await expect
     .element(filesListbox.getByText("web/src/git-graph-layout.ts"))
     .toBeVisible();
@@ -426,11 +428,13 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
 
   const diffDock = page.getByRole("region", { name: "文件差异预览" });
   await diffDock.getByRole("button", { name: "收起「文件差异预览」" }).click();
-  const restoreDiff = page.getByRole("button", {
+  await page.getByRole("button", { name: "面板布局" }).click();
+  const restoreDiff = page.getByRole("menuitem", {
     name: "文件差异预览",
     exact: true,
   });
   await expect.element(restoreDiff).toBeVisible();
+  await userEvent.keyboard("{Escape}");
   await expect.element(diffPanel).not.toBeVisible();
 
   // Keyboard highlighting keeps the dock minimized; Enter explicitly opens it.
@@ -461,13 +465,14 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
     .element(diffPanel.getByText(/var\(--git-lane-0\)/))
     .toBeVisible();
 
-  // "当前任务" scope is now a first-class SegmentedControl item (#547).
+  await page.getByRole("button", { name: "提交历史筛选", exact: true }).click();
   const scopeGroup = page.getByRole("radiogroup", { name: "提交范围" });
   await scopeGroup.getByRole("radio", { name: "当前任务" }).click();
   await expect
     .element(scopeGroup.getByRole("radio", { name: "当前任务" }))
     .toHaveAttribute("aria-checked", "true");
   await scopeGroup.getByRole("radio", { name: "所有历史" }).click();
+  await userEvent.keyboard("{Escape}");
 
   // Switch merge commit parent to parent #2.
   await page.getByRole("radio", { name: /父节点 #2/ }).click();
@@ -478,10 +483,11 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
   // Click tag in left tree: filters history ONLY, never mutates checkedOutBranch!
   const tree = page.getByRole("complementary", { name: "历史引用筛选树" });
   await tree.getByRole("button", { name: "v0.9.0" }).click();
+  await expect.element(targetWorktree).toHaveTextContent("main");
+  await expect.element(contextBar.getByText("v0.9.0")).not.toBeInTheDocument();
   await expect
-    .element(page.getByRole("button", { name: "分支快选" }))
+    .element(page.getByRole("button", { name: "清除分支筛选：v0.9.0" }))
     .toBeVisible();
-  await expect.element(page.getByText("浏览筛选：v0.9.0")).toBeVisible();
   await expect.element(page.getByText("筛选省略中间节点")).toBeVisible();
 
   // Two-commit compare from commit row menu: mark base -> compare -> swap -> exit.
@@ -722,6 +728,7 @@ test("GitLogListPane retains reading scroll position across cursor append and st
     compareBaseMarkOid: null,
     onListScrollChange,
     onLoadMoreHistory,
+    onClearBranchFilter: vi.fn(),
     onSelectCommit: () => {},
     onScopeChange: () => {},
     onSearchChange: () => {},

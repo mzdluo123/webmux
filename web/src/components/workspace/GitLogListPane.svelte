@@ -30,6 +30,7 @@
     compareMode = null,
     showAuthorColumn = true,
     listScrollTop = 0,
+    refDrawerOpen = false,
     onListScrollChange,
     onOpenRefDrawer,
     onResetLayout,
@@ -53,7 +54,9 @@
       compareMode?: GitCompareViewState | null;
       showAuthorColumn?: boolean;
       listScrollTop?: number;
+      refDrawerOpen?: boolean;
       onListScrollChange?: (top: number) => void;
+      onClearBranchFilter: () => void;
       onOpenRefDrawer?: () => void;
       onResetLayout?: () => void;
       onLoadMoreHistory?: () => void;
@@ -158,6 +161,7 @@
 >
   <GitLogFilterBar
     {...filterProps}
+    {refDrawerOpen}
     {onOpenRefDrawer}
     {onResetLayout}
     onCancelCompareMark={onMarkCompareBase

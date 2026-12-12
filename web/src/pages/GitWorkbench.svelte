@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
   import { Button } from "$lib/components/ui/button";
   import { replacePath } from "../platform/api";
   import {
@@ -267,9 +267,10 @@
 <svelte:window bind:innerWidth={viewportWidth} />
 
 {#snippet workbench()}
-  {#snippet operationLedger()}
+  {#snippet operationLedger(actions: Snippet<[() => void]>)}
     {#if repository}
       <GitOperationsPopover
+        {actions}
         worktreePath={controller.view.context.worktreePath}
         statusBanner={controller.view.statusBanner}
         lastFetchedAt={controller.view.lastFetchedAt ??
@@ -291,32 +292,25 @@
 
   <GitWorkbenchTopBar
     operations={operationLedger}
-    repositories={shell.repositories?.list ?? []}
-    {repository}
-    {worktreeId}
-    {worktree}
+    targets={{
+      repositories: shell.repositories?.list ?? [],
+      repository,
+      worktreeId,
+      worktree,
+      canAddRepository,
+      onSelectRepository: switchRepository,
+      onSelectWorktree: (wtId) => switchWorktree(wtId),
+      onAddRepository: () => shell.addRepository(),
+      onNewWorktree: openNewWorktree,
+      onManageWorktrees: openManageWorktrees,
+    }}
     context={controller.view.context}
     branches={controller.view.branches}
-    branchFilter={controller.view.branchFilter}
     fetching={controller.fetching}
-    {canAddRepository}
     returnSessionId={controller.returnSessionId}
     {returnSession}
     {returnSessionArchived}
     sessionsReady={shell.sessions.connection === "connected"}
-    onSelectRepository={switchRepository}
-    onSelectWorktree={(wtId) => switchWorktree(wtId)}
-    onAddRepository={() => shell.addRepository()}
-    onNewWorktree={openNewWorktree}
-    onManageWorktrees={openManageWorktrees}
-    onBranchFilterChange={(branch) =>
-      controller.setBranchFilter(
-        branch,
-        repository,
-        worktree,
-        shell.sessions.sessions,
-        true,
-      )}
     onBranchAction={(kind, item) =>
       dispatchGitPageBranchAction({
         kind,
