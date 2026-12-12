@@ -796,10 +796,6 @@
       "count": 1,
       "owner": "atomic-publisher"
     },
-    "internal/statefile/lock_windows.go|renameFile|os.Rename": {
-      "count": 1,
-      "owner": "atomic-publisher"
-    },
     "internal/statefile/lock_windows.go|setDirDACL|golang.org/x/sys/windows.CreateFile": {
       "count": 1,
       "owner": "atomic-publisher"

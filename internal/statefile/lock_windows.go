@@ -161,9 +161,16 @@ func syncDir(dir string) error {
 }
 
 func renameFile(oldpath, newpath string) error {
-	var err error
+	// Staging and publication share a directory. Root.Rename requests POSIX
+	// replacement on NTFS so open readers can finish on the previous file.
+	dir, err := os.OpenRoot(filepath.Dir(newpath))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	oldName, newName := filepath.Base(oldpath), filepath.Base(newpath)
 	for attempt := range 25 {
-		err = os.Rename(oldpath, newpath)
+		err = dir.Rename(oldName, newName)
 		if err == nil {
 			return nil
 		}
@@ -171,7 +178,7 @@ func renameFile(oldpath, newpath string) error {
 			return err
 		}
 		// Never retry replacing an existing directory.
-		if info, statErr := os.Lstat(newpath); statErr == nil && info.IsDir() {
+		if info, statErr := dir.Lstat(newName); statErr == nil && info.IsDir() {
 			return err
 		}
 		if attempt < 24 {
