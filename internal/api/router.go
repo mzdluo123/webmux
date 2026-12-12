@@ -250,6 +250,12 @@ func (s *Server) authenticate(r *http.Request) (auth.Principal, bool) {
 		token = protocolToken(r)
 	}
 	if s.Auth != nil {
+		if s.Auth.State() == auth.StateLocalOnly {
+			if s.isDirectLoopback(r) && s.sameOriginLoopbackAllowed(r) {
+				return auth.Principal{Kind: auth.PrincipalLocalOnly}, true
+			}
+			return auth.Principal{}, false
+		}
 		return s.Auth.AuthenticateBearer(token)
 	}
 	if s.Config.Token == "" {

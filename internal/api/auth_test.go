@@ -123,15 +123,32 @@ func (k apiTestKey) assert(t *testing.T, rpID, origin, challenge string) (string
 
 func doAuthJSON(t *testing.T, h http.Handler, method, path, bearer, stepUp string, body any) *httptest.ResponseRecorder {
 	t.Helper()
+	return doAuthJSONFrom(t, h, method, path, "127.0.0.1:43210", "localhost:7681", "http://localhost:7681", "same-origin", bearer, stepUp, body, nil)
+}
+
+func doAuthJSONFrom(
+	t *testing.T,
+	h http.Handler,
+	method, path, remoteAddr, host, origin, fetchSite, bearer, stepUp string,
+	body any,
+	extraHeaders map[string]string,
+) *httptest.ResponseRecorder {
+	t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
 		if err := json.NewEncoder(&buf).Encode(body); err != nil {
 			t.Fatal(err)
 		}
 	}
-	req := httptest.NewRequest(method, "http://localhost:7681"+path, &buf)
-	req.Host = "localhost:7681"
-	req.Header.Set("Origin", "http://localhost:7681")
+	req := httptest.NewRequest(method, "http://"+host+path, &buf)
+	req.RemoteAddr = remoteAddr
+	req.Host = host
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	if fetchSite != "" {
+		req.Header.Set("Sec-Fetch-Site", fetchSite)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
@@ -139,12 +156,15 @@ func doAuthJSON(t *testing.T, h http.Handler, method, path, bearer, stepUp strin
 	if stepUp != "" {
 		req.Header.Set("X-WebMux-Step-Up", stepUp)
 	}
+	for k, v := range extraHeaders {
+		req.Header.Set(k, v)
+	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
 }
 
-func TestPasskeyOnboardingAndStepUpAPI(t *testing.T) {
+func TestPasskeyDirectSetupAndStepUpAPI(t *testing.T) {
 	dir := t.TempDir()
 	authSvc := auth.Open(dir, auth.Options{RPDisplayName: "WebMux", UserName: "alice@host"})
 	t.Cleanup(authSvc.Close)
@@ -155,61 +175,49 @@ func TestPasskeyOnboardingAndStepUpAPI(t *testing.T) {
 		Manager: m,
 	})
 
-	// Unauthenticated /api/health returns 401 while needs_onboarding.
+	// Unauthenticated /api/health returns 401 while uninitialized.
 	if rec := doAuthJSON(t, h, http.MethodGet, "/api/health", "", "", nil); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("GET /api/health before onboarding = %d, want 401", rec.Code)
+		t.Fatalf("GET /api/health before setup = %d, want 401", rec.Code)
 	}
-	// Public /api/auth/status reports needs_onboarding.
+	// Public /api/auth/status reports uninitialized + direct loopback eligibility.
 	rec := doAuthJSON(t, h, http.MethodGet, "/api/auth/status", "", "", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/auth/status = %d", rec.Code)
 	}
 	var st contract.AuthStatusResponse
 	_ = json.NewDecoder(rec.Body).Decode(&st)
-	if st.State != contract.AuthNeedsOnboarding || !st.RPIDValid || st.RPID != "localhost" {
+	if st.State != contract.AuthUninitialized || !st.LocalDirect || !st.CanLocalOnly || st.RequiresClaimCode || !st.RPIDValid || st.RPID != "localhost" {
 		t.Fatalf("unexpected auth status: %+v", st)
 	}
 
-	// Verify setup code -> ticket -> register first passkey.
-	grant, err := authSvc.SetupInfo()
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/onboarding/verify", "", "", contract.OnboardingVerifyRequest{Code: grant.DisplayCode})
+	// Direct loopback browser can register the first passkey without leaving the browser.
+	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/setup/passkey/begin", "", "", contract.SetupPasskeyBeginRequest{})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("verify setup code = %d: %s", rec.Code, rec.Body.String())
-	}
-	var verified contract.OnboardingVerifyResponse
-	_ = json.NewDecoder(rec.Body).Decode(&verified)
-
-	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/onboarding/passkey/begin", "", "", contract.OnboardingBeginRequest{Ticket: verified.Ticket})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("onboarding begin = %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("setup passkey begin = %d: %s", rec.Code, rec.Body.String())
 	}
 	var creation contract.WebAuthnCreationOptions
 	_ = json.NewDecoder(rec.Body).Decode(&creation)
 
 	key := newAPITestKey(t)
 	cd, att := key.attest("localhost", "http://localhost:7681", creation.Challenge)
-	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/onboarding/passkey/finish", "", "", contract.OnboardingFinishRequest{
-		Ticket:            verified.Ticket,
+	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/setup/passkey/finish", "", "", contract.PasskeyFinishRequest{
 		ChallengeID:       creation.ChallengeID,
 		Name:              "Test Browser",
 		ClientDataJSON:    cd,
 		AttestationObject: att,
 	})
 	if rec.Code != http.StatusCreated {
-		t.Fatalf("onboarding finish = %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("setup passkey finish = %d: %s", rec.Code, rec.Body.String())
 	}
-	var finished contract.OnboardingFinishResponse
+	var finished contract.SetupPasskeyFinishResponse
 	_ = json.NewDecoder(rec.Body).Decode(&finished)
-	if finished.SessionToken == "" || len(finished.RecoveryCodes) == 0 {
+	if finished.SessionToken == "" || finished.Passkey.ID == "" {
 		t.Fatalf("unexpected finish response: %+v", finished)
 	}
 
 	// Authenticated /api/health now returns 200.
 	if rec := doAuthJSON(t, h, http.MethodGet, "/api/health", finished.SessionToken, "", nil); rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/health after onboarding = %d", rec.Code)
+		t.Fatalf("GET /api/health after setup = %d", rec.Code)
 	}
 
 	// Pair creation without Step-Up must return 403 step_up_required.
@@ -250,5 +258,158 @@ func TestPasskeyOnboardingAndStepUpAPI(t *testing.T) {
 	}
 	if rec := doAuthJSON(t, h, http.MethodGet, "/api/health", finished.SessionToken, "", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("GET /api/health after logout = %d, want 401", rec.Code)
+	}
+}
+
+func TestLocalOnlyAndPasswordSetupSecurityBoundaries(t *testing.T) {
+	dir := t.TempDir()
+	authSvc := auth.Open(dir, auth.Options{RPDisplayName: "WebMux", UserName: "alice@host"})
+	t.Cleanup(authSvc.Close)
+	m := session.NewManager(session.Options{})
+	h := api.New(api.Deps{
+		Config:  config.Config{Listen: "127.0.0.1:7681"},
+		Auth:    authSvc,
+		Manager: m,
+	})
+
+	// Cross-site request or proxied request must never use local-only setup.
+	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "http://localhost:7681", "cross-site", "", "", nil, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-site local-only setup = %d, want 403", rec.Code)
+	}
+	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "http://localhost:7681", "same-origin", "", "", nil, map[string]string{"X-Forwarded-For": "203.0.113.10"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("proxied local-only setup = %d, want 403", rec.Code)
+	}
+	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("missing-Origin local-only setup = %d, want 403", rec.Code)
+	}
+
+	// Proxy headers (including multi-value X-Forwarded-For with empty first value and Via) must never bypass loopback checks.
+	reqMultiXFF := httptest.NewRequest(http.MethodPost, "http://localhost:7681/api/auth/setup/local-only", bytes.NewReader([]byte(`{}`)))
+	reqMultiXFF.RemoteAddr = "127.0.0.1:5000"
+	reqMultiXFF.Host = "localhost:7681"
+	reqMultiXFF.Header.Set("Origin", "http://localhost:7681")
+	reqMultiXFF.Header.Set("Sec-Fetch-Site", "same-origin")
+	reqMultiXFF.Header.Set("Content-Type", "application/json")
+	reqMultiXFF.Header.Add("X-Forwarded-For", "")
+	reqMultiXFF.Header.Add("X-Forwarded-For", "203.0.113.10")
+	recMulti := httptest.NewRecorder()
+	h.ServeHTTP(recMulti, reqMultiXFF)
+	if recMulti.Code != http.StatusForbidden {
+		t.Fatalf("multi-value X-Forwarded-For local-only setup = %d, want 403", recMulti.Code)
+	}
+	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "http://localhost:7681", "same-origin", "", "", nil, map[string]string{"Via": "1.1 proxy"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("Via-proxied local-only setup = %d, want 403", rec.Code)
+	}
+
+	// Direct same-origin loopback enables local-only mode.
+	if rec := doAuthJSON(t, h, http.MethodPost, "/api/auth/setup/local-only", "", "", nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("direct local-only setup = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Local-only WebSocket CSWSH checks: missing or cross-site Origin must be rejected.
+	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/ws/sessions", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, map[string]string{"Upgrade": "websocket"}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("local-only WS without Origin = %d, want 401", rec.Code)
+	}
+	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/ws/sessions", "127.0.0.1:5000", "localhost:7681", "http://evil.example", "cross-site", "", "", nil, map[string]string{"Upgrade": "websocket"}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("local-only WS cross-site = %d, want 401", rec.Code)
+	}
+
+	// Direct loopback GET succeeds without Bearer token; proxied or remote requests are rejected.
+	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/api/health", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, nil); rec.Code != http.StatusOK {
+		t.Fatalf("local-only GET /api/health = %d, want 200", rec.Code)
+	}
+	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/api/health", "10.0.0.5:5000", "localhost:7681", "", "same-origin", "", "", nil, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("non-loopback GET /api/health in local_only = %d, want 401", rec.Code)
+	}
+	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/api/health", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, map[string]string{"X-Forwarded-For": "10.0.0.5"}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("proxied GET /api/health in local_only = %d, want 401", rec.Code)
+	}
+
+	// Upgrade local_only -> protected with password.
+	rec := doAuthJSON(t, h, http.MethodPost, "/api/auth/upgrade/password", "", "", contract.SetupPasswordRequest{Password: "super-secret-pass"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("upgrade password = %d: %s", rec.Code, rec.Body.String())
+	}
+	var upgraded contract.AuthLoginResponse
+	_ = json.NewDecoder(rec.Body).Decode(&upgraded)
+	if upgraded.SessionToken == "" {
+		t.Fatal("expected sessionToken after upgrade")
+	}
+
+	// Unauthenticated loopback GET now returns 401; Bearer session succeeds.
+	if rec := doAuthJSON(t, h, http.MethodGet, "/api/health", "", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET after upgrade = %d, want 401", rec.Code)
+	}
+	if rec := doAuthJSON(t, h, http.MethodGet, "/api/health", upgraded.SessionToken, "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("authenticated GET after upgrade = %d, want 200", rec.Code)
+	}
+
+	// Wrong Step-Up password must return 403 (not 401) so the active Bearer session stays intact.
+	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/step-up/password", upgraded.SessionToken, "", contract.StepUpPasswordRequest{Password: "wrong-pass"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("wrong step-up password = %d, want 403", rec.Code)
+	}
+	var reasonErr contract.AuthReasonError
+	_ = json.NewDecoder(rec.Body).Decode(&reasonErr)
+	if reasonErr.Reason != "invalid_step_up" {
+		t.Fatalf("wrong step-up reason = %q, want invalid_step_up", reasonErr.Reason)
+	}
+
+	// Password step-up authorizes sensitive operations such as API token creation.
+	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/step-up/password", upgraded.SessionToken, "", contract.StepUpPasswordRequest{Password: "super-secret-pass"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("password step-up = %d: %s", rec.Code, rec.Body.String())
+	}
+	var su contract.StepUpFinishResponse
+	_ = json.NewDecoder(rec.Body).Decode(&su)
+	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/tokens", upgraded.SessionToken, su.StepUpToken, contract.CreateAPITokenRequest{Name: "ci"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create token with password step-up = %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRemoteSetupRequiresClaimCodeAndLoopbackIPRedirects(t *testing.T) {
+	dir := t.TempDir()
+	authSvc := auth.Open(dir, auth.Options{RPDisplayName: "WebMux", UserName: "alice@host"})
+	t.Cleanup(authSvc.Close)
+	m := session.NewManager(session.Options{})
+	h := api.New(api.Deps{
+		Config:  config.Config{Listen: "0.0.0.0:7681"},
+		Auth:    authSvc,
+		Manager: m,
+	})
+
+	// 127.0.0.1 and [::1] page navigation redirects to localhost with no-store.
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7681/?next=1", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	req.Host = "127.0.0.1:7681"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTemporaryRedirect || rec.Header().Get("Location") != "http://localhost:7681/?next=1" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("loopback IP redirect = %d Location=%q Cache-Control=%q", rec.Code, rec.Header().Get("Location"), rec.Header().Get("Cache-Control"))
+	}
+	req6 := httptest.NewRequest(http.MethodGet, "http://[::1]:7681/", nil)
+	req6.RemoteAddr = "[::1]:45678"
+	req6.Host = "[::1]:7681"
+	rec6 := httptest.NewRecorder()
+	h.ServeHTTP(rec6, req6)
+	if rec6.Code != http.StatusTemporaryRedirect || rec6.Header().Get("Location") != "http://localhost:7681/" {
+		t.Fatalf("IPv6 loopback redirect = %d Location=%q", rec6.Code, rec6.Header().Get("Location"))
+	}
+
+	// Remote client cannot initialize without the setup code.
+	rec = doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/password", "192.168.1.50:5000", "192.168.1.10:7681", "http://192.168.1.10:7681", "same-origin", "", "", contract.SetupPasswordRequest{Password: "remote-pass-123"}, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("remote password setup without code = %d, want 401", rec.Code)
+	}
+
+	// Remote client with the host setup code succeeds in one step.
+	grant, err := authSvc.SetupInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/password", "192.168.1.50:5000", "192.168.1.10:7681", "http://192.168.1.10:7681", "same-origin", "", "", contract.SetupPasswordRequest{Code: grant.DisplayCode, Password: "remote-pass-123"}, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("remote password setup with code = %d: %s", rec.Code, rec.Body.String())
 	}
 }

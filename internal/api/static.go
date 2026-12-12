@@ -14,6 +14,7 @@ import (
 
 	"github.com/andybalholm/brotli"
 
+	"github.com/rainchan/webmux/internal/auth"
 	assets "github.com/rainchan/webmux/web"
 )
 
@@ -146,6 +147,13 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		}
 		name = "index.html"
 		asset, err = staticBuild.get(name)
+	}
+	if name == "index.html" && s.Auth != nil && s.Auth.State() == auth.StateUninitialized {
+		if target := s.loopbackRedirectTarget(r); target != "" {
+			noStore(w)
+			http.Redirect(w, r, target, http.StatusTemporaryRedirect)
+			return
+		}
 	}
 	if err != nil {
 		http.Error(w, "run make web before building", http.StatusServiceUnavailable)

@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/rainchan/webmux/internal/auth"
 	"github.com/rainchan/webmux/internal/contract"
@@ -31,9 +30,11 @@ func principalFrom(r *http.Request) (auth.Principal, bool) {
 func isPublicAuthPath(path string) bool {
 	switch path {
 	case "/api/auth/status",
-		"/api/auth/onboarding/verify",
-		"/api/auth/onboarding/passkey/begin",
-		"/api/auth/onboarding/passkey/finish",
+		"/api/auth/setup/local-only",
+		"/api/auth/setup/password",
+		"/api/auth/setup/passkey/begin",
+		"/api/auth/setup/passkey/finish",
+		"/api/auth/login/password",
 		"/api/auth/login/begin",
 		"/api/auth/login/finish",
 		"/api/auth/pair/begin",
@@ -47,10 +48,11 @@ func isPublicAuthPath(path string) bool {
 
 func (s *Server) authRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/status", s.authStatus)
-	mux.HandleFunc("POST /api/auth/onboarding/verify", s.authOnboardingVerify)
-	mux.HandleFunc("POST /api/auth/onboarding/passkey/begin", s.authOnboardingBegin)
-	mux.HandleFunc("POST /api/auth/onboarding/passkey/finish", s.authOnboardingFinish)
-	mux.HandleFunc("POST /api/auth/onboarding/complete", s.authOnboardingComplete)
+	mux.HandleFunc("POST /api/auth/setup/local-only", s.authSetupLocalOnly)
+	mux.HandleFunc("POST /api/auth/setup/password", s.authSetupPassword)
+	mux.HandleFunc("POST /api/auth/setup/passkey/begin", s.authSetupPasskeyBegin)
+	mux.HandleFunc("POST /api/auth/setup/passkey/finish", s.authSetupPasskeyFinish)
+	mux.HandleFunc("POST /api/auth/login/password", s.authLoginPassword)
 	mux.HandleFunc("POST /api/auth/login/begin", s.authLoginBegin)
 	mux.HandleFunc("POST /api/auth/login/finish", s.authLoginFinish)
 	mux.HandleFunc("POST /api/auth/pair/begin", s.authPairBegin)
@@ -62,52 +64,80 @@ func (s *Server) authRoutes(mux *http.ServeMux) {
 func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 	noStore(w)
 	hostname, _ := os.Hostname()
+	localDirect := s.isDirectLoopback(r)
+	canLocalOnly := s.canUseLocalOnly(r)
+	requiresClaim := s.requiresSetupClaim(r)
 	if s.Auth == nil {
 		state := contract.AuthDisabled
 		if s.Config.Token != "" {
 			state = contract.AuthLegacyToken
 		}
 		reply(w, http.StatusOK, contract.AuthStatusResponse{
-			State:               state,
-			OnboardingCompleted: true,
-			Hostname:            hostname,
+			State:             state,
+			LocalDirect:       localDirect,
+			CanLocalOnly:      false,
+			RequiresClaimCode: requiresClaim,
+			Hostname:          hostname,
 		})
 		return
 	}
 	snap := s.Auth.Status(s.webAuthnHost(r))
-	reply(w, http.StatusOK, wire.AuthStatus(snap, hostname))
+	reply(w, http.StatusOK, wire.AuthStatus(snap, hostname, localDirect, canLocalOnly, requiresClaim))
 }
 
-func (s *Server) authOnboardingVerify(w http.ResponseWriter, r *http.Request) {
+func (s *Server) authSetupLocalOnly(w http.ResponseWriter, r *http.Request) {
 	noStore(w)
 	if !s.allowPublicAuth(w, r) {
 		return
 	}
-	var req contract.OnboardingVerifyRequest
+	if !s.canUseLocalOnly(r) || !s.sameOriginLoopbackAllowed(r) {
+		failure(w, http.StatusForbidden, errors.New("local-only setup is only allowed from a direct local browser on loopback"))
+		return
+	}
+	if err := s.Auth.SetupLocalOnly(); err != nil {
+		authFailure(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) authSetupPassword(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if !s.allowPublicAuth(w, r) {
+		return
+	}
+	requireClaim := s.requiresSetupClaim(r)
+	if !requireClaim && !s.sameOriginLoopbackAllowed(r) {
+		failure(w, http.StatusForbidden, errors.New("same-origin local browser required for direct setup"))
+		return
+	}
+	var req contract.SetupPasswordRequest
 	if !decode(w, r, &req) {
 		return
 	}
-	ticket, err := s.Auth.VerifySetupCode(req.Code)
+	res, err := s.Auth.SetupPassword(req.Code, requireClaim, req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r))
 	if err != nil {
 		authFailure(w, err)
 		return
 	}
-	reply(w, http.StatusOK, contract.OnboardingVerifyResponse{
-		Ticket:    ticket.Ticket,
-		ExpiresAt: ticket.ExpiresAt.UTC().Format(time.RFC3339Nano),
-	})
+	reply(w, http.StatusCreated, wire.AuthLogin(res, nil))
 }
 
-func (s *Server) authOnboardingBegin(w http.ResponseWriter, r *http.Request) {
+func (s *Server) authSetupPasskeyBegin(w http.ResponseWriter, r *http.Request) {
 	noStore(w)
 	if !s.allowPublicAuth(w, r) {
 		return
 	}
-	var req contract.OnboardingBeginRequest
-	if !decode(w, r, &req) {
+	requireClaim := s.requiresSetupClaim(r)
+	if !requireClaim && !s.sameOriginLoopbackAllowed(r) {
+		failure(w, http.StatusForbidden, errors.New("same-origin local browser required for direct setup"))
 		return
 	}
-	opts, err := s.Auth.BeginOnboardingPasskey(req.Ticket, s.webAuthnHost(r))
+	var req contract.SetupPasskeyBeginRequest
+	if !decodeOptional(w, r, &req) {
+		return
+	}
+	opts, err := s.Auth.BeginSetupPasskey(req.Code, requireClaim, s.webAuthnHost(r))
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -115,16 +145,20 @@ func (s *Server) authOnboardingBegin(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, wire.WebAuthnCreation(opts))
 }
 
-func (s *Server) authOnboardingFinish(w http.ResponseWriter, r *http.Request) {
+func (s *Server) authSetupPasskeyFinish(w http.ResponseWriter, r *http.Request) {
 	noStore(w)
 	if !s.allowPublicAuth(w, r) {
 		return
 	}
-	var req contract.OnboardingFinishRequest
+	if !s.requiresSetupClaim(r) && !s.sameOriginLoopbackAllowed(r) {
+		failure(w, http.StatusForbidden, errors.New("same-origin local browser required for direct setup"))
+		return
+	}
+	var req contract.PasskeyFinishRequest
 	if !decode(w, r, &req) {
 		return
 	}
-	res, err := s.Auth.FinishOnboardingPasskey(req.Ticket, auth.PasskeyFinishInput{
+	res, err := s.Auth.FinishSetupPasskey(auth.PasskeyFinishInput{
 		ChallengeID:       req.ChallengeID,
 		Name:              req.Name,
 		Origin:            s.webAuthnOrigin(r),
@@ -137,20 +171,24 @@ func (s *Server) authOnboardingFinish(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
-	reply(w, http.StatusCreated, wire.AuthOnboardingFinish(res))
+	reply(w, http.StatusCreated, wire.AuthSetupPasskeyFinish(res))
 }
 
-func (s *Server) authOnboardingComplete(w http.ResponseWriter, r *http.Request) {
+func (s *Server) authLoginPassword(w http.ResponseWriter, r *http.Request) {
 	noStore(w)
-	if s.Auth == nil {
-		w.WriteHeader(http.StatusNoContent)
+	if !s.allowPublicAuth(w, r) {
 		return
 	}
-	if err := s.Auth.CompleteOnboarding(); err != nil {
+	var req contract.PasswordLoginRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	res, err := s.Auth.LoginWithPassword(req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r))
+	if err != nil {
 		authFailure(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	reply(w, http.StatusOK, wire.AuthLogin(res, nil))
 }
 
 func (s *Server) authLoginBegin(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +384,7 @@ func authFailure(w http.ResponseWriter, err error) {
 	case errors.Is(err, auth.ErrRateLimited):
 		failure(w, http.StatusTooManyRequests, err)
 	case errors.Is(err, auth.ErrInvalidSetupCode),
-		errors.Is(err, auth.ErrInvalidTicket),
+		errors.Is(err, auth.ErrInvalidPassword),
 		errors.Is(err, auth.ErrInvalidAssertion),
 		errors.Is(err, auth.ErrSignCountAnomaly),
 		errors.Is(err, auth.ErrInvalidPairingCode),
@@ -354,6 +392,7 @@ func authFailure(w http.ResponseWriter, err error) {
 		failure(w, http.StatusUnauthorized, err)
 	case errors.Is(err, auth.ErrAlreadyInitialized),
 		errors.Is(err, auth.ErrNotInitialized),
+		errors.Is(err, auth.ErrLocalOnlyRequired),
 		errors.Is(err, auth.ErrNoPasskeyForRPID),
 		errors.Is(err, auth.ErrLimitReached),
 		errors.Is(err, auth.ErrDisabled):

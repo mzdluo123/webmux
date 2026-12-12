@@ -2,18 +2,19 @@ package contract
 
 // Auth states returned by GET /api/auth/status and /local/v1/status.
 const (
-	AuthNeedsOnboarding = "needs_onboarding"
-	AuthReady           = "ready"
-	AuthStorageError    = "storage_error"
-	AuthDisabled        = "disabled"
-	AuthLegacyToken     = "legacy_token"
+	AuthUninitialized = "uninitialized"
+	AuthLocalOnly     = "local_only"
+	AuthReady         = "ready"
+	AuthStorageError  = "storage_error"
+	AuthDisabled      = "disabled"
+	AuthLegacyToken   = "legacy_token"
 )
 
 // AuthSummary is the non-sensitive auth status embedded in /local/v1/status
 // and `webmux auth status --json`.
 type AuthSummary struct {
 	State                  string   `json:"state"`
-	OnboardingCompleted    bool     `json:"onboardingCompleted"`
+	HasPassword            bool     `json:"hasPassword"`
 	PasskeyCount           int      `json:"passkeyCount"`
 	RPIDs                  []string `json:"rpIds,omitempty"`
 	SessionCount           int      `json:"sessionCount"`
@@ -25,11 +26,14 @@ type AuthSummary struct {
 // AuthStatusResponse is returned by GET /api/auth/status (public).
 type AuthStatusResponse struct {
 	State                  string `json:"state"`
+	LocalDirect            bool   `json:"localDirect"`
+	CanLocalOnly           bool   `json:"canLocalOnly"`
+	RequiresClaimCode      bool   `json:"requiresClaimCode"`
+	HasPassword            bool   `json:"hasPassword"`
 	RPID                   string `json:"rpId,omitempty"`
 	RPIDValid              bool   `json:"rpIdValid"`
 	RPIDError              string `json:"rpIdError,omitempty"`
 	HasPasskeyForRPID      bool   `json:"hasPasskeyForRpId"`
-	OnboardingCompleted    bool   `json:"onboardingCompleted"`
 	PasskeyCount           int    `json:"passkeyCount"`
 	SessionCount           int    `json:"sessionCount"`
 	RecoveryCodesRemaining int    `json:"recoveryCodesRemaining"`
@@ -37,20 +41,33 @@ type AuthStatusResponse struct {
 	Error                  string `json:"error,omitempty"`
 }
 
-// OnboardingVerifyRequest is the body of POST /api/auth/onboarding/verify.
-type OnboardingVerifyRequest struct {
-	Code string `json:"code"`
+// SetupPasswordRequest is the body of POST /api/auth/setup/password and
+// POST /api/auth/upgrade/password.
+type SetupPasswordRequest struct {
+	Code       string `json:"code,omitempty"`
+	Password   string `json:"password"`
+	DeviceName string `json:"deviceName,omitempty"`
 }
 
-// OnboardingVerifyResponse returns a short-lived ticket for registering the first passkey.
-type OnboardingVerifyResponse struct {
-	Ticket    string `json:"ticket"`
-	ExpiresAt string `json:"expiresAt"`
+// SetupPasskeyBeginRequest is the body of POST /api/auth/setup/passkey/begin.
+type SetupPasskeyBeginRequest struct {
+	Code string `json:"code,omitempty"`
 }
 
-// OnboardingBeginRequest is the body of POST /api/auth/onboarding/passkey/begin.
-type OnboardingBeginRequest struct {
-	Ticket string `json:"ticket"`
+// PasswordLoginRequest is the body of POST /api/auth/login/password.
+type PasswordLoginRequest struct {
+	Password   string `json:"password"`
+	DeviceName string `json:"deviceName,omitempty"`
+}
+
+// StepUpPasswordRequest is the body of POST /api/auth/step-up/password.
+type StepUpPasswordRequest struct {
+	Password string `json:"password"`
+}
+
+// SetPasswordRequest is the body of POST /api/auth/password.
+type SetPasswordRequest struct {
+	Password string `json:"password"`
 }
 
 // WebAuthnCreationOptions is the browser-facing WebAuthn create parameters.
@@ -76,19 +93,8 @@ type WebAuthnAssertionOptions struct {
 	TimeoutMS   int      `json:"timeoutMs"`
 }
 
-// OnboardingFinishRequest is the body of POST /api/auth/onboarding/passkey/finish.
-type OnboardingFinishRequest struct {
-	Ticket            string   `json:"ticket"`
-	ChallengeID       string   `json:"challengeId"`
-	Name              string   `json:"name"`
-	ClientDataJSON    string   `json:"clientDataJson"`
-	AttestationObject string   `json:"attestationObject"`
-	Transports        []string `json:"transports,omitempty"`
-	DeviceName        string   `json:"deviceName,omitempty"`
-}
-
-// OnboardingFinishResponse returns the initial session token and one-time recovery codes.
-type OnboardingFinishResponse struct {
+// SetupPasskeyFinishResponse returns the initial session token, passkey, and recovery codes.
+type SetupPasskeyFinishResponse struct {
 	SessionToken  string      `json:"sessionToken"`
 	Session       AuthSession `json:"session"`
 	Passkey       AuthPasskey `json:"passkey"`
