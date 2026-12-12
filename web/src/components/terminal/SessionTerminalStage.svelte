@@ -78,6 +78,7 @@
     paste,
     holdBegin,
     codePane: codeContent,
+    openFiles,
     review,
     openCodeLocation,
     onChatEditChange,
@@ -232,6 +233,8 @@
     {setSizeLocked}
     {codeShown}
     {quickMenu}
+    {openFiles}
+    fileLabel={`${m.s5_file_tree()} · ${paneName}`}
     openUpload={uploads && features.files ? () => fileInput?.open() : undefined}
     {toggleDraft}
     {showScratch}

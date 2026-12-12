@@ -338,8 +338,8 @@ test("opening the keyboard from the keyboard button keeps the PTY grid until it 
 
   const menu = page
     .locator(".session-toolbar")
-    .getByRole("button", { name: "显示", exact: true });
-  const option = page.getByRole("menuitemcheckbox", {
+    .getByRole("button", { name: "窗口", exact: true });
+  const option = page.getByRole("checkbox", {
     name: "键盘弹出时保持尺寸",
     exact: true,
   });
@@ -424,7 +424,7 @@ test("desktop devices can toggle the bottom toolbar on and off through the termi
   const bar = page.getByRole("complementary", { name: "终端软键" });
   const menu = page
     .locator(".session-toolbar")
-    .getByRole("button", { name: "显示", exact: true });
+    .getByRole("button", { name: "窗口", exact: true });
   const override = page.getByRole("menuitemcheckbox", {
     name: "显示底部工具栏",
     exact: true,
@@ -469,8 +469,8 @@ test("touch devices can hide and restore the bottom toolbar and repeat held arro
   const bar = page.getByRole("complementary", { name: "终端软键" });
   const menu = page
     .locator(".session-toolbar")
-    .getByRole("button", { name: "显示", exact: true });
-  const toggleItem = page.getByRole("menuitemcheckbox", {
+    .getByRole("button", { name: "窗口", exact: true });
+  const toggleItem = page.getByRole("checkbox", {
     name: "显示底部工具栏",
     exact: true,
   });

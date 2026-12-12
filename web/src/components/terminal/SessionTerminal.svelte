@@ -463,6 +463,7 @@
       if (draft.enabled) stage?.openComposerKeyboard(chrome.beginHold);
       else t.keyboard(chrome.beginHold);
     }}
+    openFiles={availableFeatures.code ? openCode : undefined}
     review={chrome.review}
     openCodeLocation={chrome.openCodeLocation}
     onChatEditChange={(value) => (chrome.chatEditing = value)}

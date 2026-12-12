@@ -1984,6 +1984,7 @@
   "s4_panel_picker": "Panel picker",
   "s4_panel_picker_hint": "Choose a side panel to open",
   "s4_panes_group_aria": "Panes",
+  "s4_window_controls": "Window",
   "s4_paste": "Paste",
   "s4_paste_content_aria": "Content to paste",
   "s4_paste_dialog_desc": "Direct clipboard read is unavailable here. Paste below; multiline text respects bracketed paste mode.",

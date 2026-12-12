@@ -7,6 +7,7 @@ import {
   closePanelPicker,
   expect,
   expectConnected,
+  openPanelPicker,
   openSessionSwitcher,
   revealSidebar,
   useWorkbenchBranches,
@@ -242,8 +243,7 @@ test.describe("desktop sidebar", () => {
     await files.getByRole("button", { name: "note.txt", exact: true }).click();
     const note = code.getByRole("tab", { name: /^note\.txt · / });
     await expect(note).toBeVisible();
-    await page.getByRole("button", { name: "打开面板", exact: true }).click();
-    const picker = page.getByRole("dialog", { name: "打开面板", exact: true });
+    const picker = await openPanelPicker(page);
     await expect(
       picker.getByRole("button", {
         name: "左右分屏 · 新建 Shell",
@@ -306,7 +306,7 @@ test.describe("desktop sidebar", () => {
     await expect(code.locator("[data-code-reader]:visible")).toContainText(
       "kept open",
     );
-    await page.getByRole("button", { name: "打开面板", exact: true }).click();
+    await openPanelPicker(page);
     await expect(picker).toBeVisible();
     await page.reload();
     await expectConnected(page);

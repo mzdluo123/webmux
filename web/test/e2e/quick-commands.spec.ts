@@ -394,7 +394,7 @@ test("desktop shows quick commands in the workspace bar until the bottom toolbar
   await expectTerminalLine(page, "desk-ok");
   await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
 
-  await page.getByRole("button", { name: "显示", exact: true }).click();
+  await page.getByRole("button", { name: "窗口", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: "显示底部工具栏" }).click();
   await page.keyboard.press("Escape");
   await expect(bar).toBeVisible();

@@ -475,8 +475,6 @@
     {pickerOpen}
     closePane={(panel) => dock?.minimize(panel)}
     openPanels={() => dock?.openPicker()}
-    openFiles={openCode}
-    fileLabel="文件树"
     onerror={(message) => (notice = message)}
   />
   <filesFeature.Input bind:this={fileInput} upload={async () => {}} />
@@ -490,6 +488,8 @@
       setSizeLocked={() => {}}
       {codeShown}
       {quickMenu}
+      openFiles={openCode}
+      fileLabel="文件树"
       openUpload={() => fileInput?.open()}
       toggleDraft={() => {}}
       showScratch={() => {}}

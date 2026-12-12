@@ -539,8 +539,7 @@ export const sessionPaneHeader = (page: Page) =>
 const sessionActions = (page: Page) =>
   page.locator(".session-toolbar .terminal-header");
 
-export const sessionHeader = (page: Page) =>
-  narrowSessionHeader(page) ? sessionPaneHeader(page) : sessionActions(page);
+export const sessionHeader = (page: Page) => sessionActions(page);
 
 export const sessionViewTabs = (page: Page) =>
   sessionActions(page).getByRole("tablist", {
@@ -557,11 +556,16 @@ export async function openSessionMenu(page: Page) {
 
 export async function openSessionSwitcher(page: Page) {
   const name = "快速切换会话";
-  await page
+  const direct = page
     .getByRole("button", { name, exact: true })
     .filter({ visible: true })
-    .first()
-    .click();
+    .first();
+  if ((await direct.count()) > 0) {
+    await direct.click();
+  } else {
+    const picker = await openPanelPicker(page);
+    await picker.getByRole("button", { name, exact: true }).click();
+  }
   return page.getByRole("dialog", { name, exact: true });
 }
 
@@ -727,11 +731,23 @@ export async function openSplitPanel(scope: Locator | Page) {
   await openPanelPicker(scope);
 }
 
-async function openPanelPicker(scope: Locator | Page) {
+export async function openPanelPicker(scope: Locator | Page) {
   const page = "viewportSize" in scope ? scope : scope.page();
-  const trigger = page.getByRole("button", { name: "打开面板", exact: true });
   const picker = page.getByRole("dialog", { name: "打开面板", exact: true });
-  await trigger.click();
+  const open = async () => {
+    if (!narrowSessionHeader(page)) {
+      await page.locator("[data-dock-command-menu]").click();
+      await page
+        .getByRole("menuitem", { name: "打开面板", exact: true })
+        .click();
+    } else {
+      await page
+        .locator(".session-toolbar")
+        .getByRole("button", { name: "窗口", exact: true })
+        .click();
+    }
+  };
+  await open();
   if (
     !("viewportSize" in scope) &&
     (await scope.getAttribute("data-active")) === "false"
@@ -739,7 +755,7 @@ async function openPanelPicker(scope: Locator | Page) {
     const id = await scope.getAttribute("data-session-id");
     if (id) {
       await picker.locator(`[data-dock-picker="${id}"]`).click();
-      await trigger.click();
+      await open();
     }
   }
   return picker;

@@ -380,13 +380,6 @@
   content-visibility: hidden;
   z-index: -1;
 }
-@media (max-width: 639px) {
-  /* Session commands occupy both the workspace bar and the touch pane title. */
-  body:has(.terminal-page:not([data-cache-hidden="true"]))
-    [data-slot="attention-toasts"] {
-    top: calc(env(safe-area-inset-top) + 3rem + var(--control-touch));
-  }
-}
 /* A narrow single-pane chat view in a browser tab flows with the document so
    mobile browsers collapse their URL and toolbar chrome as the transcript
    scrolls; focusing an input removes this attribute and returns to the fixed
