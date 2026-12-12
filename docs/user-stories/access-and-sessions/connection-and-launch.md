@@ -151,9 +151,9 @@
   - 代理层阻断 `/hosts/<hostId>/local/*`、`/hosts/<hostId>/mcp*`、`/hosts/<hostId>/api/auth/*`、`/hosts/<hostId>/api/relay/*`、`/hosts/<hostId>/api/push/*`、`/hosts/<hostId>/api/hosts*`、`/hosts/<hostId>/ws/hosts` 与嵌套 `/hosts/<hostId>/hosts/*`，全部返回 404；
   - 远端端口转发隔离在 `/hosts/<hostId>/forward/{port}/`，由主入口签发 `Path=/hosts/<hostId>/forward/` 的 `webmux_forward` Cookie，并在服务端自动换取缓存下游转发 Cookie；
   - 下游识别回环聚合前缀以完整支持 `prefix: "keep"` 与 `X-Forwarded-Prefix`，响应改写保持 `Location`、`Set-Cookie Path` 与 `Access-Control-Allow-Origin` 携带完整主机前缀；
-  - 远端主机注意力信号由主入口观察器接入单 Origin Web Push，载荷携带可选 `hostId`，`web/public/sw.js` 点击携带合法 `hostId` 的通知时打开 `/h/<hostId>/s/<sessionId>`，缺省时保持 `/s/<sessionId>` 兼容；
+  - 远端主机注意力信号与已订阅的 Prompt Cache 即将过期提醒均由主入口观察器接入单 Origin Web Push，载荷携带可选 `hostId`，`web/public/sw.js` 点击携带合法 `hostId` 的通知时打开 `/h/<hostId>/s/<sessionId>`，缺省时保持 `/s/<sessionId>` 兼容；
   - 前端在多主机模式下于侧栏顶部显示主机切换器与跨主机待关注徽章，本机主实例保留根路径 `/`（同时兼容 `/h/local/...` 别名），远端主机使用 `/h/<hostId>/...`；
-  - 切换主机时同步切换 `activeHostId` 与 `ClientTransport` 路径前缀，终端 `clientId` 与本地存储按 `hostId` 独立保存，并清理/重载会话、仓库、草稿与端口转发状态；远端主机离线时保留切换入口并提供重试与切回本机操作。
+  - 切换主机时同步切换 `activeHostId` 与 `ClientTransport` 路径前缀，终端 `clientId` 与本地存储按 `hostId` 独立保存，并清理/重载会话、仓库、草稿、端口转发及总览健康态与 Agent 配额状态；远端主机离线时保留切换入口并提供重试与切回本机操作。
 
 依据：
 

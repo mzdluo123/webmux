@@ -36,6 +36,7 @@ var webmux = manifest{
 		"internal/settings":          service,
 		"internal/launch":            service,
 		"internal/agentcheck":        service,
+		"internal/agentquota":        service,
 		"internal/agenttrust":        service,
 		"internal/push":              service,
 		"internal/codeview":          service,

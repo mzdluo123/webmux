@@ -20,6 +20,7 @@
   } from "../../domains/workspace/session-queue";
   import LaunchConfigIcon from "../settings/LaunchConfigIcon.svelte";
   import SidebarSessionMenu from "../shell/SidebarSessionMenu.svelte";
+  import PromptCacheBadge from "../sessions/PromptCacheBadge.svelte";
   import SessionStatus from "../sessions/SessionStatus.svelte";
 
   let {
@@ -159,6 +160,13 @@
           {attentionLabel}
         </span>
       {:else}<SessionStatus {session} quiet />{/if}
+      <PromptCacheBadge
+        cache={session.agent?.promptCache}
+        {now}
+        activeChat={session.view === "chat" &&
+          session.state === "active" &&
+          !session.transition}
+      />
       <span class="text-muted-foreground tabular-nums">{relative}</span>
     </span>
     {#if activeAttention}

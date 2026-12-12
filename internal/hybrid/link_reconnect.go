@@ -28,6 +28,7 @@ func (a *actor) linkLost(link *acpLink) {
 		return
 	}
 	a.stopBackgroundWatch()
+	a.clearPromptCacheAnchor()
 	a.link = nil
 	a.chat.PromptCapabilities = PromptCapabilities{}
 	a.dirty = true

@@ -97,6 +97,13 @@ type actor struct {
 	attentionPolicy session.AttentionPolicy
 	// doneDelayTimer delays latching done attention when DoneDelay > 0.
 	doneDelayTimer *time.Timer
+	// prompt cache tracking; owned exclusively by the actor goroutine.
+	cacheExpiresAt        *time.Time
+	cacheAnchorTurnID     string
+	cacheAlertSubscribed  bool
+	cacheAlertTimer       *time.Timer
+	cacheAlertGen         uint64
+	cacheAlertFiredTurnID string
 	// attention is the latched turn-end attention (done or error); pending
 	// requests take precedence over it.
 	attention *session.Attention
@@ -207,6 +214,7 @@ func newActor(s *Service, cmd agentprofile.Command, cwd, configID string, side S
 		PermissionMode: PermissionAuto, Outdated: []Outdated{},
 		ForceSwitchNote: agentprofile.ForceSwitchNote(cmd.Agent),
 	}
+	a.chat.PromptCache = a.currentPromptCache(StateActive)
 	a.log = newChatLog(s.capacity, a.chat)
 	a.tr.modelChoiceValues = cmd.Profile.ModelChoiceValues
 	return a
@@ -233,6 +241,7 @@ func (a *actor) stopDoneDelayTimer() {
 // stopTimers stops the probe timers and the running probes.
 func (a *actor) stopTimers() {
 	a.stopDoneDelayTimer()
+	a.stopCacheAlertTimer()
 	a.stopProbeTimer()
 	if a.connector.timer != nil {
 		a.connector.timer.Stop()
@@ -339,7 +348,13 @@ func (a *actor) flush() {
 	if a.side != SideTUI || effectiveState != StateActive {
 		a.chat.Eligibility = Eligibility{}
 	}
+	if a.side != SideACP || effectiveState != StateActive || a.opening {
+		a.clearPromptCacheAnchor()
+		// clearPromptCacheAnchor may set a.dirty; we are already flushing it now.
+		a.dirty = false
+	}
 	a.chat.Side = a.side
+	a.chat.PromptCache = a.currentPromptCache(effectiveState)
 	if a.agentSessionID != "" {
 		id := a.agentSessionID
 		a.chat.AgentSessionID = &id

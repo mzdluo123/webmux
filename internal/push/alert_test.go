@@ -317,3 +317,63 @@ func TestServiceWorkerFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestCacheExpiringPayload(t *testing.T) {
+	expires := time.Date(2026, 2, 1, 12, 5, 0, 0, time.UTC)
+	a := Alert{
+		HostID:            "gpu-1",
+		HostName:          "GPU Box",
+		SessionID:         "abcd2345",
+		Kind:              CacheExpiringKind,
+		Source:            session.SourceAgent,
+		Since:             expires,
+		Title:             "claude refactor",
+		Message:           "secret prompt text must never leak",
+		WarnBeforeSeconds: 60,
+	}
+	if got := urgency(a.Kind); got != "normal" {
+		t.Fatalf("urgency = %q, want normal", got)
+	}
+	raw, err := payload(a, "https://term.example.com", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "secret prompt") {
+		t.Fatalf("cache alert leaked message: %s", raw)
+	}
+	var got struct {
+		WebPush      int `json:"web_push"`
+		Notification struct{ Title, Body, Navigate, Tag string }
+		WebMux       struct {
+			V         int       `json:"v"`
+			HostID    string    `json:"hostId"`
+			SessionID string    `json:"sessionId"`
+			Kind      string    `json:"kind"`
+			Since     time.Time `json:"since"`
+		}
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.WebPush != 8030 ||
+		got.Notification.Title != "GPU Box · claude refactor" ||
+		!strings.Contains(got.Notification.Body, "60") ||
+		got.Notification.Navigate != "https://term.example.com/h/gpu-1/s/abcd2345" ||
+		got.Notification.Tag != "webmux-cache-gpu-1-abcd2345" {
+		t.Fatalf("notification = %+v", got.Notification)
+	}
+	if got.WebMux.V != 1 || got.WebMux.HostID != "gpu-1" || got.WebMux.SessionID != "abcd2345" || got.WebMux.Kind != "cache_expiring" || !got.WebMux.Since.Equal(expires) {
+		t.Fatalf("webmux = %+v", got.WebMux)
+	}
+
+	localRaw, err := payload(Alert{SessionID: "abcd2345", Kind: CacheExpiringKind, Source: session.SourceAgent, Since: expires, Title: "local"}, "https://term.example.com", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(localRaw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Notification.Title != fallbackTitle || got.Notification.Tag != "webmux-cache-abcd2345" || got.Notification.Navigate != "https://term.example.com/s/abcd2345" {
+		t.Fatalf("local cache alert = %+v", got.Notification)
+	}
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/rainchan/webmux/internal/agentcheck"
 	"github.com/rainchan/webmux/internal/agentprofile"
+	"github.com/rainchan/webmux/internal/agentquota"
 	"github.com/rainchan/webmux/internal/artifacts"
 	"github.com/rainchan/webmux/internal/codeview"
 	"github.com/rainchan/webmux/internal/files"
@@ -31,6 +32,7 @@ type featureServices struct {
 	authReady         func() bool
 	launch            *launch.Service
 	agentTools        *agentcheck.Service
+	agentQuotas       *agentquota.Service
 	workspace         *workspace.Service
 	code              *codeview.Service
 	files             *files.Service

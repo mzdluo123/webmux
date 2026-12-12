@@ -258,6 +258,25 @@ func (s *Service) Notify(alert Alert) {
 	s.enqueue(alert)
 }
 
+// NotifyCacheExpiring enqueues a per-session prompt cache expiry alert without
+// filtering against [push].kinds or mutating session attention state. It still
+// obeys [push].enabled, storage availability, include_title and queue bounds.
+func (s *Service) NotifyCacheExpiring(alert CacheExpiryAlert) {
+	if s.Unavailable() != nil || alert.SessionID == "" {
+		return
+	}
+	s.enqueue(Alert{
+		HostID:            alert.HostID,
+		HostName:          alert.HostName,
+		SessionID:         alert.SessionID,
+		Kind:              CacheExpiringKind,
+		Source:            session.SourceAgent,
+		Since:             alert.ExpiresAt,
+		Title:             alert.Title,
+		WarnBeforeSeconds: alert.WarnBeforeSeconds,
+	})
+}
+
 func (s *Service) enqueue(alert Alert) {
 	select {
 	case s.queue <- alert:

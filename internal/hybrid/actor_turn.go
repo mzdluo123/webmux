@@ -267,6 +267,9 @@ func (a *actor) turnEnded(t *turn, resp acp.PromptResponse, err error) {
 		a.setQueue(a.chat.Queue.Items, true)
 	}
 	a.drain()
+	if normal && a.turn == nil && !a.isClosing() && !a.stopped && a.state == StateActive && a.side == SideACP && !a.opening {
+		a.anchorPromptCache(t.id, endedAt)
+	}
 }
 
 // stopReason maps a session/prompt outcome to a turn.end reason and error

@@ -47,6 +47,16 @@ type SessionTransition struct {
 	Phase TransitionPhase `json:"phase"`
 }
 
+// PromptCache is the estimated prompt cache window and alert subscription for
+// an active hybrid session. ExpiresAt is omitted before the first completed
+// chat turn or while a turn, switch, or reconnect is in progress.
+type PromptCache struct {
+	TTLSeconds        int        `json:"ttlSeconds"`
+	ExpiresAt         *time.Time `json:"expiresAt,omitempty"`
+	WarnBeforeSeconds int        `json:"warnBeforeSeconds"`
+	AlertSubscribed   bool       `json:"alertSubscribed"`
+}
+
 // SessionAgent is SessionInfo.agent: the agent behind a session's chat view.
 type SessionAgent struct {
 	Name string `json:"name"`
@@ -59,6 +69,9 @@ type SessionAgent struct {
 	// Work is a one-line summary of what the agent is doing (the running
 	// turn's current tool call or plan step); empty outside a turn.
 	Work string `json:"work,omitempty"`
+	// PromptCache is set for active hybrid sessions whose agent declares a
+	// default prompt cache TTL.
+	PromptCache *PromptCache `json:"promptCache,omitempty"`
 }
 
 // SessionArchive is SessionInfo.archive, present only on a closed or

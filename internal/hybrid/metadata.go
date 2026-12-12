@@ -9,6 +9,7 @@ type Metadata struct {
 	Agent, AgentTitle, AgentIcon string
 	AgentSessionID               *string
 	Work                         string
+	PromptCache                  *PromptCache
 }
 
 func (m *Metadata) clone() *Metadata {
@@ -19,6 +20,9 @@ func (m *Metadata) clone() *Metadata {
 	if m.AgentSessionID != nil {
 		id := *m.AgentSessionID
 		out.AgentSessionID = &id
+	}
+	if m.PromptCache != nil {
+		out.PromptCache = m.PromptCache.clone()
 	}
 	return &out
 }
@@ -57,6 +61,9 @@ func (a *actor) publishMetadata() {
 	}
 	if a.side == SideACP && state == StateActive && a.turn != nil {
 		m.Work = a.workLine
+	}
+	if state == StateActive && a.chat.PromptCache != nil {
+		m.PromptCache = a.chat.PromptCache.clone()
 	}
 	a.svc.metadataMu.Lock()
 	a.svc.metadata[a.id] = m

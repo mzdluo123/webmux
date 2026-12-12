@@ -74,4 +74,7 @@ var (
 	// ErrExternalWriter: a client outside WebMux holds the agent session
 	// (Codex's thread_active_writer) (409 occupied_external).
 	ErrExternalWriter = errors.New("该会话正被另一个 Agent 客户端使用")
+	// ErrPromptCacheUnsupported: the session's agent or model does not declare
+	// a fixed prompt cache TTL (409 prompt_cache_unsupported).
+	ErrPromptCacheUnsupported = errors.New("当前 Agent 或模型不支持 Prompt Cache 过期提醒")
 )

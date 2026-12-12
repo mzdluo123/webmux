@@ -73,7 +73,7 @@ func TestCoreOnlyServeDoesNotInitializeFeatureState(t *testing.T) {
 	if response.StatusCode != http.StatusOK || relay.Transport != "wss" || relay.HybridSupported || relay.HybridUnavailableReason != "p2p-feature-unavailable" {
 		t.Fatalf("core Relay without P2P: HTTP %d %+v", response.StatusCode, relay)
 	}
-	for _, path := range []string{"/api/projects", "/api/projects/directories", "/api/repositories", "/api/launch-configs", "/api/fs/dirs", "/ws/voice"} {
+	for _, path := range []string{"/api/projects", "/api/projects/directories", "/api/repositories", "/api/launch-configs", "/api/agent-quotas", "/api/fs/dirs", "/ws/voice"} {
 		response := request(path)
 		response.Body.Close()
 		if response.StatusCode != http.StatusNotFound {

@@ -80,7 +80,7 @@ func wireSchema(name string) wireRules {
 	}
 	sessionFields := func(prefix string) {
 		add(prefix, "id", "id", "generation", "configId", "workspace/repositoryId", "workspace/worktreeId", "agent/sessionId", "archive/previousAgentSessionIds/*")
-		add(prefix, "time", "createdAt", "lastActiveAt", "attention/since", "reportedCwd/since", "archive/updatedAt", "archive/interruptedAt", "released/releasedAt")
+		add(prefix, "time", "createdAt", "lastActiveAt", "attention/since", "reportedCwd/since", "archive/updatedAt", "archive/interruptedAt", "released/releasedAt", "agent/promptCache/expiresAt")
 		add(prefix, "path", "cwd", "reportedCwd/path", "workspace/worktreePath", "released/path")
 	}
 	worktreeFields := func(prefix string) {

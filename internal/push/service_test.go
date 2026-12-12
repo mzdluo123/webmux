@@ -298,3 +298,37 @@ func TestStorageFailureLeavesServiceUnavailable(t *testing.T) {
 		t.Fatalf("status %+v", status)
 	}
 }
+
+func TestServiceNotifyCacheExpiringBypassesKinds(t *testing.T) {
+	received := make(chan string, 1)
+	server := newPushServer(t, func(w http.ResponseWriter, r *http.Request) {
+		received <- r.Header.Get("Urgency")
+		w.WriteHeader(http.StatusCreated)
+	})
+	cfg := pushConfig()
+	cfg.Kinds = []string{"question"}
+	s := New(cfg, t.TempDir(), newManager(t), discard(), server.Client().Transport)
+	t.Cleanup(s.Close)
+	p256dh, auth, _ := browserKeys(t)
+	if _, err := s.Register(server.URL+"/sub", p256dh, auth, "https://term.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	s.NotifyCacheExpiring(CacheExpiryAlert{
+		SessionID:         "abcd2345",
+		Title:             "work",
+		ExpiresAt:         time.Now().Add(time.Minute).UTC(),
+		WarnBeforeSeconds: 60,
+	})
+	select {
+	case got := <-received:
+		if got != "normal" {
+			t.Fatalf("Urgency = %q, want normal", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("cache expiry alert was not delivered")
+	}
+
+	// Disabled service is a safe no-op.
+	var nilSvc *Service
+	nilSvc.NotifyCacheExpiring(CacheExpiryAlert{SessionID: "abcd2345"})
+}

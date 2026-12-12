@@ -8,6 +8,7 @@ import (
 
 	"github.com/rainchan/webmux/internal/agentcheck"
 	"github.com/rainchan/webmux/internal/agentguide"
+	"github.com/rainchan/webmux/internal/agentquota"
 	"github.com/rainchan/webmux/internal/artifacts"
 	"github.com/rainchan/webmux/internal/codeview"
 	"github.com/rainchan/webmux/internal/config"
@@ -43,6 +44,7 @@ type Deps struct {
 	Push              *push.Service
 	Launch            *launch.Service
 	AgentTools        *agentcheck.Service
+	AgentQuotas       *agentquota.Service
 	Hybrid            *hybrid.Service
 	Resume            *hybridresume.Service
 	Forward           *forward.Service
@@ -107,6 +109,7 @@ func (s *Server) Contributions() []transport.Contribution {
 	add("launch", func(mux transport.Registrar) {
 		s.launchRoutes(mux)
 		s.agentToolsRoutes(mux)
+		s.agentQuotaRoutes(mux)
 	})
 	add("notifications", s.pushRoutes)
 	add("cloudflare", s.tunnelRoutes)

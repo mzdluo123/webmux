@@ -20,6 +20,7 @@
   import type { TerminalDraft } from "../../domains/terminal/terminal-draft.svelte";
   import type { Connection } from "../../platform/ws-contracts";
   import type { TerminalFeatures } from "../../features/terminal";
+  import SessionCacheAlertMenuItem from "../sessions/SessionCacheAlertMenuItem.svelte";
   import SessionUnreadMenuItem from "../sessions/SessionUnreadMenuItem.svelte";
   import TerminalSessionIdentity from "./TerminalSessionIdentity.svelte";
 
@@ -144,6 +145,7 @@
 {#snippet unreadMenuItem()}
   {#if t.info?.state === "active"}
     <SessionUnreadMenuItem session={t.info} />
+    <SessionCacheAlertMenuItem session={t.info} />
   {/if}
 {/snippet}
 

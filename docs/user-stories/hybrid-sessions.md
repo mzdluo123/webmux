@@ -6,7 +6,7 @@
 Q 组以选择 `chat` 及其 `launch`、`files` 依赖为前提。工作树操作另需 `workspace`，代码浏览另需 `code`，快捷指令另需 `quick-commands`；缺少组合功能不影响核心终端。
 
 - [模式与时间线](hybrid-sessions/mode-and-timeline.md)：US-Q01–US-Q07。
-- [命令、生命周期与附件](hybrid-sessions/lifecycle-and-commands.md)：US-Q08–US-Q14。
+- [命令、生命周期与附件](hybrid-sessions/lifecycle-and-commands.md)：US-Q08–US-Q14、US-Q21。
 - [编写、历史与交接](hybrid-sessions/composition-and-handoff.md)：US-Q15–US-Q17、US-Q19–US-Q20。
 
 - [快速开始聊天](hybrid-sessions/quick-start.md)：US-Q18，工作树与首条消息编排。
@@ -38,3 +38,4 @@ Q 组以选择 `chat` 及其 `launch`、`files` 依赖为前提。工作树操�
 
 - [交接预览](../protocol/http-handoff.md)、[预算与选择](../../internal/handoff/)、[预览接口](../../internal/featureapi/handoff.go)。
 - [图片选择与覆盖](../../internal/handoff/preview.go)、[冻结图片发送](../../internal/handoff/delivery.go)、[图片交接用例](../../internal/handoff/image_test.go)。
+- [Prompt Cache 计时与投影](../../internal/hybrid/prompt_cache.go)、[远端缓存预警调度](../../internal/hostproxy/cache_alert.go)、[缓存倒计时控件](../../web/src/components/chat/PromptCacheControl.svelte)、[缓存徽标](../../web/src/components/sessions/PromptCacheBadge.svelte)。

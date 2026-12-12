@@ -67,7 +67,7 @@ func TestDisabledBusinessRoutesAreNotStaticFallbacks(t *testing.T) {
 	deps := coreOnlyDeps(t)
 	bridge := NewBridge(deps)
 	local := NewLocal(deps, Local{})
-	paths := []string{"/api/repositories", "/api/launch-configs", "/api/fs/dirs", "/api/uploads", "/api/push", "/api/voice/settings", "/api/p2p/ping", "/api/tunnel", "/api/tailscale", "/ws/voice", "/mcp", "/mcp/", "/forward", "/forward?next=%2Fforward%2F5173%2F", "/forward/5173/", "/forward/_auth", "/forward-auth", "/forward-auth?confirm=1&next=%2Fforward%2F5173%2F"}
+	paths := []string{"/api/repositories", "/api/launch-configs", "/api/agent-quotas", "/api/fs/dirs", "/api/uploads", "/api/push", "/api/voice/settings", "/api/p2p/ping", "/api/tunnel", "/api/tailscale", "/ws/voice", "/mcp", "/mcp/", "/forward", "/forward?next=%2Fforward%2F5173%2F", "/forward/5173/", "/forward/_auth", "/forward-auth", "/forward-auth?confirm=1&next=%2Fforward%2F5173%2F"}
 	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete} {
 		for _, path := range paths {
 			for _, handler := range []http.Handler{bridge.HTTPHandler, local} {

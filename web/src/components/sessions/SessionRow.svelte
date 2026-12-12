@@ -3,6 +3,8 @@
   import { sessionRelativeTime } from "../../domains/sessions/session-status";
   import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import SessionStatus from "./SessionStatus.svelte";
+  import PromptCacheBadge from "./PromptCacheBadge.svelte";
+  import SessionCacheAlertMenuItem from "./SessionCacheAlertMenuItem.svelte";
   import SessionUnreadMenuItem from "./SessionUnreadMenuItem.svelte";
   import RenameSessionDialog from "./RenameSessionDialog.svelte";
   import type { SessionInfo } from "../../contracts/schemas";
@@ -124,6 +126,11 @@
           />
         </Item.Title>
         <div class="max-w-full min-w-0"><SessionStatus {session} /></div>
+        <PromptCacheBadge
+          cache={session.agent?.promptCache}
+          {now}
+          activeChat={chat && session.state === "active"}
+        />
         {#if unread}<Badge variant="info">{m.session_unread_badge()}</Badge
           >{/if}
       </div>
@@ -246,6 +253,7 @@
             >{copyTarget.label}</DropdownMenu.Item
           >
           <SessionUnreadMenuItem {session} />
+          <SessionCacheAlertMenuItem {session} />
           <DropdownMenu.Item onSelect={() => (renaming = true)}
             >{m.s3_rename_title()}</DropdownMenu.Item
           >

@@ -16,6 +16,7 @@ import (
 	"github.com/rainchan/webmux/internal/agentcatalog"
 	"github.com/rainchan/webmux/internal/agentcheck"
 	"github.com/rainchan/webmux/internal/agentguide"
+	"github.com/rainchan/webmux/internal/agentquota"
 	"github.com/rainchan/webmux/internal/artifacts"
 	"github.com/rainchan/webmux/internal/codeview"
 	"github.com/rainchan/webmux/internal/files"
@@ -56,6 +57,9 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 		p.agentTools = agentcheck.New(agentcheck.Options{
 			Entries:   agentcatalog.Build(p.agents),
 			ShellPath: shell,
+		})
+		p.agentQuotas = agentquota.New(agentquota.Options{
+			Agents: p.agents,
 		})
 	}
 	if c.Features.Has("files") {
@@ -178,6 +182,16 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 	}
 	if c.Features.Has("notifications") {
 		p.push = push.New(c.Push, c.StateDir, m, slog.Default(), nil)
+	}
+	if p.chat != nil && p.push != nil {
+		p.chat.SetCacheExpiryNotifier(func(alert hybrid.CacheExpiryAlert) {
+			p.push.NotifyCacheExpiring(push.CacheExpiryAlert{
+				SessionID:         alert.SessionID,
+				Title:             alert.Title,
+				ExpiresAt:         alert.ExpiresAt,
+				WarnBeforeSeconds: alert.WarnBeforeSeconds,
+			})
+		})
 	}
 	if c.Features.Has("forward") {
 		options := assemble.ForwardOptions(c.Config, m)
