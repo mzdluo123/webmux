@@ -318,6 +318,7 @@
       ...pierreTheme(dark),
       overflow: "scroll",
       disableFileHeader: true,
+      searchOptions: { disableShortcuts: true },
       disableLineNumbers: !showGutter,
       lineHoverHighlight: "number",
       itemMetrics: codeFont.itemMetrics,

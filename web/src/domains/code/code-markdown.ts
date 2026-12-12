@@ -205,9 +205,9 @@ export function renderMarkdownDocument(
   base: string,
   isCurrent: () => boolean,
 ) {
-  const fragment = sanitizeDocumentFragment(
-    markdownParser.parse(source, { async: false }),
-  );
+  const fragment =
+    sanitizeDocumentFragment(markdownParser.parse(source, { async: false })) ??
+    element.ownerDocument.createDocumentFragment();
   const found: MarkdownPicture[] = [];
   for (const image of fragment.querySelectorAll("img")) {
     const relative = image.getAttribute("data-md-src");

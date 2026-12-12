@@ -45,10 +45,10 @@
 
    ```toml
    token = "REPLACE_WITH_CONFIGURED_OWNER_TOKEN"
-   
+
    [features]
    enabled = ["mcp"] # 若还需其他功能，在同一列表显式加入
-   
+
    [mcp]
    enabled = true
    ```

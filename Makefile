@@ -6,7 +6,7 @@ GO_TEST_PARALLEL ?= 4
 # Extra printf wrappers beyond vet's automatic *f-name detection.
 GO_VET_FLAGS ?= -printf.funcs=problemf,invalidf,usagef,checkf
 GOLANGCI_LINT ?= golangci-lint
-GOLANGCI_LINT_VERSION := 2.15.0
+GOLANGCI_LINT_VERSION := 2.16.0
 BASELINE_SAMPLES ?= 30
 BASELINE_OUTPUT ?= baseline/results/latest.json
 E2E_CACHE ?= .cache/webmux-e2e
@@ -25,7 +25,7 @@ TRAY_PKG = github.com/rainchan/webmux/internal/tray
 TRAY_LDFLAGS ?=
 MAKENSIS ?= makensis
 # Pinned nfpm, run through the Go toolchain so no separate install is needed.
-NFPM ?= $(GO) run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
+NFPM ?= $(GO) run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
 # A development version (X.Y.Z-dev.N) names its binaries, trays and
 # installers webmux-<version>-<release name without "webmux-">, so a
 # publish to the rolling `dev` Release uploads beside the outgoing build

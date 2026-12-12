@@ -6,11 +6,11 @@
 
 - **US-L01 本地开发与构建**：作为贡献者，我希望使用统一命令安装锁定依赖、运行前端和构建内嵌程序，以便复现开发与发布环境。
   验收要点：
-  - CI 和发布构建使用 `go.mod` 固定的 Go 1.27.4 工具链；
-  - 本地与 CI 使用 `.nvmrc` 固定的 Node.js 26.13.0；
-  - 本地通过官方独立脚本安装 pnpm 12.18.0，CI 使用 pnpm/action-setup；
+  - CI 和发布构建使用 `go.mod` 固定的 Go 1.27.5 工具链；
+  - 本地与 CI 使用 `.nvmrc` 固定的 Node.js 26.15.0；
+  - 本地通过官方独立脚本安装 pnpm 12.29.0，CI 使用 pnpm/action-setup；
   - 使用 pnpm frozen lockfile，安装项目本地的 `vite-plus` 1.6.0，不要求全局安装 `vp`；
-  - 构建使用 `pnpm --dir web exec vp build`；`pnpm --dir web build` 先运行拒绝 warning 的 `svelte-check --tsrs` 再构建；
+  - 构建使用 `pnpm --dir web exec vp build`；`pnpm --dir web build` 先运行拒绝 warning 的 `svelte-check --tsgo` 再构建；
   - Vite+ 开发服务器代理 API/WebSocket 到独立后端并需配置开发 Origin；
   - `make web/build/install` 提供检查、打包与安装；
   - 本地 `make frontend-fast` 跳过类型检查并降低 Brotli 压缩级别，`make build-fast` 继续编译 Go。前端输入未变且归档校验通过时复用归档；依赖配置变化时重新按锁文件安装。完整构建和发布保留类型检查与原压缩级别；
@@ -26,7 +26,7 @@
   - 提供 `make cover`（`cover-go`、`cover-web`）与 CI 覆盖率报告：Go race 采集 atomic 语句覆盖率（排除测试守卫与假 agent 包）并输出包级摘要与 HTML，前端合并 Vitest Node 单元与 Chromium 浏览器组件测试的 V8 覆盖率，写入 `$GITHUB_STEP_SUMMARY` 并上传报告产物；
   - `make test` 一次构建前端与 E2E 程序供 E2E/性能复用，本地先并行运行 Go 与 Vitest，再并行运行 Storybook 与 E2E，性能套件随后单独运行；`make test-fast` 并行运行 Go 与 Vitest；
   - 本地 Vitest 浏览器、E2E、Storybook 按可用并行度分别最多 4、8、6 个 worker；CI 的 E2E 与 Storybook 均为 2 个，为长对话布局和滚动检查保留 CPU 余量；`WEBMUX_E2E_WORKERS` 可覆盖 E2E，Go 默认 `-parallel=4`（`GO_TEST_PARALLEL` 可调）；
-  - Go 采用 Uber Style Guide 与登记的仓库例外，`make check` 和 CI 在前端构建后执行 `go vet ./...`（CI 另以 `GOOS=darwin` 检查 macOS 构建）及固定 v2.15.0 的 golangci-lint（errcheck/govet/ineffassign/staticcheck/unused），生产零告警，测试仅冻结 errcheck，新增代码零新增告警，豁免只能收紧；
+  - Go 采用 Uber Style Guide 与登记的仓库例外，`make check` 和 CI 在前端构建后执行 `go vet ./...`（CI 另以 `GOOS=darwin` 检查 macOS 构建）及固定 v2.16.0 的 golangci-lint（errcheck/govet/ineffassign/staticcheck/unused），生产零告警，测试仅冻结 errcheck，新增代码零新增告警，豁免只能收紧；
   - CI 先由 `Classify changes` job 按路径裁剪（分类脚本有独立路径用例）：
     - 仅文档或 `.github/pr-assets/**` 证据变更只跑格式、文档、持久化与 agent/web 静态守卫；
     - 仅 Go 变更（含 `go.mod`、`go.sum`、`.golangci.yml`、`install.sh`、`protocol/**`、`web/embed*.go`）跳过前端检查、Vitest、Storybook、性能与 E2E；
@@ -103,7 +103,7 @@
   - `docs/frontend-style.md` 以 Svelte 官方 Best practices 为主规范、Google TypeScript Style Guide 为补充，登记本地化取舍与 7 条日常审查规则；
   - `pnpm --dir web lint` 通过 Vite+ 内置的 Oxlint 类型感知运行 Promise 规则，`check:arch` 保留 ESLint 的 Svelte 推荐模板规则；
   - `check:arch` 的 Knip 检查跟踪 CSS 导入，识别样式表直接使用的依赖；
-  - 所有 `svelte-check` 入口保留 `--tsrs` 并拒绝 warning；Vite+ 的 lint 不代替 Svelte/TypeScript 类型检查；
+  - 所有 `svelte-check` 入口保留 `--tsgo` 并拒绝 warning；Vite+ 的 lint 不代替 Svelte/TypeScript 类型检查；
   - `check:test` 检查源码和顶层 Node 测试并进入 CI；
   - 严格索引、请求体 Zod 校验、Go 强类型枚举及 `wire-contract.test.ts` 防止契约漂移；
   - 中途 401、上传失败重试、重复提交、Dialog 焦点循环和列表断线恢复各有失败路径回归；

@@ -281,6 +281,7 @@
       maxLineDiffLength: codeTokenizeLimit,
       tokenizeMaxLineLength: codeTokenizeLimit,
       disableFileHeader: true,
+      searchOptions: { disableShortcuts: true },
       enableLineSelection: true,
       lineHoverHighlight: "number",
       expansionLineCount: diffExpansionLines,
