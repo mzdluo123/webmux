@@ -56,7 +56,7 @@ export type Route =
   | { name: "settings-tailscale" }
   | { name: "settings-tunnel" }
   | { name: "settings-relay" }
-  | { name: "onboarding" }
+  | { name: "setup" }
   | { name: "pair" }
   // Exchanges a ticket for the port-forward gateway cookie, then leaves.
   | { name: "forward-auth" }
@@ -106,7 +106,8 @@ export function matchRoute(rawPathname: string): Route {
   if (pathname === "/settings/tailscale") return { name: "settings-tailscale" };
   if (pathname === "/settings/tunnel") return { name: "settings-tunnel" };
   if (pathname === "/settings/relay") return { name: "settings-relay" };
-  if (pathname === "/onboarding") return { name: "onboarding" };
+  if (pathname === "/setup" || pathname === "/onboarding")
+    return { name: "setup" };
   if (pathname === "/pair") return { name: "pair" };
   if (pathname === "/forward-auth") return { name: "forward-auth" };
   if (pathname === "/settings") return { name: "settings" };

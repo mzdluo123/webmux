@@ -3,6 +3,7 @@ import {
   clearCachedStepUp,
   fetchAuthStatus,
   loginWithPasskey,
+  loginWithPassword,
   loginWithRecoveryCode,
 } from "../platform/auth-api";
 import { errorMessage } from "../platform/error";
@@ -172,10 +173,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
           onNormalized: () => {
             callbacks.onPathNormalized();
             const latestRoute = callbacks.route();
-            if (
-              latestRoute.name === "onboarding" ||
-              latestRoute.name === "pair"
-            ) {
+            if (latestRoute.name === "setup" || latestRoute.name === "pair") {
               navigate("/");
             }
           },
@@ -450,11 +448,13 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       clearErrors();
       void check(true);
     },
+    signInWithPassword: (password: string) =>
+      signInWith(() => loginWithPassword(password)),
     signInWithPasskey: () => signInWith(loginWithPasskey),
     signInWithRecoveryCode: (code: string) =>
       signInWith(() => loginWithRecoveryCode(code)),
-    async completeOnboarding() {
-      pendingOnboardingTransition = gate === "onboarding";
+    async completeSetup() {
+      pendingOnboardingTransition = gate === "setup";
       token = readAuthKey("token");
       navigate("/");
       await check(true);

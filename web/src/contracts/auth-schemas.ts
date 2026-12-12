@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 const AuthStateSchema = z.enum([
-  "needs_onboarding",
+  "uninitialized",
+  "local_only",
   "ready",
   "storage_error",
   "disabled",
@@ -10,21 +11,19 @@ const AuthStateSchema = z.enum([
 
 export const AuthStatusSchema = z.object({
   state: AuthStateSchema,
+  localDirect: z.boolean().default(false),
+  canLocalOnly: z.boolean().default(false),
+  requiresClaimCode: z.boolean().default(false),
+  hasPassword: z.boolean().default(false),
   rpId: z.string().optional(),
   rpIdValid: z.boolean(),
   rpIdError: z.string().optional(),
   hasPasskeyForRpId: z.boolean(),
-  onboardingCompleted: z.boolean(),
   passkeyCount: z.number(),
   sessionCount: z.number(),
   recoveryCodesRemaining: z.number(),
   hostname: z.string().optional(),
   error: z.string().optional(),
-});
-
-export const OnboardingVerifyResponseSchema = z.object({
-  ticket: z.string(),
-  expiresAt: z.string(),
 });
 
 export const WebAuthnCreationOptionsSchema = z.object({
@@ -69,7 +68,7 @@ const AuthSessionSchema = z.object({
   expiresAt: z.string(),
 });
 
-export const OnboardingFinishResponseSchema = z.object({
+export const SetupPasskeyFinishResponseSchema = z.object({
   sessionToken: z.string(),
   session: AuthSessionSchema,
   passkey: AuthPasskeySchema,
@@ -137,8 +136,8 @@ export type WebAuthnAssertionOptions = z.infer<
 >;
 export type AuthPasskey = z.infer<typeof AuthPasskeySchema>;
 export type AuthSession = z.infer<typeof AuthSessionSchema>;
-export type OnboardingFinishResponse = z.infer<
-  typeof OnboardingFinishResponseSchema
+export type SetupPasskeyFinishResponse = z.infer<
+  typeof SetupPasskeyFinishResponseSchema
 >;
 export type AuthLoginResponse = z.infer<typeof AuthLoginResponseSchema>;
 export type PairCreateResponse = z.infer<typeof PairCreateResponseSchema>;

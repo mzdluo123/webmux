@@ -2,6 +2,7 @@
   import IconDevices from "~icons/tabler/devices";
   import IconFingerprint from "~icons/tabler/fingerprint";
   import IconKey from "~icons/tabler/key";
+  import IconLock from "~icons/tabler/lock";
   import AuthGateFrame from "./AuthGateFrame.svelte";
   import PasskeyContextGuard from "./PasskeyContextGuard.svelte";
   import TokenHelp from "../shared/TokenHelp.svelte";
@@ -9,6 +10,7 @@
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
+  import { Separator } from "$lib/components/ui/separator";
   import type { AuthStatus } from "../../contracts/auth-schemas";
   import {
     isWebAuthnSupported,
@@ -25,6 +27,7 @@
     onconnect,
     onretry,
     onusetoken,
+    onpasswordlogin,
     onpasskeylogin,
     onrecoverylogin,
     onopenpair,
@@ -37,15 +40,20 @@
     onconnect: () => void;
     onretry?: () => void;
     onusetoken?: () => void;
+    onpasswordlogin?: (password: string) => void;
     onpasskeylogin?: () => void;
     onrecoverylogin?: (code: string) => void;
     onopenpair?: () => void;
   } = $props();
 
+  let password = $state("");
   let showRecovery = $state(false);
   let recoveryCode = $state("");
+  let pendingMethod = $state<"passkey" | "password" | "recovery" | null>(null);
 
-  const passkeyMode = $derived(authStatus?.state === "ready");
+  const localOnlyBlocked = $derived(authStatus?.state === "local_only");
+  const managedMode = $derived(authStatus?.state === "ready");
+  const activeMethod = $derived(checking ? pendingMethod : null);
   const hostLabel = $derived(authStatus?.hostname || location.host);
   const rpId = $derived(authStatus?.rpId || location.hostname);
   const canUsePasskeyHere = $derived(
@@ -53,34 +61,23 @@
       !localhostRedirectUrl() &&
       Boolean(authStatus?.rpIdValid),
   );
+  const hasPassword = $derived(Boolean(authStatus?.hasPassword));
+  const hasPasskeyHere = $derived(
+    Boolean(authStatus?.hasPasskeyForRpId) && canUsePasskeyHere,
+  );
+  const hasRecoveryCodes = $derived(
+    (authStatus?.recoveryCodesRemaining ?? 0) > 0,
+  );
 </script>
 
 {#if mode === "storage_error"}
-  <AuthGateFrame
-    title={m.auth_storage_error_title()}
-    subtitle={m.auth_storage_error_subtitle()}
-  >
-    <div class="space-y-4">
-      <InlineNotice tone="danger">
-        <div class="space-y-1">
-          <p class="text-xs leading-relaxed">{m.auth_storage_error_help()}</p>
-          {#if authStatus?.error || error}
-            <p class="font-mono text-xs break-all">
-              {authStatus?.error || error}
-            </p>
-          {/if}
-        </div>
-      </InlineNotice>
-      <Button
-        type="button"
-        class="w-full"
-        disabled={checking}
-        onclick={() => onretry?.()}
-      >
-        {checking ? m.s1_connecting_ellipsis() : m.auth_retry_status()}
-      </Button>
-    </div>
-  </AuthGateFrame>
+  {@render statusNoticeGate(
+    m.auth_storage_error_title(),
+    m.auth_storage_error_subtitle(),
+    "danger",
+    m.auth_storage_error_help(),
+    authStatus?.error || error,
+  )}
 {:else if mode === "offline"}
   <AuthGateFrame
     title={m.s1_connection_failed_headline()}
@@ -97,7 +94,7 @@
           ? m.s1_connecting_ellipsis()
           : m.s1_connection_retry()}</Button
       >
-      {#if onusetoken && !passkeyMode}
+      {#if onusetoken && !managedMode && !localOnlyBlocked}
         <Button
           type="button"
           variant="ghost"
@@ -108,15 +105,25 @@
       {/if}
     </div>
   </AuthGateFrame>
-{:else if passkeyMode}
+{:else if localOnlyBlocked}
+  {@render statusNoticeGate(
+    m.auth_local_only_blocked_title(),
+    m.auth_local_only_blocked_subtitle({ host: hostLabel }),
+    "warning",
+    m.auth_local_only_blocked_desc(),
+    "",
+  )}
+{:else if managedMode}
   <AuthGateFrame
     title={m.auth_passkey_login_title()}
     subtitle={m.auth_passkey_login_subtitle({ host: hostLabel })}
   >
     <div class="space-y-4">
-      <PasskeyContextGuard {authStatus} />
+      {#if !hasPassword}
+        <PasskeyContextGuard {authStatus} />
+      {/if}
 
-      {#if canUsePasskeyHere && !authStatus?.hasPasskeyForRpId}
+      {#if !hasPassword && canUsePasskeyHere && !authStatus?.hasPasskeyForRpId}
         <InlineNotice tone="info">
           <div class="space-y-1">
             <p class="font-medium">
@@ -133,24 +140,102 @@
           {error}
         </p>{/if}
 
-      {#if authStatus?.hasPasskeyForRpId}
+      {#if hasPasskeyHere}
         <Button
           type="button"
           class="w-full"
-          disabled={checking || !canUsePasskeyHere}
-          onclick={() => onpasskeylogin?.()}
+          disabled={checking}
+          onclick={() => {
+            pendingMethod = "passkey";
+            onpasskeylogin?.();
+          }}
         >
           <IconFingerprint class="size-4" aria-hidden="true" />
-          {checking
+          {activeMethod === "passkey"
             ? m.auth_passkey_signing_in()
             : m.auth_passkey_login_button()}
         </Button>
       {/if}
 
-      {#if onopenpair}
+      {#if hasPassword && onpasswordlogin}
+        {#if hasPasskeyHere}
+          <Separator />
+        {/if}
+        <form
+          class="space-y-3"
+          onsubmit={(event) => {
+            event.preventDefault();
+            if (password) {
+              pendingMethod = "password";
+              onpasswordlogin(password);
+            }
+          }}
+        >
+          <div class="space-y-1.5">
+            <Label for="login-password">{m.auth_password_label()}</Label>
+            <Input
+              id="login-password"
+              type="password"
+              bind:value={password}
+              placeholder={m.auth_password_placeholder()}
+              autocomplete="current-password"
+              disabled={checking}
+            />
+          </div>
+          {#if hasPasskeyHere}
+            <Button
+              type="submit"
+              variant="outline"
+              class="w-full"
+              disabled={checking || !password}
+            >
+              <IconLock class="size-4" aria-hidden="true" />
+              {activeMethod === "password"
+                ? m.auth_password_signing_in()
+                : m.auth_password_login_button()}
+            </Button>
+          {:else}
+            <Button
+              type="submit"
+              class="w-full"
+              disabled={checking || !password}
+            >
+              <IconLock class="size-4" aria-hidden="true" />
+              {activeMethod === "password"
+                ? m.auth_password_signing_in()
+                : m.auth_password_login_button()}
+            </Button>
+          {/if}
+        </form>
+      {/if}
+
+      {#if onopenpair && canUsePasskeyHere && !hasPasskeyHere}
+        {#if hasPassword}
+          <Button
+            type="button"
+            variant="outline"
+            class="w-full"
+            disabled={checking}
+            onclick={onopenpair}
+          >
+            <IconDevices class="size-4" aria-hidden="true" />
+            {m.auth_pair_domain_button()}
+          </Button>
+        {:else}
+          <Button
+            type="button"
+            class="w-full"
+            disabled={checking}
+            onclick={onopenpair}
+          >
+            <IconDevices class="size-4" aria-hidden="true" />
+            {m.auth_pair_domain_button()}
+          </Button>
+        {/if}
+      {:else if onopenpair && hasPasskeyHere}
         <Button
           type="button"
-          variant={authStatus?.hasPasskeyForRpId ? "outline" : "default"}
+          variant="outline"
           class="w-full"
           disabled={checking}
           onclick={onopenpair}
@@ -160,7 +245,7 @@
         </Button>
       {/if}
 
-      {#if onrecoverylogin}
+      {#if onrecoverylogin && hasRecoveryCodes}
         <div class="pt-1">
           <Button
             type="button"
@@ -238,3 +323,32 @@
     </form>
   </AuthGateFrame>
 {/if}
+
+{#snippet statusNoticeGate(
+  title: string,
+  subtitle: string,
+  tone: "warning" | "danger",
+  message: string,
+  detail: string,
+)}
+  <AuthGateFrame {title} {subtitle}>
+    <div class="space-y-4">
+      <InlineNotice {tone}>
+        <div class="space-y-1">
+          <p class="text-xs leading-relaxed">{message}</p>
+          {#if detail}
+            <p class="font-mono text-xs break-all">{detail}</p>
+          {/if}
+        </div>
+      </InlineNotice>
+      <Button
+        type="button"
+        class="w-full"
+        disabled={checking}
+        onclick={() => onretry?.()}
+      >
+        {checking ? m.s1_connecting_ellipsis() : m.auth_retry_status()}
+      </Button>
+    </div>
+  </AuthGateFrame>
+{/snippet}

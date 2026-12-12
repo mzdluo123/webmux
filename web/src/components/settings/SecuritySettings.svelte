@@ -1,11 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import IconCopy from "~icons/tabler/copy";
   import IconDevices from "~icons/tabler/devices";
   import IconFingerprint from "~icons/tabler/fingerprint";
-  import IconLogout from "~icons/tabler/logout";
   import IconPlus from "~icons/tabler/plus";
-  import IconRefresh from "~icons/tabler/refresh";
   import IconTrash from "~icons/tabler/trash";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
@@ -27,22 +25,34 @@
     createPairingCode,
     deletePasskey,
     fetchAuthStatus,
+    hasValidCachedStepUp,
     listAPITokens,
     listAuthSessions,
     listPasskeys,
     logoutCurrentSession,
+    obtainPasskeyStepUpToken,
     regenerateRecoveryCodes,
+    removePassword,
     revokeAuthSession,
     revokeOtherAuthSessions,
+    setPassword,
+    upgradeWithPasskey,
+    upgradeWithPassword,
   } from "../../platform/auth-api";
   import { copyText } from "../../platform/clipboard";
   import { errorMessage } from "../../platform/error";
   import {
     defaultDeviceLabel,
     isWebAuthnSupported,
+    localhostRedirectUrl,
   } from "../../platform/webauthn";
   import { m } from "$lib/paraglide/messages.js";
   import ApiTokensSection from "./ApiTokensSection.svelte";
+  import SecurityListRow from "./SecurityListRow.svelte";
+  import SecurityLocalOnlyUpgrade from "./SecurityLocalOnlyUpgrade.svelte";
+  import SecurityPasswordSection from "./SecurityPasswordSection.svelte";
+  import SecuritySessionsSection from "./SecuritySessionsSection.svelte";
+  import SecurityStepUpDialog from "./SecurityStepUpDialog.svelte";
 
   const initialStatus = cachedAuthStatus();
   let status = $state<AuthStatus | null>(initialStatus);
@@ -52,12 +62,24 @@
   let loading = $state(initialStatus === null);
   let busy = $state(false);
   let error = $state("");
+  let notice = $state("");
+
+  let stepUpOpen = $state(false);
+  let stepUpResolver: ((token: string | null) => void) | null = null;
 
   let pairOpen = $state(false);
   let pairTargetUrl = $state("");
   let pairResult = $state<PairCreateResponse | null>(null);
-
   let newRecoveryCodes = $state<string[]>([]);
+
+  const canUsePasskeyHere = $derived(
+    isWebAuthnSupported() &&
+      !localhostRedirectUrl() &&
+      Boolean(status?.rpIdValid),
+  );
+  const canPasskeyStepUp = $derived(
+    Boolean(status?.hasPasskeyForRpId) && canUsePasskeyHere,
+  );
 
   async function refresh() {
     if (status === null) loading = true;
@@ -74,6 +96,10 @@
         passkeys = pkRes.passkeys;
         sessions = sessRes.sessions;
         apiTokens = tokRes.tokens;
+      } else {
+        passkeys = [];
+        sessions = [];
+        apiTokens = [];
       }
     } catch (err) {
       error = errorMessage(err);
@@ -82,78 +108,71 @@
     }
   }
 
-  async function handleAddPasskey() {
+  function promptPasswordStepUp(): Promise<string | null> {
+    stepUpOpen = true;
+    return new Promise((resolve) => {
+      stepUpResolver = resolve;
+    });
+  }
+
+  async function resolveStepUpToken(): Promise<string | null | undefined> {
+    if (hasValidCachedStepUp()) {
+      return undefined;
+    }
+    if (canPasskeyStepUp) {
+      try {
+        return await obtainPasskeyStepUpToken();
+      } catch (err) {
+        if (status?.hasPassword) {
+          return promptPasswordStepUp();
+        }
+        throw err;
+      }
+    }
+    if (status?.hasPassword) {
+      return promptPasswordStepUp();
+    }
+    return undefined;
+  }
+
+  function finishStepUp(token: string | null) {
+    stepUpOpen = false;
+    const resolve = stepUpResolver;
+    stepUpResolver = null;
+    resolve?.(token);
+  }
+
+  async function runWithStepUp(
+    action: (stepUpToken?: string) => Promise<void>,
+  ): Promise<boolean> {
     busy = true;
     error = "";
+    notice = "";
     try {
-      await addPasskey(defaultDeviceLabel());
+      const resolved = await resolveStepUpToken();
+      if (resolved === null) return false;
+      await action(resolved);
       await refresh();
+      return true;
     } catch (err) {
       error = errorMessage(err);
+      return false;
     } finally {
       busy = false;
     }
   }
 
-  async function handleDeletePasskey(id: string) {
+  async function runSimple(action: () => Promise<void>): Promise<boolean> {
     busy = true;
     error = "";
+    notice = "";
     try {
-      await deletePasskey(id);
+      await action();
       await refresh();
+      return true;
     } catch (err) {
       error = errorMessage(err);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function handleCreatePair() {
-    busy = true;
-    error = "";
-    try {
-      pairResult = await createPairingCode(pairTargetUrl.trim());
-    } catch (err) {
-      error = errorMessage(err);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function handleRevokeSession(id: string) {
-    busy = true;
-    error = "";
-    try {
-      await revokeAuthSession(id);
-      await refresh();
-    } catch (err) {
-      error = errorMessage(err);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function handleRevokeOtherSessions() {
-    busy = true;
-    error = "";
-    try {
-      await revokeOtherAuthSessions();
-      await refresh();
-    } catch (err) {
-      error = errorMessage(err);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function handleRegenerateRecovery() {
-    busy = true;
-    error = "";
-    try {
-      newRecoveryCodes = await regenerateRecoveryCodes();
-      await refresh();
-    } catch (err) {
-      error = errorMessage(err);
+      return false;
     } finally {
       busy = false;
     }
@@ -168,6 +187,10 @@
   onMount(() => {
     void refresh();
   });
+
+  onDestroy(() => {
+    finishStepUp(null);
+  });
 </script>
 
 <Card.Root flat id="security" class="scroll-mt-4">
@@ -179,12 +202,52 @@
     {#if error}
       <InlineNotice tone="danger">{error}</InlineNotice>
     {/if}
+    {#if notice}
+      <InlineNotice tone="info">{notice}</InlineNotice>
+    {/if}
 
-    {#if !loading && status && status.state !== "ready"}
+    {#if !loading && status?.state === "local_only"}
+      <SecurityLocalOnlyUpgrade
+        {busy}
+        {canUsePasskeyHere}
+        onUpgradePassword={(password) =>
+          runSimple(async () => {
+            await upgradeWithPassword(password);
+          })}
+        onUpgradePasskey={() =>
+          runSimple(async () => {
+            const upgraded = await upgradeWithPasskey(defaultDeviceLabel());
+            newRecoveryCodes = upgraded.recoveryCodes;
+          })}
+        onError={(msg) => {
+          error = msg;
+        }}
+      />
+    {:else if !loading && status && status.state !== "ready"}
       <InlineNotice tone="info">
         {m.settings_security_disabled_notice()}
       </InlineNotice>
     {:else if status?.state === "ready"}
+      <SecurityPasswordSection
+        hasPassword={status.hasPassword}
+        canRemove={passkeys.length > 0}
+        {busy}
+        onSavePassword={(password) =>
+          runWithStepUp(async (tok) => {
+            await setPassword(password, tok);
+            notice = m.settings_password_saved();
+          })}
+        onRemovePassword={() =>
+          runWithStepUp(async (tok) => {
+            await removePassword(tok);
+          })}
+        onError={(msg) => {
+          error = msg;
+        }}
+      />
+
+      <Separator />
+
       <!-- Passkeys -->
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -197,8 +260,11 @@
               type="button"
               variant="outline"
               size="sm"
-              disabled={busy || !isWebAuthnSupported() || !status.rpIdValid}
-              onclick={() => void handleAddPasskey()}
+              disabled={busy || !canUsePasskeyHere}
+              onclick={() =>
+                void runWithStepUp(async (tok) => {
+                  await addPasskey(defaultDeviceLabel(), tok);
+                })}
             >
               <IconPlus class="size-4" aria-hidden="true" />
               {m.settings_passkey_add()}
@@ -247,7 +313,13 @@
                 size="sm"
                 class="sm:self-end"
                 disabled={busy}
-                onclick={() => void handleCreatePair()}
+                onclick={() =>
+                  void runWithStepUp(async (tok) => {
+                    pairResult = await createPairingCode(
+                      pairTargetUrl.trim(),
+                      tok,
+                    );
+                  })}
               >
                 {m.settings_pair_generate_button()}
               </Button>
@@ -288,10 +360,14 @@
           </div>
         {/if}
 
-        <div class="divide-y rounded-lg border">
-          {#each passkeys as pk (pk.id)}
-            <div class="flex flex-wrap items-center justify-between gap-3 p-3">
-              <div class="min-w-0 space-y-1">
+        {#if passkeys.length === 0}
+          <p class="text-xs text-muted-foreground">
+            {m.settings_passkey_empty()}
+          </p>
+        {:else}
+          <div class="divide-y rounded-lg border">
+            {#each passkeys as pk (pk.id)}
+              <SecurityListRow>
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-sm font-medium break-all">{pk.name}</span>
                   <Badge variant="outline">{pk.rpId}</Badge>
@@ -308,130 +384,50 @@
                       })
                     : m.settings_passkey_never_used()}
                 </p>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy || passkeys.length <= 1}
-                onclick={() => void handleDeletePasskey(pk.id)}
-              >
-                <IconTrash class="size-4" aria-hidden="true" />
-                {m.settings_passkey_delete()}
-              </Button>
-            </div>
-          {/each}
-        </div>
-      </div>
-
-      <Separator />
-
-      <!-- Active Sessions -->
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-medium">{m.settings_sessions_heading()}</h3>
-          <div class="flex flex-wrap gap-2">
-            {#if sessions.length > 1}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onclick={() => void handleRevokeOtherSessions()}
-              >
-                {m.settings_session_revoke_others()}
-              </Button>
-            {/if}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onclick={() => void logoutCurrentSession()}
-            >
-              <IconLogout class="size-4" aria-hidden="true" />
-              {m.settings_session_logout()}
-            </Button>
-          </div>
-        </div>
-        <div class="divide-y rounded-lg border">
-          {#each sessions as sess (sess.id)}
-            <div class="flex flex-wrap items-center justify-between gap-3 p-3">
-              <div class="min-w-0 space-y-0.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm font-medium">{sess.name}</span>
-                  {#if sess.rpId}
-                    <Badge variant="outline">{sess.rpId}</Badge>
-                  {/if}
-                  {#if sess.current}
-                    <Badge variant="secondary">
-                      {m.settings_session_current()}
-                    </Badge>
-                  {/if}
-                </div>
-                <p class="text-xs text-muted-foreground">
-                  {formatDate(sess.lastUsedAt)}
-                </p>
-              </div>
-              {#if !sess.current}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onclick={() => void handleRevokeSession(sess.id)}
-                >
-                  {m.settings_session_revoke()}
-                </Button>
-              {/if}
-            </div>
-          {/each}
-        </div>
-      </div>
-
-      <Separator />
-
-      <!-- Recovery Codes -->
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="space-y-0.5">
-            <h3 class="text-sm font-medium">{m.settings_recovery_heading()}</h3>
-            <p class="text-xs text-muted-foreground">
-              {m.settings_recovery_remaining({
-                count: String(status.recoveryCodesRemaining),
-              })}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onclick={() => void handleRegenerateRecovery()}
-          >
-            <IconRefresh class="size-4" aria-hidden="true" />
-            {m.settings_recovery_regenerate()}
-          </Button>
-        </div>
-        {#if newRecoveryCodes.length > 0}
-          <div class="space-y-2 rounded-lg border bg-muted/40 p-3">
-            <div class="grid grid-cols-2 gap-2 font-mono text-sm">
-              {#each newRecoveryCodes as code (code)}
-                <span class="select-all text-center">{code}</span>
-              {/each}
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onclick={() => void copyText(newRecoveryCodes.join("\n"))}
-            >
-              <IconCopy class="size-4" aria-hidden="true" />
-              {m.onboarding_recovery_copy()}
-            </Button>
+                {#snippet action()}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy ||
+                      (passkeys.length <= 1 && !status?.hasPassword)}
+                    onclick={() =>
+                      void runWithStepUp(async (tok) => {
+                        await deletePasskey(pk.id, tok);
+                      })}
+                  >
+                    <IconTrash class="size-4" aria-hidden="true" />
+                    {m.settings_passkey_delete()}
+                  </Button>
+                {/snippet}
+              </SecurityListRow>
+            {/each}
           </div>
         {/if}
       </div>
+
+      <Separator />
+
+      <SecuritySessionsSection
+        {sessions}
+        recoveryCodesRemaining={status.recoveryCodesRemaining}
+        {newRecoveryCodes}
+        {busy}
+        {formatDate}
+        onRevokeSession={(id) =>
+          void runSimple(async () => {
+            await revokeAuthSession(id);
+          })}
+        onRevokeOthers={() =>
+          void runSimple(async () => {
+            await revokeOtherAuthSessions();
+          })}
+        onLogout={() => void logoutCurrentSession()}
+        onRegenerateRecovery={() =>
+          void runWithStepUp(async (tok) => {
+            newRecoveryCodes = await regenerateRecoveryCodes(tok);
+          })}
+      />
 
       <Separator />
 
@@ -439,6 +435,7 @@
         tokens={apiTokens}
         {busy}
         {formatDate}
+        resolveStepUp={status.hasPassword ? resolveStepUpToken : undefined}
         onRefresh={refresh}
         onError={(msg) => {
           error = msg;
@@ -447,3 +444,10 @@
     {/if}
   </Card.Content>
 </Card.Root>
+
+{#if stepUpOpen}
+  <SecurityStepUpDialog
+    onConfirmed={(tok) => finishStepUp(tok)}
+    onCancel={() => finishStepUp(null)}
+  />
+{/if}
