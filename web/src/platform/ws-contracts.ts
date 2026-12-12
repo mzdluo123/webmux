@@ -1,5 +1,9 @@
 import type { StreamPosition } from "../contracts/schemas";
-import type { InteractiveStreamKind, TransportPath } from "./transport";
+import type {
+  ClientTransport,
+  InteractiveStreamKind,
+  TransportPath,
+} from "./transport";
 
 export type Connection =
   | "connecting"
@@ -53,4 +57,8 @@ export interface ConnectOptions {
   canHandoff?: (position: StreamPosition) => boolean;
   // Pin this stream to the primary entry origin, ignoring active host basePath.
   primary?: boolean;
+  // Route this stream over an explicit host transport (for background multi-host sync).
+  transport?: ClientTransport;
+  // Suppress dispatching the global webmux:auth event on close for secondary hosts.
+  ignoreAuthEvent?: boolean;
 }

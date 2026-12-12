@@ -69,6 +69,7 @@ func TestConfigHostSetAndRemove(t *testing.T) {
 		"--name", "WSL (Debian)",
 		"--url", "http://127.0.0.1:7684",
 		"--platform", "wsl",
+		"--distro", "debian",
 		"--token-stdin",
 	}, strings.NewReader("rotated-token"), &stdout, &stderr)
 	if code != contract.ExitOK || strings.TrimSpace(stdout.String()) != "changed" {
@@ -78,7 +79,7 @@ func TestConfigHostSetAndRemove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config.Load after update: %v", err)
 	}
-	if len(loaded.Hosts) != 2 || loaded.Hosts[0].URL != "http://127.0.0.1:7684" || loaded.Hosts[0].Token != "rotated-token" || loaded.Hosts[1].ID != "local-mac" {
+	if len(loaded.Hosts) != 2 || loaded.Hosts[0].URL != "http://127.0.0.1:7684" || loaded.Hosts[0].Token != "rotated-token" || loaded.Hosts[0].Distro != "debian" || loaded.Hosts[1].ID != "local-mac" {
 		t.Fatalf("unexpected hosts after update: %+v", loaded.Hosts)
 	}
 

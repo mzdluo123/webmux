@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	configHostUsage   = "usage: webmux config host set|remove [--config PATH] --id ID [--name NAME --url URL --platform PLATFORM --token-stdin]"
+	configHostUsage   = "usage: webmux config host set|remove [--config PATH] --id ID [--name NAME --url URL --platform PLATFORM --distro DISTRO --token-stdin]"
 	maxHostTokenBytes = 4096
 )
 
@@ -60,13 +60,14 @@ func readHostToken(stdin io.Reader) (string, error) {
 }
 
 func configHostSet(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	var id, name, rawURL, platform *string
+	var id, name, rawURL, platform, distro *string
 	var tokenStdin *bool
 	path, _, ok := configFlags("host set", args, stderr, func(f *flag.FlagSet) {
 		id = f.String("id", "", "host identifier")
 		name = f.String("name", "", "host display name")
 		rawURL = f.String("url", "", "loopback host URL")
 		platform = f.String("platform", "", "host platform (linux, darwin, windows, wsl)")
+		distro = f.String("distro", "", "optional Linux/WSL distribution slug (e.g. debian, ubuntu, arch)")
 		tokenStdin = f.Bool("token-stdin", false, "read downstream host token from stdin")
 	})
 	if !ok {
@@ -91,6 +92,7 @@ func configHostSet(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		URL:      strings.TrimSpace(*rawURL),
 		Token:    token,
 		Platform: strings.TrimSpace(*platform),
+		Distro:   strings.TrimSpace(*distro),
 	}
 	changed, err := writeConfigHostSet(path, entry)
 	if err != nil {
@@ -310,6 +312,9 @@ func formatHostBlock(h config.HostConfig) string {
 	b.WriteString("url = " + quoteTOML(h.URL) + "\n")
 	if h.Platform != "" {
 		b.WriteString("platform = " + quoteTOML(h.Platform) + "\n")
+	}
+	if h.Distro != "" {
+		b.WriteString("distro = " + quoteTOML(h.Distro) + "\n")
 	}
 	if h.Token != "" {
 		b.WriteString("token = " + quoteTOML(h.Token) + "\n")

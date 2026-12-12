@@ -7,6 +7,7 @@ import { APIError, api } from "../platform/api";
 import { fetchAuthStatus } from "../platform/auth-api";
 import { errorMessage } from "../platform/error";
 import {
+  activeHostId,
   activeHostInheritsAuth,
   store,
   stored,
@@ -67,16 +68,44 @@ export function writeAuthKey(key: string, value: string | null): void {
   else store(key, value);
 }
 
+const capabilitiesCache = new Map<string, Capabilities>();
+
+function currentHostCacheKey(): string {
+  return activeHostId() ?? "local";
+}
+
+export function clearCapabilitiesCache(): void {
+  capabilitiesCache.clear();
+}
+
+export function hasCachedHostCapabilities(): boolean {
+  return capabilitiesCache.has(currentHostCacheKey());
+}
+
 export async function loadHostCapabilities(options: {
   signal: AbortSignal;
   isCurrent: () => boolean;
   existingPromise?: Promise<Capabilities>;
+  preferCache?: boolean;
   onNormalized: () => void;
   route: () => Route;
 }): Promise<boolean> {
-  const capabilities = await (options.existingPromise ??
-    api("/capabilities", CapabilitiesSchema, "GET", undefined, options.signal));
+  const cacheKey = currentHostCacheKey();
+  const cached = options.preferCache
+    ? capabilitiesCache.get(cacheKey)
+    : undefined;
+  const capabilities =
+    cached ??
+    (await (options.existingPromise ??
+      api(
+        "/capabilities",
+        CapabilitiesSchema,
+        "GET",
+        undefined,
+        options.signal,
+      )));
   if (!options.isCurrent()) return false;
+  capabilitiesCache.set(cacheKey, capabilities);
   setFeatureCapabilities(capabilities);
   options.onNormalized();
   const latestRoute = options.route();

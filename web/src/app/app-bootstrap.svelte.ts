@@ -28,8 +28,10 @@ import {
 import {
   applyAuthStatusGate,
   classifyDiscoveryError,
+  clearCapabilitiesCache,
   clearHostCapabilities,
   clearHostRuntimeCaches,
+  hasCachedHostCapabilities,
   hasReturningSession,
   isAuthFlowPath,
   isSameOriginAggregatedSwitch,
@@ -68,6 +70,7 @@ export interface AppBootstrapCallbacks {
 export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
   let ready = $state(false);
   let rebuildingFeatures = $state(false);
+  let switchingHost = $state(false);
   let checking = $state(true);
   let gate = $state<BootGate>("probing");
   let authStatus = $state<AuthStatus | null>(null);
@@ -269,6 +272,8 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       primaryAuthenticated = false;
       stopHostCatalog();
       rebuildingFeatures = false;
+      switchingHost = false;
+      clearCapabilitiesCache();
       clearHostRuntimeCaches();
       ready = false;
       if (clearSavedConnection) {
@@ -294,7 +299,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       }
     };
 
-    const reloadAggregatedHost = async () => {
+    const reloadAggregatedHost = async (preferCache = true) => {
       bootstrapAbort?.abort();
       const controller = new AbortController();
       bootstrapAbort = controller;
@@ -302,16 +307,16 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       featureRefresh.cancel();
       stopSettings();
       callbacks.onHostSwitched();
-      clearHostRuntimeCaches();
       discoveryError = "";
       discoveryFailureCause = "";
       remoteHostError = "";
-      rebuildingFeatures = true;
-      callbacks.onRebuilding(true);
+      const cached = preferCache && hasCachedHostCapabilities();
+      if (!cached) switchingHost = true;
       try {
         const loaded = await loadHostCapabilities({
           signal: controller.signal,
           isCurrent: () => epoch === bootstrapEpoch,
+          preferCache,
           onNormalized: callbacks.onPathNormalized,
           route: callbacks.route,
         });
@@ -319,18 +324,16 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         startSettings();
       } catch (err) {
         if (epoch !== bootstrapEpoch) return;
-        clearHostCapabilities();
         ({ remoteHostError, discoveryFailureCause } =
           classifyDiscoveryError(err));
       } finally {
         if (epoch === bootstrapEpoch) {
-          rebuildingFeatures = false;
-          callbacks.onRebuilding(false);
+          switchingHost = false;
         }
       }
     };
 
-    reloadAggregated = reloadAggregatedHost;
+    reloadAggregated = () => reloadAggregatedHost(false);
     let lastInheritedAuth = activeHostInheritsAuth();
     const auth = () => resetAuth(true);
     window.addEventListener("webmux:auth", auth);
@@ -405,6 +408,9 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     },
     get rebuildingFeatures() {
       return rebuildingFeatures;
+    },
+    get switchingHost() {
+      return switchingHost;
     },
     get checking() {
       return checking;

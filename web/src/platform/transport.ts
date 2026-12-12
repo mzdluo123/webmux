@@ -257,11 +257,23 @@ const defaultTransport = createHttpTransport();
 const primaryTransport = createHttpTransport(null, {
   ignoreConfiguredBase: true,
 });
+const hostTransports = new Map<string, ClientTransport>();
 let activeTransport: ClientTransport = defaultTransport;
 
 /** Returns the browser transport pinned to the primary entry origin (ignoring active host basePath). */
 export function primaryBrowserTransport(): ClientTransport {
   return primaryTransport;
+}
+
+/** Returns an isolated HTTP/WebSocket transport targeting one aggregated host baseUrl (or primary when empty). */
+export function hostBrowserTransport(baseUrl: string | null): ClientTransport {
+  if (!baseUrl) return primaryTransport;
+  let cached = hostTransports.get(baseUrl);
+  if (!cached) {
+    cached = createHttpTransport(baseUrl);
+    hostTransports.set(baseUrl, cached);
+  }
+  return cached;
 }
 
 /** Returns the default browser HTTP + WebSocket transport. */

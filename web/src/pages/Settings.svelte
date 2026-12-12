@@ -36,6 +36,8 @@
   import { Switch } from "$lib/components/ui/switch";
   import { browserDraftStorage } from "../domains/terminal/draft-storage";
   import { getFeatureContributions } from "../features/context";
+  import { hostCatalog, selectHostPath } from "../hooks/shared/hosts.svelte";
+  import HostTargetSelect from "../components/shared/HostTargetSelect.svelte";
 
   const featureSections = getFeatureContributions().settings;
   const launchSections = featureSections.filter((section) =>
@@ -157,6 +159,17 @@
             >{m.s1_settings_sync_hint()}</InfoHint
           >
         </p>
+        {#if hostCatalog.multiHost}
+          <div class="mt-3">
+            <HostTargetSelect
+              hosts={hostCatalog.hosts}
+              value={hostCatalog.activeId}
+              size="navigation"
+              label={m.host_switcher_label()}
+              onchange={(next) => selectHostPath(next, "/settings")}
+            />
+          </div>
+        {/if}
       </div>
       {#if pendingUpdate}<PendingUpdateNotice update={pendingUpdate} />{/if}
       <AppearanceSettings />

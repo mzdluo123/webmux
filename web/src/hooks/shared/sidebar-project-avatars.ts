@@ -1,13 +1,18 @@
 import { createContext, onDestroy } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
-import { repositoryRemotes } from "../../platform/api";
+import { RemotesSchema } from "../../contracts/schemas";
+import { hostApi, repositoryRemotes } from "../../platform/api";
 
 const [getSidebarProjectAvatars, setAvatars] = createContext<{
-  src(repositoryId: string): string | null | undefined;
-  load(repositoryId: string): void;
+  src(repositoryId: string, baseUrl?: string | null): string | null | undefined;
+  load(repositoryId: string, baseUrl?: string | null): void;
 }>();
 
 export { getSidebarProjectAvatars };
+
+function avatarKey(repositoryId: string, baseUrl?: string | null): string {
+  return baseUrl ? `${baseUrl}\0${repositoryId}` : repositoryId;
+}
 
 export function provideSidebarProjectAvatars() {
   const repositories = new SvelteMap<string, string | null>();
@@ -40,8 +45,18 @@ export function provideSidebarProjectAvatars() {
     }
   }
 
-  async function resolve(repositoryId: string) {
-    const { remotes } = await repositoryRemotes(repositoryId, signal);
+  async function resolve(repositoryId: string, baseUrl?: string | null) {
+    const { remotes } = baseUrl
+      ? await hostApi(
+          baseUrl,
+          `/repositories/${encodeURIComponent(repositoryId)}/remotes`,
+          RemotesSchema,
+          "GET",
+          undefined,
+          signal,
+          { ignoreAuthEvent: true },
+        )
+      : await repositoryRemotes(repositoryId, signal);
     if (signal.aborted) return null;
     const origin = remotes.find((remote) => remote.name === "origin");
     // Only the public GitHub account is sent to the avatar host, never the
@@ -61,14 +76,16 @@ export function provideSidebarProjectAvatars() {
   }
 
   setAvatars({
-    src: (repositoryId) => repositories.get(repositoryId),
-    load(repositoryId) {
-      if (repositories.has(repositoryId)) return;
-      repositories.set(repositoryId, null);
-      void resolve(repositoryId)
+    src: (repositoryId, baseUrl) =>
+      repositories.get(avatarKey(repositoryId, baseUrl)),
+    load(repositoryId, baseUrl) {
+      const key = avatarKey(repositoryId, baseUrl);
+      if (repositories.has(key)) return;
+      repositories.set(key, null);
+      void resolve(repositoryId, baseUrl)
         .catch(() => null)
         .then((src) => {
-          if (src && !signal.aborted) repositories.set(repositoryId, src);
+          if (src && !signal.aborted) repositories.set(key, src);
         });
     },
   });

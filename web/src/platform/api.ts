@@ -37,6 +37,7 @@ import { currentTransport, TransportUploadError } from "./transport";
 import { hostRoutePath } from "./host-path";
 import {
   APIError,
+  hostApi,
   primaryApi,
   requestWithTransport,
   responseError,
@@ -44,7 +45,7 @@ import {
 import { ensureReadableFile } from "./upload-entries";
 import { resolveWorktreeUpstream } from "./worktree-upstream";
 
-export { APIError, primaryApi, store, stored };
+export { APIError, hostApi, primaryApi, store, stored };
 const tokenFragment = "#token=";
 
 // Adopts a `#token=` link: fragments never reach the server, and the token is

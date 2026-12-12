@@ -110,6 +110,9 @@ export default defineConfig({
         lobe: FileSystemIconLoader(
           fileURLToPath(new URL("./src/icons/lobehub", import.meta.url)),
         ),
+        os: FileSystemIconLoader(
+          fileURLToPath(new URL("./src/icons/os", import.meta.url)),
+        ),
       },
     }),
     embedAssets(),

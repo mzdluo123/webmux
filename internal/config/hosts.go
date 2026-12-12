@@ -19,6 +19,7 @@ type HostConfig struct {
 	URL      string `toml:"url"`
 	Token    string `toml:"token"`
 	Platform string `toml:"platform"`
+	Distro   string `toml:"distro,omitempty"`
 }
 
 const (
@@ -28,7 +29,10 @@ const (
 	maxHostCount = 32
 )
 
-var hostIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var (
+	hostIDPattern     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	hostDistroPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+)
 
 func validateHosts(hosts []HostConfig) error {
 	if len(hosts) > maxHostCount {
@@ -69,6 +73,11 @@ func validateHosts(hosts []HostConfig) error {
 		case "", "linux", "darwin", "windows", "wsl":
 		default:
 			return fmt.Errorf("hosts[%d].platform %q must be linux, darwin, windows or wsl", i, h.Platform)
+		}
+
+		h.Distro = strings.ToLower(strings.TrimSpace(h.Distro))
+		if h.Distro != "" && !hostDistroPattern.MatchString(h.Distro) {
+			return fmt.Errorf("hosts[%d].distro %q must be 1-32 lowercase ASCII letters, digits, '_' or '-'", i, h.Distro)
 		}
 	}
 	return nil

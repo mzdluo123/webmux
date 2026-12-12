@@ -5,7 +5,7 @@
   import IconFolder from "~icons/tabler/folder";
   import IconArrowUp from "~icons/tabler/arrow-up";
   import IconHome from "~icons/tabler/home";
-  import { api } from "../../platform/api";
+  import { api, hostApi } from "../../platform/api";
   import { DirectoriesSchema } from "../../contracts/schemas";
   import { Button } from "$lib/components/ui/button";
   import * as Popover from "$lib/components/ui/popover";
@@ -15,7 +15,8 @@
   let {
     value = $bindable(""),
     endpoint = "/fs/dirs",
-  }: { value: string; endpoint?: string } = $props();
+    baseUrl = null,
+  }: { value: string; endpoint?: string; baseUrl?: string | null } = $props();
   let open = $state(false);
   // Prepare the floating content only when browsing is first requested, then
   // retain it through closes so the primitive can restore focus and animate.
@@ -73,10 +74,21 @@
     loading = true;
     error = "";
     const timer = setTimeout(() => {
-      void api(
-        endpoint + "?prefix=" + encodeURIComponent(prefix),
-        DirectoriesSchema,
-      )
+      const requestPath = endpoint + "?prefix=" + encodeURIComponent(prefix);
+      const pending = baseUrl
+        ? hostApi(
+            baseUrl,
+            requestPath,
+            DirectoriesSchema,
+            "GET",
+            undefined,
+            undefined,
+            {
+              ignoreAuthEvent: true,
+            },
+          )
+        : api(requestPath, DirectoriesSchema);
+      void pending
         .then((result) => {
           if (active) directories = result;
         })

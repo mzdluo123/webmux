@@ -11,15 +11,14 @@
   import { m } from "$lib/paraglide/messages.js";
   import { untrack } from "svelte";
   import { navigate, recentDirs, stored } from "../../platform/api";
+  import { openHostSession } from "../../hooks/shared/shell.svelte";
+  import type { NewSessionDialogProps } from "./new-session-dialog-props";
   import {
     featureAvailable,
     featureEnabled,
   } from "../../platform/feature-host.svelte";
   import { getFeatureContributions } from "../../features/context";
-  import {
-    visibleLaunchConfigs,
-    type LaunchConfigsState,
-  } from "../../domains/settings/launch-configs";
+  import { visibleLaunchConfigs } from "../../domains/settings/launch-configs";
   import {
     isCommandReady,
     isLocationTargetReady,
@@ -30,8 +29,6 @@
     storedView,
     submitNewSessionRequest,
     validateNewSessionSubmit,
-    type LaunchEntry,
-    type LaunchScope,
     type LaunchSource,
   } from "../../domains/sessions/new-session-defaults";
   import {
@@ -40,8 +37,6 @@
   } from "../../domains/sessions/session-conflict";
   import type {
     AgentConnector,
-    Repository,
-    SessionInfo,
     SessionView,
     Worktree,
   } from "../../contracts/schemas";
@@ -50,26 +45,6 @@
   import ProjectSessionSteps from "./ProjectSessionSteps.svelte";
   import { ResponsiveDialog } from "$lib/components/ui/responsive-dialog";
   import type { SplitDirection } from "../../domains/terminal/terminal-layout";
-
-  interface Props {
-    launchConfigs: LaunchConfigsState;
-    defaultCwd: string;
-    repositories?: Repository[];
-    /** The contextual entry the dialog was opened from, if any. */
-    entry?: LaunchEntry;
-    /** Narrows the places offered; see LaunchScope. */
-    scope?: LaunchScope;
-    /** The home page's selected repository; read only. */
-    selectedRepositoryId?: string;
-    intent?: "session" | "worktree";
-    split?: boolean;
-    oncreated?: (session: SessionInfo, direction: SplitDirection) => void;
-    onchange: () => void;
-    onworktreecreated: (tree: Worktree) => void;
-    /** A worktree was deleted from the location list. */
-    onworktreeremoved?: (tree: Worktree) => void;
-    onclose: () => void;
-  }
 
   let {
     launchConfigs,
@@ -80,12 +55,15 @@
     selectedRepositoryId = "",
     intent = "session",
     split = false,
+    baseUrl = null,
+    targetHostId,
+    hostHeader,
     oncreated,
     onchange,
     onworktreecreated,
     onworktreeremoved,
     onclose,
-  }: Props = $props();
+  }: NewSessionDialogProps = $props();
   const providers = getFeatureContributions().creation;
   let projectSelection = $state.raw<ProjectSelection | null>(null);
   const repositories = $derived(
@@ -362,12 +340,14 @@
         makeDirectory: filesEnabled && makeDirectory,
         recent,
         adoptTree,
+        baseUrl,
       });
       if (outcome.kind === "tree") {
         onclose();
         return;
       }
       if (oncreated) oncreated(outcome.session, direction);
+      else if (targetHostId) openHostSession(targetHostId, outcome.session);
       else navigate("/s/" + outcome.session.id);
     } catch (err) {
       if (kind !== "directory") onchange();
@@ -403,6 +383,7 @@
   {onclose}
   onback={back}
 >
+  {#if hostHeader}<div class="mb-4">{@render hostHeader()}</div>{/if}
   <ProjectSessionSteps
     bind:this={projectPicker}
     enabled={projectEnabled}

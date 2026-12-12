@@ -16,10 +16,19 @@ import type { SessionList } from "../sessions/session-list.svelte";
 import type { LaunchEntry } from "../../domains/sessions/new-session-defaults";
 import type {
   ArchivedSession,
+  AgentQuotaReport,
+  Health,
+  HomeWorktrees,
+  HostSummary,
+  LaunchConfigSummary,
   Repository,
   SessionInfo,
   Worktree,
+  WorktreePins,
 } from "../../contracts/schemas";
+import type { HomeSetup } from "../../domains/workspace/home-cache";
+import type { Connection } from "../../platform/ws-contracts";
+import { hostCatalog, selectHostPath } from "./hosts.svelte";
 import type { TerminalDrafts } from "../../domains/terminal/terminal-draft.svelte";
 
 // Sidebar size and the route context shared by the app shell and session pages.
@@ -89,6 +98,31 @@ export const shellUi = {
   },
 };
 
+/** One online host's live sidebar/status state for unified multi-host views. */
+export interface HostSidebarSource {
+  readonly host: HostSummary;
+  readonly isActive: boolean;
+  readonly baseUrl: string | null;
+  readonly sessions: readonly SessionInfo[];
+  readonly repositories: readonly Repository[];
+  readonly archived: readonly ArchivedSession[];
+  readonly launchConfigs: readonly LaunchConfigSummary[];
+  readonly configIcons: ReadonlyMap<string, string>;
+  readonly setup: HomeSetup | null;
+  readonly sessionPins: readonly string[];
+  readonly homeWorktrees: HomeWorktrees;
+  readonly worktreePins: WorktreePins;
+  readonly connection: Connection;
+  readonly health: Health | null;
+  readonly latency: number | null;
+  readonly measuring: boolean;
+  readonly quotaReport: AgentQuotaReport | null;
+  readonly quotaLoading: boolean;
+  readonly quotaRefreshing: boolean;
+  readonly quotaError: string;
+  readonly settled: boolean;
+}
+
 /** The shell's shared data and the actions its sidebar and pages offer. */
 export interface Shell {
   readonly drafts: TerminalDrafts;
@@ -103,12 +137,34 @@ export interface Shell {
   readonly hostHealth: HostHealth;
   readonly launchConfigs?: LaunchConfigs;
   readonly agentQuotas?: AgentQuotas;
-  /** Opens the new-session dialog, optionally at a contextual entry. */
-  start(entry?: LaunchEntry): void;
-  /** Opens the shared rename dialog for a live session. */
-  rename(session: SessionInfo): void;
-  /** Opens the shared close, archive or remove dialog for a session. */
-  close(session: SessionInfo): void;
+  /** Ordered live snapshots for every online host (single entry in single-host mode). */
+  readonly hostSources: readonly HostSidebarSource[];
+  readonly activeHostId: string;
+  /** Refreshes repositories across the active host and all online peer hosts. */
+  refreshAllRepositories(force?: boolean): Promise<void>;
+  /** Refreshes archived records for a specific host (active or peer). */
+  refreshHostArchived(hostId: string): Promise<void>;
+  /** Measures health across all online hosts (used by the multi-host status popover). */
+  measureAllHostHealth(): Promise<void>;
+  /** Loads agent quotas across all online hosts. */
+  loadAllAgentQuotas(refresh?: boolean): Promise<void>;
+  /** Opens the new-session dialog, optionally at a contextual entry or target host. */
+  start(entry?: LaunchEntry, hostId?: string | null): void;
+  /** Opens the shared rename dialog for a live session (on active or peer host). */
+  rename(session: SessionInfo, hostId?: string | null): void;
+  /** Opens the shared close, archive or remove dialog for a session (on active or peer host). */
+  close(session: SessionInfo, hostId?: string | null): void;
+  /** Switches to a host and selects a repository/worktree scope on its home page. */
+  selectHostScope(
+    hostId: string | null,
+    scope: string,
+    worktreeId?: string,
+  ): void;
+  /** Runs a workspace action on a repository/worktree belonging to hostId. */
+  runHostWorkspaceAction(
+    hostId: string | null | undefined,
+    action: () => void,
+  ): void;
   /**
    * Opens the shared worktree removal confirmation dialog. `forgetRecords`
    * are archived records the caller deletes with the worktree; `onremoved`
@@ -184,6 +240,19 @@ export function openSession(session: Pick<SessionInfo, "id">) {
   navigate(`/s/${session.id}`);
 }
 
+/** Opens a session on a specific aggregated host, switching hosts when needed. */
+export function openHostSession(
+  hostId: string | null | undefined,
+  session: Pick<SessionInfo, "id">,
+) {
+  drawerOpen = false;
+  if (hostId && hostId !== hostCatalog.activeId) {
+    selectHostPath(hostId, `/s/${session.id}`);
+    return;
+  }
+  navigate(`/s/${session.id}`);
+}
+
 /** Opens a page of the shell (a home page or a scope) and closes the drawer. */
 export function openPage(path: string) {
   drawerOpen = false;
@@ -197,7 +266,20 @@ export function openPage(path: string) {
   navigate(path);
 }
 
+/** Opens a path on a specific aggregated host, switching hosts when needed. */
+export function openHostPage(hostId: string | null | undefined, path: string) {
+  drawerOpen = false;
+  if (hostId && hostId !== hostCatalog.activeId) {
+    selectHostPath(hostId, path);
+    return;
+  }
+  openPage(path);
+}
+
 /** Opens the standalone `/git` workbench for a repository or worktree. */
-export function openGitWorkbench(target: GitRouteTarget) {
-  openPage(buildGitRouteHref(target));
+export function openGitWorkbench(
+  target: GitRouteTarget,
+  hostId?: string | null,
+) {
+  openHostPage(hostId, buildGitRouteHref(target));
 }

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { BranchOperation } from "../../domains/workspace/branch-actions";
   import { requestConflictResolverHandoff } from "../../domains/workspace/git-conflict-handoff";
   import { homeWorktrees } from "../../domains/workspace/home-worktrees.svelte";
   import { worktreePins } from "../../domains/workspace/worktree-pins.svelte";
@@ -8,14 +7,10 @@
     setPinned,
     worktreeTitle,
   } from "../../domains/workspace/home-worktrees";
-  import type {
-    ArchivedSession,
-    Repository,
-    Worktree,
-  } from "../../contracts/schemas";
+  import type { Repository, Worktree } from "../../contracts/schemas";
+  import type { ShellDialogState } from "../../features/shell-controller.svelte";
   import {
     openGitWorkbench,
-    type RepositoryTab,
     type Shell,
   } from "../../hooks/shared/shell.svelte";
   import LazyDialog from "../shared/LazyDialog.svelte";
@@ -35,26 +30,11 @@
     adding = $bindable(false),
     configuring = $bindable(null),
     onrefreshworktrees,
-  }: {
+  }: Omit<
+    ShellDialogState,
+    "creating" | "renaming" | "closing" | "forwarding"
+  > & {
     shell: Shell;
-    removingWorktree: {
-      worktree: Worktree;
-      onremoved?: () => void;
-      forgetRecords?: readonly ArchivedSession[];
-    } | null;
-    choosingHome: Repository | null;
-    viewingRepository: { repository: Repository; tab: RepositoryTab } | null;
-    viewingWorktree: Worktree | null;
-    switchingBranch: {
-      worktree: Worktree;
-      initialBranch?: string;
-      initialMode?: "existing" | "new";
-      initialStartPoint?: string;
-    } | null;
-    releasingWorktree: Worktree | null;
-    operating: { repositoryId: string; operation: BranchOperation } | null;
-    adding: boolean;
-    configuring: Repository | null;
     onrefreshworktrees: () => void;
   } = $props();
 
@@ -112,7 +92,9 @@
   >
     {#snippet children(page)}<page.default
         defaultCwd={shell.setup.value.cwd}
-        onchange={() => void shell.repositories?.refresh(true)}
+        hostSources={shell.hostSources}
+        initialHostId={typeof adding === "string" ? adding : shell.activeHostId}
+        onchange={() => void shell.refreshAllRepositories(true)}
         onclose={() => (adding = false)}
       />{/snippet}
   </LazyDialog>

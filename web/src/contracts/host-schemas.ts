@@ -6,6 +6,7 @@ const HostSummarySchema = z.object({
   id: HostIdSchema,
   name: z.string(),
   platform: z.string(),
+  distro: z.string().optional(),
   baseUrl: z.string(),
   local: z.boolean(),
   online: z.boolean(),

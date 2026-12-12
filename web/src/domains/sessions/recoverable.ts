@@ -1,4 +1,4 @@
-import { api, APIError } from "../../platform/api";
+import { api, APIError, hostApi } from "../../platform/api";
 import { newRequestId } from "../../platform/ids";
 import { sessionConflict } from "./session-conflict";
 import {
@@ -82,14 +82,21 @@ export async function resumeSession(
   id: string,
   view: SessionView,
   choice: ResumeChoice = {},
+  baseUrl?: string | null,
 ): Promise<ResumeOutcome> {
   try {
-    const session = await api(
-      `/sessions/${id}/resume`,
-      SessionInfoSchema,
-      "POST",
-      { clientRequestId: newRequestId(), view, ...choice },
-    );
+    const body = { clientRequestId: newRequestId(), view, ...choice };
+    const session = baseUrl
+      ? await hostApi(
+          baseUrl,
+          `/sessions/${id}/resume`,
+          SessionInfoSchema,
+          "POST",
+          body,
+          undefined,
+          { ignoreAuthEvent: true },
+        )
+      : await api(`/sessions/${id}/resume`, SessionInfoSchema, "POST", body);
     return { status: "resumed", session };
   } catch (err) {
     const conflict = sessionConflict(err);
@@ -115,9 +122,21 @@ export async function resumeSession(
 }
 
 /** Archives a dormant (resume-on-open) session without resuming it. */
-export async function archiveRecord(id: string) {
+export async function archiveRecord(id: string, baseUrl?: string | null) {
   try {
-    await api(`/sessions/${id}`, NoContentSchema, "DELETE");
+    if (baseUrl) {
+      await hostApi(
+        baseUrl,
+        `/sessions/${id}`,
+        NoContentSchema,
+        "DELETE",
+        undefined,
+        undefined,
+        { ignoreAuthEvent: true },
+      );
+    } else {
+      await api(`/sessions/${id}`, NoContentSchema, "DELETE");
+    }
   } catch (err) {
     if (err instanceof APIError && err.status === 404) return;
     throw err;
@@ -125,9 +144,21 @@ export async function archiveRecord(id: string) {
 }
 
 /** Deletes an archived session's record and its temporary folder. */
-export async function removeRecord(id: string) {
+export async function removeRecord(id: string, baseUrl?: string | null) {
   try {
-    await api(`/sessions/${id}?forget=1`, NoContentSchema, "DELETE");
+    if (baseUrl) {
+      await hostApi(
+        baseUrl,
+        `/sessions/${id}?forget=1`,
+        NoContentSchema,
+        "DELETE",
+        undefined,
+        undefined,
+        { ignoreAuthEvent: true },
+      );
+    } else {
+      await api(`/sessions/${id}?forget=1`, NoContentSchema, "DELETE");
+    }
   } catch (err) {
     if (err instanceof APIError && err.status === 404) return;
     throw err;

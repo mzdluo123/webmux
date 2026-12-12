@@ -12,16 +12,27 @@
   import type { Repositories } from "../../hooks/workspace/repositories.svelte";
   import type { SessionList } from "../../hooks/sessions/session-list.svelte";
   import type { Archived } from "../../hooks/sessions/archived.svelte";
+  import type { HostSidebarSource } from "../../hooks/shared/shell.svelte";
   import { resumesOnOpen } from "../../domains/sessions/archived";
   import {
     SessionInfoSchema,
     type ChatMessageMatch,
+    type HostSummary,
     type Repository,
     type SessionInfo,
   } from "../../contracts/schemas";
   import { sessionPins } from "../../domains/sessions/session-pins.svelte";
+  import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
   import SessionStatus from "../sessions/SessionStatus.svelte";
   import { m } from "$lib/paraglide/messages.js";
+
+  interface SwitcherEntry {
+    readonly key: string;
+    readonly session: SessionInfo;
+    readonly hostId?: string;
+    readonly host?: HostSummary;
+    readonly repository?: Repository;
+  }
 
   let {
     open = $bindable(false),
@@ -34,8 +45,10 @@
       sessions: SessionList;
       repositories?: Repositories;
       archived?: Archived;
+      hostSources?: readonly HostSidebarSource[];
+      activeHostId?: string;
     };
-    onselect: (id: string, messageId?: string) => void;
+    onselect: (id: string, messageId?: string, hostId?: string) => void;
     oncancel: () => void;
   } = $props();
 
@@ -46,7 +59,7 @@
   let repositories = $state.raw<Repository[]>([]);
   let loadingRepositories = $state(false);
   let error = $state("");
-  let selected: { id: string; messageId?: string } | undefined;
+  let selected: { id: string; messageId?: string; hostId?: string } | undefined;
   let query = $state("");
   let matches = $state.raw<ChatMessageMatch[]>([]);
   let searching = $state(false);
@@ -84,6 +97,9 @@
       controller.abort();
     };
   });
+  const multiHost = $derived(
+    Boolean(source?.hostSources && source.hostSources.length > 1),
+  );
   const sessions = $derived(source?.sessions.sessions ?? snapshot);
   const loading = $derived(source?.sessions.loading ?? snapshot === null);
   const loadError = $derived(source?.sessions.error ?? error);
@@ -100,26 +116,110 @@
       return session?.view === "chat" ? [{ match, session }] : [];
     }),
   );
-  const pinned = $derived(sessionPins.ordered(sessions ?? []));
-  const resumable = $derived(
-    sessions?.filter(
-      (session) => session.status !== "exited" && !sessionPins.has(session.id),
-    ) ?? [],
-  );
-  const exited = $derived(
-    sessions?.filter((session) => session.status === "exited") ?? [],
-  );
-  const dormant = $derived(
-    ((source ? source.archived : archivedSnapshot)?.records ?? []).filter(
-      (record) =>
+  const groupedEntries = $derived.by(() => {
+    const pinnedList: SwitcherEntry[] = [];
+    const resumableList: SwitcherEntry[] = [];
+    const exitedList: SwitcherEntry[] = [];
+    const dormantList: SwitcherEntry[] = [];
+    if (source?.hostSources && source.hostSources.length > 1) {
+      for (const hostSource of source.hostSources) {
+        const repoMap = new Map(
+          hostSource.repositories.map((repo) => [repo.id, repo]),
+        );
+        const byId = new Map(hostSource.sessions.map((s) => [s.id, s]));
+        const pinSet = new Set(hostSource.sessionPins);
+        for (const pinId of hostSource.sessionPins) {
+          const s = byId.get(pinId);
+          if (s) {
+            pinnedList.push({
+              key: `${hostSource.host.id}:${s.id}`,
+              session: s,
+              hostId: hostSource.host.id,
+              host: hostSource.host,
+              repository: repoMap.get(s.workspace?.repositoryId ?? ""),
+            });
+          }
+        }
+        for (const s of hostSource.sessions) {
+          const entry: SwitcherEntry = {
+            key: `${hostSource.host.id}:${s.id}`,
+            session: s,
+            hostId: hostSource.host.id,
+            host: hostSource.host,
+            repository: repoMap.get(s.workspace?.repositoryId ?? ""),
+          };
+          if (s.status === "exited") exitedList.push(entry);
+          else if (!pinSet.has(s.id)) resumableList.push(entry);
+        }
+        for (const record of hostSource.archived) {
+          if (resumesOnOpen(record) && !byId.has(record.id)) {
+            dormantList.push({
+              key: `${hostSource.host.id}:d:${record.id}`,
+              session: record,
+              hostId: hostSource.host.id,
+              host: hostSource.host,
+              repository: repoMap.get(record.workspace?.repositoryId ?? ""),
+            });
+          }
+        }
+      }
+      return {
+        pinned: pinnedList,
+        resumable: resumableList,
+        exited: exitedList,
+        dormant: dormantList,
+      };
+    }
+    const singleSessions = sessions ?? [];
+    for (const s of sessionPins.ordered(singleSessions)) {
+      pinnedList.push({
+        key: s.id,
+        session: s,
+        repository: repositoryById.get(s.workspace?.repositoryId ?? ""),
+      });
+    }
+    for (const s of singleSessions) {
+      const entry: SwitcherEntry = {
+        key: s.id,
+        session: s,
+        repository: repositoryById.get(s.workspace?.repositoryId ?? ""),
+      };
+      if (s.status === "exited") exitedList.push(entry);
+      else if (!sessionPins.has(s.id)) resumableList.push(entry);
+    }
+    for (const record of (source ? source.archived : archivedSnapshot)
+      ?.records ?? []) {
+      if (
         resumesOnOpen(record) &&
-        !sessions?.some((session) => session.id === record.id),
-    ),
+        !singleSessions.some((s) => s.id === record.id)
+      ) {
+        dormantList.push({
+          key: `d:${record.id}`,
+          session: record,
+          repository: repositoryById.get(record.workspace?.repositoryId ?? ""),
+        });
+      }
+    }
+    return {
+      pinned: pinnedList,
+      resumable: resumableList,
+      exited: exitedList,
+      dormant: dormantList,
+    };
+  });
+  const pinned = $derived(groupedEntries.pinned);
+  const resumable = $derived(groupedEntries.resumable);
+  const exited = $derived(groupedEntries.exited);
+  const dormant = $derived(groupedEntries.dormant);
+  const hasAnySession = $derived(
+    pinned.length > 0 ||
+      resumable.length > 0 ||
+      exited.length > 0 ||
+      dormant.length > 0,
   );
   const hasWorkspace = $derived(
-    !!(
-      sessions?.some((session) => session.workspace) ||
-      dormant.some((record) => record.workspace)
+    [...pinned, ...resumable, ...exited, ...dormant].some(
+      (entry) => entry.session.workspace,
     ),
   );
 
@@ -191,27 +291,41 @@
 </script>
 
 {#snippet sessionOption(
-  session: SessionInfo,
+  entry: SwitcherEntry,
   kind: "pinned" | "resumable" | "exited" | "dormant",
 )}
-  {@const repository = repositoryById.get(
-    session.workspace?.repositoryId ?? "",
-  )}
+  {@const { session, repository, host, hostId } = entry}
   {@const branch = repository?.worktrees.find(
     (tree) => tree.id === session.workspace?.worktreeId,
   )?.branch}
-  {@const detail = [repository?.name, branch, session.cwd]
+  {@const detail = [
+    multiHost ? host?.name : undefined,
+    repository?.name,
+    branch,
+    session.cwd,
+  ]
     .filter(Boolean)
     .join(" · ")}
   {@const ranking = kind === "dormant" ? "resumable" : kind}
   <Command.Item
     value={`${ranking}:${session.title} ${detail} ${session.id}`}
     onSelect={() => {
-      selected = { id: session.id };
+      selected = { id: session.id, hostId };
       open = false;
     }}
   >
-    <IconTerminal2 class="size-4 text-muted-foreground" aria-hidden="true" />
+    {#if multiHost && host}
+      <HostPlatformIcon
+        platform={host.platform}
+        distro={host.distro}
+        name={host.name}
+        size="md"
+        class="text-muted-foreground"
+        title={host.name}
+      />
+    {:else}
+      <IconTerminal2 class="size-4 text-muted-foreground" aria-hidden="true" />
+    {/if}
     <span class="min-w-0 flex-1">
       <span class="block truncate text-sm font-medium" title={session.title}>
         {session.title}
@@ -241,8 +355,10 @@
       const target = selected;
       selected = undefined;
       query = "";
-      if (target) onselect(target.id, target.messageId);
-      else oncancel();
+      if (target) {
+        if (target.hostId) onselect(target.id, target.messageId, target.hostId);
+        else onselect(target.id, target.messageId);
+      } else oncancel();
     }}
   >
     <Dialog.Header class="shrink-0 pr-8 text-left">
@@ -280,7 +396,7 @@
         aria-label={m.s1_matching_sessions()}
         class="h-[min(25rem,50dvh)] max-h-none min-h-0 overscroll-contain"
       >
-        {#if sessions?.length || dormant.length}
+        {#if hasAnySession}
           {#if !chatMatches.length}
             <Command.Empty>
               {searching
@@ -296,18 +412,18 @@
           {/if}
           {#if pinned.length}
             <Command.Group heading={m.s1_group_pinned()} value="pinned">
-              {#each pinned as session (session.id)}
-                {@render sessionOption(session, "pinned")}
+              {#each pinned as entry (entry.key)}
+                {@render sessionOption(entry, "pinned")}
               {/each}
             </Command.Group>
           {/if}
           {#if resumable.length || dormant.length}
             <Command.Group heading={m.s1_group_resumable()} value="resumable">
-              {#each resumable as session (session.id)}
-                {@render sessionOption(session, "resumable")}
+              {#each resumable as entry (entry.key)}
+                {@render sessionOption(entry, "resumable")}
               {/each}
-              {#each dormant as record (record.id)}
-                {@render sessionOption(record, "dormant")}
+              {#each dormant as entry (entry.key)}
+                {@render sessionOption(entry, "dormant")}
               {/each}
             </Command.Group>
           {/if}
@@ -320,7 +436,11 @@
                 <Command.Item
                   value={`message:${session.id}:${match.role}:${match.messageId}`}
                   onSelect={() => {
-                    selected = { id: session.id, messageId: match.messageId };
+                    selected = {
+                      id: session.id,
+                      messageId: match.messageId,
+                      hostId: source?.activeHostId,
+                    };
                     open = false;
                   }}
                 >
@@ -343,8 +463,8 @@
           {/if}
           {#if exited.length}
             <Command.Group heading={m.s1_group_exited()} value="exited">
-              {#each exited as session (session.id)}
-                {@render sessionOption(session, "exited")}
+              {#each exited as entry (entry.key)}
+                {@render sessionOption(entry, "exited")}
               {/each}
             </Command.Group>
           {/if}

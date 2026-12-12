@@ -66,22 +66,35 @@ export function syncHostFromPath(pathname: string): string {
   return pathname;
 }
 
-/** Switches the active aggregated host and navigates to that host's workspace root. */
-export function selectHost(hostId: string | null): void {
+/** Switches the active aggregated host and navigates to a path on that host. */
+export function selectHostPath(hostId: string | null, innerPath = "/"): void {
   const { activeId, baseUrl } = resolveTarget(hostId);
-  const targetPath = activeId ? `/h/${activeId}` : "/";
-  if (activeId === activeHostId() && location.pathname === targetPath) return;
+  const normalizedInner = innerPath.startsWith("/")
+    ? innerPath
+    : `/${innerPath}`;
+  const targetPath = activeId
+    ? normalizedInner === "/"
+      ? `/h/${activeId}`
+      : `/h/${activeId}${normalizedInner}`
+    : normalizedInner;
+  if (
+    activeId === activeHostId() &&
+    location.pathname + location.search + location.hash === targetPath
+  ) {
+    return;
+  }
   setHostBaseUrl(baseUrl);
   setActiveHostId(activeId, { inheritAuth: activeId !== null });
   currentId = activeId;
   navigateRaw(targetPath);
 }
 
-/** Starts loading `GET /api/hosts` and subscribing to live `GET /ws/hosts` updates. */
-export function startHostCatalog(): void {
-  if (started) return;
-  started = true;
-  wsSnapshotReceived = false;
+/** Switches the active aggregated host and navigates to that host's workspace root. */
+export function selectHost(hostId: string | null): void {
+  selectHostPath(hostId, "/");
+}
+
+function loadHostCatalogSnapshot(overwriteWs: boolean): void {
   loadAbort?.abort();
   const controller = new AbortController();
   loadAbort = controller;
@@ -95,9 +108,27 @@ export function startHostCatalog(): void {
     .then((response) => {
       if (controller.signal.aborted) return;
       localId = response.localId;
-      if (!wsSnapshotReceived) hosts = response.hosts;
+      if (overwriteWs || !wsSnapshotReceived) hosts = response.hosts;
     })
     .catch(() => undefined);
+}
+
+/** Re-fetches the aggregated host catalog and reconnects its stream if needed. */
+export function refreshHostCatalog(): void {
+  if (!started) {
+    startHostCatalog();
+    return;
+  }
+  loadHostCatalogSnapshot(true);
+  stream?.reconnect();
+}
+
+/** Starts loading `GET /api/hosts` and subscribing to live `GET /ws/hosts` updates. */
+export function startHostCatalog(): void {
+  if (started) return;
+  started = true;
+  wsSnapshotReceived = false;
+  loadHostCatalogSnapshot(false);
 
   stream?.close();
   stream = connect(
@@ -147,6 +178,15 @@ export const hostCatalog = {
   },
   get activeHost(): HostSummary | undefined {
     const id = currentId ?? localId;
+    return hosts.find((item) => item.id === id);
+  },
+  get onlineHosts(): readonly HostSummary[] {
+    return hosts.filter((item) => item.online);
+  },
+  get offlineHosts(): readonly HostSummary[] {
+    return hosts.filter((item) => !item.online);
+  },
+  hostById(id: string): HostSummary | undefined {
     return hosts.find((item) => item.id === id);
   },
   get otherAttentionCount(): number {

@@ -25,6 +25,8 @@ export const deviceScopedKeys: ReadonlySet<string> = new Set([
   "bottomToolbar",
   "voiceInput",
   "push.subscriptionId",
+  "unifiedWorkbenchTree",
+  "unifiedCollapsedProjects",
 ]);
 
 let currentHostId: string | null = null;

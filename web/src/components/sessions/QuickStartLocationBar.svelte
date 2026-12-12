@@ -16,8 +16,10 @@
   import { getFeatureContributions } from "../../features/context";
   import ChoiceDetails from "../shared/ChoiceDetails.svelte";
   import DirectoryInput from "../shared/DirectoryInput.svelte";
+  import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
   import ChatSelect from "../chat/ChatSelect.svelte";
   import QuietTrigger from "../chat/QuietTrigger.svelte";
+  import { hostCatalog, selectHostPath } from "../../hooks/shared/hosts.svelte";
   import BranchCommandList from "../workspace/BranchCommandList.svelte";
   import PinnedWorktreeMark from "../workspace/PinnedWorktreeMark.svelte";
   import { errorMessage } from "../../platform/error";
@@ -179,6 +181,32 @@
   role="toolbar"
   aria-label={m.s3_qs_repo_and_branch_label()}
 >
+  {#if hostCatalog.multiHost}
+    <ChatSelect
+      labeled
+      name={m.host_target_label()}
+      value={hostCatalog.activeId}
+      choices={hostCatalog.hosts.map((host) => ({
+        value: host.id,
+        name: host.name,
+        reason: host.online ? undefined : m.host_status_offline(),
+      }))}
+      disabled={sending}
+      onchange={(next) => {
+        if (next && next !== hostCatalog.activeId) selectHostPath(next, "/");
+      }}
+    >
+      {#snippet choiceIcon(value)}
+        {@const item = hostCatalog.hostById(value)}
+        <HostPlatformIcon
+          platform={item?.platform}
+          distro={item?.distro}
+          name={item?.name}
+          size="sm"
+        />
+      {/snippet}
+    </ChatSelect>
+  {/if}
   <ChatSelect
     labeled
     name={m.s3_repository_label()}

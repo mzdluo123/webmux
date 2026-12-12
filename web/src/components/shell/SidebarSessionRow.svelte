@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ListButton } from "$lib/components/ui/list-button";
-  import type { SessionInfo } from "../../contracts/schemas";
+  import type { HostSummary, SessionInfo } from "../../contracts/schemas";
   import {
     rowStatusLabels,
     rowStatus,
@@ -9,6 +9,7 @@
   } from "../../domains/sessions/session-status";
   import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import LaunchConfigIcon from "../settings/LaunchConfigIcon.svelte";
+  import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
   import RowStatus from "../shared/RowStatus.svelte";
   import SidebarSessionName from "./SidebarSessionName.svelte";
   import SidebarSessionMenu from "./SidebarSessionMenu.svelte";
@@ -18,6 +19,7 @@
     session,
     current,
     icon,
+    host,
     pinned = false,
     location,
     locationIsBranch = false,
@@ -32,6 +34,8 @@
     session: SessionInfo;
     current: string;
     icon: string;
+    /** Optional host metadata shown as an OS/distro mark in multi-host mode. */
+    host?: HostSummary;
     pinned?: boolean;
     location?: string;
     locationIsBranch?: boolean;
@@ -98,6 +102,16 @@
           aria-hidden="true"
         ></span>{/if}
     </span>
+    {#if host}
+      <HostPlatformIcon
+        platform={host.platform}
+        distro={host.distro}
+        name={host.name}
+        size="xs"
+        class="text-muted-foreground"
+        title={host.name}
+      />
+    {/if}
     <SidebarSessionName
       {title}
       {location}
