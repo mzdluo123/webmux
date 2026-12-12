@@ -1160,7 +1160,7 @@ test.describe("hybrid sessions with the fake agent", () => {
     });
     await page.goto(`/s/${id}`);
     await expect(
-      page.getByRole("button", { name: "打开面板", exact: true }),
+      page.getByRole("button", { name: "窗口", exact: true }),
     ).toBeVisible();
     const menu = await openSessionMenu(page);
     await expect(menu).toBeVisible();

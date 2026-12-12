@@ -1782,6 +1782,7 @@
   "s4_panel_picker": "面板选择",
   "s4_panel_picker_hint": "选择要打开的侧栏面板",
   "s4_panes_group_aria": "窗格",
+  "s4_window_controls": "窗口",
   "s4_paste": "粘贴",
   "s4_paste_content_aria": "粘贴内容",
   "s4_paste_dialog_desc": "当前环境无法直接读取剪贴板，请在下方粘贴。多行文本遵循应用的 bracketed paste 模式。",

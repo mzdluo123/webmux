@@ -541,11 +541,17 @@ test("the chat header names its agent on desktop and gives its title the space o
 
   await page.viewport(390, 844);
   await expect.element(agentBadge()).not.toBeInTheDocument();
-  const titleButton = pane.getByRole("button", { name: title, exact: true });
+  const titleButton = commands.getByRole("button", {
+    name: title,
+    exact: true,
+  });
   await expect.element(titleButton).toBeVisible();
-  // The phone moves the title into the pane, with status before it.
-  const status = pane.getByRole("img", { name: /^需要回答 · / });
+  // The phone keeps the title in the single-row header, with status before it.
+  const status = commands.getByRole("img", { name: /^需要回答 · / });
   await expect.element(status).toBeVisible();
+  await expect
+    .element(pane.locator(":scope > .dock-title"))
+    .not.toBeInTheDocument();
   const label = titleButton.getByText(title, { exact: true }).element();
   expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   expect(status.element().getBoundingClientRect().right).toBeLessThanOrEqual(

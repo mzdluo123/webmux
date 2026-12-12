@@ -5,6 +5,7 @@
   import { type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import IconDots from "~icons/tabler/dots";
+  import IconFolder from "~icons/tabler/folder";
   import IconSearch from "~icons/tabler/search";
   import IconChevronDown from "~icons/tabler/chevron-down";
   import {
@@ -50,6 +51,8 @@
     setSizeLocked,
     codeShown,
     quickMenu,
+    openFiles,
+    fileLabel,
     openUpload,
     toggleDraft,
     showScratch,
@@ -66,6 +69,8 @@
     setSizeLocked: (value: boolean) => void;
     codeShown: boolean;
     quickMenu: Snippet<["bottom" | "submenu", ButtonSize?, ButtonVariant?]>;
+    openFiles?: () => void;
+    fileLabel?: string;
     openUpload?: () => void;
     toggleDraft: () => void;
     showScratch: () => void;
@@ -106,14 +111,13 @@
   );
 </script>
 
-<div class="terminal-header flex min-w-0 flex-1 items-center gap-2">
-  {#if !phone.current}
-    <TerminalSessionIdentity
-      terminal={t}
-      chat={features.chat}
-      agent={chatAgent}
-    />
-  {/if}
+<div class="terminal-header flex min-w-0 flex-1 items-center gap-0 sm:gap-2">
+  <TerminalSessionIdentity
+    terminal={t}
+    compact={phone.current}
+    chat={features.chat}
+    agent={chatAgent}
+  />
   <!-- Center: hybrid chat/terminal view switch. -->
   {#if showViewTabs && features.chat && hybrid}
     <div class="shrink-0">
@@ -128,13 +132,24 @@
       />
     </div>
   {/if}
-  <!-- Right: session quick commands and session/terminal menu. -->
+  <!-- Right: session files, quick commands and session/terminal menu. -->
   <div
     class={[
-      "flex shrink-0 items-center justify-end gap-1",
+      "flex shrink-0 items-center justify-end gap-0 sm:gap-1",
       showViewTabs && "lg:basis-0 lg:grow",
     ]}
   >
+    {#if openFiles && fileLabel}
+      <Button
+        variant="ghost"
+        size="icon-touch-sm"
+        aria-label={fileLabel}
+        title={fileLabel}
+        onclick={openFiles}
+      >
+        <IconFolder aria-hidden="true" />
+      </Button>
+    {/if}
     {#if !phone.current && showQuickCommands}
       {@render quickMenu("bottom", "icon-touch-sm", "ghost")}
     {/if}

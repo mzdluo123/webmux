@@ -9,8 +9,6 @@
     closePane,
     pickerOpen,
     openPanels,
-    fileLabel,
-    openFiles,
     prefix,
     featureErrors,
     error,
@@ -21,8 +19,6 @@
     closePane: (panel: string) => void;
     pickerOpen: boolean;
     openPanels: () => void;
-    fileLabel: string;
-    openFiles?: () => void;
     prefix: boolean;
     featureErrors?: string[];
     error: string;
@@ -37,8 +33,6 @@
     {closePane}
     {pickerOpen}
     {openPanels}
-    {fileLabel}
-    {openFiles}
     {onerror}
   />
 </div>

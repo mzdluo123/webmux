@@ -71,6 +71,7 @@ export interface SessionTerminalStageProps {
   paste: () => Promise<void>;
   holdBegin: () => void;
   codePane: Snippet;
+  openFiles?: () => void;
   review: (path: string) => void;
   openCodeLocation: ChatCodeLinkHandler;
   onChatEditChange: (value: boolean) => void;

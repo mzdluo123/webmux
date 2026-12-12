@@ -369,10 +369,6 @@
             ids.includes(panel) ? close(panel) : dock?.minimize(panel)}
           pickerOpen={showPicker}
           openPanels={() => dock?.openPicker()}
-          fileLabel={`${m.s5_file_tree()} · ${paneTitle(active)}`}
-          openFiles={availableFeatures.code
-            ? () => terminals[active]?.openCode()
-            : undefined}
           {prefix}
           featureErrors={features.errors}
           {error}
@@ -420,6 +416,7 @@
               : undefined}
             hideLabel={panel && m.dock_minimize({ title: panel.title })}
             onhide={hide}
+            onerror={(message) => (error = message)}
           />
         {/snippet}
         {#each ids as sessionId (sessionId)}

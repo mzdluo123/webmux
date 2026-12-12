@@ -88,31 +88,29 @@ test("narrow headers keep one row and move rare actions into the menu", async ({
     name: "打开侧栏",
     exact: true,
   });
-  const switcher = toolbar.getByRole("button", {
-    name: "快速切换会话",
+  const windowControls = toolbar.getByRole("button", {
+    name: "窗口",
     exact: true,
   });
-  const panels = toolbar.getByRole("button", { name: "打开面板", exact: true });
   const files = toolbar.getByRole("button", { name: /^文件树 · / });
-  const display = toolbar.getByRole("button", { name: "显示", exact: true });
-  await expect(panels).toHaveAttribute("title", "打开面板");
+  await expect(windowControls).toHaveAttribute("title", "窗口");
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 851 });
     await expectOneRow(toolbar.locator("header"));
-    for (const button of [sidebar, switcher, files, panels, actions, display]) {
+    for (const button of [sidebar, files, actions, windowControls]) {
       await expect(button).toBeVisible();
       expect(await button.boundingBox()).toMatchObject({
         width: 44,
         height: 44,
       });
     }
-    await expectOneRow(header);
     await expect(title).toBeVisible();
+    await expect(
+      page.locator("[data-dock-panel]:visible > .dock-title"),
+    ).toHaveCount(0);
     expect(await label.evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(
       await label.evaluate((e) => e.clientWidth),
     );
-    await expect(header.getByRole("button")).toHaveCount(1);
-    await expect(header.locator("[data-dock-actions]")).toHaveCount(0);
     for (const name of ["全屏", "上传文件", "滚动到最新位置", "快捷指令"])
       await expect(
         toolbar.getByRole("button", { name, exact: true }),
@@ -120,7 +118,6 @@ test("narrow headers keep one row and move rare actions into the menu", async ({
     await expect(sessionViewTabs(page)).toHaveCount(0);
     await toggleCode(page);
     await expect(fileTree(page)).toBeVisible();
-    await expect(header).toBeHidden();
     await expect(actions).toHaveCount(0);
     await expect(codeReader(page)).toBeHidden();
     await toggleCode(page);
@@ -136,24 +133,17 @@ test("narrow headers keep one row and move rare actions into the menu", async ({
     await expect(draft).toHaveAttribute("aria-pressed", "false");
   }
   await openSplitPanel(page);
+  const picker = page.getByRole("dialog", { name: "打开面板", exact: true });
   await expect(
-    page
-      .getByRole("dialog", { name: "打开面板", exact: true })
-      .getByRole("button", { name: "新建会话…", exact: true }),
+    picker.getByRole("button", { name: "快速切换会话", exact: true }),
   ).toBeVisible();
-  await closePanelPicker(page);
-  await page
-    .locator(".session-toolbar")
-    .getByRole("button", { name: "显示", exact: true })
-    .click();
   await expect(
-    page.getByRole("menuitem", { name: "快速切换会话", exact: true }),
-  ).toHaveCount(0);
-  // Draft mode left the phone header for the soft keys and this menu.
+    picker.getByRole("button", { name: "新建会话…", exact: true }),
+  ).toBeVisible();
   await expect(
-    page.getByRole("menuitem", { name: "全屏", exact: true }),
+    picker.getByRole("button", { name: "全屏", exact: true }),
   ).toBeEnabled();
-  await page.keyboard.press("Escape");
+  await closePanelPicker(page);
   await openSessionMenu(page);
   await expect(
     page.getByRole("menuitem", { name: "上传文件", exact: true }),
@@ -244,7 +234,7 @@ test("desktop terminal commands live in the workspace bar and code stays on sing
     0,
   );
   await expect(page.locator("[data-dock-panel] > .dock-title")).toHaveCount(0);
-  for (const name of ["全屏", "打开面板", "窗格"])
+  for (const name of ["全屏", "窗口"])
     await expect(
       toolbar.getByRole("button", { name, exact: true }),
     ).toBeVisible();

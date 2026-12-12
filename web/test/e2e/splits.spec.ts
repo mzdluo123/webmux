@@ -533,12 +533,19 @@ test("the keyboard size hold preference applies to every mounted pane", async ({
   await ready(second);
   const menu = page
     .locator(".session-toolbar")
-    .getByRole("button", { name: "显示", exact: true });
-  // The dropdown renders in a portal outside the pane.
-  const option = page.getByRole("menuitemcheckbox", {
-    name: "键盘弹出时保持尺寸",
-    exact: true,
-  });
+    .getByRole("button", { name: "窗口", exact: true });
+  // The dropdown or drawer renders in a portal outside the pane.
+  const option = page
+    .getByRole("menuitemcheckbox", {
+      name: "键盘弹出时保持尺寸",
+      exact: true,
+    })
+    .or(
+      page.getByRole("checkbox", {
+        name: "键盘弹出时保持尺寸",
+        exact: true,
+      }),
+    );
   const secondId = (await second.getAttribute("data-session-id"))!;
 
   await chooseDockPanelById(page, secondId);

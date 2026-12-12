@@ -59,16 +59,15 @@
   const showDockActions = $derived(!compact);
   const showMinimize = $derived(!(compact && edgeRails));
   const showTitleSpace = $derived(!compact || showTitle || !header);
-  // Desktop single-session views already lift their title, status and pane menu
-  // into SessionWorkspaceHeader; omit the duplicate pane title bar until splits,
-  // tabs or zoom need per-pane chrome.
+  // Desktop single-session views and phone session views lift their title,
+  // status and session actions into SessionWorkspaceHeader; keep per-pane
+  // title bars for file/code panels or desktop splits, tabs and zoom.
   const hideSingleTitle = $derived(
-    !compact &&
-      !!commands &&
+    !!commands &&
       !onclose &&
-      !showTabs &&
-      !zoomed &&
-      !dock.hasMultipleVisiblePanels(),
+      (compact
+        ? true
+        : !showTabs && !zoomed && !dock.hasMultipleVisiblePanels()),
   );
   const zoomLabel = $derived(
     zoomed ? m.dock_restore({ title }) : m.dock_maximize({ title }),

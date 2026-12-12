@@ -80,14 +80,12 @@ test("desktop workspace header orders identity, view switch, and grouped tools c
   });
   const agent = toolbar.locator('[data-slot="chat-agent"]');
   const tabs = toolbar.getByRole("tablist", { name: "会话视图", exact: true });
+  const files = toolbar.getByRole("button", { name: /^文件树 · / });
   const sessionMenu = toolbar.getByRole("button", {
     name: "会话菜单",
     exact: true,
   });
-  const files = toolbar.getByRole("button", { name: /^文件树 · / });
-  const panels = toolbar.getByRole("button", { name: "打开面板", exact: true });
-  const paneMenu = toolbar.locator("[data-dock-command-menu]");
-  const display = toolbar.getByRole("button", { name: "显示", exact: true });
+  const windowMenu = toolbar.locator("[data-dock-command-menu]");
 
   for (const locator of [
     back,
@@ -95,11 +93,9 @@ test("desktop workspace header orders identity, view switch, and grouped tools c
     title,
     agent,
     tabs,
-    sessionMenu,
     files,
-    panels,
-    paneMenu,
-    display,
+    sessionMenu,
+    windowMenu,
   ]) {
     await expect(locator).toBeVisible();
   }
@@ -110,11 +106,9 @@ test("desktop workspace header orders identity, view switch, and grouped tools c
     title.boundingBox(),
     agent.boundingBox(),
     tabs.boundingBox(),
-    sessionMenu.boundingBox(),
     files.boundingBox(),
-    panels.boundingBox(),
-    paneMenu.boundingBox(),
-    display.boundingBox(),
+    sessionMenu.boundingBox(),
+    windowMenu.boundingBox(),
   ]);
   for (let i = 0; i < boxes.length - 1; i++) {
     expect(boxes[i]!.x + boxes[i]!.width).toBeLessThanOrEqual(

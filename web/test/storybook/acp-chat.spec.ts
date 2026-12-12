@@ -330,8 +330,8 @@ test("the terminal display menu moves quick commands to the soft-key toolbar", a
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await show(page, "terminal-side", "light");
-  const display = page.getByRole("button", { name: "显示", exact: true });
-  const toggle = page.getByRole("menuitemcheckbox", {
+  const display = page.getByRole("button", { name: "窗口", exact: true });
+  const toggle = page.getByRole("checkbox", {
     name: "显示底部工具栏",
   });
   const softKeys = page.getByRole("complementary", { name: "终端软键" });
