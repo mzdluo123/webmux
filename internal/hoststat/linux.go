@@ -18,14 +18,10 @@ func readLoad() *Load {
 	return parseLoad(string(data))
 }
 
-func readMemory() *Memory {
-	mem, _ := readMeminfo()
-	return mem
-}
+func readCPU() *CPU { return nil }
 
-func readSwap() *Swap {
-	_, swap := readMeminfo()
-	return swap
+func readMemoryAndSwap() (*Memory, *Swap) {
+	return readMeminfo()
 }
 
 func readMeminfo() (*Memory, *Swap) {

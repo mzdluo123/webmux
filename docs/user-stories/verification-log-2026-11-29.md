@@ -146,3 +146,21 @@
 - `pnpm exec playwright test test/e2e/git-workbench-{log,route,task-baseline,operations,commit-push,conflicts}.spec.ts`：桌面和手机共 38 项通过。
 - `pnpm exec playwright test --config playwright.storybook.config.ts test/storybook/git-workbench.spec.ts test/storybook/overflow.spec.ts -g 'git workbench|native git controls|git-workbench-shell'`：27 项通过，覆盖长文本和 200% 字号。
 - 隔离仓库中检查了 320、375、390、667、768、1280px 宽度的浅色和深色页面。用 Chromium 录制筛选、面板显隐和切换分支入口；未验证物理触屏和真机悬停。
+
+## 2026-12-12：Windows 宿主机指标采集与多主机状态弹窗升级（US-A12、US-C21）
+
+### 范围
+
+- 后端新增 `internal/hoststat/windows.go`（`GlobalMemoryStatusEx` 物理内存与页面文件、`GetSystemTimes` 采样 CPU）及跨平台解析单测 `windows_parse.go` / `windows_parse_test.go`；
+- `GET /api/health` 扩展可选 `cpu: {percent, cpus}` 字段，同步更新 `docs/protocol/http-sessions.md`、`docs/architecture.md` 与 `US-A12` / `US-C21`；
+- 前端扩展 `HealthSchema`、`hostStrain`（CPU > 80% 标记负载偏高）与 `aggregateHostStrain`，补全 `peer-host-client.svelte.ts` 初始/重连健康探测与中止/代际防护；
+- 重构 `SidebarFooter.svelte` 与 `MultiHostStatusPopover.svelte`，抽离 `HostConnectionRows`、`HostMetricsList`、`AgentQuotaSection` 与 `AgentQuotaCard`；
+- 消除多主机弹窗重复标题与重复传输路径，在宽屏底栏展示多主机平台图标与跨主机压力摘要，并将跨主机 Agent 配额收敛为单一刷新入口与主机筛选分段控件。
+
+### 已执行验证与局限
+
+- Go 竞态与文档门禁：`docguard`、`internal/hoststat`、`internal/wire`、`internal/api`、`internal/perf` 与 `internal/archtest` 全部通过；
+- 跨平台与静态检查：`GOOS=windows GOARCH=amd64 go build ./cmd/webmux`、`GOOS=windows`/`darwin` `go vet` 与 `golangci-lint run`（0 issues）全部通过；
+- 前端静态与测试套件：`vp fmt --check`、`vp lint --deny-warnings`、`svelte-check`（app/test/storybook 均 0 错误）、`check:arch`（49/49，`jscpd` 0 克隆）、`test:unit`、`test:browser`（133/133 文件共 1093 项）与 `build-storybook` 全部通过；
+- 多视口视觉核对：通过双实例真实聚合采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色对比截图与交互 GIF（`.github/pr-assets/multihost-status-windows-metrics/`），并在 320–1280px 宽度核对零横向溢出；
+- 局限：Windows Win32 系统调用已通过纯算法与状态机单测及 `GOOS=windows` 交叉编译/vet 校验，未在物理 Windows 宿主机上直接运行采集；无头 Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证真机触屏与物理悬停。

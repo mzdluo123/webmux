@@ -296,16 +296,17 @@ interface SessionInfo {
 
 | 方法 | 路径                   | 说明                                                                                                                                                                                                           |
 | ---- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET  | `/api/health`          | `{ok: true, sessions: n, load?, memory?, swap?}`，见下方说明                                                                                                                                                   |
+| GET  | `/api/health`          | `{ok: true, sessions: n, load?, cpu?, memory?, swap?}`，见下方说明                                                                                                                                             |
 | GET  | `/api/config`          | `{defaultCwd, defaultShell, hostname, workspace: {gitAvailable, registryAvailable, gitError, registryError}, tunnel, pendingUpdate?, portDetection}`，不含 token；`portDetection` 表示本平台会话会报告监听端口 |
 | GET  | `/api/fs/dirs?prefix=` | 匹配前缀的全部子目录（含符号链接目录），普通目录优先，按名称排序                                                                                                                                               |
 | POST | `/api/fs/mkdir`        | `{path}`，204                                                                                                                                                                                                  |
 
-`/api/health` 的主机指标字段（Linux 与 macOS 支持，平台无法读取时省略对应字段）：
+`/api/health` 的主机指标字段（Linux、macOS 与 Windows 支持，平台无法读取时省略对应字段）：
 
-- `load`：`{one, five, fifteen, cpus}`，1/5/15 分钟负载与逻辑核心数；
-- `memory`：`{total, available}`（字节），`available` 不含需换出才能回收的部分；
-- `swap`：`{total, used}`（字节），`used` 为总量减去空闲交换空间，主机未配置交换空间时同样省略。
+- `load`：`{one, five, fifteen, cpus}`，Linux 与 macOS 的 1/5/15 分钟负载与逻辑核心数；
+- `cpu`：`{percent, cpus}`，Windows 通过 `GetSystemTimes` 采样的 CPU 使用率（0–100）与逻辑核心数；
+- `memory`：`{total, available}`（字节），`available` 不含需换出才能回收的部分；Windows 通过 `GlobalMemoryStatusEx` 读取物理内存；
+- `swap`：`{total, used}`（字节），`used` 为总量减去空闲交换空间（Windows 按页面文件与提交内存差值计算），主机未配置交换空间或页面文件时省略。
 
 `tunnel` 是只读的运行时隧道状态：`{enabled, state, named, hostname, publicUrl?}`。
 
