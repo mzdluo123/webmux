@@ -91,6 +91,32 @@ func isAllowedRemoteControlPath(subpath string) bool {
 	return true
 }
 
+var allowedRemoteAPIPrefixes = []string{
+	"/api/sessions",
+	"/api/hybrid-sessions",
+	"/api/chat",
+	"/api/handoff-previews",
+	"/api/handoff-operations",
+	"/api/repositories",
+	"/api/projects",
+	"/api/fs",
+	"/api/launch-configs",
+	"/api/agent-tools",
+	"/api/forwards",
+}
+
+func isAllowedSessionWSPath(subpath string) bool {
+	rest, ok := strings.CutPrefix(subpath, "/ws/s/")
+	if !ok || rest == "" {
+		return false
+	}
+	id, tail, hasSlash := strings.Cut(rest, "/")
+	if id == "" || id == "." || id == ".." {
+		return false
+	}
+	return !hasSlash || tail == "chat"
+}
+
 func isAllowedControlTarget(subpath string) bool {
 	// Only execution-environment endpoints are proxied to remote hosts.
 	// Primary-owned control planes (auth, relay, push, hosts, tunnel,
@@ -112,23 +138,10 @@ func isAllowedControlTarget(subpath string) bool {
 	if subpath == "/api/forwards/tickets" || strings.HasPrefix(subpath, "/api/forwards/tickets/") {
 		return false
 	}
-	if strings.HasPrefix(subpath, "/ws/s/") && len(subpath) > len("/ws/s/") {
+	if isAllowedSessionWSPath(subpath) {
 		return true
 	}
-	allowedPrefixes := []string{
-		"/api/sessions",
-		"/api/hybrid-sessions",
-		"/api/chat",
-		"/api/handoff-previews",
-		"/api/handoff-operations",
-		"/api/repositories",
-		"/api/projects",
-		"/api/fs",
-		"/api/launch-configs",
-		"/api/agent-tools",
-		"/api/forwards",
-	}
-	for _, prefix := range allowedPrefixes {
+	for _, prefix := range allowedRemoteAPIPrefixes {
 		if subpath == prefix || strings.HasPrefix(subpath, prefix+"/") {
 			return true
 		}

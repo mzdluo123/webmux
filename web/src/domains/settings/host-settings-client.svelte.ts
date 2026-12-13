@@ -201,10 +201,12 @@ export function createHostSettingsClient(
         }
       },
       (wsState) => {
+        if (epoch !== generation) return;
         state.connected = wsState === "connected";
         if (wsState === "reconnecting") void reload();
       },
       (message) => {
+        if (epoch !== generation) return;
         state.error = message;
       },
       isPrimary

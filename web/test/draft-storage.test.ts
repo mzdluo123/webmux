@@ -459,10 +459,14 @@ describe("browser draft storage", () => {
 
   test("summarizes and clears drafts across root, online, and removed host namespaces while honoring legacy per-host flag", () => {
     const memory = new MemoryStorage();
-    // Legacy per-host disabled flag is honored when the device key is absent.
+    // Legacy per-host disabled flag is honored on both remote host and global /settings when the device key is absent.
     memory.setItem("webmux.host.wsl.draftPersistence", "off");
     const wslLegacy = createDraftStorage(memory, () => 1000, { hostId: "wsl" });
+    const primaryLegacy = createDraftStorage(memory, () => 1000, {
+      hostId: null,
+    });
     expect(wslLegacy.enabled).toBe(false);
+    expect(primaryLegacy.enabled).toBe(false);
     // Turning the device switch on clears the legacy per-host flag.
     wslLegacy.setEnabled(true);
     expect(memory.getItem("webmux.host.wsl.draftPersistence")).toBeNull();

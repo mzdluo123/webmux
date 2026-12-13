@@ -18,6 +18,7 @@ import {
   featureSelectionChanged,
   requestFeatureHostRefresh,
   requestPrimaryFeatureHostRefresh,
+  setCachedHostCapabilities,
   setFeatureCapabilities,
   setPrimaryFeatureCapabilities,
 } from "../platform/feature-host.svelte";
@@ -67,6 +68,7 @@ export function watchFeatureHostRefresh(options: HostRefreshOptions): {
             request.signal,
           );
           if (stale()) return;
+          setCachedHostCapabilities(activeHostId(), snapshot);
           if (activeHostId() === null) {
             setPrimaryFeatureCapabilities(snapshot);
           }

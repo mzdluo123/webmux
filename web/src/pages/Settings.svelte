@@ -56,18 +56,22 @@
     security: "security",
   };
 
-  const featureSections = getFeatureContributions().settings;
-  const codeReaderSection = featureSections.find(
-    (section) => section.id === "code-reader",
+  const featureSections = $derived(getFeatureContributions().settings);
+  const codeReaderSection = $derived(
+    featureSections.find((section) => section.id === "code-reader"),
   );
-  const workspaceSections = featureSections.filter((section) =>
-    ["launch-configs", "quick-commands", "voice"].includes(section.id),
+  const workspaceSections = $derived(
+    featureSections.filter((section) =>
+      ["launch-configs", "quick-commands", "voice"].includes(section.id),
+    ),
   );
-  const accessProviders = featureSections.filter((section) =>
-    ["access", "tailscale"].includes(section.id),
+  const accessProviders = $derived(
+    featureSections.filter((section) =>
+      ["access", "tailscale"].includes(section.id),
+    ),
   );
-  const notificationSections = featureSections.filter(
-    (section) => section.id === "push",
+  const notificationSections = $derived(
+    featureSections.filter((section) => section.id === "push"),
   );
 
   const categories = $derived.by(() => {
@@ -100,20 +104,23 @@
 
   let activeCategory = $state<SettingsCategoryId>("general");
   let pendingUpdate = $state<PendingUpdate>();
+  let currentSearch = $state(location.search);
 
   // Only validated session/host IDs are accepted as return targets.
-  const searchParams = new URLSearchParams(location.search);
-  const rawSession = searchParams.get("session");
-  const sessionId =
-    rawSession && /^[a-z2-7]{8}$/.test(rawSession) ? rawSession : "";
-  const rawHost = searchParams.get("host");
-  const returnHost =
+  const searchParams = $derived(new URLSearchParams(currentSearch));
+  const rawSession = $derived(searchParams.get("session"));
+  const sessionId = $derived(
+    rawSession && /^[a-z2-7]{8}$/.test(rawSession) ? rawSession : "",
+  );
+  const rawHost = $derived(searchParams.get("host"));
+  const returnHost = $derived(
     rawHost &&
-    /^[A-Za-z0-9_-]{1,64}$/.test(rawHost) &&
-    rawHost !== "local" &&
-    rawHost !== hostCatalog.localId
+      /^[A-Za-z0-9_-]{1,64}$/.test(rawHost) &&
+      rawHost !== "local" &&
+      rawHost !== hostCatalog.localId
       ? rawHost
-      : "";
+      : "",
+  );
 
   function returnBack() {
     const target = sessionId ? `/s/${sessionId}` : "/";
@@ -135,13 +142,17 @@
   }
 
   function applyLocationHash() {
+    currentSearch = location.search;
     const { category, anchorId } = resolveHash(location.hash);
     activeCategory = category;
     if (anchorId) void focusAnchor(anchorId);
   }
 
+  let userSelectedCategory = false;
+
   function selectCategory(id: string) {
     if (!categories.some((item) => item.id === id)) return;
+    userSelectedCategory = true;
     activeCategory = id as SettingsCategoryId;
     const nextUrl = `${location.pathname}${location.search}#${id}`;
     history.replaceState(history.state, "", nextUrl);
@@ -193,12 +204,23 @@
     setBrowserChrome(m.s1_chrome_settings(), false);
   });
 
+  $effect(() => {
+    if (userSelectedCategory || categories.length === 0) return;
+    const { category, anchorId } = resolveHash(location.hash);
+    if (category !== activeCategory) {
+      activeCategory = category;
+      if (anchorId) void focusAnchor(anchorId);
+    }
+  });
+
   onMount(() => {
     applyLocationHash();
     void loadPrimaryConfig();
     window.addEventListener("hashchange", applyLocationHash);
+    window.addEventListener("popstate", applyLocationHash);
     return () => {
       window.removeEventListener("hashchange", applyLocationHash);
+      window.removeEventListener("popstate", applyLocationHash);
     };
   });
 </script>

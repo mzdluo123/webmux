@@ -1,3 +1,4 @@
+import { SvelteMap } from "svelte/reactivity";
 import type { Capabilities, FeatureID } from "../contracts/feature-schemas";
 
 // One authenticated browser instance owns two capability layers:
@@ -13,6 +14,32 @@ let capabilityRevision = $state(0);
 let primaryCapabilityRevision = $state(0);
 let refreshHost: (() => Promise<void>) | undefined;
 let refreshPrimaryHost: (() => Promise<void>) | undefined;
+const hostCapabilitiesCache = new SvelteMap<string, Capabilities>();
+
+function cacheKey(hostId: string | null): string {
+  return hostId ?? "local";
+}
+
+export function getCachedHostCapabilities(
+  hostId: string | null,
+): Capabilities | undefined {
+  return hostCapabilitiesCache.get(cacheKey(hostId));
+}
+
+export function setCachedHostCapabilities(
+  hostId: string | null,
+  next: Capabilities,
+): void {
+  hostCapabilitiesCache.set(cacheKey(hostId), next);
+}
+
+export function hasCachedHostCapabilitiesFor(hostId: string | null): boolean {
+  return hostCapabilitiesCache.has(cacheKey(hostId));
+}
+
+export function clearCachedHostCapabilities(): void {
+  hostCapabilitiesCache.clear();
+}
 
 function featureSelectionKey(value: Capabilities | null): string {
   return (
@@ -121,6 +148,7 @@ export function setPrimaryFeatureCapabilities(next: Capabilities): void {
     capabilityAvailabilityKey(primarySnapshot) !==
       capabilityAvailabilityKey(next);
   primarySnapshot = next;
+  hostCapabilitiesCache.set("local", next);
   if (changed) primaryCapabilityRevision++;
 }
 

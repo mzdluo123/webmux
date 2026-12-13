@@ -114,7 +114,6 @@ export async function loadFeatureContributions(
     }
     loaded = keptEntries;
     errors = keptErrors;
-    resetCreateSettingsContributions();
   } else {
     disposeFeatureContributions();
   }

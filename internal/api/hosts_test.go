@@ -578,21 +578,41 @@ func TestMultiHostSecurityHardening(t *testing.T) {
 		t.Fatalf("Service-Worker-Allowed leaked: %q", swa)
 	}
 
-	// 2. Path traversal (%2f / ..) and percent-encoded host prefix return 404.
-	for _, rawPath := range []string{
-		"/hosts/wsl/api/x/..%2fauth/status",
-		"/hosts/wsl/api/..%2fmcp",
-		"/hosts/%77sl/api/health",
+	// 2. Path traversal (%2f / ..), percent-encoded host prefix, and primary
+	// control-plane endpoints return 404 from the proxy (downstream returns 200 OK
+	// for any unhandled path, proving the proxy allowlist rejects them before forwarding).
+	type blockedProbe struct {
+		method string
+		path   string
+	}
+	for _, probe := range []blockedProbe{
+		{http.MethodGet, "/hosts/wsl/api/x/..%2fauth/status"},
+		{http.MethodGet, "/hosts/wsl/api/..%2fmcp"},
+		{http.MethodGet, "/hosts/%77sl/api/health"},
+		{http.MethodGet, "/hosts/wsl/api/tunnel"},
+		{http.MethodPut, "/hosts/wsl/api/tunnel/settings"},
+		{http.MethodGet, "/hosts/wsl/api/tailscale"},
+		{http.MethodPut, "/hosts/wsl/api/tailscale/settings"},
+		{http.MethodGet, "/hosts/wsl/api/p2p"},
+		{http.MethodPost, "/hosts/wsl/api/p2p/signal"},
+		{http.MethodGet, "/hosts/wsl/api/voice/settings"},
+		{http.MethodGet, "/hosts/wsl/ws/voice"},
+		{http.MethodPost, "/hosts/wsl/api/forwards/tickets"},
+		{http.MethodPost, "/hosts/wsl/api/perf/events"},
+		{http.MethodGet, "/hosts/wsl/api/unlisted"},
 	} {
-		req, _ := http.NewRequest(http.MethodGet, primary.URL+rawPath, nil)
+		req, _ := http.NewRequest(probe.method, primary.URL+probe.path, nil)
 		req.Header.Set("Authorization", "Bearer "+primaryToken)
+		if probe.method != http.MethodGet {
+			req.Header.Set("Origin", primary.URL)
+		}
 		resp, err := noRedirect.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("%s returned %d, want 404", rawPath, resp.StatusCode)
+			t.Fatalf("%s %s returned %d, want 404", probe.method, probe.path, resp.StatusCode)
 		}
 	}
 

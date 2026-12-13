@@ -12,7 +12,7 @@
   import SettingRow from "./SettingRow.svelte";
 
   let compression = $state(wsCompression());
-  const providers = getFeatureContributions().network;
+  const providers = $derived(getFeatureContributions().network);
 </script>
 
 <Card.Root flat id="network" class="scroll-mt-4">
@@ -45,7 +45,7 @@
     </div>
     {#if providers.P2PSettings}
       <Separator />
-      <div class="space-y-2">
+      <div id="p2p" class="scroll-mt-4 space-y-2">
         <PrimaryHostScopeHint />
         <providers.P2PSettings />
       </div>

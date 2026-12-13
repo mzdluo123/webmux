@@ -18,7 +18,7 @@ let generation = 0;
 export async function loadCreateSettingsContributions(): Promise<
   Partial<Record<FeatureID, string>>
 > {
-  const current = generation;
+  const current = ++generation;
   const creation: CreationContributions = {};
   const network: FeatureContributions["network"] = {};
   const errors: Partial<Record<FeatureID, string>> = {};

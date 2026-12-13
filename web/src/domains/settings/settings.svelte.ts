@@ -105,7 +105,12 @@ export function acquireHostSettings(
       entry.refs = Math.max(0, entry.refs - 1);
       if (entry.refs === 0) {
         entry.client.stop();
-        if (currentHostId !== normalized) remotePool.delete(normalized);
+        if (
+          currentHostId !== normalized &&
+          remotePool.get(normalized) === entry
+        ) {
+          remotePool.delete(normalized);
+        }
       }
     },
   };
@@ -131,7 +136,10 @@ onActiveHostChange((nextHostId) => {
   currentHostId = normalizeHostId(nextHostId);
   syncActiveRemoteBinding();
   if (currentHostId !== null) {
-    const entry = getOrCreateRemoteEntry(currentHostId);
+    const entry = getOrCreateRemoteEntry(
+      currentHostId,
+      activeBasePath() || undefined,
+    );
     if (entry.refs === 0) entry.client.refreshFromCache();
   }
   rebindWorkspaceObservers();
@@ -166,7 +174,8 @@ export function stopSettings() {
     entry.client.stop();
   }
   remotePool.clear();
-  rebindWorkspaceObservers();
+  activeClientObserverUnsub?.();
+  activeClientObserverUnsub = undefined;
 }
 
 /** Cross-host user preferences — always sourced from the primary entry instance. */

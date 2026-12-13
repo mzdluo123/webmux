@@ -1,4 +1,4 @@
-import { api, consumeTokenFragment, navigate } from "../platform/api";
+import { consumeTokenFragment, navigate } from "../platform/api";
 import {
   clearCachedStepUp,
   fetchAuthStatus,
@@ -8,10 +8,7 @@ import {
 } from "../platform/auth-api";
 import { errorMessage } from "../platform/error";
 import type { AuthStatus } from "../contracts/auth-schemas";
-import {
-  CapabilitiesSchema,
-  type Capabilities,
-} from "../contracts/feature-schemas";
+import type { Capabilities } from "../contracts/feature-schemas";
 import {
   startSettings,
   stopSettings,
@@ -37,7 +34,9 @@ import {
   isAuthFlowPath,
   isSameOriginAggregatedSwitch,
   loadHostCapabilities,
+  prefetchHostCapabilities,
   probeBootstrapAuthStatus,
+  recoverDiscoveryFailure,
   readAuthKey,
   resolveBootstrapFailure,
   resolvePreAuthGate,
@@ -100,6 +99,12 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     () => void check(),
   );
 
+  function clearDiscoveryErrors() {
+    discoveryError = "";
+    discoveryFailureCause = "";
+    remoteHostError = "";
+  }
+
   async function probeAuthStatus(
     signal: AbortSignal,
   ): Promise<AuthStatus | null> {
@@ -149,14 +154,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         () => epoch === bootstrapEpoch,
         optimistic
           ? () => {
-              capabilitiesPromise = api(
-                "/capabilities",
-                CapabilitiesSchema,
-                "GET",
-                undefined,
-                controller.signal,
-              );
-              void capabilitiesPromise.catch(() => undefined);
+              capabilitiesPromise = prefetchHostCapabilities(controller.signal);
             }
           : undefined,
       );
@@ -166,9 +164,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       }
       primaryAuthenticated = true;
       startHostCatalog();
-      discoveryError = "";
-      discoveryFailureCause = "";
-      remoteHostError = "";
+      clearDiscoveryErrors();
       try {
         const loaded = await loadHostCapabilities({
           signal: controller.signal,
@@ -177,16 +173,16 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
           onNormalized: () => {
             callbacks.onPathNormalized();
             const latestRoute = callbacks.route();
-            if (latestRoute.name === "setup" || latestRoute.name === "pair") {
+            if (latestRoute.name === "setup" || latestRoute.name === "pair")
               navigate("/");
-            }
           },
           route: callbacks.route,
         });
         if (!loaded) return;
       } catch (discoveryFailure) {
         if (epoch !== bootstrapEpoch) return;
-        clearHostCapabilities();
+        await recoverDiscoveryFailure(callbacks.route);
+        if (epoch !== bootstrapEpoch) return;
         ({ remoteHostError, discoveryFailureCause } =
           classifyDiscoveryError(discoveryFailure));
         callbacks.onPathNormalized();
@@ -307,9 +303,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       const epoch = ++bootstrapEpoch;
       featureRefresh.cancel();
       callbacks.onHostSwitched();
-      discoveryError = "";
-      discoveryFailureCause = "";
-      remoteHostError = "";
+      clearDiscoveryErrors();
       const cached = preferCache && hasCachedHostCapabilities();
       if (!cached) switchingHost = true;
       try {
@@ -484,16 +478,14 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         reloadAggregated
       ) {
         void reloadAggregated();
-        return;
+      } else {
+        void check();
       }
-      void check();
     },
     switchToTokenGate() {
       gate = "auth";
       clearErrors();
     },
-    retryRelayReconnect() {
-      reconnect.start();
-    },
+    retryRelayReconnect: () => reconnect.start(),
   };
 }

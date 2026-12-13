@@ -7,6 +7,7 @@ import {
 import type { ConnectOptions, HandoffOptions } from "./ws-contracts";
 import { InputHandoffFence } from "./ws-input-fence";
 import {
+  activeBasePath,
   currentTransport,
   interactiveStreamKind,
   SOCKET_OPEN,
@@ -165,6 +166,14 @@ export function createManagedHandoff(deps: ManagedHandoffDeps) {
       ) {
         clear();
       }
+      return;
+    }
+    if (
+      handoffOptions.targetPath &&
+      handoffOptions.targetPath !== "ws" &&
+      handoffOptions.targetPath !== "wss" &&
+      activeBasePath() !== ""
+    ) {
       return;
     }
     if (current?.readyState !== SOCKET_OPEN) {

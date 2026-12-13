@@ -170,6 +170,14 @@ function readPersistenceEnabled(
     const deviceValue = area.getItem(DEVICE_PERSISTENCE_KEY);
     if (deviceValue !== null) return deviceValue !== "off";
     if (legacyKey) return area.getItem(legacyKey) !== "off";
+    for (const key of allKeys(area)) {
+      if (
+        LEGACY_HOST_PERSISTENCE_KEY.test(key) &&
+        area.getItem(key) === "off"
+      ) {
+        return false;
+      }
+    }
     return true;
   });
 }

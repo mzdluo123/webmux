@@ -24,7 +24,11 @@ import { p2pState, type P2PPhase } from "./p2p-state.svelte";
 import { createP2PTransport } from "./p2p-transport";
 import { P2PStatusSchema, type P2PStatus } from "../contracts/schemas";
 import { relayOwnerAuthenticated } from "./relay-auth";
-import { defaultBrowserTransport, setClientTransport } from "./transport";
+import {
+  activeBasePath,
+  defaultBrowserTransport,
+  setClientTransport,
+} from "./transport";
 import { handoffLiveSockets } from "./ws";
 import { observeManagedStreams } from "./ws-registry";
 
@@ -304,13 +308,16 @@ async function probeDirectPeer(epoch: number, signal: AbortSignal) {
           Math.round(performance.now() - upgradeStart),
         );
         p2pState.switchCount++;
-        handoffLiveSockets({
-          targetPath: sessionPath,
-          allowReconnect: strongAdvantageSamples >= HYBRID_STABLE_SAMPLES,
-        });
+        if (activeBasePath() === "") {
+          handoffLiveSockets({
+            targetPath: sessionPath,
+            allowReconnect: strongAdvantageSamples >= HYBRID_STABLE_SAMPLES,
+          });
+        }
       } else if (
         p2pState.mode === "p2p" &&
-        strongAdvantageSamples >= HYBRID_STABLE_SAMPLES
+        strongAdvantageSamples >= HYBRID_STABLE_SAMPLES &&
+        activeBasePath() === ""
       ) {
         // Retry remaining baseline streams without replacing the active peer.
         handoffLiveSockets({ targetPath: sessionPath, allowReconnect: true });
