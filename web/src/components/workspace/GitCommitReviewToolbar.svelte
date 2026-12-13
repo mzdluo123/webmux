@@ -1,6 +1,5 @@
 <script lang="ts">
   import IconPlayerTrackNext from "~icons/tabler/player-track-next";
-  import IconRestore from "~icons/tabler/restore";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import {
@@ -19,7 +18,6 @@
     progress,
     onScopeChange,
     onNextUnreviewed,
-    onResetLayout,
   }: {
     scope: GitReviewScope;
     workingChangeCount: number;
@@ -27,7 +25,6 @@
     progress?: GitReviewProgressSummary;
     onScopeChange: (scope: GitReviewScope) => void;
     onNextUnreviewed: () => void;
-    onResetLayout?: () => void;
   } = $props();
 </script>
 
@@ -81,18 +78,6 @@
         <IconPlayerTrackNext aria-hidden="true" />
         <span class="sm:hidden">{m.s6_next_unreviewed_short()}</span>
         <span class="max-sm:hidden">{m.s6_next_unreviewed_label()}</span>
-      </Button>
-    {/if}
-
-    {#if onResetLayout}
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={m.s6_reset_commit_pane_layout()}
-        title={m.s6_reset_commit_pane_layout()}
-        onclick={onResetLayout}
-      >
-        <IconRestore aria-hidden="true" />
       </Button>
     {/if}
   </div>

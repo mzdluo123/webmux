@@ -89,11 +89,11 @@ test("narrow headers keep one row and move rare actions into the menu", async ({
     exact: true,
   });
   const windowControls = toolbar.getByRole("button", {
-    name: "窗口",
+    name: "窗口控制",
     exact: true,
   });
   const files = toolbar.getByRole("button", { name: /^文件树 · / });
-  await expect(windowControls).toHaveAttribute("title", "窗口");
+  await expect(windowControls).toHaveAttribute("title", "窗口控制");
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 851 });
     await expectOneRow(toolbar.locator("header"));
@@ -234,7 +234,7 @@ test("desktop terminal commands live in the workspace bar and code stays on sing
     0,
   );
   await expect(page.locator("[data-dock-panel] > .dock-title")).toHaveCount(0);
-  for (const name of ["全屏", "窗口"])
+  for (const name of ["全屏", "窗口控制"])
     await expect(
       toolbar.getByRole("button", { name, exact: true }),
     ).toBeVisible();

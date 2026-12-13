@@ -8,7 +8,6 @@ import {
   expect,
   chooseDockPanel,
   createShell,
-  openDockCommands,
   runCommand,
   expectTerminalLine,
 } from "./fixtures";
@@ -116,10 +115,8 @@ test("read ordinary files, independent tabs, updates and insert a line without E
     await expect
       .poll(async () => (await navigation.boundingBox())!.width)
       .toBeCloseTo(wider - 40, 0);
-    await (
-      await openDockCommands(navigation)
-    )
-      .getByRole("menuitem", { name: "收起「文件树」", exact: true })
+    await navigation
+      .getByRole("button", { name: "收起「文件树」", exact: true })
       .click();
     await expect(navigation).toBeHidden();
     await showFileTree(page);

@@ -47,10 +47,18 @@ export function dockSessionLabels(
 export function sessionDockTree(
   layout: PaneLayout,
   codeRatio: number,
+  openPanels?: readonly string[],
 ): DockNode {
   function code(id: string) {
     const { files, reader } = sessionPanelIds(id);
-    return dockSplit("horizontal", dockGroup(files), dockGroup(reader), 0.38);
+    const documents = dockGroup(reader);
+    // Reset returns split documents to their session's reader tab group.
+    if (openPanels) {
+      for (const panel of openPanels) {
+        if (panel.startsWith(`${reader}:`)) documents.ids.push(panel);
+      }
+    }
+    return dockSplit("horizontal", dockGroup(files), documents, 0.38);
   }
 
   function visit(node: PaneLayout): DockNode {

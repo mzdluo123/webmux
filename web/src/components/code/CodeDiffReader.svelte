@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { m } from "$lib/paraglide/messages.js";
   import { locale } from "$lib/locale";
@@ -58,6 +58,7 @@
     onselect,
     restore,
     preferredDiffStyle,
+    identity,
     hint = $bindable(""),
     emptyMessage,
   }: {
@@ -71,6 +72,7 @@
     // layout.
     restore?: CodeDiffReaderState;
     preferredDiffStyle?: "unified" | "split";
+    identity?: Snippet;
     // Selection guidance, rendered by the document's action bar.
     hint?: string;
     emptyMessage?: string;
@@ -438,6 +440,7 @@
       panel={find.panel}
       open={find.actions.openPanel}
       totals={diffTotals}
+      {identity}
       searchable={hasChanges}
       pressed={overflow === "wrap"}
       toggle={toggleWrap}
@@ -445,10 +448,10 @@
   {/if}
   {#if diffStyle === "split"}
     <div
-      class="grid shrink-0 grid-cols-2 border-b bg-muted/40 font-mono text-xs text-muted-foreground"
+      class="grid shrink-0 grid-cols-2 border-b font-mono text-xs text-muted-foreground"
     >
-      <span class="truncate border-r px-3 py-1">{m.s5_before()}</span><span
-        class="truncate px-3 py-1">{m.s5_after()}</span
+      <span class="truncate border-r px-3 py-0.5">{m.s5_before()}</span><span
+        class="truncate px-3 py-0.5">{m.s5_after()}</span
       >
     </div>
   {/if}

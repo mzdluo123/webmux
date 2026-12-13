@@ -34,7 +34,6 @@
     refDrawerOpen = false,
     onListScrollChange,
     onOpenRefDrawer,
-    onResetLayout,
     onLoadMoreHistory,
     onSelectCommit,
     onMarkCompareBase,
@@ -61,7 +60,6 @@
       onListScrollChange?: (top: number) => void;
       onClearBranchFilter: () => void;
       onOpenRefDrawer?: () => void;
-      onResetLayout?: () => void;
       onLoadMoreHistory?: () => void;
       onSelectCommit: (oid: string) => void;
       onMarkCompareBase?: (oid: string | null) => void;
@@ -167,7 +165,6 @@
     {...filterProps}
     {refDrawerOpen}
     {onOpenRefDrawer}
-    {onResetLayout}
     onCancelCompareMark={onMarkCompareBase
       ? () => onMarkCompareBase(null)
       : undefined}

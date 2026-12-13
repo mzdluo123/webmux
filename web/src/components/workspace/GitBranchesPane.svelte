@@ -261,6 +261,7 @@
   <DockWorkspace
     {initial}
     {storageKey}
+    edgeRails={desktop.current}
     compact={!desktop.current}
     bind:this={dock}
   >

@@ -1,7 +1,6 @@
 <script lang="ts">
   import SidebarButton from "../shell/SidebarButton.svelte";
   import IconArrowLeft from "~icons/tabler/arrow-left";
-  import IconLayout from "~icons/tabler/layout-columns";
   import IconMaximize from "~icons/tabler/maximize";
   import IconMinimize from "~icons/tabler/minimize";
   import { Separator } from "$lib/components/ui/separator";
@@ -63,19 +62,7 @@
     orientation="vertical"
     class="mx-0.5 h-4 data-vertical:self-center"
   />
-  <Button
-    variant="ghost"
-    size="icon-touch-sm"
-    class="sm:hidden"
-    aria-label={m.s4_window_controls()}
-    title={m.s4_window_controls()}
-    aria-expanded={pickerOpen}
-    aria-haspopup="dialog"
-    onclick={openPanels}
-  >
-    <IconLayout aria-hidden="true" />
-  </Button>
-  <SessionPaneMenu {dock} {closePane} {openPanels} />
+  <SessionPaneMenu {dock} {closePane} {pickerOpen} {openPanels} />
   {#if fullscreen.offered}<Button
       variant="ghost"
       size="icon-sm"

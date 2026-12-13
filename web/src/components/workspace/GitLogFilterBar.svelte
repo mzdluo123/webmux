@@ -3,7 +3,6 @@
   import IconFilterFilled from "~icons/tabler/filter-filled";
   import IconGitBranch from "~icons/tabler/git-branch";
   import IconRefresh from "~icons/tabler/refresh";
-  import IconRestore from "~icons/tabler/restore";
   import IconSearch from "~icons/tabler/search";
   import IconX from "~icons/tabler/x";
   import { Button } from "$lib/components/ui/button";
@@ -36,7 +35,6 @@
     compareBaseMarkOid = null,
     refDrawerOpen = false,
     onOpenRefDrawer,
-    onResetLayout,
     onRefreshHistory,
     onScopeChange,
     onSearchChange,
@@ -53,7 +51,6 @@
     GitLogFilterCallbacks & {
       refDrawerOpen?: boolean;
       onOpenRefDrawer?: () => void;
-      onResetLayout?: () => void;
       onClearBranchFilter: () => void;
       onCancelCompareMark?: () => void;
     } = $props();
@@ -231,7 +228,7 @@
               />
             </div>
 
-            {#if (hasAnyActiveFilter && onClearFilters) || onRefreshHistory || onResetLayout}
+            {#if (hasAnyActiveFilter && onClearFilters) || onRefreshHistory}
               <div class="flex flex-wrap gap-1.5 border-t pt-2">
                 {#if hasAnyActiveFilter && onClearFilters}
                   <Button
@@ -259,20 +256,6 @@
                   >
                     <IconRefresh aria-hidden="true" />
                     {m.s6_filter_refresh_history()}
-                  </Button>
-                {/if}
-                {#if onResetLayout}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    wrap
-                    onclick={() => {
-                      filtersOpen = false;
-                      onResetLayout?.();
-                    }}
-                  >
-                    <IconRestore aria-hidden="true" />
-                    {m.s6_filter_reset_layout()}
                   </Button>
                 {/if}
               </div>

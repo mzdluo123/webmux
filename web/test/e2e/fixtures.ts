@@ -744,7 +744,7 @@ export async function openPanelPicker(scope: Locator | Page) {
     } else {
       await page
         .locator(".session-toolbar")
-        .getByRole("button", { name: "窗口", exact: true })
+        .getByRole("button", { name: "窗口控制", exact: true })
         .click();
     }
   };
@@ -795,17 +795,11 @@ export async function toggleCode(scope: Locator | Page) {
       await picker.locator(`[data-dock-picker="${id}"]`).click();
     } else {
       if (await files.isVisible())
-        await (
-          await openDockCommands(files)
-        )
-          .getByRole("menuitem", { name: /^收起(?:「文件树」)?$/ })
+        await files
+          .getByRole("button", { name: "收起「文件树」", exact: true })
           .click();
       if (await reader.isVisible())
-        await (
-          await openDockCommands(reader)
-        )
-          .getByRole("menuitem", { name: /^收起(?:「.+」)?$/ })
-          .click();
+        await reader.getByRole("button", { name: /^收起「.+」$/ }).click();
     }
   } else {
     await page.getByRole("button", { name: /^文件树 · / }).click();

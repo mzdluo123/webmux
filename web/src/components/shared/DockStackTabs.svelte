@@ -13,21 +13,26 @@
     tabs,
     show,
     canMove,
+    headerHint,
   }: {
     id: string;
     tabs: DockEntry[];
     canMove: boolean;
+    headerHint?: string;
     show: (id: string) => void;
   } = $props();
   const dock = getDock();
   let activationMode = $state<"manual" | "automatic">("automatic");
   let strip = $state<HTMLElement>();
+  // A switch replaces this strip with the new pane's strip between clicks.
+  let pressedActiveTab = false;
   function reveal(node: HTMLElement) {
     const selected = node.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!selected) return;
     const tab = selected.parentElement!.getBoundingClientRect(),
       bounds = node.getBoundingClientRect();
-    if (tab.left < bounds.left) node.scrollLeft += tab.left - bounds.left;
+    if (tab.width > bounds.width || tab.left < bounds.left)
+      node.scrollLeft += tab.left - bounds.left;
     else if (tab.right > bounds.right)
       node.scrollLeft += tab.right - bounds.right;
   }
@@ -48,6 +53,7 @@
     if (next) await focusTab(next);
   }
   function switchTo(key: string) {
+    pressedActiveTab = false;
     show(key);
     return focusTab(key);
   }
@@ -75,6 +81,12 @@
   data-dock-stack
   role="presentation"
   onpointerdowncapture={() => (activationMode = "manual")}
+  onmousedowncapture={(event) => {
+    if (event.detail === 1)
+      pressedActiveTab =
+        event.target instanceof Element &&
+        !!event.target.closest('[role="tab"][aria-selected="true"]');
+  }}
   onkeydowncapture={() => (activationMode = "automatic")}
 >
   <Tabs.Root
@@ -95,7 +107,12 @@
         <Tabs.Item>
           <Tabs.Trigger
             value={tab.id}
-            title={tab.tooltip ?? tab.title}
+            title={tab.id === id && headerHint
+              ? `${tab.tooltip ?? tab.title} · ${headerHint}`
+              : (tab.tooltip ?? tab.title)}
+            ondblclick={() => {
+              if (tab.id === id && pressedActiveTab) dock.toggleZoom(id);
+            }}
             aria-label={tab.tabLabel ?? tab.title}
             draggable={canMove}
             ondragstart={(event) => {

@@ -394,12 +394,12 @@
     progress={readonlyMode ? undefined : activeProgress}
     onScopeChange={setReviewScope}
     onNextUnreviewed={handleNextUnreviewed}
-    onResetLayout={desktop.current ? () => dock?.reset() : undefined}
   />
 
   <DockWorkspace
     {initial}
     {storageKey}
+    edgeRails={desktop.current}
     compact={!desktop.current}
     bind:mobilePanel
     bind:this={dock}

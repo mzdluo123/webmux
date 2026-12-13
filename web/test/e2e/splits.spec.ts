@@ -9,7 +9,6 @@ import {
   expectConnected,
   expectDraftMode,
   expectSessionInputSide,
-  openDockCommands,
   narrowSessionHeader,
   openSessionMenu,
   openSplitPanel,
@@ -74,7 +73,7 @@ test("edge tabs restore the original dock layout and keep it restored", async ({
 
   const header = root.locator("[draggable=true]");
   const box = (await anchor.boundingBox())!;
-  await header.locator(".dock-title-space").dragTo(anchor, {
+  await header.locator(".dock-grip").dragTo(anchor, {
     targetPosition: { x: box.width / 2, y: box.height - 10 },
   });
   await expect
@@ -89,11 +88,7 @@ test("edge tabs restore the original dock layout and keep it restored", async ({
   await expect(anchor).toBeHidden();
   await expect(root).toHaveAccessibleName(/.+/);
   const name = (await root.getAttribute("aria-label"))!;
-  await (
-    await openDockCommands(root)
-  )
-    .getByRole("menuitem", { name: /^还原/ })
-    .click();
+  await root.getByRole("button", { name: /^还原「/ }).click();
   await expect.poll(layout).toEqual(placed);
 
   const tab = page.locator(`[data-dock-tab="${secondId}"]`);
@@ -114,11 +109,7 @@ test("edge tabs restore the original dock layout and keep it restored", async ({
   );
   await expect(rows).toContainText("DOCK_STARTED");
 
-  await (
-    await openDockCommands(root)
-  )
-    .getByRole("menuitem", { name: /^收起(?:「.+」)?$/ })
-    .click();
+  await root.getByRole("button", { name: /^收起「/ }).click();
   await expect(root).toBeHidden();
   await expect(bottomTab).toBeVisible();
   await expectPaneOutline(anchor, false);
@@ -153,8 +144,7 @@ test("edge tabs restore the original dock layout and keep it restored", async ({
   await expect(anchorInput).toBeFocused();
   await expectRestored();
 
-  await openDockCommands(root);
-  await page.getByRole("menuitem", { name: "收起到边栏", exact: true }).hover();
+  await root.locator("[data-dock-actions]").click();
   await page.getByRole("menuitem", { name: "收起到右侧", exact: true }).click();
   await expect(root).toBeHidden();
   await expect(bottomTab).toHaveCount(0);
@@ -212,8 +202,7 @@ test("a pane minimizes to the rail on its docked edge", async ({
   const minimize = () =>
     tree.getByRole("button", { name: "收起「文件树」", exact: true }).click();
   const redock = async (edge: string) => {
-    const menu = await openDockCommands(tree);
-    await menu.getByRole("menuitem", { name: "移动或合并" }).hover();
+    await tree.locator("[data-dock-actions]").click();
     await page
       .getByRole("menuitem", { name: "Rail edge", exact: true })
       .hover();
@@ -268,15 +257,22 @@ test("stacked panes reveal the selected tab and keep keyboard focus across switc
   const secondTitle = (await second.getAttribute("aria-label"))!;
   await expect(chosen).toHaveText(secondTitle);
   await expectPaneOutline(second, false);
-  await list.getByRole("tab", { name: firstTitle, exact: true }).click();
+  // Double-clicking a background tab selects it without zooming.
+  await list.getByRole("tab", { name: firstTitle, exact: true }).dblclick();
   await expect(first).toBeVisible();
+  await expect(first.getByRole("button", { name: /^放大「/ })).toBeVisible();
   await expect(chosen).toHaveText(firstTitle);
   await expect(chosen).toBeFocused();
+  await chosen.dblclick();
+  await expect(first.getByRole("button", { name: /^还原「/ })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(second).toBeVisible();
   await expect(chosen).toHaveText(secondTitle);
   await expect(chosen).toBeFocused();
   await expect(chosen).toBeInViewport();
+  await expect(second.getByRole("button", { name: /^还原「/ })).toBeVisible();
+  await chosen.dblclick();
+  await expect(second.getByRole("button", { name: /^放大「/ })).toBeVisible();
   await page.reload();
   await expect(chosen).toHaveText(secondTitle);
   const closeTab = (title: string) =>
@@ -533,7 +529,7 @@ test("the keyboard size hold preference applies to every mounted pane", async ({
   await ready(second);
   const menu = page
     .locator(".session-toolbar")
-    .getByRole("button", { name: "窗口", exact: true });
+    .getByRole("button", { name: "窗口控制", exact: true });
   // The dropdown or drawer renders in a portal outside the pane.
   const option = page
     .getByRole("menuitemcheckbox", {

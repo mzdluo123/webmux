@@ -96,11 +96,29 @@
         )
       : { selectedParent: "", files: [] },
   );
+  const files = $derived(props.compareMode?.files ?? resolvedParent.files);
+  const filesTitle = $derived(
+    m.s6_log_files_heading_count({ count: String(files.length) }),
+  );
+  const leftEndpoint = $derived(
+    (props.compareMode?.baseOid ?? resolvedParent.selectedParent).slice(0, 7) ||
+      m.s6_empty_tree(),
+  );
+  const rightEndpoint = $derived(
+    props.compareMode?.targetOid.slice(0, 7) ?? selectedDetail?.shortOid ?? "",
+  );
+  // A visible reader may be idle or still showing the previous selection.
+  const diffShowsRange = $derived(
+    dock?.isVisible("diff") &&
+      (!props.logDiff ||
+        (props.logDiff.state.leftLabel === leftEndpoint &&
+          props.logDiff.state.rightLabel === rightEndpoint)),
+  );
   const activeFile = $derived(
-    resolvedParent.files.find(
+    files.find(
       (f) => (f.newPath || f.oldPath) === props.selectedCommitFilePath,
     ) ??
-      resolvedParent.files[0] ??
+      files[0] ??
       null,
   );
 
@@ -163,7 +181,6 @@
     onOpenRefDrawer={!desktop.current
       ? () => (refDrawerOpen = true)
       : undefined}
-    onResetLayout={multiColumn.current ? () => dock?.reset() : undefined}
     onRefreshHistory={props.onRefreshHistory}
     onLoadMoreHistory={props.onLoadMoreHistory}
     onScopeChange={props.onScopeChange}
@@ -217,12 +234,11 @@
 
 {#snippet filesPaneContent()}
   <GitLogFilesPane
-    files={resolvedParent.files}
+    {files}
     selectedFilePath={props.selectedCommitFilePath}
-    leftEndpoint={resolvedParent.selectedParent
-      ? resolvedParent.selectedParent.slice(0, 7)
-      : m.s6_empty_tree()}
-    rightEndpoint={selectedDetail?.shortOid ?? ""}
+    range={!diffShowsRange && rightEndpoint
+      ? `${leftEndpoint} → ${rightEndpoint}`
+      : ""}
     loading={props.detailLoading}
     compareMode={props.compareMode}
     onSelectFile={props.onSelectCommitFile}
@@ -284,6 +300,7 @@
     {initial}
     storageKey={props.storageKey ?? "git.log"}
     compact={!multiColumn.current}
+    edgeRails={multiColumn.current}
     {toolbarToggles}
     bind:mobilePanel
     bind:showPicker
@@ -315,7 +332,7 @@
       </div>
     </DockPanel>
 
-    <DockPanel id="files" title={m.s5_files_tab()}>
+    <DockPanel id="files" title={filesTitle}>
       {#snippet children(visible)}
         {#if !multiColumn.current}
           {@render backToCommitList()}
@@ -330,6 +347,9 @@
             class:border-t={!multiColumn.current && !visible}
             class:flex-1={multiColumn.current || visible}
           >
+            {#if !multiColumn.current && !visible}
+              <h3 class="px-2.5 pt-2 text-xs font-semibold">{filesTitle}</h3>
+            {/if}
             {@render filesPaneContent()}
           </div>
         </GitCompactPanelContent>
@@ -341,8 +361,8 @@
         bind:this={diffPanelRef}
         logDiff={props.logDiff}
         fallbackFile={activeFile}
-        fallbackLeftLabel={resolvedParent.selectedParent.slice(0, 7)}
-        fallbackRightLabel={selectedDetail?.shortOid ?? ""}
+        fallbackLeftLabel={rightEndpoint ? leftEndpoint : ""}
+        fallbackRightLabel={rightEndpoint}
         presentation={multiColumn.current ? "docked" : "mobile"}
         onBack={!multiColumn.current ? closeLayer : undefined}
       />
