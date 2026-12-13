@@ -4,10 +4,14 @@
 
 ## J. 仓库登记、工作树生命周期与分支维护
 
-- **US-J01 登记已有仓库**：作为使用者，我希望通过主仓库、worktree 或子目录登记已有 Git 仓库，以便集中管理项目的工作树。
+- **US-J01 登记已有仓库或从 Git 链接克隆**：作为使用者，我希望通过已有本地目录或直接输入远程 Git 链接克隆来添加仓库，以便集中管理项目的工作树。
   验收要点：
-  - 同一仓库只登记一次；
-  - 只登记可信的现有目录，不 init 或 clone；
+  - 「添加仓库」弹窗通过分段控件在「本地目录」（默认）与「Git 链接克隆」间切换，并沿用多主机目标选择器；
+  - 「本地目录」模式只登记可信的现有 Git 目录（主仓库、worktree 或子目录均可），同一仓库只登记一次，不执行 `init` 或 `clone`；
+  - 「Git 链接克隆」模式复用幂等克隆接口（US-B11：`POST /api/projects/clone`、`GET /api/projects/operations/{id}`、`POST /api/projects/operations/{id}/register`，多主机下经目标主机代理路由）：
+    - 输入 HTTPS / SSH / `user@host:path` 地址时自动建议目标新目录，手动修改后保留自定义路径；浏览目录选中父文件夹时保留目标目录名或按远程地址重算路径，目标已存在时拒绝覆盖；
+    - 克隆提交后轮询状态直至登记完成并刷新仓库列表；关闭并重开弹窗可恢复跟踪同一操作且不重复发起克隆；点击「暂不跟踪此克隆」仅清除本地跟踪、不取消服务端克隆；登记失败时保留目录并提供「重试仓库登记」；克隆失败或中断后释放表单以便修改并使用新 `requestId` 重试；
+    - 目标主机 `workspace.clone` 不可用时展示说明并禁用克隆提交；
   - 登记保存在服务端状态目录，重启后仍在；最多登记 500 个仓库，超出时拒绝并提示先移除不再使用的仓库。
 - **US-J02 查看工作树状态**：作为使用者，我希望看到分支、路径和工作树可用性，以便选择正确的代码副本。
   验收要点：
@@ -223,4 +227,6 @@
 - [分支与提交信息](../../../../internal/workspace/git.go)、[工作区监听测试](../../../../internal/workspace/watch_test.go)、[删除确认](../../../../web/src/components/workspace/RemoveWorktreeDialog.svelte)
 - [仓库清单](../../../../internal/workspace/registry.go)、[创建](../../../../internal/workspace/create.go)、[删除](../../../../internal/workspace/remove.go)、[工作区 API](../../../../internal/featureapi/workspace.go)
 - [仓库设置弹窗](../../../../web/src/components/workspace/RepositorySettingsDialog.svelte)、[指令输入框](../../../../web/src/components/sessions/InitInstructionField.svelte)、[添加仓库弹窗](../../../../web/src/components/workspace/AddRepositoryDialog.svelte)
-- [指令浏览器用例](../../../../web/test/browser/RepositoryInstruction.test.ts)、[指令服务端测试](../../../../internal/workspace/instruction_test.go)
+- [仓库克隆表单](../../../../web/src/components/workspace/RepositoryCloneForm.svelte)、[仓库克隆控制器](../../../../web/src/hooks/workspace/repository-clone.svelte.ts)
+- [指令浏览器用例](../../../../web/test/browser/RepositoryInstruction.test.ts)、[添加仓库浏览器用例](../../../../web/test/browser/AddRepositoryDialog.test.ts)、[克隆路径单测](../../../../web/test/project-clone-path.test.ts)
+- [添加仓库 Storybook](../../../../web/stories/AddRepositoryDialog.stories.ts)、[指令服务端测试](../../../../internal/workspace/instruction_test.go)
