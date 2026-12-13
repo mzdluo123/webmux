@@ -95,13 +95,17 @@ async function mountShellTerminal(): Promise<FakeSocket> {
   return terminal;
 }
 
-async function activateFirstRowLink() {
+async function activateFirstRowLink(
+  options: { button?: number; ctrlKey?: boolean; offsetX?: number } = {},
+) {
   const screen = document.querySelector<HTMLElement>(".xterm-screen")!;
   const rect = screen.getBoundingClientRect();
   // `$ ` occupies columns 0..1; +28px, +8px lands inside columns 2..5 of row 0.
-  const clientX = rect.left + 28;
+  const clientX = rect.left + (options.offsetX ?? 28);
   const clientY = rect.top + 8;
-  // Move onto a different row first so xterm's Linkifier refreshes row 0's OSC 8 cache.
+  const button = options.button ?? 0;
+  const ctrlKey = options.ctrlKey ?? false;
+  // Move onto a different row first so xterm's Linkifier refreshes row 0's link cache.
   screen.dispatchEvent(
     new MouseEvent("mousemove", {
       bubbles: true,
@@ -112,13 +116,25 @@ async function activateFirstRowLink() {
   screen.dispatchEvent(
     new MouseEvent("mousemove", { bubbles: true, clientX, clientY }),
   );
-  // Allow xterm's OscLinkProvider reply to settle.
+  // Allow xterm's link provider replies to settle.
   await new Promise((resolve) => setTimeout(resolve, 40));
   screen.dispatchEvent(
-    new MouseEvent("mousedown", { bubbles: true, button: 0, clientX, clientY }),
+    new MouseEvent("mousedown", {
+      bubbles: true,
+      button,
+      ctrlKey,
+      clientX,
+      clientY,
+    }),
   );
   screen.dispatchEvent(
-    new MouseEvent("mouseup", { bubbles: true, button: 0, clientX, clientY }),
+    new MouseEvent("mouseup", {
+      bubbles: true,
+      button,
+      ctrlKey,
+      clientX,
+      clientY,
+    }),
   );
 }
 
@@ -220,4 +236,31 @@ test("long OSC 8 URL wraps cleanly inside 320px viewport and non-http schemes ar
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
     window.innerWidth,
   );
+});
+
+test("plain-text URL activates on Ctrl+click, trims trailing CJK punctuation, and ignores secondary button", async () => {
+  await page.viewport(1280, 900);
+  const confirmSpy = vi.spyOn(window, "confirm");
+  const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+  const url = "https://github.com/39-ai/thankyou-queue/pull/714";
+  const terminal = await mountShellTerminal();
+  receivePty(terminal, 0, `${url}。后续说明\r\n`);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+
+  // Right-click must not open the link confirmation dialog.
+  await activateFirstRowLink({ button: 2 });
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+
+  // Ctrl+left-click activates the detected plain-text URL without the trailing `。`.
+  await activateFirstRowLink({ ctrlKey: true });
+  const dialog = page.getByRole("alertdialog", { name: "打开外部链接？" });
+  await expect.element(dialog).toBeVisible();
+  await expect.element(dialog.getByText(url, { exact: true })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "打开链接", exact: true }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(openSpy).toHaveBeenCalledTimes(1);
+  expect(openSpy).toHaveBeenCalledWith(url, "_blank", "noopener,noreferrer");
+  expect(confirmSpy).not.toHaveBeenCalled();
 });

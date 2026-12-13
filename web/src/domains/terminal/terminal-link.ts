@@ -1,6 +1,11 @@
-// Validates an OSC 8 terminal hyperlink and returns its normalized href.
-// Only http(s) URLs are accepted; IDN hostnames are normalized to Punycode so
-// homograph targets remain visible before confirmation.
+// Matches bare http(s) URLs in terminal text while stopping before ASCII
+// delimiters, smart quotes, and CJK / fullwidth punctuation.
+export const TERMINAL_WEB_LINK_REGEX =
+  /(?:https?|HTTPS?):\/\/[^\s"'!*(){}|\\^<>`\u2018-\u201F\u3001-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]*[^\s"':,.!?{}|\\^~[\]`()<>\u2018-\u201F\u3001-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/;
+
+// Validates a terminal hyperlink (OSC 8 or plain-text URL) and returns its
+// normalized href. Only http(s) URLs are accepted; IDN hostnames are normalized
+// to Punycode so homograph targets remain visible before confirmation.
 export function parseTerminalExternalLink(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;

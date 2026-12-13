@@ -1,7 +1,11 @@
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { parseTerminalExternalLink } from "../../domains/terminal/terminal-link";
+import {
+  TERMINAL_WEB_LINK_REGEX,
+  parseTerminalExternalLink,
+} from "../../domains/terminal/terminal-link";
 import { observeDevicePixelRatio } from "./terminal-dpr";
 import { holdRepaintsDuringSync } from "./terminal-sync";
 import { observeTerminalCursor } from "./terminal-cursor";
@@ -36,7 +40,7 @@ function terminalTheme() {
 export interface TerminalRendererEvents {
   // The host may need a new grid: its box, DPR or measured font changed.
   layout: () => void;
-  // An http(s) OSC 8 hyperlink in terminal output was activated.
+  // An http(s) hyperlink (OSC 8 or plain-text URL) in terminal output was activated.
   openLink?: (url: string) => void;
 }
 
@@ -59,6 +63,11 @@ export function createTerminalRenderer(
   events: TerminalRendererEvents,
 ): TerminalRenderer {
   let disposed = false;
+  const activateLink = (event: MouseEvent, text: string) => {
+    if (disposed || event.button !== 0 || term.hasSelection()) return;
+    const href = parseTerminalExternalLink(text);
+    if (href) events.openLink?.(href);
+  };
   const term = new Terminal({
     fontSize,
     fontFamily: terminalFontFamilyCss,
@@ -72,16 +81,16 @@ export function createTerminalRenderer(
     macOptionIsMeta: true,
     theme: terminalTheme(),
     linkHandler: {
-      activate(_event, text) {
-        if (disposed) return;
-        const href = parseTerminalExternalLink(text);
-        if (href) events.openLink?.(href);
-      },
+      activate: activateLink,
     },
   });
   const cursor = observeTerminalCursor(term);
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
+  const webLinksAddon = new WebLinksAddon(activateLink, {
+    urlRegex: TERMINAL_WEB_LINK_REGEX,
+  });
+  term.loadAddon(webLinksAddon);
   term.open(parent);
   const releaseSync = holdRepaintsDuringSync(term);
   const WEBGL_RELEASE_GRACE_MS = 8_000;

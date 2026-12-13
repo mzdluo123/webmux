@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import {
+  TERMINAL_WEB_LINK_REGEX,
   openTerminalExternalLink,
   parseTerminalExternalLink,
 } from "../src/domains/terminal/terminal-link";
@@ -8,7 +9,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("terminal external OSC 8 links", () => {
+describe("terminal external links", () => {
+  test("matches plain-text http(s) URLs without trailing ASCII or CJK punctuation", () => {
+    const match = (line: string) => line.match(TERMINAL_WEB_LINK_REGEX)?.[0];
+
+    expect(
+      match(
+        "PR 已提交到 dev: https://github.com/39-ai/thankyou-queue/pull/714 。ci:local:changed",
+      ),
+    ).toBe("https://github.com/39-ai/thankyou-queue/pull/714");
+    expect(
+      match(
+        "PR 已提交到 dev: https://github.com/39-ai/thankyou-queue/pull/714。",
+      ),
+    ).toBe("https://github.com/39-ai/thankyou-queue/pull/714");
+    expect(
+      match("（https://github.com/39-ai/thankyou-queue/pull/714），已通过"),
+    ).toBe("https://github.com/39-ai/thankyou-queue/pull/714");
+    expect(match("http://127.0.0.1:8080/health?x=1#ok.")).toBe(
+      "http://127.0.0.1:8080/health?x=1#ok",
+    );
+    expect(match("https://zh.wikipedia.org/wiki/终端。")).toBe(
+      "https://zh.wikipedia.org/wiki/终端",
+    );
+    expect(match("ftp://example.com/archive.tar.gz")).toBeUndefined();
+    expect(match("javascript:alert(1)")).toBeUndefined();
+  });
+
   test("accepts http(s) links and normalizes IDN hostnames to Punycode", () => {
     expect(
       parseTerminalExternalLink(
