@@ -33,7 +33,7 @@
   import { createSessionTerminalInput } from "../../hooks/terminal/session-terminal-input.svelte";
   import { allowAutomaticInputFocus } from "../../hooks/shared/input-focus";
   import { m } from "$lib/paraglide/messages.js";
-  import { featureAvailable } from "../../platform/feature-host.svelte";
+  import { primaryFeatureAvailable } from "../../platform/feature-host.svelte";
   import type { SessionCacheTier } from "../../domains/sessions/session-cache";
 
   let {
@@ -102,7 +102,7 @@
   const leave = () => (onleave ? onleave() : navigate("/"));
   const voiceEnabled = $derived(
     !!features.voice &&
-      featureAvailable("voice.recognize") &&
+      primaryFeatureAvailable("voice.recognize") &&
       features.voice.voicePreference.enabled,
   );
   let stage = $state<SessionTerminalStage>();

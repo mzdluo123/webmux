@@ -22,7 +22,7 @@
   };
 
   let {
-    defaultShell = "",
+    defaultShell,
     fixture,
     multiHostFixture,
   }: {

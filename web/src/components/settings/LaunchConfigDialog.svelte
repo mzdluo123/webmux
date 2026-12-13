@@ -18,7 +18,10 @@
   import LaunchConfigIcon from "./LaunchConfigIcon.svelte";
   import { api, APIError } from "../../platform/api";
   import { hostApi } from "../../platform/primary-api";
-  import { featureEnabled } from "../../platform/feature-host.svelte";
+  import {
+    featureEnabled,
+    primaryFeatureEnabled,
+  } from "../../platform/feature-host.svelte";
   import { getFeatureContributions } from "../../features/context";
   import {
     LaunchConfigSchema,
@@ -65,7 +68,7 @@
   const hostHasNotifications = $derived(
     host?.capabilities?.length
       ? host.capabilities.includes("notifications")
-      : featureEnabled("notifications"),
+      : primaryFeatureEnabled("notifications"),
   );
   const chatEnabled = $derived(hostHasChat && !!providers.LaunchChatFields);
   const notificationsEnabled = $derived(
