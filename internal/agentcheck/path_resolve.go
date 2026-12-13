@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rainchan/webmux/internal/pathutil"
+	"github.com/rainchan/webmux/internal/wsl"
 )
 
 func lookPathInEnv(file string, env []string) string {
@@ -37,4 +38,19 @@ func setEnvVar(env []string, key, value string) []string {
 		out = append(out, key+"="+value)
 	}
 	return out
+}
+
+func filterEnvPATH(env, excludedRoots []string) []string {
+	if len(excludedRoots) == 0 {
+		return env
+	}
+	rawPath := envLookup(env, "PATH")
+	if rawPath == "" {
+		return env
+	}
+	filtered := wsl.FilterPathList(rawPath, excludedRoots)
+	if filtered == rawPath {
+		return env
+	}
+	return setEnvVar(env, "PATH", filtered)
 }

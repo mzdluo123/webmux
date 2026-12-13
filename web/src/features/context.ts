@@ -111,6 +111,7 @@ export interface CreationContributions {
       cmd: string[] | undefined;
       hybrid: boolean;
       disabled?: boolean;
+      hostBaseUrl?: string | null;
     },
     {},
     "hybrid"

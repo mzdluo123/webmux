@@ -166,7 +166,8 @@
               value={hostCatalog.activeId}
               size="navigation"
               label={m.host_switcher_label()}
-              onchange={(next) => selectHostPath(next, "/settings")}
+              onchange={(next) =>
+                selectHostPath(next, `/settings${location.hash}`)}
             />
           </div>
         {/if}

@@ -707,3 +707,88 @@ func TestTimedOutBinaryReprobesAsynchronouslyAfterTTL(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 }
+
+func TestInspectExcludesWSLWindowsMountPaths(t *testing.T) {
+	root := t.TempDir()
+	winMount := filepath.Join(root, "mnt-c")
+	winShimDir := filepath.Join(winMount, "Users", "dev", "Microsoft VS Code", "bin", "copilot-shim")
+	linuxBin := filepath.Join(root, "linux-bin")
+	home := filepath.Join(root, "home")
+	for _, dir := range []string{winShimDir, linuxBin, home} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	winProbeMarker := filepath.Join(root, "win-probed")
+	writeExecutable(t, winShimDir, "copilot", "#!/bin/sh\necho hit > '"+winProbeMarker+"'\necho 'copilot 9.9.9'\n")
+	writeExecutable(t, winShimDir, "claude", "#!/bin/sh\necho hit > '"+winProbeMarker+"'\necho 'claude 9.9.9'\n")
+	linuxClaude := writeExecutable(t, linuxBin, "claude", "#!/bin/sh\necho 'claude 2.1.320'\n")
+	linuxCodex := writeExecutable(t, linuxBin, "codex", "#!/bin/sh\necho 'codex 0.165.0'\n")
+
+	// Simulate WSL appendWindowsPath: Windows mount appears in PATH before linuxBin.
+	bashrc := "export PATH=\"" + winShimDir + ":" + linuxBin + ":$PATH\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte(bashrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	entries := []agentcatalog.Entry{
+		{ID: "copilot", Title: "GitHub Copilot CLI", Kind: agentcatalog.KindTerminal, Executables: []string{"copilot"}},
+		{ID: "claude", Title: "Claude Code", Kind: agentcatalog.KindHybrid, Executables: []string{"claude"}},
+		{ID: "codex", Title: "Codex CLI", Kind: agentcatalog.KindHybrid, Executables: []string{"codex"}},
+	}
+
+	for _, tc := range []struct {
+		name      string
+		shellPath string
+		env       []string
+	}{
+		{
+			name:      "startup-shell",
+			shellPath: "/bin/bash",
+			env:       []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=/bin/bash"},
+		},
+		{
+			name:      "direct-path",
+			shellPath: "/bin/sh",
+			env:       []string{"HOME=" + home, "PATH=" + winShimDir + ":" + linuxBin + ":/usr/bin:/bin", "SHELL=/bin/sh"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_ = os.Remove(winProbeMarker)
+			svc := agentcheck.New(agentcheck.Options{
+				Entries:          entries,
+				ShellPath:        tc.shellPath,
+				Env:              tc.env,
+				ExcludePathRoots: []string{winMount},
+			})
+
+			rep, err := svc.Inspect(context.Background(), false)
+			if err != nil {
+				t.Fatalf("Inspect: %v", err)
+			}
+			if len(rep.Tools) != 3 {
+				t.Fatalf("len(Tools) = %d, want 3", len(rep.Tools))
+			}
+
+			copilot := rep.Tools[0]
+			if copilot.Installed || copilot.Path != "" {
+				t.Errorf("copilot = %+v, want not installed when only on Windows mount", copilot)
+			}
+
+			claude := rep.Tools[1]
+			if !claude.Installed || claude.Path != linuxClaude || claude.InstalledVersion != "2.1.320" {
+				t.Errorf("claude = %+v, want Linux binary %s v2.1.320", claude, linuxClaude)
+			}
+
+			codex := rep.Tools[2]
+			if !codex.Installed || codex.Path != linuxCodex || codex.InstalledVersion != "0.165.0" {
+				t.Errorf("codex = %+v, want Linux binary %s v0.165.0", codex, linuxCodex)
+			}
+
+			if _, err := os.Stat(winProbeMarker); err == nil {
+				t.Errorf("Windows mount executable was unexpectedly probed")
+			}
+		})
+	}
+}

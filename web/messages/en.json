@@ -5267,5 +5267,12 @@
   "quota_refresh_now": "Refresh now",
   "quota_refreshing": "Refreshing…",
   "quota_load_failed": "Agent quotas unavailable",
-  "quota_retry": "Retry"
+  "quota_retry": "Retry",
+  "s2_launch_host_filter_aria": "Filter launch configurations by host",
+  "s2_launch_host_list_aria": "{host} launch configurations",
+  "s2_launch_host_installed_aria": "{host} installed agent tools",
+  "s2_launch_host_uninstalled_aria": "{host} uninstalled agent tools",
+  "s2_launch_host_offline": "Host \"{host}\" is currently offline; launch configurations cannot be loaded or edited.",
+  "s2_launch_host_unsupported": "Launch configurations are not enabled on \"{host}\".",
+  "s2_launch_delete_host_desc": "Delete launch configuration \"{name}\" from {host}? Running sessions keep their current command and environment."
 }
