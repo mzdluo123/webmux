@@ -64,7 +64,10 @@ test("merged launch-configs card fuses tool versions, hides uninstalled agents i
   await expect(card).toBeVisible();
 
   const nav = page.getByRole("navigation", { name: "设置分区", exact: true });
-  await expect(nav.locator('a[href="#launch-configs"]')).toHaveCount(1);
+  await expect(nav.locator('a[href="#workspace"]')).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(nav.locator('a[href="#agent-tools"]')).toHaveCount(0);
 
   const activeList = card.getByRole("list", {
