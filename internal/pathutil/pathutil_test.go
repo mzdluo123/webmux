@@ -1,7 +1,9 @@
 package pathutil
 
 import (
+	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -22,6 +24,35 @@ func TestExpand(t *testing.T) {
 		if got, err := Expand(row.in); err != nil || got != row.want {
 			t.Errorf("Expand(%q) = %q, %v; want %q", row.in, got, err, row.want)
 		}
+	}
+}
+
+func TestCompleteDirectories(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"beta", "alpha", ".hidden"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "file.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantAll := []string{
+		filepath.Join(root, "alpha"),
+		filepath.Join(root, "beta"),
+		filepath.Join(root, ".hidden"),
+	}
+	gotEmpty, err := CompleteDirectories("", root)
+	if err != nil || !slices.Equal(gotEmpty, wantAll) {
+		t.Fatalf("CompleteDirectories(\"\", %q) = %v, %v; want %v", root, gotEmpty, err, wantAll)
+	}
+	gotTrailing, err := CompleteDirectories(root+string(os.PathSeparator), root)
+	if err != nil || !slices.Equal(gotTrailing, wantAll) {
+		t.Fatalf("CompleteDirectories(trailing) = %v, %v; want %v", gotTrailing, err, wantAll)
+	}
+	gotFiltered, err := CompleteDirectories(filepath.Join(root, "al"), root)
+	if err != nil || !slices.Equal(gotFiltered, []string{filepath.Join(root, "alpha")}) {
+		t.Fatalf("CompleteDirectories(filtered) = %v, %v", gotFiltered, err)
 	}
 }
 

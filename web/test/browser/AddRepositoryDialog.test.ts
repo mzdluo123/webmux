@@ -7,6 +7,7 @@ import {
   setCachedHostCapabilities,
   setFeatureCapabilities,
 } from "../../src/platform/feature-host.svelte";
+import { setHostBaseUrl } from "../../src/platform/transport";
 import type { HostSidebarSource } from "../../src/hooks/shared/shell.svelte";
 import { commands, installChatFixture, respond } from "./chat-fixture";
 
@@ -40,6 +41,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setHostBaseUrl(null);
   clearCachedHostCapabilities();
   localStorage.clear();
 });
@@ -471,4 +473,216 @@ test("routes Git URL clone requests through the selected peer host proxy", async
       (c) => c.method === "POST" && c.path === "/h/peer-1/api/projects/clone",
     ),
   ).toBe(true);
+});
+
+test("routes primary Windows host browse, local add, and Git clone to primary API when a WSL peer is active", async () => {
+  setHostBaseUrl("/hosts/wsl");
+  const sources = peerHostSources();
+  const windowsPrimary: HostSidebarSource = {
+    ...sources[0]!,
+    host: {
+      id: "local",
+      name: "Windows",
+      platform: "windows",
+      baseUrl: "",
+      local: true,
+      online: true,
+      sessionCount: 0,
+      attentionCount: 0,
+    },
+    isActive: false,
+    baseUrl: null,
+    setup: { cwd: "C:\\Users\\RuabbitX", registryReady: true },
+  };
+  const wslActive: HostSidebarSource = {
+    ...sources[1]!,
+    host: {
+      id: "wsl",
+      name: "Ubuntu",
+      platform: "linux",
+      baseUrl: "/hosts/wsl",
+      local: false,
+      online: true,
+      sessionCount: 0,
+      attentionCount: 0,
+    },
+    isActive: true,
+    baseUrl: "/hosts/wsl",
+    setup: { cwd: "/home/RuabbitX", registryReady: true },
+  };
+
+  setCachedHostCapabilities("local", {
+    version: 2,
+    features: [{ id: "workspace", enabled: true, status: "ready" }],
+    capabilities: [{ id: "workspace.clone", available: true }],
+  });
+
+  const browsedPrefixes: string[] = [];
+  const wslRequests: string[] = [];
+  respond(/\/hosts\/wsl\//, ({ path }) => {
+    wslRequests.push(path);
+    return Response.json(
+      { error: "unexpected request to active WSL host" },
+      { status: 500 },
+    );
+  });
+  respond(/^GET \/api\/projects\/directories$/, ({ query }) => {
+    const prefix = new URLSearchParams(query ?? "").get("prefix") ?? "";
+    browsedPrefixes.push(prefix);
+    if (prefix === "C:\\Users\\RuabbitX\\") {
+      return Response.json([
+        "C:\\Users\\RuabbitX\\sources",
+        "C:\\Users\\RuabbitX\\.hidden",
+      ]);
+    }
+    if (prefix === "C:\\Users\\RuabbitX\\sources\\") {
+      return Response.json(["C:\\Users\\RuabbitX\\sources\\existing"]);
+    }
+    return Response.json([]);
+  });
+  respond(/^POST \/api\/projects\/clone$/, ({ body }) =>
+    Response.json(
+      {
+        id: operationId,
+        state: "succeeded",
+        path: (body as { path: string }).path,
+        error: "",
+        projectId: "repository:win-repo",
+      },
+      { status: 202 },
+    ),
+  );
+
+  const onchange = vi.fn();
+  const onclose = vi.fn();
+  render(AddRepositoryDialog, {
+    defaultCwd: "/home/RuabbitX",
+    hostSources: [windowsPrimary, wslActive],
+    initialHostId: "local",
+    onchange,
+    onclose,
+  });
+
+  await page.getByRole("radio", { name: "Git 链接克隆", exact: true }).click();
+  await page
+    .getByLabelText("Git 仓库地址")
+    .fill("https://github.com/rainchan/webmux.git");
+  await expect
+    .element(page.getByLabelText("克隆到新目录"))
+    .toHaveValue("C:\\Users\\RuabbitX\\webmux");
+
+  await page.getByRole("button", { name: "浏览目录", exact: true }).click();
+  await expect
+    .element(page.getByRole("option", { name: "sources", exact: true }))
+    .toBeVisible();
+  await page.getByRole("option", { name: "sources", exact: true }).click();
+  await expect
+    .element(page.getByRole("option", { name: "existing", exact: true }))
+    .toBeVisible();
+  await page.getByRole("button", { name: "上一级目录", exact: true }).click();
+  await expect
+    .element(page.getByRole("option", { name: "sources", exact: true }))
+    .toBeVisible();
+  await page.getByRole("option", { name: "sources", exact: true }).click();
+  await page.getByRole("button", { name: "选择当前目录", exact: true }).click();
+
+  await expect
+    .element(page.getByLabelText("克隆到新目录"))
+    .toHaveValue("C:\\Users\\RuabbitX\\sources\\webmux");
+
+  await page.getByRole("button", { name: "克隆并添加", exact: true }).click();
+  await vi.waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
+  expect(onchange).toHaveBeenCalledTimes(1);
+  expect(browsedPrefixes).toEqual([
+    "C:\\Users\\RuabbitX\\",
+    "C:\\Users\\RuabbitX\\sources\\",
+    "C:\\Users\\RuabbitX\\",
+    "C:\\Users\\RuabbitX\\sources\\",
+  ]);
+  expect(
+    commands().some(
+      (c) => c.method === "POST" && c.path === "/api/projects/clone",
+    ),
+  ).toBe(true);
+  expect(wslRequests).toEqual([]);
+  expect(commands().some((c) => c.path.startsWith("/hosts/wsl/"))).toBe(false);
+});
+
+test("routes primary Windows host local directory add to primary API when a WSL peer is active", async () => {
+  setHostBaseUrl("/hosts/wsl");
+  const sources = peerHostSources();
+  const windowsPrimary: HostSidebarSource = {
+    ...sources[0]!,
+    host: {
+      id: "local",
+      name: "Windows",
+      platform: "windows",
+      baseUrl: "",
+      local: true,
+      online: true,
+      sessionCount: 0,
+      attentionCount: 0,
+    },
+    isActive: false,
+    baseUrl: null,
+    setup: { cwd: "C:\\Users\\RuabbitX", registryReady: true },
+  };
+  const wslActive: HostSidebarSource = {
+    ...sources[1]!,
+    host: {
+      id: "wsl",
+      name: "Ubuntu",
+      platform: "linux",
+      baseUrl: "/hosts/wsl",
+      local: false,
+      online: true,
+      sessionCount: 0,
+      attentionCount: 0,
+    },
+    isActive: true,
+    baseUrl: "/hosts/wsl",
+    setup: { cwd: "/home/RuabbitX", registryReady: true },
+  };
+
+  respond(/^POST \/api\/repositories$/, ({ body }) =>
+    Response.json(
+      {
+        id: "repo-win-local",
+        name: "webmux",
+        commonDir: `${(body as { path: string }).path}\\.git`,
+        anchorPath: (body as { path: string }).path,
+        availability: "available",
+        error: "",
+        checkedAt: "2026-12-13T15:00:00Z",
+        lastFetchedAt: null,
+        initInstruction: "",
+        worktrees: [],
+      },
+      { status: 201 },
+    ),
+  );
+
+  const onchange = vi.fn();
+  const onclose = vi.fn();
+  render(AddRepositoryDialog, {
+    defaultCwd: "/home/RuabbitX",
+    hostSources: [windowsPrimary, wslActive],
+    initialHostId: "local",
+    onchange,
+    onclose,
+  });
+
+  await page
+    .getByLabelText("仓库目录")
+    .fill("C:\\Users\\RuabbitX\\sources\\webmux");
+  await page.getByRole("button", { name: "添加仓库", exact: true }).click();
+
+  await vi.waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
+  expect(onchange).toHaveBeenCalledTimes(1);
+  expect(
+    commands().some(
+      (c) => c.method === "POST" && c.path === "/api/repositories",
+    ),
+  ).toBe(true);
+  expect(commands().some((c) => c.path.startsWith("/hosts/wsl/"))).toBe(false);
 });

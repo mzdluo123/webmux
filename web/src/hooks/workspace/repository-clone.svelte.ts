@@ -13,14 +13,18 @@ const PendingRepositoryCloneSchema = ProjectCloneRequestSchema.extend({
     .regex(/^[a-f0-9]{32}$/)
     .optional(),
   hostId: z.string(),
-  baseUrl: z.string().nullable(),
+  baseUrl: z.string().nullable().optional(),
 });
 
 type PendingRepositoryClone = z.infer<typeof PendingRepositoryCloneSchema>;
 
 interface CloneTargetHost {
   readonly hostId: string;
-  readonly baseUrl: string | null;
+  readonly baseUrl?: string | null;
+}
+
+interface CloneTargetOverride {
+  readonly baseUrl: string | null | undefined;
 }
 
 const pendingStorageKey = "pendingRepositoryClone";
@@ -40,7 +44,7 @@ function readSavedClone(): PendingRepositoryClone | null {
 }
 
 function callTarget<T extends z.ZodType>(
-  baseUrl: string | null,
+  baseUrl: string | null | undefined,
   path: string,
   schema: T,
   method: "GET" | "POST",
@@ -48,7 +52,7 @@ function callTarget<T extends z.ZodType>(
   body?: unknown,
   bodySchema?: z.ZodType,
 ): Promise<z.output<T>> {
-  if (baseUrl) {
+  if (baseUrl !== undefined) {
     return hostApi(baseUrl, path, schema, method, body, signal, {
       bodySchema,
       ignoreAuthEvent: true,
@@ -89,7 +93,7 @@ export function createRepositoryClone(oncomplete: () => void) {
   function handleResult(
     op: ProjectCloneOperation,
     runEpoch: number,
-    baseUrl: string | null,
+    baseUrl: string | null | undefined,
   ) {
     if (disposed || runEpoch !== epoch) return;
     operation = op;
@@ -115,7 +119,7 @@ export function createRepositoryClone(oncomplete: () => void) {
 
   async function poll(
     operationId: string,
-    baseUrl: string | null,
+    baseUrl: string | null | undefined,
     runEpoch = epoch,
   ) {
     if (
@@ -217,19 +221,20 @@ export function createRepositoryClone(oncomplete: () => void) {
         baseUrl: target.baseUrl,
       });
     },
-    resume(hostId?: string) {
+    resume(hostId?: string, target?: CloneTargetOverride) {
       if (!pending || submitting) return Promise.resolve();
       if (hostId !== undefined && pending.hostId !== hostId) {
         return Promise.resolve();
       }
+      const baseUrl = target ? target.baseUrl : pending.baseUrl;
       return pending.operationId
-        ? poll(pending.operationId, pending.baseUrl)
-        : submit(pending);
+        ? poll(pending.operationId, baseUrl)
+        : submit({ ...pending, baseUrl });
     },
-    async retryRegistration() {
+    async retryRegistration(target?: CloneTargetOverride) {
       if (!operation || !pending || submitting) return;
       const runEpoch = epoch;
-      const baseUrl = pending.baseUrl;
+      const baseUrl = target ? target.baseUrl : pending.baseUrl;
       submitting = true;
       error = "";
       let op: ProjectCloneOperation | undefined;

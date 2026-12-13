@@ -1,10 +1,11 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 package pathutil
 
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -28,8 +29,14 @@ func TestPublishDirectoryNeverReplacesDestination(t *testing.T) {
 				err = os.WriteFile(target, []byte("existing"), 0600)
 			case "symlink":
 				err = os.Symlink(source, target)
+				if err != nil && runtime.GOOS == "windows" {
+					t.Skipf("symlink unavailable on Windows: %v", err)
+				}
 			case "dangling symlink":
 				err = os.Symlink(filepath.Join(root, "absent"), target)
+				if err != nil && runtime.GOOS == "windows" {
+					t.Skipf("symlink unavailable on Windows: %v", err)
+				}
 			}
 			if err != nil {
 				t.Fatal(err)

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // SniffContentType names a media type from a file's first bytes, without
@@ -46,14 +45,14 @@ func IsAVIF(h []byte) bool {
 	return false
 }
 
-// Expand expands a leading "~/" and makes the path absolute.
+// Expand expands a leading "~/" (or "~\" on Windows) and makes the path absolute.
 func Expand(path string) (string, error) {
-	if path == "~" || strings.HasPrefix(path, "~/") {
+	if path == "~" || (len(path) >= 2 && path[0] == '~' && os.IsPathSeparator(path[1])) {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
 		}
-		path = filepath.Join(home, strings.TrimPrefix(path, "~"))
+		path = filepath.Join(home, path[1:])
 	}
 	return filepath.Abs(path)
 }

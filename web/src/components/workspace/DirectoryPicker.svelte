@@ -7,6 +7,15 @@
   import IconHome from "~icons/tabler/home";
   import { api, hostApi } from "../../platform/api";
   import { DirectoriesSchema } from "../../contracts/schemas";
+  import {
+    currentDirectoryOf,
+    directoryLeafName,
+    ensureDirectoryPrefix,
+    isRootDirectory,
+    lastPathSeparator,
+    parentDirectoryPath,
+    trimDirectoryPath,
+  } from "../../domains/workspace/directory-path";
   import { Button } from "$lib/components/ui/button";
   import * as Popover from "$lib/components/ui/popover";
   import * as Command from "$lib/components/ui/command";
@@ -15,7 +24,7 @@
   let {
     value = $bindable(""),
     endpoint = "/fs/dirs",
-    baseUrl = null,
+    baseUrl = undefined,
   }: { value: string; endpoint?: string; baseUrl?: string | null } = $props();
   let open = $state(false);
   // Prepare the floating content only when browsing is first requested, then
@@ -28,46 +37,48 @@
   let loading = $state(false);
   let error = $state("");
   let showHidden = $state(false);
-  const current = $derived(
-    query === "~" ? "~/" : query.slice(0, query.lastIndexOf("/") + 1) || "./",
-  );
+  const current = $derived(currentDirectoryOf(query));
+  const atRoot = $derived(isRootDirectory(current));
+  const queryLeaf = $derived(query.slice(lastPathSeparator(query) + 1));
   const visible = $derived(
     directories.filter(
       (dir) =>
         showHidden ||
-        query.split("/").pop()?.startsWith(".") ||
-        !dir.split("/").pop()?.startsWith("."),
+        queryLeaf.startsWith(".") ||
+        !directoryLeafName(dir).startsWith("."),
     ),
   );
 
   function startBrowse(nextOpen: boolean) {
     if (nextOpen) {
       browsed = true;
-      query = (value || "~").replace(/\/+$/, "") + "/";
+      query = ensureDirectoryPrefix(value || "~");
       selected = "";
     }
   }
 
   async function enter(dir: string) {
-    query = dir.replace(/\/+$/, "") + "/";
+    query = ensureDirectoryPrefix(dir);
     selected = "";
     await tick();
     input?.focus();
   }
 
   function parent() {
-    const path = current.replace(/\/+$/, "");
-    void enter(path.slice(0, path.lastIndexOf("/")) || "/");
+    const trimmed = trimDirectoryPath(current);
+    const next = trimmed === "~" ? "/" : parentDirectoryPath(trimmed) || "/";
+    void enter(next);
   }
 
   function choose() {
-    value = current === "/" ? "/" : current.replace(/\/+$/, "");
+    value = trimDirectoryPath(current) || "/";
     open = false;
   }
 
   $effect(() => {
     if (!open) return;
     const prefix = query;
+    const targetBaseUrl = baseUrl;
     let active = true;
     directories = [];
     selected = "";
@@ -75,19 +86,20 @@
     error = "";
     const timer = setTimeout(() => {
       const requestPath = endpoint + "?prefix=" + encodeURIComponent(prefix);
-      const pending = baseUrl
-        ? hostApi(
-            baseUrl,
-            requestPath,
-            DirectoriesSchema,
-            "GET",
-            undefined,
-            undefined,
-            {
-              ignoreAuthEvent: true,
-            },
-          )
-        : api(requestPath, DirectoriesSchema);
+      const pending =
+        targetBaseUrl !== undefined
+          ? hostApi(
+              targetBaseUrl,
+              requestPath,
+              DirectoriesSchema,
+              "GET",
+              undefined,
+              undefined,
+              {
+                ignoreAuthEvent: true,
+              },
+            )
+          : api(requestPath, DirectoriesSchema);
       void pending
         .then((result) => {
           if (active) directories = result;
@@ -131,7 +143,7 @@
             size="icon"
             aria-label={m.s8_dir_parent_aria()}
             title={m.s8_dir_parent_title()}
-            disabled={current === "/"}
+            disabled={atRoot}
             onclick={parent}
             ><IconArrowUp class="size-4" aria-hidden="true" /></Button
           >
@@ -199,7 +211,7 @@
                   aria-hidden="true"
                 />
                 <span class="min-w-0 flex-1 truncate" title={dir}
-                  >{dir.split("/").pop() || "/"}</span
+                  >{directoryLeafName(dir)}</span
                 >
                 <span class="text-muted-foreground" aria-hidden="true">›</span>
               </Command.Item>

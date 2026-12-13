@@ -221,3 +221,21 @@
 - Playwright E2E：`worktrees.spec.ts` 与 `page-stability.spec.ts` 桌面（19/19）和移动（19/19）均通过；
 - 多视口视觉核对：在隔离真实服务中采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色前后对比截图及 6 帧桌面交互 GIF（`.github/pr-assets/add-repo-git-clone/`），并在 `320×568`、`375×667`、`667×375` 核对零横向溢出且弹窗完整落在视口内；
 - 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证物理悬停与真机触屏；未在真实多机网络下执行跨主机克隆，多主机路由由浏览器组件测试与既有 `hostproxy` 测试覆盖。
+
+## 2026-12-13：修复多主机 Windows 主主机添加仓库路由、路径与克隆发布（US-J01）
+
+### 范围
+
+- `AddRepositoryDialog.svelte`、`RepositoryCloneForm.svelte`、`DirectoryPicker.svelte` 与 `repository-clone.svelte.ts` 区分 `undefined`（当前活动主机走 `api`）、`null`（主主机走 `hostApi(null, ...)`）与从主机 `baseUrl`；
+  - 当前停留在 WSL 等从主机时，对 Windows 主主机浏览目录、本地登记与 Git 克隆直接路由至主主机；
+- `web/src/domains/workspace/directory-path.ts`、`project-clone-path.ts` 与 `DirectoryPicker.svelte` 补齐 Windows 盘符与 UNC 路径分隔符、根目录判定、父目录导航与叶目录名提取；
+- `internal/pathutil/pathutil.go` 与 `directories.go` 改用 `os.IsPathSeparator` 处理 `~\` 与 Windows 末尾反斜杠目录补全；
+- 新增 `internal/pathutil/publish_windows.go` 使用 `windows.MoveFileEx(..., 0)` 支持 Windows 独占发布克隆目录，并登记至 `internal/archtest/persistence_inventory.json`。
+
+### 已执行验证与局限
+
+- Go 测试与跨平台构建：`go test -race ./internal/pathutil ./internal/archtest ./internal/docguard ./internal/workspace`、`go vet ./...` 通过；
+- Windows 交叉验证：`GOOS=windows GOARCH=amd64 go vet ./internal/pathutil/... ./internal/workspace/... ./cmd/webmux`、`GOOS=windows GOARCH=amd64 go test -c ./internal/pathutil ./internal/workspace` 与 `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/webmux` 通过；
+- 前端静态与架构守卫：`vp fmt --check`、`vp lint`、`svelte-check`（app / test 均 0 错误 0 警告）、`eslint src`、`depcruise src --ignore-known`（0 违规）、`jscpd`（0 克隆）、`knip`（0 项）与 `vp build` 通过；
+- 前端单测与浏览器测试：`test/project-clone-path.test.ts`（4/4）、`test/architecture.test.ts`、`test/dependency-policy.test.ts`（53/53）与 `test/browser/AddRepositoryDialog.test.ts`（10/10）通过；
+- 局限：本地在 Linux/WSL 环境执行，Windows `MoveFileEx` 与真实 Windows 进程运行在 GitHub Actions Windows runner 验证。

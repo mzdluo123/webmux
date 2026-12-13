@@ -1,3 +1,10 @@
+import {
+  joinDirectoryPath,
+  lastPathSeparator,
+  parentDirectoryPath,
+  trimDirectoryPath,
+} from "./directory-path";
+
 /** A filename suggestion only; the server validates transport and target. */
 export function suggestProjectClonePath(
   parent: string,
@@ -10,20 +17,12 @@ export function suggestProjectClonePath(
     .replace(/\.git$/i, "");
   if (!/^[a-zA-Z0-9_.-]+$/.test(name) || name === "." || name === "..")
     return "";
-  return `${parent.replace(/\/+$/, "")}/${name}`;
+  return joinDirectoryPath(parent, name);
 }
 
 /** Returns the existing parent directory prefix for a target clone path. */
 export function parentDirectoryOf(path: string): string {
-  const trimmed = path.trim();
-  if (!trimmed) return "";
-  if (trimmed === "/" || trimmed === "~") return trimmed;
-  const normalized = trimmed.replace(/\/+$/, "");
-  if (!normalized) return "/";
-  const index = normalized.lastIndexOf("/");
-  if (index === 0) return "/";
-  if (index > 0) return normalized.slice(0, index);
-  return "";
+  return parentDirectoryPath(path);
 }
 
 /**
@@ -36,13 +35,11 @@ export function rebaseClonePath(
   remote: string,
   manual: boolean,
 ): string {
-  const trimmedParent = nextParent.trim();
-  const parent =
-    trimmedParent === "/" ? "/" : trimmedParent.replace(/\/+$/, "");
+  const parent = trimDirectoryPath(nextParent);
   if (!parent) return currentPath;
   if (manual) {
-    const trimmedCurrent = currentPath.trim().replace(/\/+$/, "");
-    const sep = trimmedCurrent.lastIndexOf("/");
+    const trimmedCurrent = trimDirectoryPath(currentPath);
+    const sep = lastPathSeparator(trimmedCurrent);
     const leaf = sep >= 0 ? trimmedCurrent.slice(sep + 1) : trimmedCurrent;
     if (
       leaf &&
@@ -50,7 +47,7 @@ export function rebaseClonePath(
       leaf !== "." &&
       leaf !== ".."
     ) {
-      return `${parent === "/" ? "" : parent}/${leaf}`;
+      return joinDirectoryPath(parent, leaf);
     }
   }
   return suggestProjectClonePath(parent, remote) || parent;

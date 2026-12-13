@@ -59,7 +59,9 @@
     hostSources?.find((s) => s.host.id === selectedHostId),
   );
   const targetBaseUrl = $derived(
-    selectedSource && !selectedSource.isActive ? selectedSource.baseUrl : null,
+    selectedSource && !selectedSource.isActive
+      ? selectedSource.baseUrl
+      : undefined,
   );
   const targetDefaultCwd = $derived(selectedSource?.setup?.cwd ?? defaultCwd);
 
@@ -102,7 +104,7 @@
 
   const cloneAvailable = $derived.by(() => {
     featureCapabilityRevision();
-    if (!targetBaseUrl) return featureAvailable("workspace.clone");
+    if (targetBaseUrl === undefined) return featureAvailable("workspace.clone");
     const cached = getCachedHostCapabilities(selectedHostId || null);
     if (!cached) return true;
     return cached.capabilities.some(
@@ -144,9 +146,10 @@
     featureCapabilityRevision();
     const hostId = selectedHostId;
     const canClone = cloneAvailable;
+    const baseUrl = targetBaseUrl;
     untrack(() => {
       if (clone.pending && clone.pending.hostId === hostId && canClone) {
-        void clone.resume(hostId);
+        void clone.resume(hostId, { baseUrl });
       }
     });
     return () => {};
@@ -188,9 +191,9 @@
     if (retryUnavailable || !pendingForHost) return;
     if (registrationFailed) {
       retriedRequest = pendingForHost.requestId;
-      void clone.retryRegistration();
+      void clone.retryRegistration({ baseUrl: targetBaseUrl });
     } else if (clone.error) {
-      void clone.resume(selectedHostId);
+      void clone.resume(selectedHostId, { baseUrl: targetBaseUrl });
     }
   }
 
@@ -198,7 +201,7 @@
     localBusy = true;
     localError = "";
     try {
-      if (targetBaseUrl) {
+      if (targetBaseUrl !== undefined) {
         await hostApi(
           targetBaseUrl,
           "/repositories",
