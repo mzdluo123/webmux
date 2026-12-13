@@ -23,9 +23,13 @@ import (
 // first HTTP static request rather than during package init.
 var loadStaticBuild = sync.OnceValues(embeddedStaticFiles)
 
+const frontendBuildHeader = "X-WebMux-Frontend-Build"
+
 type staticFiles struct {
-	root  fs.FS
-	files map[string]*staticAsset
+	root        fs.FS
+	files       map[string]*staticAsset
+	buildIDOnce sync.Once
+	buildID     string
 }
 
 // Each representation is initialized at most once per embedded asset.
@@ -63,6 +67,55 @@ func newStaticFiles(root fs.FS) (*staticFiles, error) {
 		return nil
 	})
 	return files, err
+}
+
+func (files *staticFiles) frontendBuildID() string {
+	files.buildIDOnce.Do(func() {
+		files.buildID = extractFrontendBuildID(files)
+	})
+	return files.buildID
+}
+
+func frontendBuildID() string {
+	staticBuild, err := loadStaticBuild()
+	if err != nil {
+		return ""
+	}
+	return staticBuild.frontendBuildID()
+}
+
+func extractFrontendBuildID(files *staticFiles) string {
+	asset, err := files.get("index.html")
+	if err != nil {
+		return ""
+	}
+	body := asset.data
+	if asset.compressed {
+		body, err = asset.identity()
+		if err != nil {
+			return ""
+		}
+	}
+	return parseFrontendBuildMeta(string(body))
+}
+
+func parseFrontendBuildMeta(html string) string {
+	const prefix = `<meta name="webmux-build" content="`
+	_, rest, ok := strings.Cut(html, prefix)
+	if !ok {
+		return ""
+	}
+	id, _, ok := strings.Cut(rest, `"`)
+	if !ok || id == "" || len(id) > 64 {
+		return ""
+	}
+	for i := range len(id) {
+		c := id[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return ""
+		}
+	}
+	return id
 }
 
 func (files *staticFiles) get(name string) (*staticAsset, error) {
@@ -165,6 +218,8 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	// Font filenames include a content hash, so they can be cached as immutable.
 	if strings.HasPrefix(name, "assets/") || path.Ext(name) == ".woff2" {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else if name == "index.html" {
+		w.Header().Set("Cache-Control", "no-store")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}

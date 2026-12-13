@@ -143,6 +143,7 @@ func (a *Aggregator) newAPIProxy(rh *remoteHost) *httputil.ReverseProxy {
 		ModifyResponse: func(res *http.Response) error {
 			res.Header.Del("Set-Cookie")
 			res.Header.Del("Service-Worker-Allowed")
+			res.Header.Del("X-WebMux-Frontend-Build")
 			// Primary already authenticated the browser; translate a downstream
 			// 401 (misconfigured/rotated hosts[].token) into 502 so the browser
 			// does not log out of the primary instance in a loop.

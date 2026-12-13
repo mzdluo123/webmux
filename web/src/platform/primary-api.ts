@@ -8,6 +8,7 @@ import {
   relayAuthStatus,
 } from "./relay-auth";
 import { recordApiTiming } from "./perf";
+import { checkFrontendBuildResponse } from "./build-version";
 import {
   hostBrowserTransport,
   primaryBrowserTransport,
@@ -81,6 +82,7 @@ export async function requestWithTransport(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  checkFrontendBuildResponse(response, () => transport.origin);
   recordApiTiming(
     method,
     path,
