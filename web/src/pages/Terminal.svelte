@@ -1,8 +1,9 @@
 <script lang="ts">
   import { findShell } from "../hooks/shared/shell.svelte";
-  import { onMount, onDestroy, tick, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import { dockGroup } from "$lib/dock-layout";
+  import TerminalPageFallback from "../components/terminal/TerminalPageFallback.svelte";
   import TerminalPageToolbar from "../components/terminal/TerminalPageToolbar.svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { navigate, store, stored } from "../platform/api";
@@ -10,10 +11,7 @@
   import { errorMessage } from "../platform/error";
   import { isIOS, hasTouchInput } from "../platform/touch-input";
   import type { ChatScrollState } from "../platform/capabilities";
-  import {
-    setBrowserChrome,
-    resetBrowserChrome,
-  } from "../platform/browser-chrome";
+  import { useTerminalBrowserChrome } from "../hooks/terminal/terminal-browser-chrome.svelte";
   import TerminalSplitPanel from "../components/terminal/TerminalSplitPanel.svelte";
   import DockWorkspace from "../components/shared/DockWorkspace.svelte";
   import TerminalPageDialogs from "../components/terminal/TerminalPageDialogs.svelte";
@@ -158,17 +156,11 @@
     () => pageActive,
   );
   const keyboardDismissed = () => hasTouchInput() && viewport.keyboardDismissed;
-  onDestroy(() => {
-    if (pageActive) resetBrowserChrome();
-  });
-  $effect(() => {
-    if (!pageActive) return;
-    const current = info[active];
-    if (current)
-      setBrowserChrome(
-        `${paneTitle(active)} · WebMux`,
-        current.status === "running" && connections[active] === "connected",
-      );
+  useTerminalBrowserChrome({
+    pageActive: () => pageActive,
+    title: () => (info[active] ? paneTitle(active) : undefined),
+    running: () =>
+      info[active]?.status === "running" && connections[active] === "connected",
   });
   function defaultTree(openPanels?: string[]) {
     return layout
@@ -194,6 +186,11 @@
     feed.byId.get(sessionId)?.title ||
     info[sessionId]?.title ||
     m.s4_tab_terminal();
+  const pageLabel = $derived(
+    feed.byId.get(id)?.view === "chat"
+      ? m.s1_page_chat()
+      : m.s1_page_terminal(),
+  );
   const dockSessions = $derived(dockSessionLabels(ids, paneTitle));
   function createSession(target: string) {
     const source = info[target];
@@ -361,7 +358,9 @@
       data-cache-hidden={pageActive ? undefined : "true"}
       inert={!pageActive}
       aria-hidden={!pageActive}
-      style:--viewport-height={`${viewport.height}px`}
+      style:--viewport-height={viewport.height > 0
+        ? `${viewport.height}px`
+        : undefined}
       onkeydowncapture={keydown}
     >
       {#if pageActive}
@@ -490,4 +489,6 @@
       />
     {/if}
   {/key}
+{:else if pageActive}
+  <TerminalPageFallback label={pageLabel} {error} />
 {/if}

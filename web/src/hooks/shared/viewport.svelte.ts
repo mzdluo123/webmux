@@ -23,13 +23,17 @@ function lockDocument() {
   };
 }
 
+function readViewportHeight(): number {
+  const visual = window.visualViewport?.height;
+  if (visual && visual > 0) return Math.round(visual);
+  return Math.round(window.innerHeight);
+}
+
 export function useViewport(
   locked: () => boolean = () => true,
   active: () => boolean = () => true,
 ) {
-  let height = $state(
-    Math.round(window.visualViewport?.height ?? window.innerHeight),
-  );
+  let height = $state(readViewportHeight());
   let keyboard = $state<KeyboardVisibility>("hidden");
   let keyboardDismissed = $state(false);
   let applyLock = $state<(lock: boolean) => void>();
@@ -62,8 +66,8 @@ export function useViewport(
         // ending the composition.
         if (lockRoot && !composing && (window.scrollX || window.scrollY))
           window.scrollTo(0, 0);
-        const next = Math.round(viewport?.height ?? window.innerHeight);
-        if (next !== height) height = next;
+        const next = readViewportHeight();
+        if (next > 0 && next !== height) height = next;
         const nextWidth = window.innerWidth;
         if (Math.abs(nextWidth - width) > WIDTH_TOLERANCE) {
           width = nextWidth;

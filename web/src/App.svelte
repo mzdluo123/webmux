@@ -1,19 +1,3 @@
-<script lang="ts" module>
-  import type * as TerminalModule from "./pages/Terminal.svelte";
-  type SessionPageModule = typeof TerminalModule;
-  // Kept after the first visit. A resolved import still paints `{#await}`'s
-  // pending branch, so later opens must render the module directly.
-  let sessionPage: SessionPageModule | undefined;
-
-  function loadSessionPage() {
-    const pending = import("./pages/Terminal.svelte");
-    void pending.then((mod) => {
-      sessionPage = mod;
-    });
-    return pending;
-  }
-</script>
-
 <script lang="ts">
   import AppShellSkeleton from "./components/shell/AppShellSkeleton.svelte";
   import BootSplash from "./components/shell/BootSplash.svelte";
@@ -29,6 +13,7 @@
   import HostOfflineNotice from "./components/shell/HostOfflineNotice.svelte";
   import FeaturePage from "./features/FeaturePage.svelte";
   import FeatureLoadNotices from "./features/FeatureLoadNotices.svelte";
+  import type * as TerminalModule from "./pages/Terminal.svelte";
   import type TerminalPage from "./pages/Terminal.svelte";
   import {
     watchSessionSwitcherShortcut,
@@ -63,6 +48,7 @@
   } from "./platform/relay-auth.svelte";
   import { useRouteFocus } from "./hooks/shared/route-focus";
   import { createAppBootstrap } from "./app/app-bootstrap.svelte";
+  import { createSessionPageLoader } from "./app/session-page-loader.svelte";
   import {
     createAppLinkHandler,
     normalizeLegacyNewPath,
@@ -105,7 +91,7 @@
   const boot = createAppBootstrap({
     route: () => route,
     preloadSessionPage: () => {
-      if (!sessionPage) void loadSessionPage().catch(() => undefined);
+      sessionPageLoader.preload();
     },
     onPathNormalized: () => {
       path = normalizeLegacyNewPath(location.pathname);
@@ -197,8 +183,22 @@
       : m.s1_page_terminal(),
   );
   $effect(() => {
-    if (!boot.ready || !shellRoute) return;
+    if (
+      !boot.ready ||
+      boot.rebuildingFeatures ||
+      boot.switchingHost ||
+      !shellRoute
+    )
+      return;
+    void activeHostKey;
     const id = sessionId;
+    if (
+      id
+        ? sessionCache.activeId === id && sessionCache.has(id)
+        : sessionCache.activeId === ""
+    ) {
+      return;
+    }
     untrack(() => sessionCache.activate(id));
   });
   $effect(() => {
@@ -206,39 +206,10 @@
     if (!list) return;
     untrack(() => sessionCache.syncSessions(list));
   });
-  // Re-read the cached chunk when the open session changes. Filling the
-  // cache during this visit must not replace the page already on screen.
-  let loadedSessionPage = $state.raw<SessionPageModule | undefined>(
-    sessionPage,
-  );
-  let sessionPageError = $state("");
-  let loadingSessionPage = false;
-  function ensureSessionPage() {
-    if (sessionPage) {
-      loadedSessionPage = sessionPage;
-      return;
-    }
-    if (loadingSessionPage) return;
-    loadingSessionPage = true;
-    sessionPageError = "";
-    void loadSessionPage()
-      .then((mod) => {
-        loadedSessionPage = mod;
-      })
-      .catch((loadError: unknown) => {
-        sessionPageError =
-          loadError instanceof Error
-            ? loadError.message
-            : m.s1_page_load_failed({ label: pageLabel });
-      })
-      .finally(() => {
-        loadingSessionPage = false;
-      });
-  }
-  $effect(() => {
-    if (boot.ready && shellRoute && sessionId && !loadedSessionPage) {
-      untrack(ensureSessionPage);
-    }
+  const sessionPageLoader = createSessionPageLoader({
+    load: () => import("./pages/Terminal.svelte"),
+    shouldLoad: () => Boolean(boot.ready && shellRoute && sessionId),
+    pageLabel: () => pageLabel,
   });
 
   onMount(() => {
@@ -414,14 +385,20 @@
             onlocal={() => selectHost(null)}
           />
         {:else}
-          {#if loadedSessionPage && sessionCache.entries.length > 0}
-            {#each sessionCache.entries as entry (entry.id)}
-              {@render cachedSession(loadedSessionPage, entry.id)}
+          {#if sessionPageLoader.module && sessionCache.mountedIds.length > 0}
+            {#each sessionCache.mountedIds as id (id)}
+              {@render cachedSession(sessionPageLoader.module, id)}
             {/each}
-          {:else if sessionId}
-            <main class="mx-auto max-w-xl p-6" aria-busy={!sessionPageError}>
-              {#if sessionPageError}
-                <InlineNotice tone="warning">{sessionPageError}</InlineNotice>
+          {/if}
+          {#if sessionId && (!sessionPageLoader.module || !sessionCache.has(sessionId))}
+            <main
+              class="mx-auto max-w-xl p-6"
+              aria-busy={!sessionPageLoader.error}
+            >
+              {#if sessionPageLoader.error}
+                <InlineNotice tone="warning"
+                  >{sessionPageLoader.error}</InlineNotice
+                >
               {:else}
                 <InlineNotice
                   >{m.s1_loading_target({ label: pageLabel })}</InlineNotice
@@ -461,7 +438,7 @@
   <FeatureLoadNotices errors={featureContributions.errors} />
 {/if}
 
-{#snippet cachedSession(page: SessionPageModule, id: string)}
+{#snippet cachedSession(page: typeof TerminalModule, id: string)}
   <page.default
     bind:this={terminals[id]}
     {id}
