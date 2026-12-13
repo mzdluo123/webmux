@@ -7,6 +7,7 @@ import {
   evictCachedSession,
   extractSessionActivity,
   observeCachedSessionActivity,
+  reconcileMountedSessionIds,
   resolveSessionCacheConfig,
   shrinkSessionCacheToActive,
   sweepSessionCache,
@@ -26,7 +27,10 @@ const HIDDEN_SHRINK_MS = 5 * 60 * 1000;
 
 export interface SessionCacheController {
   readonly entries: readonly SessionCacheEntry[];
+  /** Stable DOM mount order so LRU promotion never reparents mounted pages. */
+  readonly mountedIds: readonly string[];
   readonly activeId: string;
+  has(id: string): boolean;
   tierOf(id: string): SessionCacheTier;
   activate(id: string): void;
   evict(id: string): void;
@@ -64,11 +68,18 @@ export function createSessionCache(options?: {
       }));
 
   let state = $state.raw<SessionCacheState>(emptySessionCache());
+  let mountedIds = $state.raw<string[]>([]);
   let refreshingId = $state("");
   let runningIds: ReadonlySet<string> | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
+
+  function commitState(next: SessionCacheState) {
+    state = next;
+    const nextMounted = reconcileMountedSessionIds(mountedIds, next.entries);
+    if (nextMounted !== mountedIds) mountedIds = nextMounted;
+  }
 
   function stopRefreshWindow() {
     clearTimeout(refreshTimer);
@@ -84,7 +95,7 @@ export function createSessionCache(options?: {
       now(),
       runningIds,
     );
-    state = next;
+    commitState(next);
     if (
       refreshingId &&
       !next.entries.some((entry) => entry.id === refreshingId)
@@ -103,7 +114,7 @@ export function createSessionCache(options?: {
     }
     const { state: next, sessionId } = takeDueBackgroundRefresh(state, now());
     if (!sessionId) return;
-    state = next;
+    commitState(next);
     refreshingId = sessionId;
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
@@ -122,7 +133,7 @@ export function createSessionCache(options?: {
       hiddenTimer = setTimeout(() => {
         hiddenTimer = undefined;
         if (disposed || !document.hidden) return;
-        state = shrinkSessionCacheToActive(state).state;
+        commitState(shrinkSessionCacheToActive(state).state);
       }, hiddenShrinkMs);
     } else {
       runSweep();
@@ -136,8 +147,14 @@ export function createSessionCache(options?: {
     get entries() {
       return state.entries;
     },
+    get mountedIds() {
+      return mountedIds;
+    },
     get activeId() {
       return state.activeId;
+    },
+    has(id: string): boolean {
+      return !!id && state.entries.some((entry) => entry.id === id);
     },
     tierOf(id: string): SessionCacheTier {
       if (id === state.activeId) return "active";
@@ -156,7 +173,7 @@ export function createSessionCache(options?: {
           runningIds,
         );
         if (refreshingId && refreshingId === id) stopRefreshWindow();
-        state = next;
+        commitState(next);
         if (id && outcome !== "hit-active") {
           recordSessionSwitch(
             outcome,
@@ -170,13 +187,15 @@ export function createSessionCache(options?: {
       if (disposed || !id) return;
       untrack(() => {
         if (refreshingId === id) stopRefreshWindow();
-        state = evictCachedSession(state, id, getConfig(), now(), runningIds);
+        commitState(
+          evictCachedSession(state, id, getConfig(), now(), runningIds),
+        );
       });
     },
     clear() {
       untrack(() => {
         stopRefreshWindow();
-        state = emptySessionCache();
+        commitState(emptySessionCache());
       });
     },
     syncSessions(sessions: readonly SessionInfo[]) {
@@ -197,7 +216,7 @@ export function createSessionCache(options?: {
           now(),
           runningIds,
         );
-        state = swept.state;
+        commitState(swept.state);
       });
     },
     dispose() {
@@ -209,7 +228,7 @@ export function createSessionCache(options?: {
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibilityChange);
       }
-      state = emptySessionCache();
+      commitState(emptySessionCache());
     },
   };
 }

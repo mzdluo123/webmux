@@ -6,6 +6,7 @@ import {
   emptySessionCache,
   evictCachedSession,
   observeCachedSessionActivity,
+  reconcileMountedSessionIds,
   resolveSessionCacheConfig,
   sessionActivitySignature,
   shrinkSessionCacheToActive,
@@ -201,5 +202,39 @@ describe("session-cache domain", () => {
     );
     expect(takeDueBackgroundRefresh(state, 32_999).sessionId).toBeUndefined();
     expect(takeDueBackgroundRefresh(state, 33_000).sessionId).toBe("s1");
+  });
+
+  test("preserves stable DOM mount order across LRU promotions and evictions", () => {
+    const config = { ...DESKTOP_CACHE_CONFIG, maxEntries: 3, maxWarm: 1 };
+    let state = emptySessionCache();
+    let mounted: string[] = [];
+
+    state = activateCachedSession(state, "s1", config, 1_000).state;
+    mounted = reconcileMountedSessionIds(mounted, state.entries);
+    expect(mounted).toEqual(["s1"]);
+
+    state = activateCachedSession(state, "s2", config, 2_000).state;
+    mounted = reconcileMountedSessionIds(mounted, state.entries);
+    expect(mounted).toEqual(["s1", "s2"]);
+
+    state = activateCachedSession(state, "s3", config, 3_000).state;
+    mounted = reconcileMountedSessionIds(mounted, state.entries);
+    expect(mounted).toEqual(["s1", "s2", "s3"]);
+
+    // Promoting s1 in LRU keeps DOM mount order unchanged (returns same array reference).
+    state = activateCachedSession(state, "s1", config, 4_000).state;
+    expect(state.entries.map((e) => e.id)).toEqual(["s1", "s3", "s2"]);
+    const afterPromote = reconcileMountedSessionIds(mounted, state.entries);
+    expect(afterPromote).toBe(mounted);
+    expect(afterPromote).toEqual(["s1", "s2", "s3"]);
+
+    // Adding s4 evicts s2 (oldest) and appends s4 without reordering s1/s3.
+    state = activateCachedSession(state, "s4", config, 5_000).state;
+    mounted = reconcileMountedSessionIds(mounted, state.entries);
+    expect(mounted).toEqual(["s1", "s3", "s4"]);
+
+    // Clearing removes all mounted IDs.
+    mounted = reconcileMountedSessionIds(mounted, emptySessionCache().entries);
+    expect(mounted).toEqual([]);
   });
 });

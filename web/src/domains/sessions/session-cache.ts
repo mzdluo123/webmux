@@ -413,6 +413,33 @@ export function takeDueBackgroundRefresh(
   };
 }
 
+/**
+ * Updates the stable DOM mount order from the current LRU entries without
+ * reordering already-mounted session IDs.
+ */
+export function reconcileMountedSessionIds(
+  previous: readonly string[],
+  entries: readonly Pick<SessionCacheEntry, "id">[],
+): string[] {
+  const present = new Set(entries.map((entry) => entry.id));
+  let changed = false;
+  const next: string[] = [];
+  for (const id of previous) {
+    if (present.has(id)) {
+      next.push(id);
+    } else {
+      changed = true;
+    }
+  }
+  for (const entry of entries) {
+    if (!next.includes(entry.id)) {
+      next.push(entry.id);
+      changed = true;
+    }
+  }
+  return changed ? next : (previous as string[]);
+}
+
 function findOldestBackgroundIndex(
   entries: readonly SessionCacheEntry[],
   activeId: string,
