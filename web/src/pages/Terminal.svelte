@@ -170,14 +170,16 @@
         current.status === "running" && connections[active] === "connected",
       );
   });
-  const initial = $derived(
-    layout
+  function defaultTree(openPanels?: string[]) {
+    return layout
       ? sessionDockTree(
           layout,
           (availableFeatures?.code?.codePanelState.size() ?? 50) / 100,
+          openPanels,
         )
-      : dockGroup(),
-  );
+      : dockGroup();
+  }
+  const initial = $derived(defaultTree());
   $effect(() => store(key, layout ? JSON.stringify(layout) : ""));
   $effect(() => store(`${key}.active`, active));
   $effect(() => store(`${key}.mobile-panel`, mobilePanel || null));
@@ -386,6 +388,7 @@
             (sid) => feed.byId.get(sid)?.view === "chat",
           )}
         {initial}
+        resetTree={defaultTree}
         flow={documentScroll}
         compact={compact.current}
         bind:mobilePanel

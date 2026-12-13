@@ -379,6 +379,13 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
 
   const filesListbox = page.getByRole("listbox", { name: "提交变更文件" });
   const diffPanel = page.getByTestId("git-log-diff-panel");
+  const filesRegion = page.getByRole("region", { name: "变更文件列表" });
+  const range = "2222222 → 1111111";
+  await expect
+    .element(page.getByRole("region", { name: "变更文件 (2)", exact: true }))
+    .toBeVisible();
+  await expect.element(diffPanel.getByText(range)).toBeVisible();
+  await expect.element(filesRegion.getByText(range)).not.toBeInTheDocument();
 
   const contextBar = page.getByTestId("git-workbench-topbar");
   const currentBranch = contextBar.getByRole("button", {
@@ -428,7 +435,7 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
 
   const diffDock = page.getByRole("region", { name: "文件差异预览" });
   await diffDock.getByRole("button", { name: "收起「文件差异预览」" }).click();
-  await page.getByRole("button", { name: "面板布局" }).click();
+  await contextBar.getByRole("button", { name: "窗口控制" }).click();
   const restoreDiff = page.getByRole("menuitem", {
     name: "文件差异预览",
     exact: true,
@@ -436,6 +443,8 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
   await expect.element(restoreDiff).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(diffPanel).not.toBeVisible();
+
+  await expect.element(filesRegion.getByText(range)).toBeVisible();
 
   // Keyboard highlighting keeps the dock minimized; Enter explicitly opens it.
   const firstFileOpt = filesListbox.getByRole("option", {
@@ -455,6 +464,7 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
   await expect
     .element(diffPanel.getByText("web/src/git-graph-colors.ts"))
     .toBeVisible();
+  await expect.element(filesRegion.getByText(range)).not.toBeInTheDocument();
   await expect
     .element(diffPanel.getByRole("button", { name: "文件内查找" }))
     .toBeVisible();
@@ -478,6 +488,9 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
   await page.getByRole("radio", { name: /父节点 #2/ }).click();
   await expect
     .element(filesListbox.getByText("docs/design-system.md"))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("region", { name: "变更文件 (1)", exact: true }))
     .toBeVisible();
 
   // Click tag in left tree: filters history ONLY, never mutates checkedOutBranch!
@@ -510,13 +523,10 @@ test("desktop Log pane filters by branch/tag without mutating checkedOutBranch, 
     .toBeVisible();
 
   await page.getByRole("button", { name: "交换比较方向" }).click();
+  await expect.element(diffPanel.getByText("1111111 → 3333333")).toBeVisible();
   await expect
-    .element(
-      page
-        .getByRole("region", { name: "变更文件列表" })
-        .getByText("1111111 → 3333333"),
-    )
-    .toBeVisible();
+    .element(filesRegion.getByText("1111111 → 3333333"))
+    .not.toBeInTheDocument();
 
   await page.getByRole("button", { name: "退出两版本比较" }).click();
   await expect
@@ -608,6 +618,17 @@ test("narrow mobile viewport uses 3-step list -> detail -> Unified Pierre diff n
     .click();
   const backToList = page.getByRole("button", { name: "返回提交列表" });
   await expect.element(backToList).toBeVisible();
+
+  await expect
+    .element(page.getByRole("heading", { name: "变更文件 (2)" }))
+    .toBeVisible();
+  await expect
+    .element(
+      page
+        .getByRole("region", { name: "变更文件列表" })
+        .getByText("2222222 → 1111111"),
+    )
+    .toBeVisible();
 
   // Step 2 -> Step 3: tap changed file -> enters mobile Unified Pierre Diff step.
   await page

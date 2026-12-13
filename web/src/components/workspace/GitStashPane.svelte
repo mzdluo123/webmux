@@ -433,6 +433,7 @@
   <DockWorkspace
     {initial}
     {storageKey}
+    edgeRails={desktop.current}
     compact={!desktop.current}
     bind:mobilePanel
     bind:this={dock}

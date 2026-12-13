@@ -148,11 +148,7 @@ test("inspecting a terminal panel does not change its hybrid input view or disca
     )
       .getByRole("menuitem", { name: /^放大/ })
       .click();
-    await (
-      await openDockCommands(pane)
-    )
-      .getByRole("menuitem", { name: /^还原/ })
-      .click();
+    await pane.getByRole("button", { name: /^还原「/ }).click();
   }
   const state = await (await request.get(`/api/sessions/${id}`)).json();
   expect(state.view).toBe("chat");
@@ -428,11 +424,9 @@ test("changing the first hybrid view preserves the adjacent shell and document g
   await expect
     .poll(() => page.evaluate(() => !!document.fullscreenElement))
     .toBe(true);
-  await anchor.locator("[data-dock-actions]").click();
-  await page.getByRole("menuitem", { name: /^放大/ }).click();
+  await anchor.getByRole("button", { name: /^放大「/ }).click();
   await expect(shell).toBeHidden();
-  await anchor.locator("[data-dock-actions]").click();
-  await page.getByRole("menuitem", { name: /^还原/ }).click();
+  await anchor.getByRole("button", { name: /^还原「/ }).click();
   await expect(shell).toBeVisible();
   expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await page
@@ -773,11 +767,8 @@ test.describe("hybrid sessions with the fake agent", () => {
         .click();
     }
     await chooseDockPanel(page, "Capacity chat");
-    const maximize = async () =>
-      (await openDockCommands(pane))
-        .getByRole("menuitem", { name: /^放大「/ })
-        .click();
-    await maximize();
+    const maximize = pane.getByRole("button", { name: /^放大「/ });
+    await maximize.click();
     const documentIdentity = await page.locator("body").elementHandle();
     await expect(page.locator(".split-terminal")).toHaveCount(8);
     await reference.click();
@@ -794,7 +785,7 @@ test.describe("hybrid sessions with the fake agent", () => {
       .getByRole("button", { name: "关闭窗格（保留会话）", exact: true })
       .click();
     await chooseDockPanel(page, "Capacity chat");
-    await maximize();
+    await maximize.click();
     await reference.click();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.locator(".split-terminal")).toHaveCount(8);
@@ -1160,7 +1151,7 @@ test.describe("hybrid sessions with the fake agent", () => {
     });
     await page.goto(`/s/${id}`);
     await expect(
-      page.getByRole("button", { name: "窗口", exact: true }),
+      page.getByRole("button", { name: "窗口控制", exact: true }),
     ).toBeVisible();
     const menu = await openSessionMenu(page);
     await expect(menu).toBeVisible();
@@ -2465,7 +2456,11 @@ test.describe("hybrid sessions with the fake agent", () => {
     const external = spawn(
       join(process.env.WEBMUX_E2E_AGENTS!, "claude"),
       ["--resume", sid],
-      { cwd: workDir, env: server.env, stdio: ["pipe", "pipe", "pipe"] },
+      {
+        cwd: workDir,
+        env: server.env,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
     );
     let output = "";
     external.stdout.on("data", (chunk) => (output += String(chunk)));

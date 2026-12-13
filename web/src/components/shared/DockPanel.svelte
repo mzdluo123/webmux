@@ -4,6 +4,7 @@
   import IconArrowsMinimize from "~icons/tabler/arrows-minimize";
   import IconBack from "~icons/tabler/arrow-left";
   import IconDots from "~icons/tabler/dots-vertical";
+  import IconGrip from "~icons/tabler/grip-vertical";
   import IconMinus from "~icons/tabler/minus";
   import { Button } from "$lib/components/ui/button";
   import * as Menu from "$lib/components/ui/dropdown-menu";
@@ -53,10 +54,14 @@
   const showTabs = $derived(
     (!compact && tabs.length > 1) || (!!onclose && !!tabs.length),
   );
-  // Compact mode exposes no zoom, edge rails or move targets; omit the empty
-  // dock actions menu (and in edge-rail workspaces, the duplicate minimize
-  // button already owned by the panel picker drawer).
-  const showDockActions = $derived(!compact);
+  const showDockActions = $derived(!compact && (edgeRails || targets?.length));
+  const headerHint = $derived(
+    compact
+      ? undefined
+      : zoomed
+        ? m.dock_header_restore_hint()
+        : m.dock_header_hint(),
+  );
   const showMinimize = $derived(!(compact && edgeRails));
   const showTitleSpace = $derived(!compact || showTitle || !header);
   // Desktop single-session views and phone session views lift their title,
@@ -79,6 +84,9 @@
       commands,
       onactivate,
       onclose,
+      get titleHidden() {
+        return hideSingleTitle;
+      },
       get icon() {
         return icon;
       },
@@ -93,6 +101,17 @@
       },
     }),
   );
+
+  // Native dragstart targets the draggable ancestor, not the pressed control.
+  let pressedControl = false;
+  function isControl(target: EventTarget | null) {
+    return (
+      target instanceof Element &&
+      !!target.closest(
+        'button, input, textarea, select, a, [contenteditable], [role="button"], [role="tab"], [role="textbox"]',
+      )
+    );
+  }
 
   function edgeLabel(edge: DockEdge): string {
     switch (edge) {
@@ -112,7 +131,10 @@
 
 {#snippet titleLabel()}
   {#if !showTabs}
-    {#if showTitle}<span class="truncate" {title}>{title}</span>{/if}
+    {#if showTitle}<span
+        class="truncate"
+        title={headerHint ? `${title} · ${headerHint}` : title}>{title}</span
+      >{/if}
   {/if}
 {/snippet}
 
@@ -146,15 +168,17 @@
         data-session-dock-title={(compact && commands && !onclose) || undefined}
         role="presentation"
         draggable={canMove}
+        title={headerHint}
+        onpointerdowncapture={(event) =>
+          (pressedControl = isControl(event.target))}
         ondblclick={(event) => {
-          if (
-            event.target instanceof Element &&
-            !event.target.closest("button, input, a, [role=tab]")
-          )
-            dock.toggleZoom(id);
+          if (!compact && !isControl(event.target)) dock.toggleZoom(id);
         }}
         ondragstart={(event) => {
-          if (!canMove || !event.dataTransfer) return;
+          if (!canMove || pressedControl || !event.dataTransfer) {
+            event.preventDefault();
+            return;
+          }
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", title);
           dock.drag(id);
@@ -170,8 +194,11 @@
             onclick={dock.back}><IconBack aria-hidden="true" /></Button
           >
         {/if}
+        {#if canMove}
+          <span class="dock-grip" aria-hidden="true"><IconGrip /></span>
+        {/if}
         {#if showTabs}
-          <DockStackTabs {id} {tabs} {canMove} show={dock.show} />
+          <DockStackTabs {id} {tabs} {canMove} {headerHint} show={dock.show} />
         {/if}
         {@render header?.()}
         {#if showTitleSpace}
@@ -185,6 +212,30 @@
               {@render titleLabel()}
             {/if}
           </div>
+        {/if}
+        {#if showMinimize}
+          <div class="flex shrink-0" class:rail-minimize={edgeRails}>
+            <Button
+              variant="ghost"
+              size={compact ? "icon-touch-sm" : "icon-sm"}
+              aria-label={m.dock_minimize({ title })}
+              title={m.dock_minimize({ title })}
+              onclick={() => dock.minimize(id)}
+              ><IconMinus aria-hidden="true" /></Button
+            >
+          </div>
+        {/if}
+        {#if !compact}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={zoomLabel}
+            title={zoomLabel}
+            onclick={() => dock.toggleZoom(id)}
+          >
+            {#if zoomed}<IconArrowsMinimize aria-hidden="true" />
+            {:else}<IconArrowsMaximize aria-hidden="true" />{/if}
+          </Button>
         {/if}
         {#if showDockActions}
           <Menu.Root>
@@ -204,11 +255,6 @@
             </Menu.Trigger>
             <Menu.Content align="end" class="w-56">
               <Menu.Label>{title}</Menu.Label>
-              <Menu.Item onSelect={() => dock.toggleZoom(id)}>
-                {#if zoomed}<IconArrowsMinimize aria-hidden="true" />
-                {:else}<IconArrowsMaximize aria-hidden="true" />{/if}
-                {zoomLabel}
-              </Menu.Item>
               {#if edgeRails}
                 <Menu.Item onSelect={() => dock.minimize(id, "left")}
                   >{m.dock_minimize_left()}</Menu.Item
@@ -235,16 +281,6 @@
               {/each}
             </Menu.Content>
           </Menu.Root>
-        {/if}
-        {#if showMinimize}
-          <Button
-            variant="ghost"
-            size="icon-touch-sm"
-            aria-label={m.dock_minimize({ title })}
-            title={m.dock_minimize({ title })}
-            onclick={() => dock.minimize(id)}
-            ><IconMinus aria-hidden="true" /></Button
-          >
         {/if}
       </div>
     {/if}
@@ -292,10 +328,45 @@
   .dock-title {
     display: flex;
     align-items: center;
-    block-size: var(--control-default);
+    block-size: calc(var(--control-sm) + 1px);
     flex: none;
     min-inline-size: 0;
     border-block-end: 1px solid var(--border);
+  }
+
+  .dock-title:not([data-compact-dock-title]) {
+    container: dock-title / inline-size;
+    background: color-mix(in srgb, var(--muted) 65%, var(--background));
+    user-select: none;
+  }
+
+  .dock-grip {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 1.5rem;
+    color: var(--muted-foreground);
+  }
+
+  .dock-title[draggable="false"]:not([data-compact-dock-title]) {
+    padding-inline-start: 0.5rem;
+  }
+
+  @media (hover: hover) {
+    .dock-title:not([data-compact-dock-title]):hover {
+      background: var(--muted);
+    }
+  }
+
+  .dock-title:hover .dock-grip {
+    color: var(--foreground);
+  }
+
+  .dock-title:not([data-compact-dock-title]) .dock-title-space {
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding-inline-start: 0;
+    overflow: hidden;
   }
 
   @media (any-pointer: coarse), (max-width: 639px) {
@@ -320,6 +391,35 @@
     flex: 0 0 1rem;
     padding: 0;
   }
+  @media (any-pointer: coarse) {
+    @container dock-title (width < 16rem) {
+      .rail-minimize {
+        display: none;
+      }
+      .dock-title-space.with-header {
+        flex-basis: 0;
+        min-inline-size: 0;
+      }
+    }
+    @container dock-title (width < 10rem) {
+      .dock-grip {
+        inline-size: 1rem;
+      }
+    }
+  }
+  @container dock-title (width < 10rem) {
+    /* Keep zoom in reach; the menu still offers all three rail directions. */
+    .rail-minimize {
+      display: none;
+    }
+    .dock-title-space,
+    .dock-title-space.with-header {
+      min-inline-size: 0;
+      flex-basis: 0;
+      padding: 0;
+    }
+  }
+
   .dock-title[data-compact-dock-title] {
     padding-inline-end: 0.25rem;
   }
@@ -331,7 +431,9 @@
     padding-inline: 0.25rem;
   }
   .dock-title[draggable="true"] {
-    user-select: none;
     cursor: grab;
+  }
+  .dock-title[draggable="true"]:active {
+    cursor: grabbing;
   }
 </style>

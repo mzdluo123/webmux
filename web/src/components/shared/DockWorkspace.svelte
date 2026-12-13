@@ -33,6 +33,7 @@
 
   let {
     initial,
+    resetTree,
     storageKey,
     migrate,
     edgeRails = false,
@@ -47,6 +48,7 @@
     children,
   }: {
     initial: DockNode;
+    resetTree?: (panels: string[]) => DockNode;
     storageKey: string;
     edgeRails?: boolean;
     migrate?: () => ReturnType<typeof restoreDock>;
@@ -117,7 +119,7 @@
             version: 1,
             node,
             hidden,
-            rails: edgeRails ? rails : undefined,
+            rails,
           })
         : null,
     );
@@ -147,11 +149,15 @@
       return { id: panel.id, commands: panel.commands, compact };
   }
   export function commandPanel(id: string) {
-    const panel = entries.get(id);
-    if (!edgeRails || compact || !panel || !rect(id)) return;
-    const zoomed = visibleZoom === id;
-    const destinations = zoomed ? [] : targets(id);
-    return { panel, zoomed, targets: destinations };
+    if (!compact && rect(id)) return entries.get(id);
+  }
+
+  export function minimizedPanels() {
+    return minimized;
+  }
+
+  export function isCompact() {
+    return compact;
   }
 
   export function isVisible(id: string) {
@@ -181,8 +187,7 @@
       mobileHidden = mobileHidden.filter((value) => value !== id);
       mobilePanel = id;
     } else {
-      const keepZoom =
-        edgeRails && geometry.groups.get(visibleZoom)?.ids.includes(id);
+      const keepZoom = geometry.groups.get(visibleZoom)?.ids.includes(id);
       const activated = dockActivate(tree, id);
       if (activated !== tree) node = activated;
       if (hidden.includes(id)) hidden = hidden.filter((value) => value !== id);
@@ -223,7 +228,7 @@
 
   export function reset() {
     rails = {};
-    node = undefined;
+    node = resetTree?.(ids());
     hidden = [];
     zoom = "";
   }
@@ -264,7 +269,7 @@
   export function move(id: string, target: string, edge: DockEdge) {
     add(id, target, edge);
     zoom = "";
-    if (edgeRails) return;
+    if (!pickerTrigger) return;
     void tick().then(() =>
       surface
         ?.querySelector<HTMLElement>(
@@ -372,7 +377,9 @@
   <DockLayoutTools
     {compact}
     {entries}
-    minimized={!edgeRails && !compact ? minimized : undefined}
+    minimized={compact ? undefined : minimized}
+    {reset}
+    {showPicker}
     {pickerTrigger}
     toggles={toolbarToggles}
     {isVisible}

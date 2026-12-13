@@ -12,6 +12,7 @@
     panel,
     open,
     totals,
+    identity,
     searchable = true,
     pressed,
     toggle,
@@ -19,15 +20,14 @@
     panel?: CodeReaderPanel;
     open: (panel: CodeReaderPanel) => void;
     totals?: Snippet;
+    identity?: Snippet;
     searchable?: boolean;
     pressed: boolean;
     toggle: () => void;
   } = $props();
 </script>
 
-<div
-  class="flex min-w-0 shrink-0 flex-wrap items-center gap-1 border-b px-1 py-0.5"
->
+{#snippet controls()}
   {#if totals}<span class="mr-auto">{@render totals()}</span>{/if}
   <Button
     variant="ghost"
@@ -72,4 +72,19 @@
         aria-hidden="true"
       />{/if}</Button
   >
+{/snippet}
+
+<div
+  class="flex min-w-0 shrink-0 flex-wrap items-center gap-1 border-b px-1 py-0.5"
+>
+  {#if identity}
+    <div class="min-w-0 grow basis-72 px-1.5 py-1">
+      {@render identity()}
+    </div>
+    <div class="ml-auto flex min-w-0 flex-wrap items-center gap-1">
+      {@render controls()}
+    </div>
+  {:else}
+    {@render controls()}
+  {/if}
 </div>

@@ -11,6 +11,8 @@
   } from "../../contracts/git-workbench-schemas";
   import type { SessionInfo } from "../../contracts/schemas";
   import SidebarButton from "../shell/SidebarButton.svelte";
+  import { Separator } from "$lib/components/ui/separator";
+  import { getDockToolbar } from "../shared/DockToolbarScope.svelte";
   import GitWorkbenchTargetSwitchers from "./GitWorkbenchTargetSwitchers.svelte";
 
   type TargetProps = ComponentProps<typeof GitWorkbenchTargetSwitchers>;
@@ -57,6 +59,7 @@
     onReturnWorkbench?: () => void;
   } = $props();
 
+  const toolbar = getDockToolbar();
   const repository = $derived(targets?.repository);
   const worktree = $derived(targets?.worktree);
   const hasTarget = $derived(
@@ -186,6 +189,13 @@
       {onStash}
       {onCreateTag}
     />
+    {#if toolbar?.current?.header}
+      <Separator
+        orientation="vertical"
+        class="mx-0.5 h-4 data-vertical:self-center"
+      />
+      {@render toolbar.current.header()}
+    {/if}
   </div>
 
   {#if targetStatus || returnSessionNotice}

@@ -452,15 +452,18 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     const filesRegion = page.getByRole("region", { name: "变更文件列表" });
     await expect(filesRegion.getByText("两版本比较")).toBeVisible();
     await expect(
-      filesRegion.getByText(`${switchShort7} → ${headShort7}`),
+      diffPanel.getByText(`${switchShort7} → ${headShort7}`),
     ).toBeVisible();
     await expect(filesListbox.getByText("switchable.ts")).toBeVisible();
 
     // Swap compare direction: headShort7 -> switchShort7
     await page.getByRole("button", { name: "交换比较方向" }).click();
     await expect(
-      filesRegion.getByText(`${headShort7} → ${switchShort7}`),
+      diffPanel.getByText(`${headShort7} → ${switchShort7}`),
     ).toBeVisible();
+    await expect(
+      filesRegion.getByText(`${headShort7} → ${switchShort7}`),
+    ).toHaveCount(0);
     await filesListbox.getByRole("option", { name: /switchable\.ts/ }).click();
     await expect(diffPanel.locator(".code-diff-reader")).toContainText(
       "readyToCheckout",
@@ -477,7 +480,7 @@ test("Log view filters refs/tags without checkout (U02), paginates %P topology &
     await switchRow.press("Shift+F10");
     await page.getByRole("menuitem", { name: "与当前 HEAD 比较" }).click();
     await expect(
-      filesRegion.getByText(`${switchShort7} → ${headShort7}`),
+      diffPanel.getByText(`${switchShort7} → ${headShort7}`),
     ).toBeVisible();
     await expect(filesListbox.getByText("switchable.ts")).toBeVisible();
     await page.getByRole("button", { name: "退出两版本比较" }).click();
@@ -568,7 +571,12 @@ test("Docked log diff minimize and phone back preserve the reader and selected f
   const diffDock = page.locator('[data-dock-panel="diff"]');
   await diffDock.getByRole("button", { name: "收起「文件差异预览」" }).click();
   await expect(diff).toBeHidden();
+  const filesRange = page
+    .getByRole("region", { name: "变更文件列表" })
+    .getByText(/[0-9a-f]{7} → [0-9a-f]{7}/);
+  await expect(filesRange).toBeVisible();
   await selectedFile.dblclick();
+  await expect(filesRange).toHaveCount(0);
   await expect(diff).toBeVisible();
   await selectedFile.click({ button: "right" });
   await expect(
@@ -592,7 +600,7 @@ test("Docked log diff minimize and phone back preserve the reader and selected f
       .getByRole("button", { name: "收起「文件差异预览」" })
       .click();
     await expect(diff).toBeHidden();
-    await page.getByRole("button", { name: "面板布局" }).click();
+    await page.getByRole("button", { name: "窗口控制" }).click();
     await page
       .getByRole("menuitem", { name: "文件差异预览", exact: true })
       .click();
@@ -652,7 +660,7 @@ test("Git mode docks restore independently and the phone selector leaves the wid
   ];
   const workspace = page.locator("[data-dock-workspace]:visible");
   const pickerTrigger = page.getByRole("button", {
-    name: "面板布局",
+    name: "窗口控制",
     exact: true,
   });
   for (const [id, title] of [
@@ -670,16 +678,25 @@ test("Git mode docks restore independently and the phone selector leaves the wid
     await page.getByRole("tab", { name: mode, exact: true }).click();
     const panel = workspace.locator(`[data-dock-panel="${id}"]`);
     await expect(panel).toBeVisible();
-    await panel.locator("[data-dock-actions]").click();
-    await page
-      .getByRole("menuitem", { name: `放大「${title}」`, exact: true })
+    await panel
+      .getByRole("button", { name: `放大「${title}」`, exact: true })
       .click();
-    await panel.locator("[data-dock-actions]").click();
-    await page
-      .getByRole("menuitem", { name: `还原「${title}」布局`, exact: true })
+    await expect(workspace.locator("[data-dock-panel]:visible")).toHaveCount(1);
+    await panel
+      .getByRole("button", { name: `还原「${title}」布局`, exact: true })
       .click();
-    await panel.getByRole("button", { name: `收起「${title}」` }).click();
+    const minimize = panel.getByRole("button", { name: `收起「${title}」` });
+    if (await minimize.isVisible()) {
+      await minimize.click();
+    } else {
+      await panel.getByRole("button", { name: `「${title}」窗格操作` }).click();
+      await page.getByRole("menuitem", { name: "收起到底部" }).click();
+      await expect(
+        workspace.locator(`[data-dock-rail="bottom"] [data-dock-tab="${id}"]`),
+      ).toBeVisible();
+    }
     await expect(panel).toBeHidden();
+    await expect(workspace.locator(`[data-dock-tab="${id}"]`)).toBeVisible();
   }
 
   await page.reload();
@@ -687,10 +704,18 @@ test("Git mode docks restore independently and the phone selector leaves the wid
     await page.getByRole("tab", { name: mode, exact: true }).click();
     await expect(workspace.locator(`[data-dock-panel="${id}"]`)).toBeHidden();
     await pickerTrigger.click();
+    await expect(page.getByText("已收起面板", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("menuitem", { name: title, exact: true }),
     ).toBeVisible();
-    await page.keyboard.press("Escape");
+    if (mode === "提交") {
+      await page.getByRole("menuitem", { name: "恢复默认布局" }).click();
+      await expect(
+        workspace.locator(`[data-dock-panel="${id}"]`),
+      ).toBeVisible();
+    } else {
+      await page.keyboard.press("Escape");
+    }
   }
 
   await page.getByRole("tab", { name: "历史", exact: true }).click();

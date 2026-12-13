@@ -9,6 +9,7 @@ export type DockToggle = {
 
 export type DockEntry = {
   id: string;
+  readonly titleHidden: boolean;
   title: string;
   icon?: Component;
   tabLabel?: string;

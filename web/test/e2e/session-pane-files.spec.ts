@@ -113,7 +113,16 @@ test("browse before reading and compare files without replacing the session", as
   await (
     await openDockCommands(first)
   )
-    .getByRole("menuitem", { name: "关闭窗格", exact: true })
+    .getByRole("menuitem", { name: "恢复默认布局" })
+    .click();
+  await expect(readers).toHaveCount(1);
+  await readers.getByRole("tab", { name: /^second\.txt/ }).click();
+  await expect(readers).toContainText("Contents of second.txt");
+  await readers.getByRole("tab", { name: /^first\.txt/ }).click();
+  await expect(readers).toContainText("Contents of first.txt");
+  await expect(terminal).toBeVisible();
+  await first
+    .getByRole("button", { name: "关闭 first.txt", exact: true })
     .click();
   await expect(first).toHaveCount(0);
   await expect(second).toBeVisible();

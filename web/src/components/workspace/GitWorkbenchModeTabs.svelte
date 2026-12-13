@@ -10,7 +10,10 @@
   import * as Tabs from "$lib/components/ui/tabs";
   import { cn } from "$lib/utils.js";
   import type { GitWorkbenchMode } from "../../contracts/git-workbench-schemas";
-  import DockToolbarScope from "../shared/DockToolbarScope.svelte";
+  import DockToolbarScope, {
+    getDockToolbar,
+    type DockTools,
+  } from "../shared/DockToolbarScope.svelte";
 
   let {
     value,
@@ -48,15 +51,20 @@
     return paths.size;
   });
   const panes = $derived({ log, commit, branches, stash });
-  const toolbars = new SvelteMap<GitWorkbenchMode, Snippet>();
+  const toolbar = getDockToolbar();
+  const toolbars = new SvelteMap<GitWorkbenchMode, DockTools>();
   const activeToolbar = $derived(toolbars.get(value));
 
-  function registerToolbar(mode: GitWorkbenchMode, toolbar: Snippet) {
-    toolbars.set(mode, toolbar);
+  function registerToolbar(mode: GitWorkbenchMode, tools: DockTools) {
+    toolbars.set(mode, tools);
     return () => {
-      if (toolbars.get(mode) === toolbar) toolbars.delete(mode);
+      if (toolbars.get(mode) === tools) toolbars.delete(mode);
     };
   }
+
+  $effect(() => {
+    if (activeToolbar) return toolbar?.register(activeToolbar);
+  });
 
   function selectMode(next: string) {
     if (
@@ -113,7 +121,7 @@
       </Tabs.List>
     </div>
     <div class="flex shrink-0 items-center">
-      {@render activeToolbar?.()}
+      {@render activeToolbar?.modes()}
     </div>
   </div>
 
@@ -122,7 +130,7 @@
       value={mode}
       class="min-h-0 min-w-0 flex-1 overflow-hidden p-0"
     >
-      <DockToolbarScope register={(toolbar) => registerToolbar(mode, toolbar)}>
+      <DockToolbarScope register={(tools) => registerToolbar(mode, tools)}>
         {@render panes[mode]()}
       </DockToolbarScope>
     </Tabs.Content>

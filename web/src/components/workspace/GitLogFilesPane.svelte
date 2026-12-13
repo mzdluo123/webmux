@@ -18,8 +18,7 @@
   let {
     files,
     selectedFilePath,
-    leftEndpoint = "",
-    rightEndpoint = "",
+    range,
     loading = false,
     compareMode = null,
     onSelectFile,
@@ -31,8 +30,7 @@
   }: {
     files: readonly GitCommitFile[];
     selectedFilePath: string | null;
-    leftEndpoint?: string;
-    rightEndpoint?: string;
+    range: string;
     loading?: boolean;
     compareMode?: GitCompareViewState | null;
     onSelectFile: (path: string) => void;
@@ -46,16 +44,15 @@
   let fileQuery = $state("");
   let listEl = $state<HTMLElement | null>(null);
 
-  const sourceFiles = $derived(compareMode ? compareMode.files : files);
   const normalizedQuery = $derived(fileQuery.trim().toLowerCase());
   const visibleFiles = $derived(
     normalizedQuery
-      ? sourceFiles.filter(
+      ? files.filter(
           (f) =>
             f.newPath.toLowerCase().includes(normalizedQuery) ||
             f.oldPath.toLowerCase().includes(normalizedQuery),
         )
-      : sourceFiles,
+      : files,
   );
 
   const activePath = $derived.by(() => {
@@ -120,65 +117,61 @@
   class="flex h-full min-h-0 min-w-0 flex-col bg-background"
   aria-label={m.s6_log_files_section_aria()}
 >
-  <div class="space-y-1.5 border-b bg-background px-2.5 py-2">
-    {#if compareMode}
-      <div class="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
-        <div class="flex min-w-0 items-center gap-1.5">
+  {#if compareMode || range || files.length || fileQuery}
+    <div class="space-y-1.5 border-b bg-background px-2.5 py-2">
+      {#if compareMode}
+        <div
+          class="flex min-w-0 flex-wrap items-center justify-between gap-1.5"
+        >
           <Badge variant="info">{m.s6_log_files_compare_badge()}</Badge>
-          <span class="truncate font-mono text-xs text-foreground">
-            {compareMode.baseOid.slice(0, 7)} → {compareMode.targetOid.slice(
-              0,
-              7,
-            )}
-          </span>
+          <div class="flex items-center gap-1">
+            {#if onSwapCompareDirection}
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={m.s6_log_files_swap_aria()}
+                onclick={onSwapCompareDirection}
+              >
+                <IconArrowsExchange aria-hidden="true" />
+                {m.s6_log_files_swap_btn()}
+              </Button>
+            {/if}
+            {#if onExitCompare}
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={m.s6_log_files_exit_compare_aria()}
+                onclick={onExitCompare}
+              >
+                <IconX aria-hidden="true" />
+                {m.s6_log_files_exit_compare_btn()}
+              </Button>
+            {/if}
+          </div>
         </div>
-        <div class="flex items-center gap-1">
-          {#if onSwapCompareDirection}
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label={m.s6_log_files_swap_aria()}
-              onclick={onSwapCompareDirection}
-            >
-              <IconArrowsExchange aria-hidden="true" />
-              {m.s6_log_files_swap_btn()}
-            </Button>
-          {/if}
-          {#if onExitCompare}
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={m.s6_log_files_exit_compare_aria()}
-              onclick={onExitCompare}
-            >
-              <IconX aria-hidden="true" />
-              {m.s6_log_files_exit_compare_btn()}
-            </Button>
-          {/if}
-        </div>
-      </div>
-    {/if}
+      {/if}
 
-    <div class="truncate text-xs font-semibold text-foreground">
-      {m.s6_log_files_heading_count({ count: String(sourceFiles.length) })}
-      {#if !compareMode && rightEndpoint}
-        <span class="ml-1 font-mono font-normal text-muted-foreground">
-          {leftEndpoint || m.s6_empty_tree()} → {rightEndpoint}
-        </span>
+      {#if range}
+        <p
+          class="truncate font-mono text-xs text-muted-foreground"
+          title={range}
+        >
+          {range}
+        </p>
+      {/if}
+
+      {#if compareMode || files.length || fileQuery}
+        <Input
+          size="sm"
+          mono
+          value={fileQuery}
+          placeholder={m.s6_log_files_filter_placeholder()}
+          aria-label={m.s6_log_files_filter_aria()}
+          oninput={(e) => (fileQuery = e.currentTarget.value)}
+        />
       {/if}
     </div>
-
-    {#if compareMode || sourceFiles.length > 0 || fileQuery}
-      <Input
-        size="sm"
-        mono
-        value={fileQuery}
-        placeholder={m.s6_log_files_filter_placeholder()}
-        aria-label={m.s6_log_files_filter_aria()}
-        oninput={(e) => (fileQuery = e.currentTarget.value)}
-      />
-    {/if}
-  </div>
+  {/if}
 
   <ScrollArea
     bind:viewportRef={listEl}
@@ -209,6 +202,10 @@
       {:else}
         {#each visibleFiles as file (`${file.status}:${file.oldPath}:${fileKey(file)}`)}
           {@const pathKey = fileKey(file)}
+          {@const pathTitle =
+            file.oldPath && file.oldPath !== pathKey
+              ? `${file.oldPath} → ${pathKey}`
+              : pathKey}
           <GitFileActionRow
             kind="commit"
             path={pathKey}
@@ -221,13 +218,9 @@
 
             <span
               class="min-w-0 flex-1 truncate font-mono text-xs"
-              title={file.oldPath && file.oldPath !== file.newPath
-                ? `${file.oldPath} → ${file.newPath}`
-                : pathKey}
+              title={pathTitle}
             >
-              {file.oldPath && file.oldPath !== file.newPath
-                ? `${file.oldPath} → ${file.newPath}`
-                : pathKey}
+              {pathTitle}
             </span>
 
             {#if file.binary}
