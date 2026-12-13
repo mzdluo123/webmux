@@ -201,3 +201,23 @@
 - 前端测试套件：Node 26 `vitest.config.ts` 102/102 文件 1376 项通过；Vitest browser 相关套件（设置存储、导航、P2P 生命周期、跨主机 P2P 保留、语言切换、启动配置与工具）通过；Playwright Storybook 63/63 通过；Playwright E2E（桌面 28 通过 1 跳过、手机 20 通过 1 跳过）通过；
 - 多视口视觉核对：通过双实例本地聚合采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色对比截图及 7 帧桌面交互 GIF（`.github/pr-assets/multihost-settings-refactor/`），并在 `320×568` 至 `1280×900` 全 5 个分类核对零横向溢出；
 - 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证真机触屏、物理悬停与真实跨宿主 Windows 环境。
+
+## 2026-12-13：添加仓库支持直接 Git 链接克隆（US-J01、US-C16）
+
+### 范围
+
+- `web/src/domains/workspace/project-clone-path.ts` 新增 `parentDirectoryOf` 与 `rebaseClonePath`，支持按远程地址实时建议目标新目录、保留手动自定义路径，并在浏览选中父目录时保留目录名或按远程地址重算路径；
+- `web/src/hooks/workspace/repository-clone.svelte.ts` 实现多主机幂等克隆状态控制器，复用 `POST /api/projects/clone`、`GET /api/projects/operations/{id}` 与 `POST /api/projects/operations/{id}/register`；
+  - 支持经 `hostApi` 代理至从主机、关闭重开弹窗续接轮询、登记失败仅重试登记、停止跟踪不取消服务端克隆；
+- `web/src/components/workspace/AddRepositoryDialog.svelte` 与 `RepositoryCloneForm.svelte` 通过 `SegmentedControl` 提供「本地目录」（默认）与「Git 链接克隆」两种添加方式，在 `workspace.clone` 不可用时以 `InlineNotice` 说明并禁用克隆提交；
+- 补充 `web/test/project-clone-path.test.ts`、`web/test/browser/AddRepositoryDialog.test.ts` 与 `web/stories/AddRepositoryDialog.stories.ts`，并同步更新 `US-J01` 与 `US-C16`。
+
+### 已执行验证与局限
+
+- 前端静态与架构守卫：`vp fmt --check`、`vp lint --deny-warnings`、`svelte-check`（app / test / storybook 均 0 错误 0 警告）、`pnpm run check:arch`（`eslint`、`depcruise` 0 违规、`jscpd` 0 克隆、`knip` 0 项、`arch:test` 49/49）、`vp build` 与 `build-storybook` 均通过；
+- Go 守卫：`go test -count=1 ./internal/docguard ./internal/archtest` 通过；
+- 单元测试：`test/project-clone-path.test.ts`（3/3）及全量单测 103/104 文件 1385 项通过（`test/base64url.test.ts` 因本机 Node v24.20.0 缺少 Node 26 原生 `Uint8Array.prototype.toBase64` 失败，CI 在 Node 26.15.0 下验证）；
+- 浏览器与 Storybook：`AddRepositoryDialog.test.ts`（8/8）、`RepositoryInstruction.test.ts`（5/5）、`ProjectPicker.test.ts`（13/13）、`ProjectSources.test.ts`（6/6）与 Storybook 契约/溢出测试（53/53）通过；
+- Playwright E2E：`worktrees.spec.ts` 与 `page-stability.spec.ts` 桌面（19/19）和移动（19/19）均通过；
+- 多视口视觉核对：在隔离真实服务中采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色前后对比截图及 6 帧桌面交互 GIF（`.github/pr-assets/add-repo-git-clone/`），并在 `320×568`、`375×667`、`667×375` 核对零横向溢出且弹窗完整落在视口内；
+- 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证物理悬停与真机触屏；未在真实多机网络下执行跨主机克隆，多主机路由由浏览器组件测试与既有 `hostproxy` 测试覆盖。
