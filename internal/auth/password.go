@@ -103,7 +103,7 @@ func (s *Service) verifyPasswordBounded(rec *PasswordRecord, password string) bo
 
 // SetupPassword initializes authentication from uninitialized using a master
 // password, commits auth.json, clears setup codes, and returns an initial session.
-func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, deviceName, host string) (LoginResult, error) {
+func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, deviceName, host string, client ...ClientMeta) (LoginResult, error) {
 	if err := validatePassword(password); err != nil {
 		return LoginResult{}, err
 	}
@@ -152,7 +152,7 @@ func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, d
 	next.V = storeVersion
 	next.Mode = ModeProtected
 	next.Password = rec
-	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, now)
+	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, AuthMethodPassword, firstClientMeta(client), now)
 	if err := s.commitLocked(next); err != nil {
 		return LoginResult{}, err
 	}
@@ -167,7 +167,7 @@ func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, d
 
 // UpgradeWithPassword transitions a local_only instance into protected mode by
 // setting a master password and minting an active browser session.
-func (s *Service) UpgradeWithPassword(password, deviceName, host string) (LoginResult, error) {
+func (s *Service) UpgradeWithPassword(password, deviceName, host string, client ...ClientMeta) (LoginResult, error) {
 	if err := validatePassword(password); err != nil {
 		return LoginResult{}, err
 	}
@@ -209,7 +209,7 @@ func (s *Service) UpgradeWithPassword(password, deviceName, host string) (LoginR
 	next.V = storeVersion
 	next.Mode = ModeProtected
 	next.Password = rec
-	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, now)
+	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, AuthMethodPassword, firstClientMeta(client), now)
 	if err := s.commitLocked(next); err != nil {
 		return LoginResult{}, err
 	}
@@ -223,7 +223,7 @@ func (s *Service) UpgradeWithPassword(password, deviceName, host string) (LoginR
 }
 
 // LoginWithPassword verifies the master password and creates a browser session.
-func (s *Service) LoginWithPassword(password, deviceName, host string) (LoginResult, error) {
+func (s *Service) LoginWithPassword(password, deviceName, host string, client ...ClientMeta) (LoginResult, error) {
 	s.mu.Lock()
 	if s.storageFailedLocked() {
 		s.mu.Unlock()
@@ -258,7 +258,7 @@ func (s *Service) LoginWithPassword(password, deviceName, host string) (LoginRes
 	rpID, _ := ValidateRPID(host)
 	now := s.now().UTC()
 	next := s.cloneDocLocked()
-	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, now)
+	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, AuthMethodPassword, firstClientMeta(client), now)
 	if err := s.commitLocked(next); err != nil {
 		return LoginResult{}, err
 	}

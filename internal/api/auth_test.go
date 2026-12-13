@@ -413,3 +413,90 @@ func TestRemoteSetupRequiresClaimCodeAndLoopbackIPRedirects(t *testing.T) {
 		t.Fatalf("remote password setup with code = %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAuthSessionsRecordClientIPAndMetadata(t *testing.T) {
+	dir := t.TempDir()
+	authSvc := auth.Open(dir, auth.Options{RPDisplayName: "WebMux", UserName: "alice@host"})
+	t.Cleanup(authSvc.Close)
+	m := session.NewManager(session.Options{})
+	h := api.New(api.Deps{
+		Config:  config.Config{Listen: "0.0.0.0:7681", AllowedOrigins: []string{"https://mux.example.com"}},
+		Auth:    authSvc,
+		Manager: m,
+	})
+
+	grant, err := authSvc.SetupInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Direct non-loopback client: spoofed proxy headers must be ignored.
+	rec := doAuthJSONFrom(
+		t, h, http.MethodPost, "/api/auth/setup/password",
+		"192.168.1.50:5000", "192.168.1.10:7681", "http://192.168.1.10:7681", "same-origin",
+		"", "",
+		contract.SetupPasswordRequest{Code: grant.DisplayCode, Password: "strong-password-1", DeviceName: "Workstation"},
+		map[string]string{
+			"CF-Connecting-IP": "198.51.100.99",
+			"X-Forwarded-For":  "203.0.113.99",
+			"User-Agent":       "Mozilla/5.0 Chrome/131.0",
+		},
+	)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("setup password = %d: %s", rec.Code, rec.Body.String())
+	}
+	var first contract.AuthLoginResponse
+	_ = json.NewDecoder(rec.Body).Decode(&first)
+	if first.Session.AuthMethod != auth.AuthMethodPassword || first.Session.CreatedIP != "192.168.1.50" || first.Session.LastIP != "192.168.1.50" || first.Session.UserAgent != "Mozilla/5.0 Chrome/131.0" {
+		t.Fatalf("first session = %+v", first.Session)
+	}
+
+	// Loopback proxy (e.g. cloudflared) records CF-Connecting-IP.
+	rec = doAuthJSONFrom(
+		t, h, http.MethodPost, "/api/auth/login/password",
+		"127.0.0.1:5100", "mux.example.com", "https://mux.example.com", "same-origin",
+		"", "",
+		contract.PasswordLoginRequest{Password: "strong-password-1", DeviceName: "Phone via Tunnel"},
+		map[string]string{
+			"CF-Connecting-IP": "203.0.113.42",
+			"X-Forwarded-For":  "10.0.0.1",
+			"User-Agent":       "Mozilla/5.0 (iPhone) Safari/605.1",
+		},
+	)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("tunnel login = %d: %s", rec.Code, rec.Body.String())
+	}
+	var second contract.AuthLoginResponse
+	_ = json.NewDecoder(rec.Body).Decode(&second)
+	if second.Session.CreatedIP != "203.0.113.42" || second.Session.LastIP != "203.0.113.42" || second.Session.UserAgent != "Mozilla/5.0 (iPhone) Safari/605.1" {
+		t.Fatalf("second session = %+v", second.Session)
+	}
+
+	// Subsequent authenticated request from a new forwarded IP via loopback proxy updates lastIp and keeps createdIp.
+	rec = doAuthJSONFrom(
+		t, h, http.MethodGet, "/api/auth/sessions",
+		"127.0.0.1:5101", "mux.example.com", "https://mux.example.com", "same-origin",
+		second.SessionToken, "",
+		nil,
+		map[string]string{
+			"X-Forwarded-For": "198.51.100.7, 127.0.0.1",
+			"User-Agent":      "Mozilla/5.0 (iPhone) Safari/605.1",
+		},
+	)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/auth/sessions = %d: %s", rec.Code, rec.Body.String())
+	}
+	var list contract.SessionListResponse
+	_ = json.NewDecoder(rec.Body).Decode(&list)
+	if len(list.Sessions) != 2 {
+		t.Fatalf("sessions len = %d, want 2", len(list.Sessions))
+	}
+	cur := list.Sessions[0]
+	if !cur.Current || cur.ID != second.Session.ID || cur.CreatedIP != "203.0.113.42" || cur.LastIP != "198.51.100.7" {
+		t.Fatalf("current session = %+v, want createdIp=203.0.113.42 lastIp=198.51.100.7", cur)
+	}
+	other := list.Sessions[1]
+	if other.Current || other.ID != first.Session.ID || other.CreatedIP != "192.168.1.50" || other.LastIP != "192.168.1.50" {
+		t.Fatalf("other session = %+v, want 192.168.1.50", other)
+	}
+}

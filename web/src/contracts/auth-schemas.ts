@@ -58,10 +58,21 @@ export const AuthPasskeySchema = z.object({
   lastUsedAt: z.string().optional(),
 });
 
+const AuthSessionMethodSchema = z.enum([
+  "passkey",
+  "password",
+  "pair",
+  "recovery",
+]);
+
 const AuthSessionSchema = z.object({
   id: z.string(),
   name: z.string(),
   rpId: z.string(),
+  authMethod: AuthSessionMethodSchema.optional(),
+  createdIp: z.string().optional(),
+  lastIp: z.string().optional(),
+  userAgent: z.string().optional(),
   current: z.boolean(),
   createdAt: z.string(),
   lastUsedAt: z.string(),

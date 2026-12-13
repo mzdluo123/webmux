@@ -10,15 +10,16 @@ import (
 )
 
 const (
-	setupCodeTTL       = 30 * time.Minute
-	challengeTTL       = 5 * time.Minute
-	pairingCodeTTL     = 5 * time.Minute
-	stepUpTTL          = 5 * time.Minute
-	sessionTTL         = 30 * 24 * time.Hour
-	sessionTouchPeriod = 15 * time.Minute
-	maxPendingItems    = 64
-	rateLimitWindow    = time.Minute
-	rateLimitMaxHits   = 25
+	setupCodeTTL          = 30 * time.Minute
+	challengeTTL          = 5 * time.Minute
+	pairingCodeTTL        = 5 * time.Minute
+	stepUpTTL             = 5 * time.Minute
+	sessionTTL            = 30 * 24 * time.Hour
+	sessionTouchPeriod    = 15 * time.Minute
+	sessionMetaTouchDelay = time.Minute
+	maxPendingItems       = 64
+	rateLimitWindow       = time.Minute
+	rateLimitMaxHits      = 25
 )
 
 type setupEntry struct {
@@ -397,6 +398,12 @@ func (s *Service) matchSetupCodeLocked(raw string, now time.Time) bool {
 // AuthenticateBearer validates a Bearer or WebSocket subprotocol token against
 // active Passkey sessions, user-created API tokens, and optional legacy config token.
 func (s *Service) AuthenticateBearer(token string) (Principal, bool) {
+	return s.AuthenticateBearerWithMeta(token, ClientMeta{})
+}
+
+// AuthenticateBearerWithMeta validates a token and updates session activity
+// metadata (last active timestamp, IP address, and User-Agent).
+func (s *Service) AuthenticateBearerWithMeta(token string, client ClientMeta) (Principal, bool) {
 	if s == nil {
 		return Principal{}, false
 	}
@@ -420,7 +427,7 @@ func (s *Service) AuthenticateBearer(token string) (Principal, bool) {
 			continue
 		}
 		if constantTimeStringEqual(gotHash, sess.TokenHash) {
-			s.touchSessionLocked(i, now)
+			s.touchSessionLocked(i, now, client)
 			return Principal{Kind: PrincipalSession, SessionID: sess.ID, RPID: sess.RPID}, true
 		}
 	}

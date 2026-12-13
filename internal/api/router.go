@@ -258,7 +258,7 @@ func (s *Server) authenticate(r *http.Request) (auth.Principal, bool) {
 			}
 			return auth.Principal{}, false
 		}
-		return s.Auth.AuthenticateBearer(token)
+		return s.Auth.AuthenticateBearerWithMeta(token, s.clientMetaFrom(r))
 	}
 	if s.Config.Token == "" {
 		return auth.Principal{Kind: auth.PrincipalDisabled}, true

@@ -191,6 +191,10 @@ type AuthSession struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	RPID       string `json:"rpId"`
+	AuthMethod string `json:"authMethod,omitempty"`
+	CreatedIP  string `json:"createdIp,omitempty"`
+	LastIP     string `json:"lastIp,omitempty"`
+	UserAgent  string `json:"userAgent,omitempty"`
 	Current    bool   `json:"current"`
 	CreatedAt  string `json:"createdAt"`
 	LastUsedAt string `json:"lastUsedAt"`

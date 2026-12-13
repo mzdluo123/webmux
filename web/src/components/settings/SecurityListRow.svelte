@@ -10,11 +10,15 @@
   } = $props();
 </script>
 
-<div class="flex flex-wrap items-center justify-between gap-3 p-3">
-  <div class="min-w-0 space-y-0.5">
+<div
+  class="flex flex-wrap items-start justify-between gap-3 p-3 sm:flex-nowrap"
+>
+  <div class="min-w-0 flex-1 space-y-1">
     {@render children()}
   </div>
   {#if action}
-    {@render action()}
+    <div class="shrink-0">
+      {@render action()}
+    </div>
   {/if}
 </div>

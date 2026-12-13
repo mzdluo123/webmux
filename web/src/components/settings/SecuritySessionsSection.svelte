@@ -31,6 +31,93 @@
     onLogout: () => void;
     onRegenerateRecovery: () => void;
   } = $props();
+
+  interface SessionMetaItem {
+    key: string;
+    label: string;
+    value: string;
+    mono?: boolean;
+    tabular?: boolean;
+    fullWidth?: boolean;
+    truncate?: boolean;
+  }
+
+  function authMethodLabel(method?: AuthSession["authMethod"]): string {
+    switch (method) {
+      case "passkey":
+        return m.settings_session_method_passkey();
+      case "password":
+        return m.settings_session_method_password();
+      case "pair":
+        return m.settings_session_method_pair();
+      case "recovery":
+        return m.settings_session_method_recovery();
+      default:
+        return "";
+    }
+  }
+
+  function sessionDetails(sess: AuthSession): SessionMetaItem[] {
+    const items: SessionMetaItem[] = [];
+    const lastIp = sess.lastIp?.trim() ?? "";
+    const createdIp = sess.createdIp?.trim() ?? "";
+    if (lastIp && createdIp && lastIp !== createdIp) {
+      items.push({
+        key: "lastIp",
+        label: m.settings_session_last_ip(),
+        value: lastIp,
+        mono: true,
+      });
+      items.push({
+        key: "createdIp",
+        label: m.settings_session_created_ip(),
+        value: createdIp,
+        mono: true,
+      });
+    } else if (lastIp || createdIp) {
+      items.push({
+        key: "ip",
+        label: m.settings_session_ip(),
+        value: lastIp || createdIp,
+        mono: true,
+      });
+    }
+    if (sess.lastUsedAt) {
+      items.push({
+        key: "lastUsedAt",
+        label: m.settings_session_last_active(),
+        value: formatDate(sess.lastUsedAt),
+        tabular: true,
+      });
+    }
+    if (sess.createdAt) {
+      items.push({
+        key: "createdAt",
+        label: m.settings_session_signed_in(),
+        value: formatDate(sess.createdAt),
+        tabular: true,
+      });
+    }
+    if (sess.expiresAt) {
+      items.push({
+        key: "expiresAt",
+        label: m.settings_session_expires(),
+        value: formatDate(sess.expiresAt),
+        tabular: true,
+      });
+    }
+    const ua = sess.userAgent?.trim() ?? "";
+    if (ua) {
+      items.push({
+        key: "userAgent",
+        label: m.settings_session_user_agent(),
+        value: ua,
+        fullWidth: true,
+        truncate: true,
+      });
+    }
+    return items;
+  }
 </script>
 
 <!-- Active Sessions -->
@@ -63,21 +150,52 @@
   </div>
   <div class="divide-y rounded-lg border">
     {#each sessions as sess (sess.id)}
+      {@const methodLabel = authMethodLabel(sess.authMethod)}
+      {@const details = sessionDetails(sess)}
       <SecurityListRow>
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-sm font-medium">{sess.name}</span>
-          {#if sess.rpId}
-            <Badge variant="outline">{sess.rpId}</Badge>
-          {/if}
+          <span class="text-sm font-medium break-all">{sess.name}</span>
           {#if sess.current}
             <Badge variant="secondary">
               {m.settings_session_current()}
             </Badge>
           {/if}
+          {#if sess.rpId}
+            <Badge variant="outline">{sess.rpId}</Badge>
+          {/if}
+          {#if methodLabel}
+            <Badge variant="outline">{methodLabel}</Badge>
+          {/if}
         </div>
-        <p class="text-xs text-muted-foreground">
-          {formatDate(sess.lastUsedAt)}
-        </p>
+        {#if details.length > 0}
+          <dl
+            class="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2"
+          >
+            {#each details as item (item.key)}
+              <div
+                class={[
+                  "flex min-w-0 items-baseline gap-1.5",
+                  item.fullWidth && "sm:col-span-2",
+                ]}
+              >
+                <dt class="shrink-0 text-muted-foreground">{item.label}</dt>
+                <dd
+                  class={[
+                    "min-w-0",
+                    item.truncate
+                      ? "truncate text-muted-foreground"
+                      : "text-foreground",
+                    item.mono && "font-mono break-all",
+                    item.tabular && "tabular-nums",
+                  ]}
+                  title={item.truncate ? item.value : undefined}
+                >
+                  {item.value}
+                </dd>
+              </div>
+            {/each}
+          </dl>
+        {/if}
         {#snippet action()}
           {#if !sess.current}
             <Button

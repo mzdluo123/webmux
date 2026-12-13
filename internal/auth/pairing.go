@@ -145,7 +145,7 @@ func (s *Service) FinishPair(in PasskeyFinishInput) (LoginResult, PasskeyInfo, e
 		LastUsedAt:     now.Format(time.RFC3339Nano),
 	}
 	next.Passkeys = append(next.Passkeys, pk)
-	sessionToken, sess := s.appendSessionLocked(&next, in.DeviceName, ch.rpID, now)
+	sessionToken, sess := s.appendSessionLocked(&next, in.DeviceName, ch.rpID, AuthMethodPair, in.Client, now)
 	if err := s.commitLocked(next); err != nil {
 		return LoginResult{}, PasskeyInfo{}, err
 	}
