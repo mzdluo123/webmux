@@ -54,6 +54,10 @@ type SessionRecord struct {
 	TokenHash  string `json:"tokenHash"`
 	Name       string `json:"name"`
 	RPID       string `json:"rpId"`
+	AuthMethod string `json:"authMethod,omitempty"`
+	CreatedIP  string `json:"createdIp,omitempty"`
+	LastIP     string `json:"lastIp,omitempty"`
+	UserAgent  string `json:"userAgent,omitempty"`
 	CreatedAt  string `json:"createdAt"`
 	LastUsedAt string `json:"lastUsedAt"`
 	ExpiresAt  string `json:"expiresAt"`

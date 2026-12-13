@@ -53,12 +53,22 @@ test.describe("Web-first local setup and authentication", () => {
         "data-onboarding-transition",
       );
 
-      // Verify Settings -> Security & Login shows the registered Passkey and supports sign out + Passkey login.
+      // Verify Settings -> Security & Login shows the registered Passkey, device details, and supports sign out + Passkey login.
       await page.goto(`${server.baseURL}/settings#security`);
       await expect(
         page.getByRole("heading", { name: /Passkey 凭据|Passkeys/ }),
       ).toBeVisible();
       await expect(page.getByText("localhost").first()).toBeVisible();
+      await expect(
+        page.getByText(/IP 地址|IP address/, { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText(/^(127\.0\.0\.1|::1)$/)).toBeVisible();
+      await expect(
+        page.getByText(/最近活跃|Last active/, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/登录时间|Signed in/, { exact: true }),
+      ).toBeVisible();
 
       await page
         .getByRole("button", { name: /退出当前设备|Sign out this device/ })

@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -85,7 +87,8 @@ func (s *Service) DeletePasskey(id string, allowLast bool) error {
 	return nil
 }
 
-// ListSessions returns all active (unexpired) browser sessions.
+// ListSessions returns all active (unexpired) browser sessions, ordered with
+// the current session first and then most recently active first.
 func (s *Service) ListSessions(currentSessionID string) ([]SessionInfo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -99,7 +102,37 @@ func (s *Service) ListSessions(currentSessionID string) ([]SessionInfo, error) {
 			out = append(out, toSessionInfo(sess, currentSessionID))
 		}
 	}
+	slices.SortFunc(out, func(a, b SessionInfo) int {
+		if a.Current != b.Current {
+			if a.Current {
+				return -1
+			}
+			return 1
+		}
+		if c := compareRFC3339Desc(a.LastUsedAt, b.LastUsedAt); c != 0 {
+			return c
+		}
+		if c := compareRFC3339Desc(a.CreatedAt, b.CreatedAt); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
 	return out, nil
+}
+
+func compareRFC3339Desc(a, b string) int {
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	switch {
+	case errA == nil && errB == nil:
+		return tb.Compare(ta)
+	case errA == nil:
+		return -1
+	case errB == nil:
+		return 1
+	default:
+		return cmp.Compare(b, a)
+	}
 }
 
 // Logout revokes the caller's own session token.
@@ -167,7 +200,7 @@ func (s *Service) RevokeOtherSessions(currentSessionID string) (int, error) {
 }
 
 // LoginWithRecoveryCode consumes one unused recovery code and creates a session.
-func (s *Service) LoginWithRecoveryCode(rawCode, deviceName, host string) (LoginResult, error) {
+func (s *Service) LoginWithRecoveryCode(rawCode, deviceName, host string, client ...ClientMeta) (LoginResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.storageFailedLocked() {
@@ -195,7 +228,7 @@ func (s *Service) LoginWithRecoveryCode(rawCode, deviceName, host string) (Login
 	now := s.now().UTC()
 	next := s.cloneDocLocked()
 	next.RecoveryCodes[idx].UsedAt = now.Format(time.RFC3339Nano)
-	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, now)
+	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, AuthMethodRecovery, firstClientMeta(client), now)
 	if err := s.commitLocked(next); err != nil {
 		return LoginResult{}, err
 	}
@@ -331,6 +364,10 @@ func toSessionInfo(sess SessionRecord, currentID string) SessionInfo {
 		ID:         sess.ID,
 		Name:       sess.Name,
 		RPID:       sess.RPID,
+		AuthMethod: sess.AuthMethod,
+		CreatedIP:  sess.CreatedIP,
+		LastIP:     sess.LastIP,
+		UserAgent:  sess.UserAgent,
 		Current:    currentID != "" && sess.ID == currentID,
 		CreatedAt:  sess.CreatedAt,
 		LastUsedAt: sess.LastUsedAt,

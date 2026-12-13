@@ -24,6 +24,20 @@ const (
 	PrincipalDisabled    = "disabled"
 )
 
+// AuthMethod identifies how a browser session was initially established.
+const (
+	AuthMethodPasskey  = "passkey"
+	AuthMethodPassword = "password"
+	AuthMethodPair     = "pair"
+	AuthMethodRecovery = "recovery"
+)
+
+// ClientMeta captures request-originated client details recorded on a session.
+type ClientMeta struct {
+	IP        string
+	UserAgent string
+}
+
 // Sentinel errors mapped to HTTP statuses in internal/api.
 var (
 	ErrStorageUnavailable = errors.New("auth storage unavailable")
@@ -146,6 +160,7 @@ type PasskeyFinishInput struct {
 	AttestationObject string
 	Transports        []string
 	DeviceName        string
+	Client            ClientMeta
 }
 
 // AssertionFinishInput carries the browser's assertion payload.
@@ -157,6 +172,7 @@ type AssertionFinishInput struct {
 	AuthenticatorData string
 	Signature         string
 	DeviceName        string
+	Client            ClientMeta
 }
 
 // SetupPasskeyResult returns the new session token, passkey, and recovery codes.
@@ -197,6 +213,10 @@ type SessionInfo struct {
 	ID         string
 	Name       string
 	RPID       string
+	AuthMethod string
+	CreatedIP  string
+	LastIP     string
+	UserAgent  string
 	Current    bool
 	CreatedAt  string
 	LastUsedAt string

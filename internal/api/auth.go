@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -115,7 +116,7 @@ func (s *Server) authSetupPassword(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	res, err := s.Auth.SetupPassword(req.Code, requireClaim, req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r))
+	res, err := s.Auth.SetupPassword(req.Code, requireClaim, req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r), s.clientMetaFrom(r))
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -166,6 +167,7 @@ func (s *Server) authSetupPasskeyFinish(w http.ResponseWriter, r *http.Request) 
 		AttestationObject: req.AttestationObject,
 		Transports:        req.Transports,
 		DeviceName:        deviceNameFrom(req.DeviceName, r),
+		Client:            s.clientMetaFrom(r),
 	})
 	if err != nil {
 		authFailure(w, err)
@@ -183,7 +185,7 @@ func (s *Server) authLoginPassword(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	res, err := s.Auth.LoginWithPassword(req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r))
+	res, err := s.Auth.LoginWithPassword(req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r), s.clientMetaFrom(r))
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -221,6 +223,7 @@ func (s *Server) authLoginFinish(w http.ResponseWriter, r *http.Request) {
 		AuthenticatorData: req.AuthenticatorData,
 		Signature:         req.Signature,
 		DeviceName:        deviceNameFrom(req.DeviceName, r),
+		Client:            s.clientMetaFrom(r),
 	})
 	if err != nil {
 		authFailure(w, err)
@@ -263,6 +266,7 @@ func (s *Server) authPairFinish(w http.ResponseWriter, r *http.Request) {
 		AttestationObject: req.AttestationObject,
 		Transports:        req.Transports,
 		DeviceName:        deviceNameFrom(req.DeviceName, r),
+		Client:            s.clientMetaFrom(r),
 	})
 	if err != nil {
 		authFailure(w, err)
@@ -280,7 +284,7 @@ func (s *Server) authRecoveryLogin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	res, err := s.Auth.LoginWithRecoveryCode(req.Code, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r))
+	res, err := s.Auth.LoginWithRecoveryCode(req.Code, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r), s.clientMetaFrom(r))
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -325,6 +329,68 @@ func remoteIPKey(remoteAddr string) string {
 		return host
 	}
 	return remoteAddr
+}
+
+func (s *Server) clientMetaFrom(r *http.Request) auth.ClientMeta {
+	return auth.ClientMeta{
+		IP:        s.clientIPFrom(r),
+		UserAgent: strings.TrimSpace(r.Header.Get("User-Agent")),
+	}
+}
+
+func (s *Server) clientIPFrom(r *http.Request) string {
+	if s.local {
+		return ""
+	}
+	peer, ok := parseIPToken(remoteIPKey(r.RemoteAddr))
+	if !ok {
+		return ""
+	}
+	if peer.IsLoopback() {
+		if forwarded := forwardedClientIP(r.Header); forwarded != "" {
+			return forwarded
+		}
+	}
+	return peer.String()
+}
+
+func forwardedClientIP(h http.Header) string {
+	for _, name := range []string{"CF-Connecting-IP", "True-Client-IP"} {
+		for _, v := range h.Values(name) {
+			if ip, ok := parseIPToken(v); ok {
+				return ip.String()
+			}
+		}
+	}
+	for _, v := range h.Values("X-Forwarded-For") {
+		for part := range strings.SplitSeq(v, ",") {
+			if ip, ok := parseIPToken(part); ok {
+				return ip.String()
+			}
+		}
+	}
+	for _, v := range h.Values("X-Real-IP") {
+		if ip, ok := parseIPToken(v); ok {
+			return ip.String()
+		}
+	}
+	return ""
+}
+
+func parseIPToken(raw string) (netip.Addr, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return netip.Addr{}, false
+	}
+	if addr, err := netip.ParseAddr(s); err == nil {
+		return addr.Unmap(), true
+	}
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		if addr, err := netip.ParseAddr(host); err == nil {
+			return addr.Unmap(), true
+		}
+	}
+	return netip.Addr{}, false
 }
 
 func deviceNameFrom(explicit string, r *http.Request) string {

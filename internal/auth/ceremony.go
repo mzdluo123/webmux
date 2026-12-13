@@ -148,7 +148,7 @@ func (s *Service) finishInitialPasskeyLocked(kind challengeKind, in PasskeyFinis
 		plainCodes, recCodes = generateRecoveryBatch()
 		next.RecoveryCodes = recCodes
 	}
-	sessionToken, sess := s.appendSessionLocked(&next, in.DeviceName, ch.rpID, now)
+	sessionToken, sess := s.appendSessionLocked(&next, in.DeviceName, ch.rpID, AuthMethodPasskey, in.Client, now)
 	if err := s.commitLocked(next); err != nil {
 		return SetupPasskeyResult{}, err
 	}
@@ -239,7 +239,7 @@ func (s *Service) FinishLogin(in AssertionFinishInput) (LoginResult, error) {
 	next.Passkeys[idx].BackupEligible = verified.BackupEligible
 	next.Passkeys[idx].BackupState = verified.BackupState
 	next.Passkeys[idx].LastUsedAt = now.Format(time.RFC3339Nano)
-	sessionToken, sess := s.appendSessionLocked(&next, in.DeviceName, ch.rpID, now)
+	sessionToken, sess := s.appendSessionLocked(&next, in.DeviceName, ch.rpID, AuthMethodPasskey, in.Client, now)
 	if err := s.commitLocked(next); err != nil {
 		return LoginResult{}, err
 	}

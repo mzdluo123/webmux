@@ -694,3 +694,122 @@ func TestSetupPasswordClaimAndUpgradeWithPasskey(t *testing.T) {
 		t.Fatalf("unexpected upgrade result: %+v state=%q", upgraded, svc.State())
 	}
 }
+
+func TestSessionDetailsTrackingAndSorting(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	svc := Open(dir, Options{RPDisplayName: "WebMux", UserName: "alice@host", Now: func() time.Time { return now }})
+	defer svc.Close()
+
+	// 1. Setup with password records authMethod, createdIp, lastIp, userAgent.
+	setupMeta := ClientMeta{IP: "192.168.1.20", UserAgent: "Mozilla/5.0 Chrome/131.0"}
+	s1, err := svc.SetupPassword("", false, "strong-password-123", "Chrome on macOS", "localhost:7681", setupMeta)
+	if err != nil {
+		t.Fatalf("SetupPassword: %v", err)
+	}
+	if s1.Session.AuthMethod != AuthMethodPassword || s1.Session.CreatedIP != "192.168.1.20" || s1.Session.LastIP != "192.168.1.20" || s1.Session.UserAgent != setupMeta.UserAgent {
+		t.Fatalf("unexpected s1 metadata: %+v", s1.Session)
+	}
+
+	// 2. Second login from a different IP/UA at a later time.
+	now = now.Add(10 * time.Minute)
+	phoneMeta := ClientMeta{IP: "203.0.113.88", UserAgent: "Mozilla/5.0 (iPhone) Safari/605.1"}
+	s2, err := svc.LoginWithPassword("strong-password-123", "Safari on iPhone", "mux.example.com", phoneMeta)
+	if err != nil {
+		t.Fatalf("LoginWithPassword: %v", err)
+	}
+	if s2.Session.AuthMethod != AuthMethodPassword || s2.Session.CreatedIP != "203.0.113.88" || s2.Session.LastIP != "203.0.113.88" {
+		t.Fatalf("unexpected s2 metadata: %+v", s2.Session)
+	}
+
+	// 3. First IP change on s1 updates LastIP immediately while preserving CreatedIP.
+	now = now.Add(5 * time.Second)
+	if _, ok := svc.AuthenticateBearerWithMeta(s1.SessionToken, ClientMeta{IP: "100.64.0.9", UserAgent: "Mozilla/5.0 Chrome/132.0"}); !ok {
+		t.Fatal("AuthenticateBearerWithMeta failed for s1")
+	}
+	// Rapid flap within 1 minute is rate-limited to avoid disk thrash.
+	now = now.Add(10 * time.Second)
+	if _, ok := svc.AuthenticateBearerWithMeta(s1.SessionToken, ClientMeta{IP: "100.64.0.10", UserAgent: "Mozilla/5.0 Chrome/132.0"}); !ok {
+		t.Fatal("AuthenticateBearerWithMeta flap failed for s1")
+	}
+
+	// 4. ListSessions orders current session first, then most recently active first.
+	listed, err := svc.ListSessions(s2.Session.ID)
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(listed) != 2 {
+		t.Fatalf("listed len = %d, want 2", len(listed))
+	}
+	if listed[0].ID != s2.Session.ID || !listed[0].Current {
+		t.Fatalf("listed[0] = %+v, want current s2", listed[0])
+	}
+	if listed[1].ID != s1.Session.ID || listed[1].CreatedIP != "192.168.1.20" || listed[1].LastIP != "100.64.0.9" || listed[1].UserAgent != "Mozilla/5.0 Chrome/132.0" {
+		t.Fatalf("listed[1] = %+v, want updated s1 with rate-limited flap ignored", listed[1])
+	}
+
+	// 5. After cooldown, IP change is recorded and persisted across reopen.
+	now = now.Add(2 * time.Minute)
+	if _, ok := svc.AuthenticateBearerWithMeta(s1.SessionToken, ClientMeta{IP: "100.64.0.10", UserAgent: "Mozilla/5.0 Chrome/132.0"}); !ok {
+		t.Fatal("AuthenticateBearerWithMeta after cooldown failed")
+	}
+	svc.Close()
+
+	reopened := Open(dir, Options{RPDisplayName: "WebMux", UserName: "alice@host", Now: func() time.Time { return now }})
+	defer reopened.Close()
+	afterReopen, err := reopened.ListSessions("")
+	if err != nil {
+		t.Fatalf("reopened ListSessions: %v", err)
+	}
+	if len(afterReopen) != 2 || afterReopen[0].ID != s1.Session.ID || afterReopen[0].LastIP != "100.64.0.10" || afterReopen[0].CreatedIP != "192.168.1.20" {
+		t.Fatalf("reopened sessions = %+v, want s1 first with LastIP 100.64.0.10", afterReopen)
+	}
+}
+
+func TestLegacySessionBackfillsMetadataOnAuth(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	token := "legacy-session-secret-token"
+	legacyJSON := `{
+		"v": 1,
+		"mode": "protected",
+		"password": {
+			"salt": "c2FsdHNhbHRzYWx0c2FsdA",
+			"hash": "aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g",
+			"time": 1,
+			"memory": 65536,
+			"threads": 4,
+			"updatedAt": "2026-12-01T00:00:00Z"
+		},
+		"passkeys": [],
+		"sessions": [{
+			"id": "sess_legacy_1",
+			"tokenHash": "` + hashSecret(token) + `",
+			"name": "Chrome on Linux",
+			"rpId": "localhost",
+			"createdAt": "2026-12-13T09:59:00Z",
+			"lastUsedAt": "2026-12-13T09:59:00Z",
+			"expiresAt": "2027-01-12T09:59:00Z"
+		}],
+		"recoveryCodes": [],
+		"apiTokens": []
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(legacyJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := Open(dir, Options{RPDisplayName: "WebMux", UserName: "alice@host", Now: func() time.Time { return now }})
+	defer svc.Close()
+
+	// Legacy session missing LastIP/UserAgent backfills immediately on first auth.
+	if _, ok := svc.AuthenticateBearerWithMeta(token, ClientMeta{IP: "127.0.0.1", UserAgent: "Mozilla/5.0 Firefox/133.0"}); !ok {
+		t.Fatal("AuthenticateBearerWithMeta failed for legacy session")
+	}
+	sessions, err := svc.ListSessions("sess_legacy_1")
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("ListSessions = (%+v, %v)", sessions, err)
+	}
+	if sessions[0].LastIP != "127.0.0.1" || sessions[0].UserAgent != "Mozilla/5.0 Firefox/133.0" || sessions[0].CreatedIP != "" {
+		t.Fatalf("backfilled legacy session = %+v", sessions[0])
+	}
+}

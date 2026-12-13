@@ -93,7 +93,7 @@ func (s *Server) authUpgradePassword(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	res, err := s.Auth.UpgradeWithPassword(req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r))
+	res, err := s.Auth.UpgradeWithPassword(req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r), s.clientMetaFrom(r))
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -139,6 +139,7 @@ func (s *Server) authUpgradePasskeyFinish(w http.ResponseWriter, r *http.Request
 		AttestationObject: req.AttestationObject,
 		Transports:        req.Transports,
 		DeviceName:        deviceNameFrom(req.DeviceName, r),
+		Client:            s.clientMetaFrom(r),
 	})
 	if err != nil {
 		authFailure(w, err)

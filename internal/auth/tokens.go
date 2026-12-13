@@ -11,15 +11,35 @@ import (
 	"time"
 )
 
-func (s *Service) touchSessionLocked(index int, now time.Time) {
-	id := s.doc.Sessions[index].ID
-	if prev, ok := s.lastTouch[id]; ok && now.Sub(prev) < sessionTouchPeriod {
-		return
+func (s *Service) touchSessionLocked(index int, now time.Time, client ClientMeta) {
+	sess := s.doc.Sessions[index]
+	ip := sanitizeName(client.IP, "", 64)
+	ua := sanitizeName(client.UserAgent, "", 256)
+	missingMeta := (ip != "" && sess.LastIP == "") || (ua != "" && sess.UserAgent == "")
+	metaChanged := (ip != "" && ip != sess.LastIP) || (ua != "" && ua != sess.UserAgent)
+	if !missingMeta {
+		if prev, ok := s.lastTouch[sess.ID]; ok {
+			elapsed := now.Sub(prev)
+			if elapsed < sessionTouchPeriod && (!metaChanged || elapsed < sessionMetaTouchDelay) {
+				return
+			}
+		} else if !metaChanged {
+			if lastUsed, err := time.Parse(time.RFC3339Nano, sess.LastUsedAt); err == nil && now.Sub(lastUsed) < sessionTouchPeriod {
+				s.lastTouch[sess.ID] = lastUsed
+				return
+			}
+		}
 	}
-	s.lastTouch[id] = now
+	s.lastTouch[sess.ID] = now
 	next := s.cloneDocLocked()
 	next.Sessions[index].LastUsedAt = now.Format(time.RFC3339Nano)
 	next.Sessions[index].ExpiresAt = now.Add(sessionTTL).Format(time.RFC3339Nano)
+	if ip != "" {
+		next.Sessions[index].LastIP = ip
+	}
+	if ua != "" {
+		next.Sessions[index].UserAgent = ua
+	}
 	_ = s.commitLocked(next)
 }
 
@@ -178,7 +198,14 @@ func sanitizeName(raw, fallback string, maxLen int) string {
 	return s
 }
 
-func (s *Service) appendSessionLocked(doc *storedAuth, name, rpID string, now time.Time) (string, SessionRecord) {
+func firstClientMeta(items []ClientMeta) ClientMeta {
+	if len(items) == 0 {
+		return ClientMeta{}
+	}
+	return items[0]
+}
+
+func (s *Service) appendSessionLocked(doc *storedAuth, name, rpID, authMethod string, client ClientMeta, now time.Time) (string, SessionRecord) {
 	active := doc.Sessions[:0]
 	for _, existing := range doc.Sessions {
 		if exp, err := time.Parse(time.RFC3339Nano, existing.ExpiresAt); err == nil && exp.After(now) {
@@ -195,12 +222,18 @@ func (s *Service) appendSessionLocked(doc *storedAuth, name, rpID string, now ti
 		}
 		doc.Sessions = append(doc.Sessions[:oldestIdx], doc.Sessions[oldestIdx+1:]...)
 	}
+	ip := sanitizeName(client.IP, "", 64)
+	ua := sanitizeName(client.UserAgent, "", 256)
 	secret := randomToken(32)
 	rec := SessionRecord{
 		ID:         randomToken(12),
 		TokenHash:  hashSecret(secret),
 		Name:       sanitizeName(name, "Browser", 120),
 		RPID:       rpID,
+		AuthMethod: authMethod,
+		CreatedIP:  ip,
+		LastIP:     ip,
+		UserAgent:  ua,
 		CreatedAt:  now.Format(time.RFC3339Nano),
 		LastUsedAt: now.Format(time.RFC3339Nano),
 		ExpiresAt:  now.Add(sessionTTL).Format(time.RFC3339Nano),
