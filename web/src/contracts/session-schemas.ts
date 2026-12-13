@@ -279,6 +279,12 @@ export const HealthSchema = z.object({
       cpus: z.number().int().positive(),
     })
     .optional(),
+  cpu: z
+    .object({
+      percent: z.number().min(0).max(100),
+      cpus: z.number().int().positive(),
+    })
+    .optional(),
   memory: z
     .object({
       total: z.number().nonnegative(),

@@ -1,0 +1,126 @@
+{
+  "viewports": {
+    "before-desktop-light.png": {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    "before-desktop-dark.png": {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    "before-tablet-light.png": {
+      "width": 768,
+      "height": 800,
+      "theme": "light"
+    },
+    "before-tablet-dark.png": {
+      "width": 768,
+      "height": 800,
+      "theme": "dark"
+    },
+    "before-phone-light.png": {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    "before-phone-dark.png": {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    },
+    "after-desktop-light.png": {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    "after-desktop-dark.png": {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    "after-tablet-light.png": {
+      "width": 768,
+      "height": 800,
+      "theme": "light"
+    },
+    "after-tablet-dark.png": {
+      "width": 768,
+      "height": 800,
+      "theme": "dark"
+    },
+    "after-phone-light.png": {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    "after-phone-dark.png": {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  },
+  "overflowChecks": [
+    {
+      "name": "desktop-1280x720",
+      "width": 1280,
+      "height": 720,
+      "scrollWidth": 1264,
+      "innerWidth": 1280,
+      "overflow": false
+    },
+    {
+      "name": "tablet-768x800",
+      "width": 768,
+      "height": 800,
+      "scrollWidth": 752,
+      "innerWidth": 768,
+      "overflow": false
+    },
+    {
+      "name": "phone-390x844",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 374,
+      "innerWidth": 390,
+      "overflow": false
+    },
+    {
+      "name": "phone-375x667",
+      "width": 375,
+      "height": 667,
+      "scrollWidth": 359,
+      "innerWidth": 375,
+      "overflow": false
+    },
+    {
+      "name": "iphone-se-320x568",
+      "width": 320,
+      "height": 568,
+      "scrollWidth": 304,
+      "innerWidth": 320,
+      "overflow": false
+    }
+  ],
+  "consoleErrors": {
+    "before-desktop-light.png": [
+      "Failed to load resource: the server responded with a status of 409 (Conflict)"
+    ],
+    "before-phone-light.png": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ],
+    "before-phone-dark.png": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ],
+    "after-desktop-light.png": [
+      "Failed to load resource: the server responded with a status of 409 (Conflict)"
+    ],
+    "after-phone-light.png": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ],
+    "after-phone-dark.png": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ]
+  }
+}

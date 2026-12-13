@@ -154,13 +154,15 @@
   - 远端主机注意力信号与已订阅的 Prompt Cache 即将过期提醒均由主入口观察器接入单 Origin Web Push，载荷携带可选 `hostId`，`web/public/sw.js` 点击携带合法 `hostId` 的通知时打开 `/h/<hostId>/s/<sessionId>`，缺省时保持 `/s/<sessionId>` 兼容；
   - 前端在多主机模式下将所有在线主机的项目、工作树与直连会话整合到同一侧边栏（队列与工作区树同步聚合，包含置顶、收起轨道与 `Cmd+K` 切换），并在项目与直连行标注 Windows、macOS 或对应 Linux/WSL 发行版图标（Debian、Ubuntu、Red Hat、Arch、Fedora、Alpine、openSUSE、Kali、NixOS 及通用 Linux）；
   - 本机主实例保留根路径 `/`（兼容 `/h/local/...`），远端主机使用 `/h/<hostId>/...`；跨主机点击项目或会话时侧栏保持常驻不卸载，仅切换 `activeHostId`、`ClientTransport` 前缀与主内容区并按主机缓存能力发现结果；终端 `clientId` 与本地存储按 `hostId` 独立保存；
-  - 新建会话、快速开始 Composer、添加仓库、端口转发与设置页提供按需目标主机选择器，底部状态弹层聚合展示各主机在线状态、健康度与 Agent 配额；若有远端主机离线，侧栏显示紧凑离线提示与重试入口。
+  - 新建会话、快速开始 Composer、添加仓库、端口转发与设置页提供按需目标主机选择器；
+  - 侧栏底部状态栏展示平台/发行版图标与聚合在线/负载摘要，二级弹层展示全局入口连接、各主机指标（含 Windows CPU/内存/页面文件与 WSL 负载/内存/交换空间）及跨主机 Agent 配额；若有远端主机离线，侧栏与弹层提供紧凑离线提示与重试入口。
 
 依据：
 
 - [主机配置校验](../../../internal/config/hosts.go)、[主机配置 CLI](../../../cmd/webmux/config_host.go)、[发行版探测](../../../internal/wsl/distro.go)、[多主机聚合](../../../internal/hostproxy/aggregator.go)
 - [远端反向代理](../../../internal/hostproxy/proxy.go)、[远端端口转发网关](../../../internal/hostproxy/forward.go)、[主机路由前缀](../../../web/src/platform/host-path.ts)、[推送 Service Worker](../../../web/public/sw.js)
 - [多主机前端状态](../../../web/src/hooks/shared/hosts.svelte.ts)、[从主机实时池](../../../web/src/hooks/shared/peer-hosts.svelte.ts)、[主机平台图标](../../../web/src/components/shared/HostPlatformIcon.svelte)、[主机目标选择器](../../../web/src/components/shared/HostTargetSelect.svelte)
+- [多主机状态弹窗](../../../web/src/components/shared/MultiHostStatusPopover.svelte)、[宿主机指标列表](../../../web/src/components/shared/HostMetricsList.svelte)
 
 - [认证服务](../../../internal/auth/service.go)、[密码认证](../../../internal/auth/password.go)、[WebAuthn 校验](../../../internal/auth/webauthn.go)、[认证接口](../../../internal/api/auth.go)、[本机直连边界](../../../internal/api/loopback.go)、[认证 CLI](../../../cmd/webmux/authcmd.go)
 - [单屏初始化页](../../../web/src/pages/SetupPage.svelte)、[引导进入动效](../../../web/src/hooks/shared/onboarding-enter-transition.ts)、[设备配对页](../../../web/src/pages/PairDevicePage.svelte)、[安全与登录设置](../../../web/src/components/settings/SecuritySettings.svelte)

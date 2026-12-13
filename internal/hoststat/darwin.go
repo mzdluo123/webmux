@@ -27,6 +27,12 @@ func readLoad() *Load {
 	return &Load{One: at(0), Five: at(1), Fifteen: at(2)}
 }
 
+func readCPU() *CPU { return nil }
+
+func readMemoryAndSwap() (*Memory, *Swap) {
+	return readMemory(), readSwap()
+}
+
 // readMemory counts free, speculative, purgeable and file-backed pages as
 // available, like Activity Monitor's "cached files" plus free memory.
 func readMemory() *Memory {
