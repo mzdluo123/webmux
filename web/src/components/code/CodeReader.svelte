@@ -5,8 +5,8 @@
   import { captureCursor, restoreCursor } from "../../domains/code/code-search";
   import { createCodeFind } from "../../domains/code/code-find.svelte";
   import {
-    settings,
-    changeSettings,
+    userPreferences,
+    changeUserPreferences,
   } from "../../domains/settings/settings.svelte";
   import { defaultCodeReader } from "../../domains/settings/settings-intent";
   import {
@@ -105,7 +105,8 @@
   // one line at a time.
   let anchor: number | undefined;
   const showGutter = $derived(
-    (settings.values.codeReader ?? defaultCodeReader).lineNumbers === "show",
+    (userPreferences.values.codeReader ?? defaultCodeReader).lineNumbers ===
+      "show",
   );
   const find = createCodeFind(
     () => searchLines,
@@ -347,9 +348,9 @@
   }
 
   function toggleGutter() {
-    changeSettings({
+    changeUserPreferences({
       codeReader: {
-        ...(settings.values.codeReader ?? defaultCodeReader),
+        ...(userPreferences.values.codeReader ?? defaultCodeReader),
         lineNumbers: showGutter ? "hide" : "show",
       },
     });

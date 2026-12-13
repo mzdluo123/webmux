@@ -14,6 +14,7 @@
     Repository,
   } from "../../contracts/schemas";
   import { openSession, type Shell } from "../../hooks/shared/shell.svelte";
+  import { buildSettingsHref } from "../../platform/host-path";
 
   let {
     sending = false,
@@ -69,11 +70,17 @@
           : m.s3_qs_missing_repository()}
     </span>
     {#if missing === "agent"}
-      <Button variant="outline" size="sm-touch" href="/settings#launch-configs"
+      <Button
+        variant="outline"
+        size="sm-touch"
+        href={buildSettingsHref({ hash: "launch-configs" })}
         >{m.s3_qs_new_launch_config()}</Button
       >
     {:else if missing === "agent-uninstalled"}
-      <Button variant="outline" size="sm-touch" href="/settings#launch-configs"
+      <Button
+        variant="outline"
+        size="sm-touch"
+        href={buildSettingsHref({ hash: "launch-configs" })}
         >{m.s3_qs_view_launch_configs()}</Button
       >
     {:else}

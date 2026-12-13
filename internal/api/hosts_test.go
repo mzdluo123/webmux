@@ -201,7 +201,7 @@ func TestMultiHostCatalogProxyAndSecurityBoundaries(t *testing.T) {
 		t.Fatalf("GET /hosts/wsl/api/health: status %d body %s", healthResp.StatusCode, healthBody)
 	}
 
-	// 4. Blocked control planes, /local/*, nested /hosts/*, and unknown hosts return 404.
+	// 4. Primary-only control planes, /local/*, nested /hosts/*, unlisted paths, and unknown hosts return 404.
 	for _, blocked := range []string{
 		"/hosts/wsl/local/v1/status",
 		"/hosts/wsl/local/v1/token",
@@ -210,6 +210,19 @@ func TestMultiHostCatalogProxyAndSecurityBoundaries(t *testing.T) {
 		"/hosts/wsl/api/push",
 		"/hosts/wsl/api/hosts",
 		"/hosts/wsl/ws/hosts",
+		"/hosts/wsl/api/tunnel",
+		"/hosts/wsl/api/tunnel/settings",
+		"/hosts/wsl/api/tailscale",
+		"/hosts/wsl/api/tailscale/settings",
+		"/hosts/wsl/api/p2p",
+		"/hosts/wsl/api/p2p/settings",
+		"/hosts/wsl/api/p2p/signal",
+		"/hosts/wsl/api/p2p/ping",
+		"/hosts/wsl/api/voice/settings",
+		"/hosts/wsl/ws/voice",
+		"/hosts/wsl/api/forwards/tickets",
+		"/hosts/wsl/api/perf/events",
+		"/hosts/wsl/api/unlisted",
 		"/hosts/wsl/mcp",
 		"/hosts/wsl/hosts/wsl/api/health",
 		"/hosts/local/api/health",
@@ -220,6 +233,24 @@ func TestMultiHostCatalogProxyAndSecurityBoundaries(t *testing.T) {
 		if r.StatusCode != http.StatusNotFound {
 			t.Errorf("expected 404 for %s, got %d", blocked, r.StatusCode)
 		}
+	}
+
+	// Execution-plane endpoints (/api/settings, /api/config, /api/capabilities, /api/terminal/theme) remain proxied.
+	for _, allowed := range []string{
+		"/hosts/wsl/api/settings",
+		"/hosts/wsl/api/config",
+		"/hosts/wsl/api/capabilities",
+	} {
+		r := doAuthedRequest(t, http.MethodGet, primary.URL+allowed, primaryToken, primary.URL, nil)
+		_ = r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Errorf("expected 200 for %s, got %d", allowed, r.StatusCode)
+		}
+	}
+	themeResp := doAuthedRequest(t, http.MethodPost, primary.URL+"/hosts/wsl/api/terminal/theme", primaryToken, primary.URL, strings.NewReader(`{"theme":"dark"}`))
+	_ = themeResp.Body.Close()
+	if themeResp.StatusCode != http.StatusNoContent {
+		t.Errorf("expected 204 for POST /hosts/wsl/api/terminal/theme, got %d", themeResp.StatusCode)
 	}
 
 	// 5. Proxied WebSocket /hosts/wsl/ws/sessions rewrites subprotocol token to downstream token.
@@ -547,21 +578,41 @@ func TestMultiHostSecurityHardening(t *testing.T) {
 		t.Fatalf("Service-Worker-Allowed leaked: %q", swa)
 	}
 
-	// 2. Path traversal (%2f / ..) and percent-encoded host prefix return 404.
-	for _, rawPath := range []string{
-		"/hosts/wsl/api/x/..%2fauth/status",
-		"/hosts/wsl/api/..%2fmcp",
-		"/hosts/%77sl/api/health",
+	// 2. Path traversal (%2f / ..), percent-encoded host prefix, and primary
+	// control-plane endpoints return 404 from the proxy (downstream returns 200 OK
+	// for any unhandled path, proving the proxy allowlist rejects them before forwarding).
+	type blockedProbe struct {
+		method string
+		path   string
+	}
+	for _, probe := range []blockedProbe{
+		{http.MethodGet, "/hosts/wsl/api/x/..%2fauth/status"},
+		{http.MethodGet, "/hosts/wsl/api/..%2fmcp"},
+		{http.MethodGet, "/hosts/%77sl/api/health"},
+		{http.MethodGet, "/hosts/wsl/api/tunnel"},
+		{http.MethodPut, "/hosts/wsl/api/tunnel/settings"},
+		{http.MethodGet, "/hosts/wsl/api/tailscale"},
+		{http.MethodPut, "/hosts/wsl/api/tailscale/settings"},
+		{http.MethodGet, "/hosts/wsl/api/p2p"},
+		{http.MethodPost, "/hosts/wsl/api/p2p/signal"},
+		{http.MethodGet, "/hosts/wsl/api/voice/settings"},
+		{http.MethodGet, "/hosts/wsl/ws/voice"},
+		{http.MethodPost, "/hosts/wsl/api/forwards/tickets"},
+		{http.MethodPost, "/hosts/wsl/api/perf/events"},
+		{http.MethodGet, "/hosts/wsl/api/unlisted"},
 	} {
-		req, _ := http.NewRequest(http.MethodGet, primary.URL+rawPath, nil)
+		req, _ := http.NewRequest(probe.method, primary.URL+probe.path, nil)
 		req.Header.Set("Authorization", "Bearer "+primaryToken)
+		if probe.method != http.MethodGet {
+			req.Header.Set("Origin", primary.URL)
+		}
 		resp, err := noRedirect.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("%s returned %d, want 404", rawPath, resp.StatusCode)
+			t.Fatalf("%s %s returned %d, want 404", probe.method, probe.path, resp.StatusCode)
 		}
 	}
 

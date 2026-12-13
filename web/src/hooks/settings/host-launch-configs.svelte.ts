@@ -143,7 +143,7 @@ export function createHostLaunchController(
 
   async function loadConfigShell() {
     const target = getTarget();
-    if (!target.host || target.fixture || target.defaultShell !== undefined) {
+    if (target.fixture || target.defaultShell !== undefined) {
       return;
     }
     try {

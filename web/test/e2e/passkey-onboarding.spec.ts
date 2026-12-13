@@ -54,7 +54,7 @@ test.describe("Web-first local setup and authentication", () => {
       );
 
       // Verify Settings -> Security & Login shows the registered Passkey and supports sign out + Passkey login.
-      await page.goto(`${server.baseURL}/settings`);
+      await page.goto(`${server.baseURL}/settings#security`);
       await expect(
         page.getByRole("heading", { name: /Passkey 凭据|Passkeys/ }),
       ).toBeVisible();
@@ -119,7 +119,7 @@ test.describe("Web-first local setup and authentication", () => {
       ).toBeVisible();
 
       // Open Settings -> Security & Login and upgrade to password protection.
-      await page.goto(`${server.baseURL}/settings`);
+      await page.goto(`${server.baseURL}/settings#security`);
       await expect(
         page.getByText(/当前为仅本机模式|Local-only mode is active/),
       ).toBeVisible();
@@ -175,7 +175,7 @@ test.describe("Web-first local setup and authentication", () => {
       ).toBeVisible();
 
       // Change password in Settings; wrong Step-Up password stays in Settings and lets user retry.
-      await page.goto(`${server.baseURL}/settings`);
+      await page.goto(`${server.baseURL}/settings#security`);
       await page
         .getByRole("button", { name: /修改密码|Change password/ })
         .click();

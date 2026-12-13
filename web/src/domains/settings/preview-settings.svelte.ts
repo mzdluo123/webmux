@@ -1,12 +1,12 @@
-import { settings } from "./settings.svelte";
+import { userPreferences } from "./settings.svelte";
 import { defaultPreview } from "./settings-intent";
 
 export const defaultPreviewSettings = defaultPreview;
 export const previewSettings = {
   get lines() {
-    return (settings.values.preview ?? defaultPreview).lines;
+    return (userPreferences.values.preview ?? defaultPreview).lines;
   },
   get skip() {
-    return (settings.values.preview ?? defaultPreview).skip;
+    return (userPreferences.values.preview ?? defaultPreview).skip;
   },
 };

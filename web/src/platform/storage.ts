@@ -23,6 +23,7 @@ export const deviceScopedKeys: ReadonlySet<string> = new Set([
   "codeFontSize",
   "keyboardSizeHold",
   "bottomToolbar",
+  "draftPersistence",
   "voiceInput",
   "push.subscriptionId",
   "unifiedWorkbenchTree",

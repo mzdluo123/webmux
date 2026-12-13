@@ -1,4 +1,4 @@
-import { api, consumeTokenFragment, navigate } from "../platform/api";
+import { consumeTokenFragment, navigate } from "../platform/api";
 import {
   clearCachedStepUp,
   fetchAuthStatus,
@@ -8,13 +8,11 @@ import {
 } from "../platform/auth-api";
 import { errorMessage } from "../platform/error";
 import type { AuthStatus } from "../contracts/auth-schemas";
-import {
-  CapabilitiesSchema,
-  type Capabilities,
-} from "../contracts/feature-schemas";
+import type { Capabilities } from "../contracts/feature-schemas";
 import {
   startSettings,
   stopSettings,
+  syncActiveHostSettings,
 } from "../domains/settings/settings.svelte";
 import { prepareHostAuthentication } from "../hooks/shared/host-authentication";
 import { runOnboardingEnterTransition } from "../hooks/shared/onboarding-enter-transition";
@@ -36,7 +34,9 @@ import {
   isAuthFlowPath,
   isSameOriginAggregatedSwitch,
   loadHostCapabilities,
+  prefetchHostCapabilities,
   probeBootstrapAuthStatus,
+  recoverDiscoveryFailure,
   readAuthKey,
   resolveBootstrapFailure,
   resolvePreAuthGate,
@@ -99,6 +99,12 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     () => void check(),
   );
 
+  function clearDiscoveryErrors() {
+    discoveryError = "";
+    discoveryFailureCause = "";
+    remoteHostError = "";
+  }
+
   async function probeAuthStatus(
     signal: AbortSignal,
   ): Promise<AuthStatus | null> {
@@ -120,7 +126,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     bootstrapAbort = controller;
     const epoch = ++bootstrapEpoch;
     try {
-      clearHostCapabilities();
+      clearHostCapabilities({ includePrimary: true });
 
       // Always inspect auth status first when not on optimistic fast path, or
       // when entering /onboarding or /pair directly.
@@ -148,14 +154,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         () => epoch === bootstrapEpoch,
         optimistic
           ? () => {
-              capabilitiesPromise = api(
-                "/capabilities",
-                CapabilitiesSchema,
-                "GET",
-                undefined,
-                controller.signal,
-              );
-              void capabilitiesPromise.catch(() => undefined);
+              capabilitiesPromise = prefetchHostCapabilities(controller.signal);
             }
           : undefined,
       );
@@ -165,9 +164,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       }
       primaryAuthenticated = true;
       startHostCatalog();
-      discoveryError = "";
-      discoveryFailureCause = "";
-      remoteHostError = "";
+      clearDiscoveryErrors();
       try {
         const loaded = await loadHostCapabilities({
           signal: controller.signal,
@@ -176,16 +173,16 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
           onNormalized: () => {
             callbacks.onPathNormalized();
             const latestRoute = callbacks.route();
-            if (latestRoute.name === "setup" || latestRoute.name === "pair") {
+            if (latestRoute.name === "setup" || latestRoute.name === "pair")
               navigate("/");
-            }
           },
           route: callbacks.route,
         });
         if (!loaded) return;
       } catch (discoveryFailure) {
         if (epoch !== bootstrapEpoch) return;
-        clearHostCapabilities();
+        await recoverDiscoveryFailure(callbacks.route);
+        if (epoch !== bootstrapEpoch) return;
         ({ remoteHostError, discoveryFailureCause } =
           classifyDiscoveryError(discoveryFailure));
         callbacks.onPathNormalized();
@@ -202,7 +199,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         error = "";
       };
       writeAuthKey(BOOT_CONNECTED_KEY, "1");
-      if (!remoteHostError) startSettings();
+      startSettings();
       if (animateOnboardingEnter) {
         await runOnboardingEnterTransition(commitReady);
       } else {
@@ -305,11 +302,8 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       bootstrapAbort = controller;
       const epoch = ++bootstrapEpoch;
       featureRefresh.cancel();
-      stopSettings();
       callbacks.onHostSwitched();
-      discoveryError = "";
-      discoveryFailureCause = "";
-      remoteHostError = "";
+      clearDiscoveryErrors();
       const cached = preferCache && hasCachedHostCapabilities();
       if (!cached) switchingHost = true;
       try {
@@ -317,11 +311,12 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
           signal: controller.signal,
           isCurrent: () => epoch === bootstrapEpoch,
           preferCache,
+          preservePrimaryRuntimes: true,
           onNormalized: callbacks.onPathNormalized,
           route: callbacks.route,
         });
         if (!loaded) return;
-        startSettings();
+        syncActiveHostSettings();
       } catch (err) {
         if (epoch !== bootstrapEpoch) return;
         ({ remoteHostError, discoveryFailureCause } =
@@ -377,7 +372,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       featureRefresh.dispose();
       bootstrapAbort?.abort();
       bootstrapEpoch++;
-      clearHostCapabilities();
+      clearHostCapabilities({ includePrimary: true });
       stopSettings();
       window.removeEventListener("webmux:auth", auth);
       window.removeEventListener("webmux:relay-check", auth);
@@ -483,16 +478,14 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         reloadAggregated
       ) {
         void reloadAggregated();
-        return;
+      } else {
+        void check();
       }
-      void check();
     },
     switchToTokenGate() {
       gate = "auth";
       clearErrors();
     },
-    retryRelayReconnect() {
-      reconnect.start();
-    },
+    retryRelayReconnect: () => reconnect.start(),
   };
 }

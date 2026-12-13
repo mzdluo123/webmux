@@ -1,5 +1,8 @@
 import type { FeatureID } from "../contracts/feature-schemas";
-import { featureEnabled } from "../platform/feature-host.svelte";
+import {
+  featureEnabled,
+  primaryFeatureEnabled,
+} from "../platform/feature-host.svelte";
 import { errorMessage } from "../platform/error";
 import {
   setFeatureContributions,
@@ -15,15 +18,19 @@ let generation = 0;
 export async function loadCreateSettingsContributions(): Promise<
   Partial<Record<FeatureID, string>>
 > {
-  const current = generation;
+  const current = ++generation;
   const creation: CreationContributions = {};
   const network: FeatureContributions["network"] = {};
   const errors: Partial<Record<FeatureID, string>> = {};
   function failed(id: FeatureID, error: unknown) {
     errors[id] = errorMessage(error);
   }
-  async function load(id: FeatureID, importEntry: () => Promise<void>) {
-    if (!featureEnabled(id)) return;
+  async function load(
+    id: FeatureID,
+    importEntry: () => Promise<void>,
+    primary = false,
+  ) {
+    if (!(primary ? primaryFeatureEnabled(id) : featureEnabled(id))) return;
     try {
       await importEntry();
     } catch (error) {
@@ -66,17 +73,25 @@ export async function loadCreateSettingsContributions(): Promise<
         await import("../components/sessions/QuickStartComposer.svelte")
       ).default;
     }),
-    load("notifications", async () => {
-      if (featureEnabled("launch"))
-        creation.LaunchAttentionFields = (
-          await import("../components/settings/LaunchAttentionFields.svelte")
+    load(
+      "notifications",
+      async () => {
+        if (featureEnabled("launch"))
+          creation.LaunchAttentionFields = (
+            await import("../components/settings/LaunchAttentionFields.svelte")
+          ).default;
+      },
+      true,
+    ),
+    load(
+      "p2p",
+      async () => {
+        network.P2PSettings = (
+          await import("../components/settings/P2PSettings.svelte")
         ).default;
-    }),
-    load("p2p", async () => {
-      network.P2PSettings = (
-        await import("../components/settings/P2PSettings.svelte")
-      ).default;
-    }),
+      },
+      true,
+    ),
     load("forward", async () => {
       network.ForwardSettings = (
         await import("../components/settings/ForwardSettings.svelte")

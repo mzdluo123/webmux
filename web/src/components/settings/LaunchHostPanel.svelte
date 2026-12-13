@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
-  import { settings } from "../../domains/settings/settings.svelte";
+  import { userPreferences } from "../../domains/settings/settings.svelte";
   import { findShell } from "../../hooks/shared/shell.svelte";
   import {
     createHostLaunchController,
@@ -160,7 +160,7 @@
       tool={row.tool}
       showToolDetails={row.showToolDetails}
       {compact}
-      settingsReady={settings.ready}
+      settingsReady={userPreferences.ready}
       onedit={() => editLaunchConfig(row.config.id)}
       ondelete={() => {
         deleting = row.config;

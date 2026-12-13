@@ -3,7 +3,7 @@ import {
   type Capabilities,
 } from "../contracts/feature-schemas";
 import type { AuthStatus } from "../contracts/auth-schemas";
-import { APIError, api } from "../platform/api";
+import { APIError, api, primaryApi } from "../platform/api";
 import { fetchAuthStatus } from "../platform/auth-api";
 import { errorMessage } from "../platform/error";
 import {
@@ -15,8 +15,14 @@ import {
   storedRoot,
 } from "../platform/storage";
 import {
+  clearCachedHostCapabilities,
+  getCachedHostCapabilities,
+  hasCachedHostCapabilitiesFor,
   resetFeatureCapabilities,
+  resetPrimaryFeatureCapabilities,
+  setCachedHostCapabilities,
   setFeatureCapabilities,
+  setPrimaryFeatureCapabilities,
 } from "../platform/feature-host.svelte";
 import {
   disposeFeatureContributions,
@@ -68,18 +74,44 @@ export function writeAuthKey(key: string, value: string | null): void {
   else store(key, value);
 }
 
-const capabilitiesCache = new Map<string, Capabilities>();
-
-function currentHostCacheKey(): string {
-  return activeHostId() ?? "local";
-}
-
 export function clearCapabilitiesCache(): void {
-  capabilitiesCache.clear();
+  clearCachedHostCapabilities();
 }
 
 export function hasCachedHostCapabilities(): boolean {
-  return capabilitiesCache.has(currentHostCacheKey());
+  return hasCachedHostCapabilitiesFor(activeHostId());
+}
+
+export function prefetchHostCapabilities(
+  signal: AbortSignal,
+): Promise<Capabilities> {
+  const promise = api(
+    "/capabilities",
+    CapabilitiesSchema,
+    "GET",
+    undefined,
+    signal,
+  );
+  void promise.catch(() => undefined);
+  return promise;
+}
+
+export async function recoverDiscoveryFailure(
+  route: () => Route,
+): Promise<void> {
+  if (activeHostId() !== null) {
+    resetFeatureCapabilities();
+    const latestRoute = route();
+    await loadFeatureContributions(
+      {
+        forwardAuth: latestRoute.name === "forward-auth",
+        codePopout: latestRoute.name === "code",
+      },
+      { preservePrimaryRuntimes: true },
+    );
+    return;
+  }
+  clearHostCapabilities();
 }
 
 export async function loadHostCapabilities(options: {
@@ -87,42 +119,79 @@ export async function loadHostCapabilities(options: {
   isCurrent: () => boolean;
   existingPromise?: Promise<Capabilities>;
   preferCache?: boolean;
+  preservePrimaryRuntimes?: boolean;
   onNormalized: () => void;
   route: () => Route;
 }): Promise<boolean> {
-  const cacheKey = currentHostCacheKey();
+  const hostId = activeHostId();
+  const cachedPrimary = getCachedHostCapabilities(null);
+  const primaryPromise =
+    hostId !== null && !cachedPrimary
+      ? primaryApi(
+          "/capabilities",
+          CapabilitiesSchema,
+          "GET",
+          undefined,
+          options.signal,
+        )
+          .then((caps) => {
+            if (!options.isCurrent()) return undefined;
+            setPrimaryFeatureCapabilities(caps);
+            return caps;
+          })
+          .catch(() => undefined)
+      : undefined;
   const cached = options.preferCache
-    ? capabilitiesCache.get(cacheKey)
+    ? getCachedHostCapabilities(hostId)
     : undefined;
-  const capabilities =
-    cached ??
-    (await (options.existingPromise ??
+  const hostPromise = cached
+    ? Promise.resolve(cached)
+    : (options.existingPromise ??
       api(
         "/capabilities",
         CapabilitiesSchema,
         "GET",
         undefined,
         options.signal,
-      )));
+      ));
+  let capabilities: Capabilities;
+  try {
+    capabilities = await hostPromise;
+  } catch (err) {
+    if (primaryPromise) await primaryPromise;
+    throw err;
+  }
+  if (primaryPromise) await primaryPromise;
   if (!options.isCurrent()) return false;
-  capabilitiesCache.set(cacheKey, capabilities);
+  setCachedHostCapabilities(hostId, capabilities);
+  if (hostId === null) {
+    setPrimaryFeatureCapabilities(capabilities);
+  } else if (cachedPrimary) {
+    setPrimaryFeatureCapabilities(cachedPrimary);
+  }
   setFeatureCapabilities(capabilities);
   options.onNormalized();
   const latestRoute = options.route();
-  await loadFeatureContributions({
-    forwardAuth: latestRoute.name === "forward-auth",
-    codePopout: latestRoute.name === "code",
-  });
+  await loadFeatureContributions(
+    {
+      forwardAuth: latestRoute.name === "forward-auth",
+      codePopout: latestRoute.name === "code",
+    },
+    { preservePrimaryRuntimes: options.preservePrimaryRuntimes },
+  );
   return options.isCurrent();
 }
 
-export function clearHostCapabilities(): void {
+export function clearHostCapabilities(
+  options: { includePrimary?: boolean } = {},
+): void {
   resetFeatureCapabilities();
+  if (options.includePrimary) resetPrimaryFeatureCapabilities();
   disposeFeatureContributions();
 }
 
 export function clearHostRuntimeCaches(): void {
-  clearHostCapabilities();
+  clearHostCapabilities({ includePrimary: true });
   clearHomeCache();
   clearSessionListSnapshot();
 }

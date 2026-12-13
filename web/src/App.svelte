@@ -53,6 +53,7 @@
   import {
     featureEnabled,
     featureAvailable,
+    primaryFeatureEnabled,
   } from "./platform/feature-host.svelte";
   import { featureContributions } from "./features/registry.svelte";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
@@ -87,9 +88,14 @@
   );
   const contributions = $derived(featureContributions.entries);
   const requiredFeature = $derived(routeFeature(route));
+  const isPrimaryRoute = $derived(
+    route.name === "settings-tunnel" || route.name === "settings-tailscale",
+  );
   const routeUnavailable = $derived(
     requiredFeature &&
-      (!featureEnabled(requiredFeature) ||
+      (!(isPrimaryRoute
+        ? primaryFeatureEnabled(requiredFeature)
+        : featureEnabled(requiredFeature)) ||
         featureContributions.errors[requiredFeature] ||
         (route.name === "git" && !featureAvailable("workspace.git-workbench"))),
   );
@@ -372,14 +378,12 @@
       <Button href="/">{m.s1_back_to_sessions()}</Button>
     </main>
   {:else if route.name === "settings"}
-    {#key activeHostKey}
-      <LazyPage
-        load={() => import("./pages/Settings.svelte")}
-        label={m.s1_settings()}
-      >
-        {#snippet children(page)}<page.default />{/snippet}
-      </LazyPage>
-    {/key}
+    <LazyPage
+      load={() => import("./pages/Settings.svelte")}
+      label={m.s1_settings()}
+    >
+      {#snippet children(page)}<page.default />{/snippet}
+    </LazyPage>
   {:else if route.name === "settings-relay"}
     <LazyPage
       load={() => import("./pages/RelaySettingsPage.svelte")}

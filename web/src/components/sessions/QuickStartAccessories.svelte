@@ -3,6 +3,7 @@
   import type { QuickCommand } from "../../contracts/schemas";
   import type { QuickStartFeatures } from "../../features/quick-start";
   import { navigate } from "../../platform/api";
+  import { buildSettingsHref } from "../../platform/host-path";
   let {
     features,
     voice,
@@ -45,7 +46,7 @@
     {size}
     {variant}
     {run}
-    manage={() => navigate("/settings#quick-commands")}
+    manage={() => navigate(buildSettingsHref({ hash: "quick-commands" }))}
     onCloseAutoFocus={(event) => {
       event.preventDefault();
       onfocus();

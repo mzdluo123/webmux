@@ -4,7 +4,7 @@ import {
   type HostSummary,
 } from "../../contracts/schemas";
 import { navigateRaw, primaryApi } from "../../platform/api";
-import { parseHostPath } from "../../platform/host-path";
+import { isSettingsPathname, parseHostPath } from "../../platform/host-path";
 import { activeHostId, setActiveHostId } from "../../platform/storage";
 import { setHostBaseUrl } from "../../platform/transport";
 import { connect } from "../../platform/ws";
@@ -46,11 +46,30 @@ function resolveTarget(hostId: string | null): {
 
 /**
  * Synchronizes `activeHostId` and `ClientTransport` basePath from the browser
- * pathname (`/h/<hostId>/...` or root `/`). Returns the normalized pathname
- * when `/h/local/...` is collapsed onto the root path.
+ * pathname (`/h/<hostId>/...` or root `/`). Collapses `/h/local/...` onto the
+ * root path and redirects legacy `/h/<hostId>/settings*` onto global `/settings*`
+ * while retaining source `host` and `session` return parameters.
  */
 export function syncHostFromPath(pathname: string): string {
   const parsed = parseHostPath(pathname);
+  if (parsed.hostId && isSettingsPathname(parsed.innerPath)) {
+    const params = new URLSearchParams(location.search);
+    if (
+      parsed.hostId !== "local" &&
+      parsed.hostId !== localId &&
+      !params.has("host")
+    ) {
+      params.set("host", parsed.hostId);
+    }
+    const query = params.toString();
+    const normalized =
+      parsed.innerPath + (query ? `?${query}` : "") + location.hash;
+    setHostBaseUrl(null);
+    setActiveHostId(null);
+    currentId = null;
+    history.replaceState(history.state, "", normalized);
+    return parsed.innerPath;
+  }
   if (parsed.hostId === "local" || parsed.hostId === localId) {
     setHostBaseUrl(null);
     setActiveHostId(null);

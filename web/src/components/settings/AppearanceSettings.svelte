@@ -1,18 +1,12 @@
 <script lang="ts">
   import {
-    settings,
-    reloadSettings,
-  } from "../../domains/settings/settings.svelte";
-  import {
     terminalFont,
     minFontSize,
     maxFontSize,
   } from "../../hooks/terminal/terminal-font-preference.svelte";
   import { bottomToolbar } from "../../hooks/terminal/bottom-toolbar-preference.svelte";
   import { themePreference } from "../../hooks/settings/theme";
-  import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
-  import { Label } from "$lib/components/ui/label";
   import { Switch } from "$lib/components/ui/switch";
   import * as Card from "$lib/components/ui/card";
   import {
@@ -20,8 +14,8 @@
     SegmentedControlItem,
   } from "$lib/components/ui/segmented-control";
   import { m } from "$lib/paraglide/messages.js";
-  import { InlineNotice } from "$lib/components/ui/inline-notice";
   import LocaleChoice from "../shared/LocaleChoice.svelte";
+  import SettingRow from "./SettingRow.svelte";
 
   let fontDraft = $state<number | undefined>(undefined);
   const fontInput = $derived(fontDraft ?? terminalFont.size);
@@ -37,94 +31,85 @@
     <Card.Title>{m.s2_appearance_title()}</Card.Title>
     <Card.Description>{m.s2_appearance_desc()}</Card.Description>
   </Card.Header>
-  <Card.Content class="space-y-6">
-    <div class="space-y-2">
-      <p class="text-sm font-medium">{m.locale_label()}</p>
-      <LocaleChoice />
-    </div>
-    <div class="space-y-2">
-      <p class="text-sm font-medium">{m.s2_theme()}</p>
-      <SegmentedControl
-        value={themePreference.value}
-        onValueChange={(value) => {
-          if (value === "system" || value === "light" || value === "dark") {
-            themePreference.set(value);
-          }
-        }}
-        aria-label={m.s2_theme()}
-        wrap
-      >
-        <SegmentedControlItem value="system"
-          >{m.s2_theme_system()}</SegmentedControlItem
+  <Card.Content>
+    <SettingRow label={m.locale_label()}>
+      {#snippet control()}
+        <LocaleChoice />
+      {/snippet}
+    </SettingRow>
+    <SettingRow label={m.s2_theme()}>
+      {#snippet control()}
+        <SegmentedControl
+          value={themePreference.value}
+          onValueChange={(value) => {
+            if (value === "system" || value === "light" || value === "dark") {
+              themePreference.set(value);
+            }
+          }}
+          aria-label={m.s2_theme()}
+          wrap
         >
-        <SegmentedControlItem value="light"
-          >{m.s2_theme_light()}</SegmentedControlItem
-        >
-        <SegmentedControlItem value="dark"
-          >{m.s2_theme_dark()}</SegmentedControlItem
-        >
-      </SegmentedControl>
-    </div>
-    <div class="space-y-2">
-      <Label for="settings-font">{m.s2_terminal_font_size()}</Label>
-      <Input
-        id="settings-font"
-        type="number"
-        min={minFontSize}
-        max={maxFontSize}
-        step={1}
-        value={fontInput}
-        oninput={(event) => {
-          fontDraft = event.currentTarget.valueAsNumber;
-          if (validFont) terminalFont.set(fontDraft);
-        }}
-        onblur={() => (fontDraft = undefined)}
-        aria-invalid={!validFont}
-      />
-      {#if !validFont}<p role="alert" class="text-sm text-destructive">
-          {m.s2_terminal_font_range_err({
+          <SegmentedControlItem value="system"
+            >{m.s2_theme_system()}</SegmentedControlItem
+          >
+          <SegmentedControlItem value="light"
+            >{m.s2_theme_light()}</SegmentedControlItem
+          >
+          <SegmentedControlItem value="dark"
+            >{m.s2_theme_dark()}</SegmentedControlItem
+          >
+        </SegmentedControl>
+      {/snippet}
+    </SettingRow>
+    <SettingRow
+      label={m.s2_terminal_font_size()}
+      forId="settings-font"
+      error={!validFont
+        ? m.s2_terminal_font_range_err({
             min: String(minFontSize),
             max: String(maxFontSize),
-          })}
-        </p>{/if}
-      <Button
-        variant="outline"
-        size="sm"
-        onclick={() => {
-          fontDraft = undefined;
-          terminalFont.reset();
-        }}>{m.s2_reset_default_font()}</Button
-      >
-    </div>
-    <div class="space-y-3">
-      <div class="flex items-center justify-between gap-3">
-        <Label for="settings-softkeys">{m.s2_force_softkeys()}</Label>
+          })
+        : undefined}
+      showReset={terminalFont.customized}
+      resetLabel={m.s2_reset_default_font()}
+      onreset={() => {
+        fontDraft = undefined;
+        terminalFont.reset();
+      }}
+    >
+      {#snippet control()}
+        <Input
+          id="settings-font"
+          type="number"
+          class="w-24"
+          min={minFontSize}
+          max={maxFontSize}
+          step={1}
+          value={fontInput}
+          oninput={(event) => {
+            fontDraft = event.currentTarget.valueAsNumber;
+            if (validFont) terminalFont.set(fontDraft);
+          }}
+          onblur={() => (fontDraft = undefined)}
+          aria-invalid={!validFont}
+        />
+      {/snippet}
+    </SettingRow>
+    <SettingRow
+      label={m.s2_force_softkeys()}
+      forId="settings-softkeys"
+      inline
+      showReset={bottomToolbar.mode !== "auto"}
+      resetLabel={m.s2_reset_default_toolbar()}
+      onreset={() => bottomToolbar.reset()}
+    >
+      {#snippet control()}
         <Switch
           id="settings-softkeys"
           checked={bottomToolbar.shown}
           onCheckedChange={(value) => bottomToolbar.set(value)}
         />
-      </div>
-      <Button variant="outline" size="sm" onclick={() => bottomToolbar.reset()}
-        >{m.s2_reset_default_toolbar()}</Button
-      >
-    </div>
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <p role="status" class="text-sm text-muted-foreground">
-        {settings.saving
-          ? m.s2_saving()
-          : !settings.ready
-            ? m.s2_settings_unavailable()
-            : settings.connected
-              ? m.s2_settings_synced()
-              : m.s2_settings_reconnecting()}
-      </p>
-      <Button variant="outline" size="sm" onclick={() => void reloadSettings()}
-        >{m.s2_reload()}</Button
-      >
-    </div>
-    {#if settings.error}<InlineNotice tone="danger"
-        >{settings.error}</InlineNotice
-      >{/if}
+      {/snippet}
+    </SettingRow>
   </Card.Content>
 </Card.Root>

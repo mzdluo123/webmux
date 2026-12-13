@@ -3,7 +3,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import { errorMessage } from "../../platform/error";
   import { api } from "../../platform/api";
-  import { settings } from "../../domains/settings/settings.svelte";
+  import { userPreferences } from "../../domains/settings/settings.svelte";
   import { parseQuickCommands } from "../../domains/settings/quick-commands";
   import { featureAvailable } from "../../platform/feature-host.svelte";
   import {
@@ -32,7 +32,7 @@
   let error = $state("");
   const commands = $derived(
     featureAvailable("quick-commands.send")
-      ? (settings.values.quickCommands ?? parseQuickCommands(""))
+      ? (userPreferences.values.quickCommands ?? parseQuickCommands(""))
       : [],
   );
   async function save() {

@@ -1,14 +1,12 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { Button } from "$lib/components/ui/button";
-  import * as Card from "$lib/components/ui/card";
+  import * as Item from "$lib/components/ui/item";
   import TunnelStateBadge from "./TunnelStateBadge.svelte";
   import type { TunnelInfo } from "../../contracts/schemas";
 
-  // The settings overview card of one way to reach WebMux from elsewhere
-  // (Cloudflare Tunnel, Tailscale): what it is, its state, where it is
-  // reachable and a link to its management page. The state line and the
-  // address text differ per provider and come as snippets.
+  // Compact summary row for one remote access provider (Cloudflare Tunnel,
+  // Tailscale, Official Relay) inside the unified Remote Access card.
   let {
     id,
     title,
@@ -16,7 +14,7 @@
     statusLabel,
     state,
     error,
-    loadingText,
+    loadingText = "",
     href,
     manageLabel,
     summary,
@@ -27,38 +25,54 @@
     description: string;
     /** Accessible name of the status region. */
     statusLabel: string;
-    /** Undefined while the status is still being read. */
+    /** Undefined while the status is still being read (or omitted for static rows). */
     state?: TunnelInfo["state"];
     error?: string;
-    loadingText: string;
+    loadingText?: string;
     href: string;
     manageLabel: string;
     /** Next to the state badge, e.g. the mode. */
-    summary: Snippet;
+    summary?: Snippet;
     /** Under the state line, e.g. the public address. */
-    detail: Snippet;
+    detail?: Snippet;
   } = $props();
 </script>
 
-<Card.Root flat {id} class="scroll-mt-4">
-  <Card.Header>
-    <Card.Title>{title}</Card.Title>
-    <Card.Description>{description}</Card.Description>
-  </Card.Header>
-  <Card.Content class="space-y-4">
-    <section aria-label={statusLabel} class="min-w-0 space-y-2">
-      {#if error}
-        <p role="alert" class="text-sm text-destructive">{error}</p>
-      {:else if state}
-        <div class="flex flex-wrap items-center gap-2" role="status">
+<Item.Root
+  variant="divided"
+  {id}
+  tabindex={-1}
+  class="scroll-mt-4 flex-wrap sm:flex-nowrap"
+>
+  <Item.Content class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2">
+      <Item.Title>{title}</Item.Title>
+      {#if state}
+        <span
+          aria-label={statusLabel}
+          role="status"
+          class="inline-flex flex-wrap items-center gap-2"
+        >
           <TunnelStateBadge {state} />
-          {@render summary()}
-        </div>
-        {@render detail()}
-      {:else}
-        <p class="text-sm text-muted-foreground">{loadingText}</p>
+          {#if summary}{@render summary()}{/if}
+        </span>
+      {:else if !error && loadingText}
+        <span
+          aria-label={statusLabel}
+          class="text-xs text-muted-foreground"
+          role="status">{loadingText}</span
+        >
       {/if}
-    </section>
-    <Button {href} variant="outline">{manageLabel}</Button>
-  </Card.Content>
-</Card.Root>
+    </div>
+    {#if error}
+      <p role="alert" class="text-xs text-destructive wrap-anywhere">{error}</p>
+    {:else if state && detail}
+      <div class="text-xs text-muted-foreground">{@render detail()}</div>
+    {:else}
+      <Item.Description>{description}</Item.Description>
+    {/if}
+  </Item.Content>
+  <Item.Actions class="shrink-0">
+    <Button {href} variant="outline" size="sm">{manageLabel}</Button>
+  </Item.Actions>
+</Item.Root>

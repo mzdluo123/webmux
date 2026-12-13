@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { primaryApi } from "./api";
 import { executeP2PEchoABTest } from "./p2p-ab-test";
 import {
   baselineTransportPath,
@@ -23,7 +23,6 @@ import { measureBaselineHttpRtt } from "./p2p-signaling";
 import { p2pState, type P2PPhase } from "./p2p-state.svelte";
 import { createP2PTransport } from "./p2p-transport";
 import { P2PStatusSchema, type P2PStatus } from "../contracts/schemas";
-import { onActiveHostChange } from "./storage";
 import { relayOwnerAuthenticated } from "./relay-auth";
 import {
   activeBasePath,
@@ -47,7 +46,6 @@ let probeController: AbortController | null = null;
 let healthController: AbortController | null = null;
 let abTestController: AbortController | null = null;
 let networkConnection: EventTarget | undefined;
-let disconnectHost: (() => void) | undefined;
 let disconnectStreams: (() => void) | undefined;
 let ownerMode = false;
 let pathPolicy = new HybridPathPolicy();
@@ -174,13 +172,7 @@ async function probeDirectPeer(epoch: number, signal: AbortSignal) {
     p2pState.phase = "unsupported";
     return;
   }
-  // Same-origin proxied local hosts (e.g. /hosts/wsl) ride the primary entry
-  // connection rather than negotiating a separate direct WebRTC peer.
-  if (activeBasePath() !== "") {
-    p2pState.phase = "skipped_local";
-    return;
-  }
-  const status = await api("/p2p", P2PStatusSchema);
+  const status = await primaryApi("/p2p", P2PStatusSchema);
   if (epoch !== activeEpoch) return;
   ownerMode = relayOwnerAuthenticated();
   if (!ownerMode) pathPolicy = new HybridPathPolicy();
@@ -316,13 +308,16 @@ async function probeDirectPeer(epoch: number, signal: AbortSignal) {
           Math.round(performance.now() - upgradeStart),
         );
         p2pState.switchCount++;
-        handoffLiveSockets({
-          targetPath: sessionPath,
-          allowReconnect: strongAdvantageSamples >= HYBRID_STABLE_SAMPLES,
-        });
+        if (activeBasePath() === "") {
+          handoffLiveSockets({
+            targetPath: sessionPath,
+            allowReconnect: strongAdvantageSamples >= HYBRID_STABLE_SAMPLES,
+          });
+        }
       } else if (
         p2pState.mode === "p2p" &&
-        strongAdvantageSamples >= HYBRID_STABLE_SAMPLES
+        strongAdvantageSamples >= HYBRID_STABLE_SAMPLES &&
+        activeBasePath() === ""
       ) {
         // Retry remaining baseline streams without replacing the active peer.
         handoffLiveSockets({ targetPath: sessionPath, allowReconnect: true });
@@ -386,7 +381,6 @@ export function startP2P() {
   hasForceFlag();
   pathPolicy = new HybridPathPolicy();
   const epoch = ++activeEpoch;
-  disconnectHost = onActiveHostChange(() => stopP2P());
   ownerMode = relayOwnerAuthenticated();
   disconnectStreams = observeManagedStreams((streams) => {
     p2pState.streams = streams;
@@ -407,8 +401,6 @@ export function startP2P() {
 
 export function stopP2P() {
   started = false;
-  disconnectHost?.();
-  disconnectHost = undefined;
   disconnectStreams?.();
   disconnectStreams = undefined;
   forceMode = false;

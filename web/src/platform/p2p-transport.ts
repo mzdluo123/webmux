@@ -10,6 +10,7 @@ import {
   P2PRPCResponseHeaderSchema,
 } from "../contracts/schemas";
 import {
+  activeBasePath,
   SOCKET_CLOSED,
   SOCKET_CONNECTING,
   SOCKET_OPEN,
@@ -234,6 +235,7 @@ export function createP2PTransport(
     },
     async fetch(path, init) {
       if (
+        activeBasePath() !== "" ||
         options.interactiveOnly ||
         path === "/p2p" ||
         path.startsWith("/p2p/")
@@ -268,7 +270,8 @@ export function createP2PTransport(
       }
     },
     async upload(request): Promise<UploadResult> {
-      if (options.interactiveOnly) return fallback.upload(request);
+      if (activeBasePath() !== "" || options.interactiveOnly)
+        return fallback.upload(request);
       if (request.signal.aborted) {
         throw new DOMException(m.s1_upload_cancelled(), "AbortError");
       }
@@ -338,7 +341,10 @@ export function createP2PTransport(
       }
     },
     openStream(path, streamOptions) {
-      if (options.interactiveOnly && !interactiveStreamKind(path))
+      if (
+        activeBasePath() !== "" ||
+        (options.interactiveOnly && !interactiveStreamKind(path))
+      )
         return fallback.openStream(path, streamOptions);
       if (pc.connectionState !== "connected") {
         onChannelFailure?.();

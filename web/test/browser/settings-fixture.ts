@@ -1,6 +1,6 @@
 import { vi } from "vite-plus/test";
 import {
-  reloadSettings,
+  reloadUserPreferences,
   stopSettings,
 } from "../../src/domains/settings/settings.svelte";
 import { emptySettings } from "../../src/domains/settings/settings-intent";
@@ -32,6 +32,6 @@ export async function seedSettings(values: Partial<SettingsValues> = {}) {
       return Response.json(snapshot);
     }),
   );
-  await reloadSettings();
+  await reloadUserPreferences();
   vi.mocked(fetch).mockClear();
 }

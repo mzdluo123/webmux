@@ -2,18 +2,53 @@ import { activeHostId } from "./storage";
 
 const hostPrefixPattern = /^\/h\/([A-Za-z0-9_-]{1,64})(?:\/(.*))?$/;
 const remoteForwardNextPattern = /^\/hosts\/([A-Za-z0-9_-]{1,64})\/forward\//;
+const sessionIdPattern = /^[a-z2-7]{8}$/;
+const hostIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
+
+const settingsRoutes = new Set([
+  "/settings",
+  "/settings/tunnel",
+  "/settings/tailscale",
+  "/settings/relay",
+]);
 
 const globalRoutes = new Set([
   "/setup",
   "/onboarding",
   "/pair",
   "/forward-auth",
-  "/settings/relay",
+  ...settingsRoutes,
 ]);
 
 export interface ParsedHostPath {
   hostId: string | null;
   innerPath: string;
+}
+
+/** Reports whether an inner pathname belongs to the global primary-owned settings surface. */
+export function isSettingsPathname(pathname: string): boolean {
+  return settingsRoutes.has(pathname);
+}
+
+/** Builds a global `/settings` href preserving source host/session return parameters. */
+export function buildSettingsHref(
+  options: {
+    hostId?: string | null;
+    sessionId?: string;
+    hash?: string;
+  } = {},
+): string {
+  const params = new URLSearchParams();
+  const host = options.hostId === undefined ? activeHostId() : options.hostId;
+  if (host && host !== "local" && hostIdPattern.test(host)) {
+    params.set("host", host);
+  }
+  if (options.sessionId && sessionIdPattern.test(options.sessionId)) {
+    params.set("session", options.sessionId);
+  }
+  const query = params.toString();
+  const cleanHash = options.hash ? options.hash.replace(/^#/, "") : "";
+  return `/settings${query ? `?${query}` : ""}${cleanHash ? `#${cleanHash}` : ""}`;
 }
 
 /** Splits `/h/<hostId>/...` into its host namespace and inner application path. */

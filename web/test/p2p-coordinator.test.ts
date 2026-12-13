@@ -55,7 +55,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("$lib/paraglide/messages.js", () => ({ m: {} }));
 vi.mock("../src/platform/api", () => ({
-  api: async () => mocks.status,
+  primaryApi: async () => mocks.status,
 }));
 vi.mock("../src/platform/p2p-session", () => ({
   negotiateDirectPeer: mocks.negotiate,

@@ -10,6 +10,7 @@
   import { useVoiceSettings } from "../../hooks/settings/voice-settings.svelte";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import VoiceConfiguration from "./VoiceConfiguration.svelte";
+  import PrimaryHostScopeHint from "./PrimaryHostScopeHint.svelte";
 
   const protocolDoc = $derived(m.s2_voice_protocol_doc_url());
 
@@ -21,6 +22,7 @@
   <Card.Header>
     <Card.Title>{m.s2_voice_title()}</Card.Title>
     <Card.Description>{m.s2_voice_desc()}</Card.Description>
+    <PrimaryHostScopeHint />
   </Card.Header>
   <Card.Content class="space-y-4">
     <div class="flex flex-wrap items-center gap-2 text-sm" role="status">

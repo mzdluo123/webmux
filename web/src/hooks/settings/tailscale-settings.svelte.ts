@@ -1,7 +1,7 @@
 import { errorMessage } from "../../platform/error";
 import { onMount } from "svelte";
 import { m } from "$lib/paraglide/messages.js";
-import { api } from "../../platform/api";
+import { primaryApi } from "../../platform/api";
 import { LatestRequest } from "../shared/remote-request.svelte";
 import {
   TailscaleSettingsUpdateSchema,
@@ -47,7 +47,7 @@ export function useTailscaleSettings() {
     const ticket = requests.begin();
     clearTimeout(timer);
     try {
-      const next = await api(
+      const next = await primaryApi(
         path,
         TailscaleStatusSchema,
         method,

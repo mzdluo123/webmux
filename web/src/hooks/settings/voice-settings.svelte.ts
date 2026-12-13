@@ -1,8 +1,8 @@
 import { onMount } from "svelte";
 import { m } from "$lib/paraglide/messages.js";
-import { api } from "../../platform/api";
+import { primaryApi } from "../../platform/api";
 import { errorMessage } from "../../platform/error";
-import { requestFeatureHostRefresh } from "../../platform/feature-host.svelte";
+import { requestPrimaryFeatureHostRefresh } from "../../platform/feature-host.svelte";
 import {
   VoiceSettingsSchema,
   VoiceSettingsUpdateSchema,
@@ -32,7 +32,7 @@ export function useVoiceSettings() {
     state.busy = true;
     state.notice = "";
     try {
-      const next = await api(
+      const next = await primaryApi(
         "/voice/settings",
         VoiceSettingsSchema,
         method,
@@ -53,7 +53,7 @@ export function useVoiceSettings() {
   async function mutate(method: "PUT" | "DELETE", body?: unknown) {
     if (state.busy) return;
     if (await run(method, body)) {
-      await requestFeatureHostRefresh();
+      await requestPrimaryFeatureHostRefresh();
       if (!mounted) return;
       state.notice =
         method === "PUT"

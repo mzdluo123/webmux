@@ -1,6 +1,9 @@
 import { m } from "$lib/paraglide/messages.js";
 import type { FeatureID } from "../contracts/feature-schemas";
-import { featureEnabled } from "../platform/feature-host.svelte";
+import {
+  featureEnabled,
+  primaryFeatureEnabled,
+} from "../platform/feature-host.svelte";
 import type { SettingsContribution } from "./context";
 
 type SettingsEntryFor<Section extends SettingsContribution> = Omit<
@@ -62,12 +65,22 @@ const entries: SettingsEntry[] = [
   },
 ];
 
+const PRIMARY_SETTINGS_FEATURES = new Set<FeatureID>([
+  "cloudflare",
+  "tailscale",
+  "notifications",
+  "voice",
+]);
+
 export async function loadSettingsContributions(
   onerror: (id: FeatureID, error: unknown) => void,
 ): Promise<SettingsContribution[]> {
   const sections = await Promise.all(
     entries.map(async (entry): Promise<SettingsContribution | null> => {
-      if (!featureEnabled(entry.feature)) return null;
+      const enabled = PRIMARY_SETTINGS_FEATURES.has(entry.feature)
+        ? primaryFeatureEnabled(entry.feature)
+        : featureEnabled(entry.feature);
+      if (!enabled) return null;
       try {
         if (entry.id === "launch-configs") {
           const module = await entry.load();

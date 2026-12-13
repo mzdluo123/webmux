@@ -8,7 +8,7 @@ import { FeatureIDSchema } from "../../src/contracts/feature-schemas";
 import { QUICK_COMMAND_PRESETS } from "../../src/domains/settings/quick-commands";
 import { emptySettings } from "../../src/domains/settings/settings-intent";
 import {
-  reloadSettings,
+  reloadUserPreferences,
   stopSettings,
 } from "../../src/domains/settings/settings.svelte";
 import {
@@ -94,7 +94,7 @@ test("Settings switches language live even when server settings are unavailable"
     ),
   );
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
 
   render(Settings);
   const group = page.getByRole("radiogroup", { name: "语言", exact: true });
@@ -109,10 +109,12 @@ test("Settings switches language live even when server settings are unavailable"
     )
     .toBeVisible();
   await expect
-    .element(page.getByRole("link", { name: "Appearance", exact: true }))
+    .element(page.getByRole("link", { name: "General", exact: true }))
     .toBeVisible();
   await expect
-    .element(page.getByRole("link", { name: "Launch configs", exact: true }))
+    .element(
+      page.getByRole("link", { name: "Environment & Tools", exact: true }),
+    )
     .toBeVisible();
 
   // Now verify Follow system reacts to browser language changes.
@@ -154,7 +156,7 @@ test("Settings switches language live even when server settings are unavailable"
       return Response.json({ error: "unavailable" }, { status: 503 });
     }),
   );
-  await reloadSettings();
+  await reloadUserPreferences();
   await page.getByRole("radio", { name: "English", exact: true }).click();
   expect(patchCalls).toEqual([]);
 });

@@ -1,8 +1,8 @@
 import {
-  settings,
   startSettings,
+  userPreferences,
 } from "../../domains/settings/settings.svelte";
-import { requestFeatureHostRefresh } from "../../platform/feature-host.svelte";
+import { requestPrimaryFeatureHostRefresh } from "../../platform/feature-host.svelte";
 
 /** Settings can reconnect while no shell session feed is mounted. */
 export function useHostSettingsRecovery(
@@ -12,9 +12,9 @@ export function useHostSettingsRecovery(
   let hadConnection = false;
   let wasConnected = false;
   $effect(() => {
-    const connected = settings.connected;
+    const connected = userPreferences.connected;
     if (ready() && connected && !wasConnected && hadConnection)
-      void requestFeatureHostRefresh();
+      void requestPrimaryFeatureHostRefresh();
     if (connected) hadConnection = true;
     wasConnected = connected;
   });

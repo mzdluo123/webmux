@@ -29,8 +29,12 @@ test("isolated desktop and phone synchronize preferences in both directions", as
       a.goto(server.baseURL + "/settings"),
       b.goto(server.baseURL + "/settings"),
     ]);
-    await expect(a.getByText("已连接 · 设置已同步")).toBeVisible();
-    await expect(b.getByText("已连接 · 设置已同步")).toBeVisible();
+    await expect(
+      a.getByRole("switch", { name: "Diff 自动换行" }),
+    ).toBeEnabled();
+    await expect(
+      b.getByRole("switch", { name: "Diff 自动换行" }),
+    ).toBeEnabled();
     await a.getByRole("radio", { name: "深色", exact: true }).click();
     await expect(a.locator("html")).toHaveClass(/dark/);
     await expect(b.locator("html")).not.toHaveClass(/dark/);
@@ -59,6 +63,8 @@ test("isolated desktop and phone synchronize preferences in both directions", as
     await expect(
       a.getByRole("switch", { name: "Diff 自动换行" }),
     ).toBeChecked();
+    await a.getByRole("link", { name: "环境与效率", exact: true }).click();
+    await b.getByRole("link", { name: "环境与效率", exact: true }).click();
     await a
       .locator("#quick-commands")
       .getByRole("button", { name: "添加快捷指令", exact: true })
@@ -81,6 +87,11 @@ test("isolated desktop and phone synchronize preferences in both directions", as
     await b.reload();
     await expect(a.locator("html")).toHaveClass(/dark/);
     await expect(b.locator("html")).not.toHaveClass(/dark/);
+    await expect(
+      b.getByRole("button", { name: "编辑 共享回显" }),
+    ).toBeVisible();
+    await a.getByRole("link", { name: "通用", exact: true }).click();
+    await b.getByRole("link", { name: "通用", exact: true }).click();
     await expect(a.getByLabel("终端字号", { exact: true })).toHaveValue("18");
     await expect(b.getByLabel("终端字号", { exact: true })).toHaveValue("15");
     await expect(
@@ -89,9 +100,6 @@ test("isolated desktop and phone synchronize preferences in both directions", as
     await expect(
       b.getByRole("switch", { name: "显示底部工具栏" }),
     ).not.toBeChecked();
-    await expect(
-      b.getByRole("button", { name: "编辑 共享回显" }),
-    ).toBeVisible();
     expect(
       await b.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -114,8 +122,10 @@ test("legacy browser keys never overwrite server preferences", async ({
     localStorage.setItem("webmux.tv-mode", "1");
     localStorage.setItem("webmux.headsetMode", "1");
   });
-  await page.goto("/settings");
-  await expect(page.getByText("已连接 · 设置已同步")).toBeVisible();
+  await page.goto("/settings#quick-commands");
+  await expect(
+    page.getByRole("button", { name: "编辑 恢复会话" }),
+  ).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await expect(page.locator("html")).not.toHaveAttribute("data-ui-mode", "tv");
   await expect(page.locator("html")).not.toHaveAttribute(
@@ -126,9 +136,6 @@ test("legacy browser keys never overwrite server preferences", async ({
   const snapshot = await (await request.get("/api/settings")).json();
   expect(snapshot.values).not.toHaveProperty("theme");
   expect(snapshot.values.quickCommands).toBeNull();
-  await expect(
-    page.getByRole("button", { name: "编辑 恢复会话" }),
-  ).toBeVisible();
 });
 
 test("corrupt settings preserve bytes while terminal APIs remain available", async ({
@@ -142,9 +149,7 @@ test("corrupt settings preserve bytes while terminal APIs remain available", asy
     await writeFile(path, "{corrupt-private-body");
     await server.restart();
     await page.goto("/settings");
-    await expect(page.locator("#appearance").getByRole("alert")).toContainText(
-      "settings.json",
-    );
+    await expect(page.getByRole("alert")).toContainText("settings.json");
     await expect(page.getByRole("switch", { name: "代码行号" })).toBeDisabled();
     await expect(
       page.getByRole("switch", { name: "显示底部工具栏" }),

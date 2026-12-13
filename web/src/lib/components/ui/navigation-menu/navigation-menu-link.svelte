@@ -10,7 +10,7 @@
         default:
           "data-active:focus:bg-muted data-active:hover:bg-muted data-active:bg-muted/50 hover:bg-muted focus:bg-muted rounded-none p-2 text-xs",
         section:
-          "min-h-(--control-touch) rounded-md px-4 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground data-active:bg-accent data-active:text-accent-foreground lg:min-h-(--control-default)",
+          "relative min-h-(--control-default) rounded-none px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground data-active:text-foreground after:pointer-events-none after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground after:opacity-0 after:transition-opacity data-active:after:opacity-100 lg:w-full lg:rounded-sm lg:pl-3.5 lg:hover:bg-muted/50 lg:after:inset-y-1.5 lg:after:right-auto lg:after:left-0 lg:after:h-auto lg:after:w-0.5",
       },
     },
   });

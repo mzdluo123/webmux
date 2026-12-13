@@ -1,4 +1,5 @@
 import type { Component, Snippet } from "svelte";
+import { createContributionSlot } from "./context-state.svelte";
 import type {
   AgentConnector,
   AttentionSettings,
@@ -155,18 +156,16 @@ export interface FeatureContributions {
   };
 }
 
-// The host replaces this snapshot before mounting authenticated views and
-// clears it when changing hosts. No implementation is imported by this module.
-let contributions: FeatureContributions = {
+const contributions = createContributionSlot<FeatureContributions>({
   creation: {},
   settings: [],
   network: {},
-};
+});
 
 export function getFeatureContributions(): FeatureContributions {
-  return contributions;
+  return contributions.get();
 }
 
 export function setFeatureContributions(next: FeatureContributions): void {
-  contributions = next;
+  contributions.set(next);
 }

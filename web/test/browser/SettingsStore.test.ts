@@ -3,16 +3,22 @@ import { seedSettings } from "./settings-fixture";
 import { diffReview } from "../../src/domains/code/diff-review.svelte";
 import type { CodeChange } from "../../src/contracts/schemas";
 import {
-  settings,
-  saveSettings,
-  stopSettings,
+  acquireHostSettings,
+  hostWorkspaceState,
+  reloadUserPreferences,
+  saveHostWorkspaceState,
+  saveUserPreferences,
   startSettings,
+  stopSettings,
+  userPreferences,
 } from "../../src/domains/settings/settings.svelte";
 import { emptySettings } from "../../src/domains/settings/settings-intent";
 import { setActiveHostId } from "../../src/platform/storage";
+import { setHostBaseUrl } from "../../src/platform/transport";
 
 afterEach(() => {
   stopSettings();
+  setHostBaseUrl(null);
   setActiveHostId(null);
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -43,12 +49,12 @@ test("409 rebases only the local preview field and caches confirmed data", async
       });
     }),
   );
-  await saveSettings({ preview: { lines: 20, skip: 1 } });
+  await saveUserPreferences({ preview: { lines: 20, skip: 1 } });
   expect(requests).toEqual([
     { baseRevision: 0, changes: { preview: { lines: 20, skip: 1 } } },
     { baseRevision: 1, changes: { preview: { lines: 20, skip: 4 } } },
   ]);
-  expect(settings.values.preview).toEqual({ lines: 20, skip: 4 });
+  expect(userPreferences.values.preview).toEqual({ lines: 20, skip: 4 });
   expect(
     JSON.parse(localStorage.getItem("webmux.settingsCache")!).revision,
   ).toBe(2);
@@ -60,15 +66,15 @@ test("a failed optimistic save rolls back without caching or replaying it", asyn
   const response = Promise.withResolvers<Response>();
   const fetch = vi.fn<typeof window.fetch>(() => response.promise);
   vi.stubGlobal("fetch", fetch);
-  const task = saveSettings({ ignoreHighPorts: true });
-  expect(settings.values.ignoreHighPorts).toBe(true);
+  const task = saveUserPreferences({ ignoreHighPorts: true });
+  expect(userPreferences.values.ignoreHighPorts).toBe(true);
   expect(localStorage.getItem("webmux.settingsCache")).toBe(cache);
   response.resolve(
     Response.json({ error: "storage /state/settings.json" }, { status: 503 }),
   );
   await expect(task).rejects.toThrow("settings.json");
-  expect(settings.values.ignoreHighPorts).toBe(false);
-  expect(settings.ready).toBe(false);
+  expect(userPreferences.values.ignoreHighPorts).toBe(false);
+  expect(userPreferences.ready).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem("webmux.settingsCache")).toBe(cache);
 });
@@ -85,16 +91,16 @@ test("a second conflict stops automatic retries and preserves the latest snapsho
         }),
   );
   vi.stubGlobal("fetch", fetch);
-  await expect(saveSettings({ ignoreHighPorts: true })).rejects.toThrow(
+  await expect(saveUserPreferences({ ignoreHighPorts: true })).rejects.toThrow(
     "conflict",
   );
   expect(fetch).toHaveBeenCalledTimes(3);
-  expect(settings.values.ignoreHighPorts).toBe(false);
+  expect(userPreferences.values.ignoreHighPorts).toBe(false);
 });
 
 test("a reconnected snapshot replaces stale revisions after a server reset", async () => {
   await seedSettings();
-  await saveSettings({ ignoreHighPorts: true });
+  await saveUserPreferences({ ignoreHighPorts: true });
   const sockets: FakeSocket[] = [];
   class FakeSocket {
     static OPEN = 1;
@@ -110,39 +116,169 @@ test("a reconnected snapshot replaces stale revisions after a server reset", asy
   }
   vi.stubGlobal("WebSocket", FakeSocket);
   startSettings();
-  await expect.poll(() => settings.ready).toBe(true);
-  expect(settings.revision).toBe(1);
+  await expect.poll(() => userPreferences.ready).toBe(true);
+  expect(userPreferences.revision).toBe(1);
+  expect(sockets).toHaveLength(1);
   sockets[0].onmessage?.({
     data: JSON.stringify({
       type: "settings",
       settings: { revision: 0, updatedAt: "", values: emptySettings },
     }),
   });
-  expect(settings.revision).toBe(0);
-  expect(settings.values.ignoreHighPorts).toBeNull();
+  expect(userPreferences.revision).toBe(0);
+  expect(userPreferences.values.ignoreHighPorts).toBeNull();
   expect(
     JSON.parse(localStorage.getItem("webmux.settingsCache")!).revision,
   ).toBe(0);
 });
 
-test("isolates settingsCache and diffReview storage events per hostId", async () => {
+test("primary single-connection reuse avoids duplicate WS and cross-field 409 conflicts", async () => {
+  const openedUrls: string[] = [];
+  class FakeSocket {
+    static OPEN = 1;
+    readyState = 1;
+    bufferedAmount = 0;
+    binaryType = "";
+    constructor(url: string) {
+      openedUrls.push(url);
+    }
+    close() {}
+    send() {}
+  }
+  vi.stubGlobal("WebSocket", FakeSocket);
+
+  let serverSnapshot = {
+    revision: 0,
+    updatedAt: "",
+    values: structuredClone(emptySettings),
+  };
+  const baseRevisions: number[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input), location.href);
+      if (url.pathname !== "/api/settings") {
+        return Response.json({ error: "not found" }, { status: 404 });
+      }
+      if (init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body));
+        baseRevisions.push(body.baseRevision);
+        if (body.baseRevision !== serverSnapshot.revision) {
+          return Response.json({ error: "conflict" }, { status: 409 });
+        }
+        serverSnapshot = {
+          revision: serverSnapshot.revision + 1,
+          updatedAt: "2026-12-13T00:00:00Z",
+          values: { ...serverSnapshot.values, ...body.changes },
+        };
+      }
+      return Response.json(serverSnapshot);
+    }),
+  );
+
+  startSettings();
+  await expect.poll(() => userPreferences.ready).toBe(true);
+  // Acquiring primary from a peer handle reuses the same primary singleton.
+  const handle = acquireHostSettings("local", null);
+  expect(openedUrls).toHaveLength(1);
+  expect(openedUrls[0]).toContain("/ws/settings");
+
+  // Concurrent writes across userPreferences and hostWorkspaceState serialize on one revision queue.
+  await Promise.all([
+    saveUserPreferences({ ignoreHighPorts: false }),
+    saveHostWorkspaceState({ sessionPins: ["abcd2345"] }),
+  ]);
+  expect(baseRevisions).toEqual([0, 1]);
+  expect(userPreferences.revision).toBe(2);
+  expect(hostWorkspaceState.revision).toBe(2);
+  expect(userPreferences.values.ignoreHighPorts).toBe(false);
+  expect(hostWorkspaceState.values.sessionPins).toEqual(["abcd2345"]);
+  handle.release();
+});
+
+test("userPreferences stays readable and writable while remote host is offline and never flickers on host switch", async () => {
+  const openedUrls: string[] = [];
+  class FakeSocket {
+    static OPEN = 1;
+    readyState = 1;
+    bufferedAmount = 0;
+    binaryType = "";
+    constructor(url: string) {
+      openedUrls.push(url);
+    }
+    close() {}
+    send() {}
+  }
+  vi.stubGlobal("WebSocket", FakeSocket);
+
+  let primarySnapshot = {
+    revision: 1,
+    updatedAt: "2026-12-13T00:00:00Z",
+    values: { ...emptySettings, preview: { lines: 12, skip: 2 } },
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input), location.href).pathname;
+      if (path === "/api/settings") {
+        if (init?.method === "PATCH") {
+          const body = JSON.parse(String(init.body));
+          primarySnapshot = {
+            revision: primarySnapshot.revision + 1,
+            updatedAt: "2026-12-13T00:01:00Z",
+            values: { ...primarySnapshot.values, ...body.changes },
+          };
+        }
+        return Response.json(primarySnapshot);
+      }
+      if (path === "/hosts/wsl/api/settings") {
+        return Response.json({ error: "remote host offline" }, { status: 502 });
+      }
+      return Response.json({ error: "not found" }, { status: 404 });
+    }),
+  );
+
+  startSettings();
+  await expect.poll(() => userPreferences.ready).toBe(true);
+  expect(userPreferences.values.preview).toEqual({ lines: 12, skip: 2 });
+
+  // Switch active host to an offline remote host: userPreferences stays ready with zero flicker.
+  setHostBaseUrl("/hosts/wsl");
+  setActiveHostId("wsl", { inheritAuth: true });
+  expect(userPreferences.ready).toBe(true);
+  expect(userPreferences.values.preview).toEqual({ lines: 12, skip: 2 });
+
+  // Editing userPreferences succeeds against primary /api/settings while WSL fails with 502.
+  await saveUserPreferences({ ignoreHighPorts: false });
+  expect(userPreferences.values.ignoreHighPorts).toBe(false);
+  expect(userPreferences.revision).toBe(2);
+  await expect.poll(() => hostWorkspaceState.error).toContain("offline");
+  expect(hostWorkspaceState.ready).toBe(false);
+  expect(userPreferences.ready).toBe(true);
+
+  // Reloading userPreferences still targets primary root cache and endpoint.
+  await reloadUserPreferences();
+  expect(userPreferences.values.ignoreHighPorts).toBe(false);
+});
+
+test("isolates hostWorkspaceState settingsCache and diffReview storage events per hostId", async () => {
   localStorage.setItem("webmux.host.host-a.settingsCache", "{corrupt");
   localStorage.setItem(
     "webmux.host.host-b.settingsCache",
     JSON.stringify({
       revision: 3,
       updatedAt: "2026-10-26T00:00:00Z",
-      values: { ...emptySettings, ignoreHighPorts: true },
+      values: { ...emptySettings, sessionPins: ["pin23456"] },
     }),
   );
 
   setActiveHostId("host-a");
+  expect(hostWorkspaceState.revision).toBe(0);
   expect(localStorage.getItem("webmux.host.host-a.settingsCache")).toBeNull();
-  expect(settings.revision).toBe(0);
 
   setActiveHostId("host-b");
-  expect(settings.revision).toBe(3);
-  expect(settings.values.ignoreHighPorts).toBe(true);
+  expect(hostWorkspaceState.revision).toBe(3);
+  expect(hostWorkspaceState.values.sessionPins).toEqual(["pin23456"]);
 
   const change: CodeChange = {
     path: "a.ts",

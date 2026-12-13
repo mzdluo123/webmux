@@ -7,7 +7,9 @@
     type TailscaleStatus,
   } from "../../contracts/schemas";
 
-  const read = useMountedRead("/tailscale", TailscaleStatusSchema);
+  const read = useMountedRead("/tailscale", TailscaleStatusSchema, {
+    primary: true,
+  });
   const status = $derived(read.value);
 
   function modeText(mode: TailscaleStatus["mode"]): string {
@@ -35,23 +37,21 @@
 >
   {#snippet summary()}
     {#if status}
-      <span class="text-sm">{modeText(status.mode)}</span>
+      <span class="text-xs text-muted-foreground">{modeText(status.mode)}</span>
       {#if status.dnsName}
-        <span class="text-sm text-muted-foreground">{status.dnsName}</span>
+        <span class="text-xs text-muted-foreground">{status.dnsName}</span>
       {/if}
     {/if}
   {/snippet}
   {#snippet detail()}
     {#if status?.publicUrl}
-      <p class="text-sm wrap-anywhere">{status.publicUrl}</p>
+      <p class="wrap-anywhere">{status.publicUrl}</p>
     {:else if status?.blockedReason || status?.error}
-      <p class="text-sm text-muted-foreground wrap-anywhere">
+      <p class="wrap-anywhere">
         {status.blockedReason || status.error}
       </p>
     {:else}
-      <p class="text-sm text-muted-foreground">
-        {m.s2_ts_detail_off()}
-      </p>
+      <p>{m.s2_ts_detail_off()}</p>
     {/if}
   {/snippet}
 </AccessSummaryCard>

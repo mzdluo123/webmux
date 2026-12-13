@@ -1,5 +1,5 @@
 import {
-  reloadSettings,
+  reloadUserPreferences,
   stopSettings,
 } from "../../src/domains/settings/settings.svelte";
 import { emptySettings } from "../../src/domains/settings/settings-intent";
@@ -13,7 +13,12 @@ import {
   resetCreationFeatures,
 } from "./feature-fixture";
 
-beforeEach(() => enableCreationFeatures(FeatureIDSchema.options));
+const originalURL = location.href;
+
+beforeEach(async () => {
+  history.replaceState(null, "", "/settings#launch-configs");
+  await enableCreationFeatures(FeatureIDSchema.options);
+});
 
 const config = {
   id: "abcdefg2",
@@ -65,6 +70,7 @@ afterEach(async () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     resetCreationFeatures();
+    history.replaceState(null, "", originalURL);
     localStorage.clear();
   }
 });
@@ -82,7 +88,7 @@ test("an unavailable store disables writes but keeps the rest of the page", asyn
     ),
   );
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
   render(Settings);
   await expect
     .element(card().getByRole("alert"))
@@ -101,7 +107,7 @@ test("lists configs without env values and confirms deletion", async () => {
   let configs = [config];
   const requests = serve(() => Response.json(configs));
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
   render(Settings);
   const item = card().getByRole("button", { name: "编辑 Claude 恢复" });
   // The list shows a summary; the command itself is in the editor.
@@ -134,7 +140,7 @@ test("the new button is disabled at the 100 config limit", async () => {
     ),
   );
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
   render(Settings);
   await expect
     .element(card().getByRole("button", { name: /新建启动配置/ }))
@@ -168,7 +174,7 @@ test("hybrid configs are marked in settings", async () => {
     }),
   );
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
   render(Settings);
   await expect
     .element(card().getByRole("button", { name: "编辑 omp" }))
@@ -195,7 +201,7 @@ test("an unavailable presets endpoint explains why the menu is disabled", async 
     }),
   );
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
   render(Settings);
   await expect
     .element(card().getByRole("alert"))
@@ -291,7 +297,7 @@ test("preset menu marks existing configs and restores one or all missing presets
     }),
   );
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
   render(Settings);
 
   const menuButton = card().getByRole("button", {

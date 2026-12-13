@@ -18,6 +18,7 @@ import {
 const { http } = vi.hoisted(() => ({ http: vi.fn<typeof fetch>() }));
 vi.mock("../src/platform/transport", () => ({
   defaultBrowserTransport: () => ({ fetch: http }),
+  primaryBrowserTransport: () => ({ fetch: http }),
 }));
 vi.mock("../src/platform/storage", () => ({
   stored: () => "test-token",

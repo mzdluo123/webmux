@@ -355,6 +355,7 @@ test("4x CPU: settings and a large code file stay usable and stable", async ({
     page.getByRole("heading", { name: "设置", exact: true }),
   ).toBeVisible();
   await performanceReport(page, testInfo, "settings-start");
+  await page.getByRole("link", { name: "环境与效率", exact: true }).click();
   await page.getByRole("button", { name: "添加快捷指令", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");

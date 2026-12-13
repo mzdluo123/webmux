@@ -38,8 +38,8 @@
   import { recentDirs, stored, uploadQuickStartFile } from "../../platform/api";
   import type { ConfigValue } from "../../platform/chat-api";
   import {
-    featureAvailable,
-    featureCapabilityRevision,
+    anyFeatureCapabilityRevision,
+    primaryFeatureAvailable,
   } from "../../platform/feature-host.svelte";
   import ChatUploadButton from "../chat/ChatUploadButton.svelte";
   import ComposerCard from "../chat/ComposerCard.svelte";
@@ -225,7 +225,7 @@
   });
 
   $effect(() => {
-    featureCapabilityRevision();
+    anyFeatureCapabilityRevision();
     let disposed = false;
     void loadQuickStartFeatures().then((loaded) => {
       if (!disposed) features = loaded;
@@ -477,7 +477,7 @@
           {#snippet accessories({ size, variant })}
             <QuickStartAccessories
               {features}
-              voice={featureAvailable("voice.recognize") &&
+              voice={primaryFeatureAvailable("voice.recognize") &&
                 voicePreference.enabled}
               {sending}
               {size}

@@ -24,7 +24,10 @@ const mocks = vi.hoisted(() => ({
   baseline: vi.fn(),
   negotiate: vi.fn(),
 }));
-vi.mock("../../src/platform/api", () => ({ api: mocks.status }));
+vi.mock("../../src/platform/api", () => ({
+  api: mocks.status,
+  primaryApi: mocks.status,
+}));
 vi.mock("../../src/platform/p2p-session", () => ({
   negotiateDirectPeer: mocks.negotiate,
   inspectSelectedCandidatePair: vi.fn(async () => ({

@@ -292,7 +292,7 @@ export function createVoiceRecorder(
       return;
     }
 
-    const ws = openSocket("/ws/voice", false);
+    const ws = openSocket("/ws/voice", false, { primary: true });
     socket = ws;
 
     ws.onmessage = (msgEvent) => {

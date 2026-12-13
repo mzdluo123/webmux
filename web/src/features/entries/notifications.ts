@@ -1,5 +1,5 @@
 import { sync } from "../../platform/push";
-import { featureAvailable } from "../../platform/feature-host.svelte";
+import { primaryFeatureAvailable } from "../../platform/feature-host.svelte";
 import { startAttentionSound } from "../../domains/notifications/attention-sound.svelte";
 import {
   observeAttentionSnapshot,
@@ -25,7 +25,7 @@ export function start(context: { forwardAuth: boolean; codePopout: boolean }) {
   if (
     !context.forwardAuth &&
     !context.codePopout &&
-    featureAvailable("notifications.push")
+    primaryFeatureAvailable("notifications.push")
   )
     void sync(controller.signal).catch(() => undefined);
   return () => {

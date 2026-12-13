@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { buildSettingsHref } from "../../platform/host-path";
   import { navigate } from "../../platform/api";
   import { useTerminal } from "../../hooks/terminal/terminal.svelte";
   import {
@@ -32,7 +33,7 @@
   import { createSessionTerminalInput } from "../../hooks/terminal/session-terminal-input.svelte";
   import { allowAutomaticInputFocus } from "../../hooks/shared/input-focus";
   import { m } from "$lib/paraglide/messages.js";
-  import { featureAvailable } from "../../platform/feature-host.svelte";
+  import { primaryFeatureAvailable } from "../../platform/feature-host.svelte";
   import type { SessionCacheTier } from "../../domains/sessions/session-cache";
 
   let {
@@ -101,7 +102,7 @@
   const leave = () => (onleave ? onleave() : navigate("/"));
   const voiceEnabled = $derived(
     !!features.voice &&
-      featureAvailable("voice.recognize") &&
+      primaryFeatureAvailable("voice.recognize") &&
       features.voice.voicePreference.enabled,
   );
   let stage = $state<SessionTerminalStage>();
@@ -448,7 +449,7 @@
     releaseDraftSubmission={input.releaseDraftSubmission}
     runQuickCommand={(cmd) => void runQuickCommand(cmd)}
     manageQuickCommands={() =>
-      navigate(`/settings?session=${id}#quick-commands`)}
+      navigate(buildSettingsHref({ sessionId: id, hash: "quick-commands" }))}
     {focusTerminal}
     {insertVoiceResult}
     onVoiceError={(message) => {

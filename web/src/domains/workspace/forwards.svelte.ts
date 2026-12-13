@@ -15,7 +15,7 @@ import {
   type ForwardUpdate,
   type ListeningPort,
 } from "../../contracts/schemas";
-import { settings } from "../settings/settings.svelte";
+import { userPreferences } from "../settings/settings.svelte";
 import { onActiveHostChange } from "../../platform/storage";
 import { activeBasePath, hostOrigin } from "../../platform/transport";
 
@@ -121,7 +121,9 @@ export const HIGH_PORT_MIN = 30000;
 
 /** Whether automatic port prompts and detected lists offer `port`. */
 export function isPromptedPort(port: number): boolean {
-  return port < HIGH_PORT_MIN || settings.values.ignoreHighPorts === false;
+  return (
+    port < HIGH_PORT_MIN || userPreferences.values.ignoreHighPorts === false
+  );
 }
 
 // Ports dismissed with "忽略" on the terminal page, per session ID. They live

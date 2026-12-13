@@ -1,4 +1,7 @@
-import { settings, changeSettings } from "../settings/settings.svelte";
+import {
+  hostWorkspaceState,
+  changeHostWorkspaceState,
+} from "../settings/settings.svelte";
 import {
   HomeWorktreesSchema,
   type HomeWorktrees,
@@ -6,9 +9,11 @@ import {
 
 export const homeWorktrees = {
   get value(): HomeWorktrees {
-    return settings.values.homeWorktrees ?? {};
+    return hostWorkspaceState.values.homeWorktrees ?? {};
   },
   save(next: HomeWorktrees) {
-    changeSettings({ homeWorktrees: HomeWorktreesSchema.parse(next) });
+    changeHostWorkspaceState({
+      homeWorktrees: HomeWorktreesSchema.parse(next),
+    });
   },
 };

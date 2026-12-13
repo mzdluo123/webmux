@@ -9,7 +9,7 @@ import {
   relayOwnerAuthenticated,
   relayAuthRevision,
 } from "./relay-auth";
-import { defaultBrowserTransport } from "./transport";
+import { primaryBrowserTransport } from "./transport";
 
 export const PING_TIMEOUT_MS = 4_000;
 export const NEGOTIATION_TIMEOUT_MS = 30_000;
@@ -59,7 +59,7 @@ export async function sendSignalHttp(
     signal,
     payload.action === "close" ? PING_TIMEOUT_MS : NEGOTIATION_TIMEOUT_MS,
     async (requestSignal) => {
-      const res = await defaultBrowserTransport().fetch("/p2p/signal", {
+      const res = await primaryBrowserTransport().fetch("/p2p/signal", {
         method: "POST",
         headers: {
           ...authenticationHeaders(),
@@ -88,7 +88,7 @@ export async function measureBaselineHttpRtt(
     const started = performance.now();
     const seq = nextP2PPingSequence();
     await withRequestTimeout(signal, PING_TIMEOUT_MS, async (requestSignal) => {
-      const res = await defaultBrowserTransport().fetch(
+      const res = await primaryBrowserTransport().fetch(
         `/p2p/ping?seq=${seq}`,
         {
           method: "GET",
@@ -118,7 +118,7 @@ export async function requestOwnerICE(
     signal,
     PING_TIMEOUT_MS,
     async (requestSignal) => {
-      const res = await defaultBrowserTransport().fetch("/relay/ice", {
+      const res = await primaryBrowserTransport().fetch("/relay/ice", {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
