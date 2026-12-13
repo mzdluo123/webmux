@@ -207,7 +207,7 @@ test("settings reorder, edit, confirm deletion and keep an emptied list empty", 
   page,
   workDir,
 }) => {
-  await page.goto("/settings");
+  await page.goto("/settings#quick-commands");
   await expect(
     page.getByRole("link", { name: "返回工作区", exact: true }),
   ).toBeVisible();
@@ -283,7 +283,7 @@ test("settings reorder, edit, confirm deletion and keep an emptied list empty", 
 test("corrupt legacy commands do not override server presets", async ({
   page,
 }) => {
-  await page.goto("/settings");
+  await page.goto("/settings#quick-commands");
   await page.evaluate(() =>
     localStorage.setItem("webmux.quickCommands", "{broken"),
   );
@@ -298,7 +298,7 @@ test("an open add dialog preserves input when another tab fills the list", async
   page,
   request,
 }) => {
-  await page.goto("/settings");
+  await page.goto("/settings#quick-commands");
   const initial = await (await request.get("/api/settings")).json();
   await request.patch("/api/settings", {
     data: {
@@ -321,7 +321,7 @@ test("an open add dialog preserves input when another tab fills the list", async
   await body.fill("echo tab-a");
   const other = await page.context().newPage();
   try {
-    await other.goto("/settings");
+    await other.goto("/settings#quick-commands");
     await addCommand(other, "tab-b", "echo tab-b", false);
     await expect(
       card(page).getByRole("button", { name: "编辑 tab-b" }),

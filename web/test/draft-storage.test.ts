@@ -2,12 +2,14 @@ import { describe, expect, test, vi } from "vite-plus/test";
 import {
   activeBrowserDraftStorage,
   browserDraftStorage,
+  clearAllDraftStorage,
   createDraftStorage,
   draftRetention,
   draftStorageLimit,
   scratchEntriesLimit,
   scratchEntryLimit,
   scratchStorageLimit,
+  summarizeAllDraftStorage,
 } from "../src/domains/terminal/draft-storage";
 import { savedStorageLabel } from "../src/domains/terminal/session-terminal-io";
 import type { StoredDraft, StoredScratch } from "../src/contracts/schemas";
@@ -339,16 +341,18 @@ describe("browser draft storage", () => {
       expect(hostB.load("aaaaaaaa")?.text).toBe("from host B");
       expect(hostB.scratchCount()).toBe(2);
 
-      // Disabling draft persistence on host-a does not disable or wipe host-b.
+      // Disabling draft persistence is device-scoped and clears drafts across all hosts.
       hostA.save(draft("bbbbbbbb", 1000, "temp"));
       hostA.setEnabled(false);
       expect(hostA.enabled).toBe(false);
+      expect(hostB.enabled).toBe(false);
+      expect(memory.getItem("webmux.draftPersistence")).toBe("off");
       expect(hostA.count()).toBe(0);
-      expect(hostB.enabled).toBe(true);
-      expect(hostB.load("aaaaaaaa")?.text).toBe("from host B");
+      expect(hostB.count()).toBe(0);
 
-      // browserDraftStorage switches scope with activeHostId.
+      // browserDraftStorage switches scope with activeHostId while sharing the device switch.
       hostA.setEnabled(true);
+      expect(hostB.enabled).toBe(true);
       const fresh = Date.now();
       expect(
         createDraftStorage(memory, () => fresh, { hostId: "host-a" }).save(
@@ -408,11 +412,19 @@ describe("browser draft storage", () => {
       ).toBe(true);
       expect(storage.load("aaaaaaaa")).toBeNull();
       expect(storage.load("bbbbbbbb")?.text).toBe("draft on host B");
+      // Disabling device-wide persistence wipes drafts across hosts; verify status label.
+      const prevA = memory.getItem("webmux.host.host-a.draft.aaaaaaaa");
+      const prevAScratch = memory.getItem(
+        "webmux.host.host-a.scratch.aaaaaaaa",
+      );
       storage.setEnabled(false);
       expect(savedStorageLabel(true, "oversized")).toBe(
         m.s4_saved_memory_only(),
       );
       storage.setEnabled(true);
+      if (prevA) memory.setItem("webmux.host.host-a.draft.aaaaaaaa", prevA);
+      if (prevAScratch)
+        memory.setItem("webmux.host.host-a.scratch.aaaaaaaa", prevAScratch);
       expect(storage.save(draft("bbbbbbbb", now, "draft on host B kept"))).toBe(
         true,
       );
@@ -443,5 +455,55 @@ describe("browser draft storage", () => {
       setActiveHostId(null);
       vi.unstubAllGlobals();
     }
+  });
+
+  test("summarizes and clears drafts across root, online, and removed host namespaces while honoring legacy per-host flag", () => {
+    const memory = new MemoryStorage();
+    // Legacy per-host disabled flag is honored when the device key is absent.
+    memory.setItem("webmux.host.wsl.draftPersistence", "off");
+    const wslLegacy = createDraftStorage(memory, () => 1000, { hostId: "wsl" });
+    expect(wslLegacy.enabled).toBe(false);
+    // Turning the device switch on clears the legacy per-host flag.
+    wslLegacy.setEnabled(true);
+    expect(memory.getItem("webmux.host.wsl.draftPersistence")).toBeNull();
+    expect(wslLegacy.enabled).toBe(true);
+
+    const primary = createDraftStorage(memory, () => 1000, { hostId: null });
+    const wsl = createDraftStorage(memory, () => 1000, { hostId: "wsl" });
+    const removed = createDraftStorage(memory, () => 1000, {
+      hostId: "removed-host",
+    });
+
+    primary.save(draft("aaaaaaaa", 1000, "primary draft"));
+    wsl.save(draft("aaaaaaaa", 1000, "wsl draft"));
+    removed.save(draft("bbbbbbbb", 1000, "orphaned draft"));
+    primary.saveScratch(
+      scratch("aaaaaaaa", 1000, [{ id: "s-000001", text: "p1" }]),
+    );
+    removed.saveScratch(
+      scratch("cccccccc", 1000, [
+        { id: "s-000002", text: "r1" },
+        { id: "s-000003", text: "r2" },
+      ]),
+    );
+    // Expired & corrupt entries across namespaces are pruned during summary.
+    memory.setItem("webmux.host.old.draft.dddddddd", "{corrupt");
+    memory.setItem("webmux.token", "keep-secret");
+    memory.setItem("webmux.host.wsl.settingsCache", "{}");
+
+    expect(summarizeAllDraftStorage(memory, () => 2000)).toEqual({
+      drafts: 3,
+      scratch: 3,
+    });
+    expect(memory.getItem("webmux.host.old.draft.dddddddd")).toBeNull();
+
+    clearAllDraftStorage(memory);
+    expect(summarizeAllDraftStorage(memory, () => 2000)).toEqual({
+      drafts: 0,
+      scratch: 0,
+    });
+    // Non-draft keys remain untouched.
+    expect(memory.getItem("webmux.token")).toBe("keep-secret");
+    expect(memory.getItem("webmux.host.wsl.settingsCache")).toBe("{}");
   });
 });

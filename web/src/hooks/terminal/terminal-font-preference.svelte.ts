@@ -19,6 +19,9 @@ export const terminalFont = {
   get size() {
     return size.value ?? defaultFontSize();
   },
+  get customized() {
+    return size.value !== undefined;
+  },
   set(value: number) {
     size.set(clampFontSize(value));
   },

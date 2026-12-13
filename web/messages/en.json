@@ -5274,5 +5274,15 @@
   "s2_launch_host_uninstalled_aria": "{host} uninstalled agent tools",
   "s2_launch_host_offline": "Host \"{host}\" is currently offline; launch configurations cannot be loaded or edited.",
   "s2_launch_host_unsupported": "Launch configurations are not enabled on \"{host}\".",
-  "s2_launch_delete_host_desc": "Delete launch configuration \"{name}\" from {host}? Running sessions keep their current command and environment."
+  "s2_launch_delete_host_desc": "Delete launch configuration \"{name}\" from {host}? Running sessions keep their current command and environment.",
+  "settings_cat_general": "General",
+  "settings_cat_workspace": "Environment & Tools",
+  "settings_cat_access": "Network & Access",
+  "settings_cat_notifications": "Notifications & App",
+  "settings_cat_security": "Security",
+  "settings_remote_access_title": "Remote access",
+  "settings_remote_access_desc": "Reach this entry instance from a public URL, private mesh, or official relay.",
+  "settings_primary_host_scope": "Primary entry: {name}",
+  "settings_drafts_all_hosts_help": "Applies to this browser across all hosts. Clearing removes saved drafts and scratch notes for every host, including offline or removed hosts.",
+  "settings_reset_default": "Reset"
 }

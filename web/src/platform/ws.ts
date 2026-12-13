@@ -47,8 +47,15 @@ export function handoffLiveSockets(options: HandoffOptions = {}) {
 
 // Opens an authenticated one-shot stream without reconnects (for example a
 // single speech-recognition session).
-export function openSocket(path: string, compress = true): TransportSocket {
-  return currentTransport().openStream(path, {
+export function openSocket(
+  path: string,
+  compress = true,
+  options: { primary?: boolean } = {},
+): TransportSocket {
+  const transport = options.primary
+    ? primaryBrowserTransport()
+    : currentTransport();
+  return transport.openStream(path, {
     token: authenticationToken(),
     compress: compress && wsCompression(),
   });

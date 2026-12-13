@@ -10,7 +10,7 @@
     usesArtifactDir,
     parseQuickCommands,
   } from "../../domains/settings/quick-commands";
-  import { settings } from "../../domains/settings/settings.svelte";
+  import { userPreferences } from "../../domains/settings/settings.svelte";
   import { featureAvailable } from "../../platform/feature-host.svelte";
   import type { Repository } from "../../contracts/schemas";
 
@@ -32,7 +32,7 @@
     expandInitInstruction(
       repository.initInstruction ?? "",
       featureAvailable("quick-commands.send")
-        ? (settings.values.quickCommands ?? parseQuickCommands(""))
+        ? (userPreferences.values.quickCommands ?? parseQuickCommands(""))
         : [],
     ),
   );

@@ -10,6 +10,7 @@
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import AttentionSoundSettings from "./AttentionSoundSettings.svelte";
+  import PrimaryHostScopeHint from "./PrimaryHostScopeHint.svelte";
   import { APIError } from "../../platform/api";
   import {
     attentionToasts,
@@ -143,6 +144,7 @@
   <Card.Header>
     <Card.Title>{m.s2_push_title()}</Card.Title>
     <Card.Description>{m.s2_push_desc()}</Card.Description>
+    <PrimaryHostScopeHint />
   </Card.Header>
   <Card.Content class="space-y-4">
     <div class="space-y-1.5">

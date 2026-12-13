@@ -53,6 +53,7 @@
   import SecurityPasswordSection from "./SecurityPasswordSection.svelte";
   import SecuritySessionsSection from "./SecuritySessionsSection.svelte";
   import SecurityStepUpDialog from "./SecurityStepUpDialog.svelte";
+  import PrimaryHostScopeHint from "./PrimaryHostScopeHint.svelte";
 
   const initialStatus = cachedAuthStatus();
   let status = $state<AuthStatus | null>(initialStatus);
@@ -196,6 +197,7 @@
 <Card.Root flat id="security" class="scroll-mt-4">
   <Card.Header>
     <Card.Title>{m.settings_nav_security()}</Card.Title>
+    <PrimaryHostScopeHint />
   </Card.Header>
   <Card.Content class="space-y-6">
     {#if error}

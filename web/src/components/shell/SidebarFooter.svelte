@@ -15,6 +15,7 @@
   import { findShell } from "../../hooks/shared/shell.svelte";
   import { createHostHealth } from "../../hooks/shared/host-health.svelte";
   import { hostCatalog } from "../../hooks/shared/hosts.svelte";
+  import { buildSettingsHref } from "../../platform/host-path";
   import type { Connection } from "../../platform/ws-contracts";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
   import AgentQuotaDetails from "../shared/AgentQuotaDetails.svelte";
@@ -289,7 +290,7 @@
         onclick={onforward}
       />{/if}
     <Button
-      href="/settings"
+      href={buildSettingsHref({ hostId: hostCatalog.activeRemoteId })}
       variant="ghost"
       size="icon-touch-sm"
       aria-label={m.s1_settings()}

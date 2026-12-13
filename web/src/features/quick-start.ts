@@ -1,6 +1,7 @@
 import {
   featureEnabled,
-  featureAvailable,
+  primaryFeatureAvailable,
+  primaryFeatureEnabled,
 } from "../platform/feature-host.svelte";
 import type * as Commands from "./terminal-quick-commands";
 import type * as Voice from "../components/shared/VoiceButton.svelte";
@@ -23,7 +24,10 @@ export async function loadQuickStartFeatures(): Promise<QuickStartFeatures> {
       }
     })(),
     (async () => {
-      if (featureEnabled("voice") && featureAvailable("voice.recognize")) {
+      if (
+        primaryFeatureEnabled("voice") &&
+        primaryFeatureAvailable("voice.recognize")
+      ) {
         try {
           result.voice =
             await import("../components/shared/VoiceButton.svelte");

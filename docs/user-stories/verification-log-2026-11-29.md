@@ -182,3 +182,22 @@
 - 前端静态与测试套件：`vp fmt --check`、`vp lint --deny-warnings`、`svelte-check`（app/test/storybook 均 0 错误）、`check:arch`（49/49，`jscpd` 0 克隆）、`test:unit`（102/102 文件 1370 项）、Settings/Launch 浏览器组件测试（4/4 文件 46 项）与 `build-storybook` 通过；
 - 多视口视觉核对：通过双实例真实聚合采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色对比截图与桌面交互 GIF（`.github/pr-assets/multihost-launch-settings-wsl-scan/`），并在 `320×568` 核对零横向溢出（`scrollWidth=320`）；
 - 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证真机触屏与物理悬停；未在真实 Windows 宿主机实测 Windows 端启动配置读写，多主机交互由双实例本地聚合与路由拦截/单测覆盖。
+
+## 2026-12-13：聚合模式设置体系重构（US-A12、US-F07、US-G07、US-H12）
+
+### 范围
+
+- 后端控制面边界：`internal/hostproxy/proxy.go` 改为显式执行面放行清单，拒绝控制面与未列明路径并返回 404，补充 `proxy_test.go` 与 `hosts_test.go`；
+- 能力分层与主入口绑定：`feature-host.svelte.ts` 维护常驻 `primaryCapabilities` 与当前主机能力两层快照，切换聚合主机保留主入口 P2P 与推送运行时；Tunnel、Tailscale、P2P 与 Voice 固定绑定主入口；终端主题并发广播至主入口及在线从主机并在重连后自动补同步；
+- 双语义域设置与连接池：抽离 `host-settings-client.svelte.ts`，拆分常驻主入口的 `userPreferences` 与按主机引用计数共享连接池的 `hostWorkspaceState`；
+- 跨主机草稿治理：`draftPersistence` 升级为设备级开关并兼容读取旧键，设置页跨全部主机汇总与清空草稿；
+- 全局 `/settings` 与 5 大类重构：归并 `/settings` 为全局路由，`/h/<id>/settings*` 自动规范化为 `/settings*` 并经查询参数保留返回目标；移除顶部主机选择器，重构为 5 个大类与线条指示导航，合并三合一远程访问卡片，新增 `SettingsOverview` Storybook 故事。
+
+### 已执行验证与局限
+
+- Go 测试与门禁：`go test -race -count=1 ./internal/hostproxy ./internal/api ./internal/archtest ./internal/docguard`、`go vet ./...`、`GOOS=darwin go vet ./...` 通过；
+- 跨平台与静态检查：`GOOS=windows go vet ./internal/hostproxy ./cmd/webmux`、`GOOS=windows GOARCH=amd64 go build ./cmd/webmux` 与 `golangci-lint run`（0 issues）通过；
+- 前端静态与架构：`vp fmt --check`、`vp lint --deny-warnings`、`svelte-check`（app/test/storybook 均 0 错误 0 警告）、`check:arch`（`eslint`、`depcruise`、`jscpd`、`knip`、`arch:test` 49/49）与 `build-storybook` 全部通过；
+- 前端测试套件：Node 26 `vitest.config.ts` 102/102 文件 1376 项通过；Vitest browser 相关套件（设置存储、导航、P2P 生命周期、跨主机 P2P 保留、语言切换、启动配置与工具）通过；Playwright Storybook 63/63 通过；Playwright E2E（桌面 28 通过 1 跳过、手机 20 通过 1 跳过）通过；
+- 多视口视觉核对：通过双实例本地聚合采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色对比截图及 7 帧桌面交互 GIF（`.github/pr-assets/multihost-settings-refactor/`），并在 `320×568` 至 `1280×900` 全 5 个分类核对零横向溢出；
+- 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证真机触屏、物理悬停与真实跨宿主 Windows 环境。

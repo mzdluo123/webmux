@@ -8,8 +8,6 @@ import {
   RepositoriesEventSchema,
   RepositoriesSchema,
   SessionEventSchema,
-  SettingsEventSchema,
-  SettingsSnapshotSchema,
   type AgentQuotaReport,
   type ArchivedSession,
   type Health,
@@ -18,13 +16,17 @@ import {
   type LaunchConfigSummary,
   type Repository,
   type SessionInfo,
-  type SettingsValues,
   type WorktreePins,
 } from "../../contracts/schemas";
+import { acquireHostSettings } from "../../domains/settings/settings.svelte";
 import type { HomeSetup } from "../../domains/workspace/home-cache";
 import { applySessionEvent } from "../../domains/sessions/session-events";
 import type { HostSidebarSource } from "./shell.svelte";
 import { homeSetupFromConfig } from "./server-setup.svelte";
+import {
+  effectiveTerminalTheme,
+  pushHostTerminalTheme,
+} from "../settings/theme";
 import { errorMessage } from "../../platform/error";
 import { hostApi } from "../../platform/primary-api";
 import { relayBlocked } from "../../platform/relay-auth.svelte";
@@ -88,9 +90,29 @@ export function createPeerHost(
     ),
   );
   let setup = $state.raw<HomeSetup | null>(seed?.setup ?? null);
-  let sessionPins = $state.raw<string[]>([...(seed?.sessionPins ?? [])]);
-  let homeWorktrees = $state.raw<HomeWorktrees>(seed?.homeWorktrees ?? {});
-  let worktreePins = $state.raw<WorktreePins>(seed?.worktreePins ?? {});
+  const settingsHandle = acquireHostSettings(
+    initialHost.local ? null : initialHost.id,
+    baseUrl,
+  );
+  const sessionPins = $derived<string[]>(
+    settingsHandle.client.ready
+      ? (settingsHandle.client.values.sessionPins ?? [])
+      : (settingsHandle.client.values.sessionPins ?? [
+          ...(seed?.sessionPins ?? []),
+        ]),
+  );
+  const homeWorktrees = $derived<HomeWorktrees>(
+    settingsHandle.client.ready
+      ? (settingsHandle.client.values.homeWorktrees ?? {})
+      : (settingsHandle.client.values.homeWorktrees ??
+          seed?.homeWorktrees ??
+          {}),
+  );
+  const worktreePins = $derived<WorktreePins>(
+    settingsHandle.client.ready
+      ? (settingsHandle.client.values.worktreePins ?? {})
+      : (settingsHandle.client.values.worktreePins ?? seed?.worktreePins ?? {}),
+  );
   let connection = $state<Connection>("connecting");
   let health = $state<Health | null>(null);
   let latency = $state<number | null>(null);
@@ -179,30 +201,6 @@ export function createPeerHost(
       );
       if (disposed) return;
       setup = homeSetupFromConfig(config);
-    } catch {
-      // Ignore transient peer errors.
-    }
-  }
-
-  function applySettingsValues(values: Partial<SettingsValues>) {
-    if ("sessionPins" in values) sessionPins = values.sessionPins ?? [];
-    if ("homeWorktrees" in values) homeWorktrees = values.homeWorktrees ?? {};
-    if ("worktreePins" in values) worktreePins = values.worktreePins ?? {};
-  }
-
-  async function loadSettings() {
-    if (disposed) return;
-    try {
-      const res = await hostApi(
-        baseUrl,
-        "/settings",
-        SettingsSnapshotSchema,
-        "GET",
-        undefined,
-        abort.signal,
-        { ignoreAuthEvent: true },
-      );
-      if (!disposed) applySettingsValues(res.values);
     } catch {
       // Ignore transient peer errors.
     }
@@ -318,7 +316,16 @@ export function createPeerHost(
       (state) => {
         const reconnected =
           state === "connected" && connection === "reconnecting";
+        const connectedNow =
+          state === "connected" && connection !== "connected";
         connection = state;
+        if (connectedNow) {
+          void pushHostTerminalTheme(
+            baseUrl,
+            effectiveTerminalTheme(),
+            abort.signal,
+          );
+        }
         if (reconnected) {
           void measureHealth();
           void refreshRepositories(false);
@@ -352,32 +359,7 @@ export function createPeerHost(
     );
   }
 
-  sockets.push(
-    connect(
-      "/ws/settings",
-      (raw) => {
-        if (disposed || typeof raw !== "string") return;
-        try {
-          const parsed = SettingsEventSchema.safeParse(JSON.parse(raw));
-          if (parsed.success) {
-            if (parsed.data.type === "settings") {
-              applySettingsValues(parsed.data.settings.values);
-            } else {
-              applySettingsValues(parsed.data.changes);
-            }
-          }
-        } catch {
-          // Ignore malformed peer frames.
-        }
-      },
-      () => undefined,
-      () => undefined,
-      { transport, ignoreAuthEvent: true },
-    ),
-  );
-
   void loadSetup();
-  void loadSettings();
   void measureHealth();
   void refreshRepositories(false);
   void refreshLaunchConfigs();
@@ -476,6 +458,7 @@ export function createPeerHost(
         repoCoalesceTimer = undefined;
       }
       abort.abort();
+      settingsHandle.release();
       for (const s of sockets) s.close();
     },
   };

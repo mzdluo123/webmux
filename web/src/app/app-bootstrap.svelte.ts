@@ -15,6 +15,7 @@ import {
 import {
   startSettings,
   stopSettings,
+  syncActiveHostSettings,
 } from "../domains/settings/settings.svelte";
 import { prepareHostAuthentication } from "../hooks/shared/host-authentication";
 import { runOnboardingEnterTransition } from "../hooks/shared/onboarding-enter-transition";
@@ -120,7 +121,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     bootstrapAbort = controller;
     const epoch = ++bootstrapEpoch;
     try {
-      clearHostCapabilities();
+      clearHostCapabilities({ includePrimary: true });
 
       // Always inspect auth status first when not on optimistic fast path, or
       // when entering /onboarding or /pair directly.
@@ -202,7 +203,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
         error = "";
       };
       writeAuthKey(BOOT_CONNECTED_KEY, "1");
-      if (!remoteHostError) startSettings();
+      startSettings();
       if (animateOnboardingEnter) {
         await runOnboardingEnterTransition(commitReady);
       } else {
@@ -305,7 +306,6 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       bootstrapAbort = controller;
       const epoch = ++bootstrapEpoch;
       featureRefresh.cancel();
-      stopSettings();
       callbacks.onHostSwitched();
       discoveryError = "";
       discoveryFailureCause = "";
@@ -317,11 +317,12 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
           signal: controller.signal,
           isCurrent: () => epoch === bootstrapEpoch,
           preferCache,
+          preservePrimaryRuntimes: true,
           onNormalized: callbacks.onPathNormalized,
           route: callbacks.route,
         });
         if (!loaded) return;
-        startSettings();
+        syncActiveHostSettings();
       } catch (err) {
         if (epoch !== bootstrapEpoch) return;
         ({ remoteHostError, discoveryFailureCause } =
@@ -377,7 +378,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       featureRefresh.dispose();
       bootstrapAbort?.abort();
       bootstrapEpoch++;
-      clearHostCapabilities();
+      clearHostCapabilities({ includePrimary: true });
       stopSettings();
       window.removeEventListener("webmux:auth", auth);
       window.removeEventListener("webmux:relay-check", auth);

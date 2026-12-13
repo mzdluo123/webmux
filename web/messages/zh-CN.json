@@ -4593,5 +4593,15 @@
   "s2_launch_host_uninstalled_aria": "{host} 未安装的 Agent 工具",
   "s2_launch_host_offline": "主机「{host}」当前离线，无法读取或修改启动配置。",
   "s2_launch_host_unsupported": "主机「{host}」未启用启动配置功能。",
-  "s2_launch_delete_host_desc": "确定要从「{host}」删除启动配置「{name}」吗？运行中的会话不受影响。"
+  "s2_launch_delete_host_desc": "确定要从「{host}」删除启动配置「{name}」吗？运行中的会话不受影响。",
+  "settings_cat_general": "通用",
+  "settings_cat_workspace": "环境与效率",
+  "settings_cat_access": "网络与远程访问",
+  "settings_cat_notifications": "通知与应用",
+  "settings_cat_security": "安全",
+  "settings_remote_access_title": "远程访问入口",
+  "settings_remote_access_desc": "通过公网隧道、私网组网或官方中继访问此主入口实例。",
+  "settings_primary_host_scope": "主入口：{name}",
+  "settings_drafts_all_hosts_help": "开关作用于本机浏览器；清理将删除所有主机（含已下线或已移除主机）保存的本地草稿与暂存。",
+  "settings_reset_default": "恢复默认"
 }

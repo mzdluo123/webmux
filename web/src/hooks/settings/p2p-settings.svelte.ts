@@ -1,8 +1,8 @@
 import { onMount } from "svelte";
 import { m } from "$lib/paraglide/messages.js";
-import { api } from "../../platform/api";
+import { primaryApi } from "../../platform/api";
 import { errorMessage } from "../../platform/error";
-import { requestFeatureHostRefresh } from "../../platform/feature-host.svelte";
+import { requestPrimaryFeatureHostRefresh } from "../../platform/feature-host.svelte";
 import {
   refreshP2PAfterSettingsChange,
   refreshP2PStatus,
@@ -55,7 +55,7 @@ export function useP2PSettings() {
     clearTimeout(pollTimer);
     const ticket = requests.begin();
     try {
-      const next = await api(
+      const next = await primaryApi(
         "/p2p",
         P2PStatusSchema,
         "GET",
@@ -87,7 +87,7 @@ export function useP2PSettings() {
     ui.feedback = "";
     const ticket = requests.begin();
     try {
-      const next = await api(
+      const next = await primaryApi(
         "/p2p/settings",
         P2PStatusSchema,
         method,
@@ -98,7 +98,7 @@ export function useP2PSettings() {
       ui.status = next;
       ui.revision++;
       refreshP2PAfterSettingsChange(next);
-      await requestFeatureHostRefresh();
+      await requestPrimaryFeatureHostRefresh();
       if (!ticket.current()) return false;
       ui.feedback =
         method === "DELETE"

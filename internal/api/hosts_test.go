@@ -201,7 +201,7 @@ func TestMultiHostCatalogProxyAndSecurityBoundaries(t *testing.T) {
 		t.Fatalf("GET /hosts/wsl/api/health: status %d body %s", healthResp.StatusCode, healthBody)
 	}
 
-	// 4. Blocked control planes, /local/*, nested /hosts/*, and unknown hosts return 404.
+	// 4. Primary-only control planes, /local/*, nested /hosts/*, unlisted paths, and unknown hosts return 404.
 	for _, blocked := range []string{
 		"/hosts/wsl/local/v1/status",
 		"/hosts/wsl/local/v1/token",
@@ -210,6 +210,19 @@ func TestMultiHostCatalogProxyAndSecurityBoundaries(t *testing.T) {
 		"/hosts/wsl/api/push",
 		"/hosts/wsl/api/hosts",
 		"/hosts/wsl/ws/hosts",
+		"/hosts/wsl/api/tunnel",
+		"/hosts/wsl/api/tunnel/settings",
+		"/hosts/wsl/api/tailscale",
+		"/hosts/wsl/api/tailscale/settings",
+		"/hosts/wsl/api/p2p",
+		"/hosts/wsl/api/p2p/settings",
+		"/hosts/wsl/api/p2p/signal",
+		"/hosts/wsl/api/p2p/ping",
+		"/hosts/wsl/api/voice/settings",
+		"/hosts/wsl/ws/voice",
+		"/hosts/wsl/api/forwards/tickets",
+		"/hosts/wsl/api/perf/events",
+		"/hosts/wsl/api/unlisted",
 		"/hosts/wsl/mcp",
 		"/hosts/wsl/hosts/wsl/api/health",
 		"/hosts/local/api/health",
@@ -220,6 +233,24 @@ func TestMultiHostCatalogProxyAndSecurityBoundaries(t *testing.T) {
 		if r.StatusCode != http.StatusNotFound {
 			t.Errorf("expected 404 for %s, got %d", blocked, r.StatusCode)
 		}
+	}
+
+	// Execution-plane endpoints (/api/settings, /api/config, /api/capabilities, /api/terminal/theme) remain proxied.
+	for _, allowed := range []string{
+		"/hosts/wsl/api/settings",
+		"/hosts/wsl/api/config",
+		"/hosts/wsl/api/capabilities",
+	} {
+		r := doAuthedRequest(t, http.MethodGet, primary.URL+allowed, primaryToken, primary.URL, nil)
+		_ = r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Errorf("expected 200 for %s, got %d", allowed, r.StatusCode)
+		}
+	}
+	themeResp := doAuthedRequest(t, http.MethodPost, primary.URL+"/hosts/wsl/api/terminal/theme", primaryToken, primary.URL, strings.NewReader(`{"theme":"dark"}`))
+	_ = themeResp.Body.Close()
+	if themeResp.StatusCode != http.StatusNoContent {
+		t.Errorf("expected 204 for POST /hosts/wsl/api/terminal/theme, got %d", themeResp.StatusCode)
 	}
 
 	// 5. Proxied WebSocket /hosts/wsl/ws/sessions rewrites subprotocol token to downstream token.

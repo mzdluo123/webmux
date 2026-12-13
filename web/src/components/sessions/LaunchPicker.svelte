@@ -3,6 +3,7 @@
   import { useDockMotion } from "../../hooks/shared/dock-motion.svelte";
   import IconTerminal2 from "~icons/tabler/terminal-2";
   import { joinArgs } from "../../platform/api";
+  import { buildSettingsHref } from "../../platform/host-path";
   import {
     featureAvailable,
     featureEnabled,
@@ -161,13 +162,13 @@
                 {#if hasSavedConfigs}
                   {m.s3_all_launch_configs_uninstalled()}<a
                     class="text-foreground underline underline-offset-2"
-                    href="/settings#launch-configs"
+                    href={buildSettingsHref({ hash: "launch-configs" })}
                     >{m.s3_go_settings_manage_launch()}</a
                   >
                 {:else}
                   {m.s3_no_launch_configs_yet()}<a
                     class="text-foreground underline underline-offset-2"
-                    href="/settings#launch-configs"
+                    href={buildSettingsHref({ hash: "launch-configs" })}
                     >{m.s3_go_settings_create_launch()}</a
                   >
                 {/if}

@@ -4,10 +4,10 @@ import { stored, store } from "../../platform/api";
 import { errorMessage } from "../../platform/error";
 import { SessionPinsSchema, type SessionInfo } from "../../contracts/schemas";
 import {
-  observeSettings,
-  reloadSettings,
-  saveSettings,
-  settings,
+  hostWorkspaceState,
+  observeHostWorkspaceState,
+  reloadHostWorkspaceState,
+  saveHostWorkspaceState,
 } from "../settings/settings.svelte";
 
 const key = "sessionPins";
@@ -17,7 +17,7 @@ let error = $state("");
 
 function savePins(pins: string[]) {
   error = "";
-  void saveSettings({ sessionPins: pins }).catch((err: unknown) => {
+  void saveHostWorkspaceState({ sessionPins: pins }).catch((err: unknown) => {
     error = m.s3_pins_save_failed({ error: errorMessage(err) });
   });
 }
@@ -27,18 +27,18 @@ export const sessionPins = {
     return error;
   },
   get ready() {
-    return settings.ready;
+    return hostWorkspaceState.ready;
   },
   get full() {
-    return (settings.values.sessionPins?.length ?? 0) >= limit;
+    return (hostWorkspaceState.values.sessionPins?.length ?? 0) >= limit;
   },
   has(id: string) {
-    return settings.values.sessionPins?.includes(id) ?? false;
+    return hostWorkspaceState.values.sessionPins?.includes(id) ?? false;
   },
   connect() {
     let migrating = false;
-    return observeSettings(() => {
-      if (!settings.ready || migrating) return;
+    return observeHostWorkspaceState(() => {
+      if (!hostWorkspaceState.ready || migrating) return;
       const raw = stored(key);
       if (!raw) return;
       let legacy: string[];
@@ -48,21 +48,21 @@ export const sessionPins = {
         store(key, null);
         return;
       }
-      const pins = settings.values.sessionPins ?? [];
+      const pins = hostWorkspaceState.values.sessionPins ?? [];
       const next = [...new SvelteSet([...pins, ...legacy])].slice(0, limit);
       if (next.length === pins.length) {
         store(key, null);
         return;
       }
       migrating = true;
-      void saveSettings({ sessionPins: next })
+      void saveHostWorkspaceState({ sessionPins: next })
         .then(() => store(key, null))
         .catch(() => undefined)
         .finally(() => (migrating = false));
     });
   },
   toggle(id: string) {
-    const pins = settings.values.sessionPins ?? [];
+    const pins = hostWorkspaceState.values.sessionPins ?? [];
     if (pins.includes(id)) {
       savePins(pins.filter((pin) => pin !== id));
     } else if (pins.length < limit) {
@@ -79,17 +79,18 @@ export const sessionPins = {
     const index = ordered.findIndex((session) => session.id === id);
     const other = ordered[index + offset];
     if (index < 0 || !other) return;
-    const pins = settings.values.sessionPins ?? [];
+    const pins = hostWorkspaceState.values.sessionPins ?? [];
     savePins(
       pins.map((pin) => (pin === id ? other.id : pin === other.id ? id : pin)),
     );
   },
   refreshMissing(sessions: readonly SessionInfo[]) {
-    const pins = settings.values.sessionPins ?? [];
-    if (this.ordered(sessions).length < pins.length) void reloadSettings();
+    const pins = hostWorkspaceState.values.sessionPins ?? [];
+    if (this.ordered(sessions).length < pins.length)
+      void reloadHostWorkspaceState();
   },
   refreshEnded(id: string) {
-    if (this.has(id)) void reloadSettings();
+    if (this.has(id)) void reloadHostWorkspaceState();
   },
   ordered(sessions: readonly SessionInfo[]) {
     const live = new SvelteMap(
@@ -100,7 +101,7 @@ export const sessionPins = {
         )
         .map((session) => [session.id, session]),
     );
-    return (settings.values.sessionPins ?? []).flatMap(
+    return (hostWorkspaceState.values.sessionPins ?? []).flatMap(
       (id) => live.get(id) ?? [],
     );
   },

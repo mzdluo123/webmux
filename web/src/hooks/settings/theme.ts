@@ -4,9 +4,10 @@ import {
   ThemeSchema,
   type Theme,
 } from "../../contracts/schemas";
-import { api } from "../../platform/api";
+import { api, hostApi } from "../../platform/api";
 import { reducedMotionPreferred } from "../../platform/browser-chrome";
 import { resolveStorageKey, store, stored } from "../../platform/storage";
+import { hostCatalog } from "../shared/hosts.svelte";
 
 type ThemePreference = "system" | Theme;
 
@@ -43,12 +44,47 @@ function effectiveDark(): boolean {
   return choice ? choice === "dark" : !systemPrefersLight();
 }
 
-// Serialize notifications so rapid toggles reach the server in the same order.
-// A failure drops only that notification; the next effective change tries again.
+export function effectiveTerminalTheme(): Theme {
+  return effectiveDark() ? "dark" : "light";
+}
+
+export async function pushHostTerminalTheme(
+  baseUrl: string | null,
+  theme: Theme = effectiveTerminalTheme(),
+  signal?: AbortSignal,
+): Promise<void> {
+  try {
+    await hostApi(
+      baseUrl,
+      "/terminal/theme",
+      NoContentSchema,
+      "POST",
+      { theme },
+      signal,
+      { ignoreAuthEvent: true },
+    );
+  } catch {
+    // Individual host failures are silently ignored; reconnect resyncs theme.
+  }
+}
+
+// Serialize notifications so rapid toggles reach every host in the same order.
+// A failure drops only that host's notification; the next effective change or
+// peer reconnect tries again.
 let terminalThemeNotifications = Promise.resolve();
 function notifyTerminalTheme(): void {
-  const theme: Theme = effectiveDark() ? "dark" : "light";
+  const theme: Theme = effectiveTerminalTheme();
   terminalThemeNotifications = terminalThemeNotifications.then(async () => {
+    if (hostCatalog.multiHost) {
+      const targets = new Set<string | null>([null]);
+      for (const host of hostCatalog.onlineHosts) {
+        if (!host.local) targets.add(host.baseUrl || `/hosts/${host.id}`);
+      }
+      await Promise.allSettled(
+        [...targets].map((baseUrl) => pushHostTerminalTheme(baseUrl, theme)),
+      );
+      return;
+    }
     try {
       await api("/terminal/theme", NoContentSchema, "POST", { theme });
     } catch {

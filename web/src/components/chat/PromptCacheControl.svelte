@@ -13,8 +13,9 @@
   } from "../../domains/sessions/prompt-cache.svelte";
   import { usePromptCacheNow } from "../../hooks/sessions/prompt-cache-clock.svelte";
   import { navigate } from "../../platform/api";
+  import { buildSettingsHref } from "../../platform/host-path";
   import { errorMessage } from "../../platform/error";
-  import { featureEnabled } from "../../platform/feature-host.svelte";
+  import { primaryFeatureEnabled } from "../../platform/feature-host.svelte";
   import { pushStatus } from "../../platform/push";
 
   let {
@@ -37,7 +38,7 @@
   let localError = $state("");
 
   async function checkPushReadiness() {
-    if (!featureEnabled("notifications") || pushChecking) return;
+    if (!primaryFeatureEnabled("notifications") || pushChecking) return;
     pushChecking = true;
     try {
       const status = await pushStatus();
@@ -52,7 +53,7 @@
   function onOpenChange(next: boolean) {
     open = next;
     localError = "";
-    if (next && featureEnabled("notifications")) {
+    if (next && primaryFeatureEnabled("notifications")) {
       void checkPushReadiness();
     }
   }
@@ -64,7 +65,7 @@
     const next = !cache.alertSubscribed;
     try {
       await ontoggle(next);
-      if (next && featureEnabled("notifications")) {
+      if (next && primaryFeatureEnabled("notifications")) {
         void checkPushReadiness();
       }
     } catch (err: unknown) {
@@ -100,7 +101,7 @@
       return;
     event.preventDefault();
     open = false;
-    navigate("/settings#push");
+    navigate(buildSettingsHref({ hash: "push" }));
   }
 </script>
 
@@ -190,11 +191,11 @@
       {#if localError}
         <p role="alert" class="text-destructive">{localError}</p>
       {/if}
-      {#if featureEnabled("notifications") && pushReady === false}
+      {#if primaryFeatureEnabled("notifications") && pushReady === false}
         <p class="leading-relaxed text-muted-foreground">
           {m.prompt_cache_push_hint()}
           <a
-            href="/settings#push"
+            href={buildSettingsHref({ hash: "push" })}
             class="ml-1 font-medium text-foreground underline underline-offset-2"
             onclick={openPushSettings}>{m.prompt_cache_open_push_settings()}</a
           >

@@ -14,9 +14,9 @@
   import QuickCommandDialog from "./QuickCommandDialog.svelte";
   import QuickCommandPresetMenu from "./QuickCommandPresetMenu.svelte";
   import {
-    settings,
-    changeSettings,
-    saveSettings,
+    userPreferences,
+    changeUserPreferences,
+    saveUserPreferences,
   } from "../../domains/settings/settings.svelte";
   import { errorMessage } from "../../platform/error";
   import IconArrowDown from "~icons/tabler/arrow-down";
@@ -30,6 +30,7 @@
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
   import { InfoHint } from "$lib/components/ui/info-hint";
   import SettingsRowMenu from "./SettingsRowMenu.svelte";
+  import PrimaryHostScopeHint from "./PrimaryHostScopeHint.svelte";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import * as AlertDialog from "$lib/components/ui/alert-dialog";
   import * as Card from "$lib/components/ui/card";
@@ -116,18 +117,19 @@
         ></span
       ></Card.Description
     >
+    <PrimaryHostScopeHint />
   </Card.Header>
   <Card.Content class="space-y-4">
     <div class="flex flex-wrap items-center gap-2">
       <Button
         variant="outline"
-        disabled={!settings.ready || full}
+        disabled={!userPreferences.ready || full}
         onclick={() => edit()}
         ><IconPlus aria-hidden="true" />{m.s2_qc_add_title()}</Button
       >
       <QuickCommandPresetMenu
         commands={quickCommands.list}
-        busy={!settings.ready || presetBusy}
+        busy={!userPreferences.ready || presetBusy}
         onadd={(presets) => void addPresets(presets)}
       />
       <span class="text-xs text-muted-foreground" aria-live="polite"
@@ -186,7 +188,7 @@
             </ListButton>
             <SettingsRowMenu
               {label}
-              disabled={!settings.ready}
+              disabled={!userPreferences.ready}
               ondelete={() => {
                 deleting = cmd;
                 deleteOpen = true;
@@ -229,14 +231,14 @@
       <Button
         variant="outline"
         size="sm"
-        disabled={!settings.ready}
-        onclick={() => changeSettings({ quickCommands: null })}
+        disabled={!userPreferences.ready}
+        onclick={() => changeUserPreferences({ quickCommands: null })}
         >{m.s2_qc_restore_presets()}</Button
       >
       <Button
         variant="destructive-outline"
         size="sm"
-        disabled={!settings.ready || quickCommands.list.length === 0}
+        disabled={!userPreferences.ready || quickCommands.list.length === 0}
         onclick={() => {
           clearQuickOpen = true;
         }}>{m.s2_qc_clear_all_btn()}</Button
@@ -289,10 +291,10 @@
       <AlertDialog.Cancel>{m.s2_cancel()}</AlertDialog.Cancel>
       <Button
         variant="destructive"
-        disabled={!settings.ready || settings.saving}
+        disabled={!userPreferences.ready || userPreferences.saving}
         onclick={async () => {
           try {
-            await saveSettings({ quickCommands: [] });
+            await saveUserPreferences({ quickCommands: [] });
             clearQuickOpen = false;
           } catch {
             /* shared status */

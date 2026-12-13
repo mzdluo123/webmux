@@ -92,25 +92,48 @@ func isAllowedRemoteControlPath(subpath string) bool {
 }
 
 func isAllowedControlTarget(subpath string) bool {
-	if !strings.HasPrefix(subpath, "/api/") && !strings.HasPrefix(subpath, "/ws/") {
+	// Only execution-environment endpoints are proxied to remote hosts.
+	// Primary-owned control planes (auth, relay, push, hosts, tunnel,
+	// tailscale, p2p, voice) and any unlisted path are denied by default.
+	switch subpath {
+	case "/api/health",
+		"/api/capabilities",
+		"/api/config",
+		"/api/settings",
+		"/api/terminal/theme",
+		"/api/native-history",
+		"/api/uploads",
+		"/api/agent-quotas",
+		"/ws/sessions",
+		"/ws/repositories",
+		"/ws/settings":
+		return true
+	}
+	if subpath == "/api/forwards/tickets" || strings.HasPrefix(subpath, "/api/forwards/tickets/") {
 		return false
 	}
-	// Primary-owned control planes and nested host routes are never proxied:
-	// authentication, official relay sessions, single-origin Web Push VAPID,
-	// and the aggregator's own host catalog stay on the primary instance.
-	blocked := []string{
-		"/api/auth",
-		"/api/relay",
-		"/api/push",
-		"/api/hosts",
-		"/ws/hosts",
+	if strings.HasPrefix(subpath, "/ws/s/") && len(subpath) > len("/ws/s/") {
+		return true
 	}
-	for _, prefix := range blocked {
+	allowedPrefixes := []string{
+		"/api/sessions",
+		"/api/hybrid-sessions",
+		"/api/chat",
+		"/api/handoff-previews",
+		"/api/handoff-operations",
+		"/api/repositories",
+		"/api/projects",
+		"/api/fs",
+		"/api/launch-configs",
+		"/api/agent-tools",
+		"/api/forwards",
+	}
+	for _, prefix := range allowedPrefixes {
 		if subpath == prefix || strings.HasPrefix(subpath, prefix+"/") {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 func (a *Aggregator) newAPIProxy(rh *remoteHost) *httputil.ReverseProxy {

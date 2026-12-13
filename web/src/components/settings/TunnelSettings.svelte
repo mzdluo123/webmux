@@ -4,7 +4,7 @@
   import { useMountedRead } from "../../hooks/shared/remote-request.svelte";
   import { ConfigSchema } from "../../contracts/schemas";
 
-  const read = useMountedRead("/config", ConfigSchema);
+  const read = useMountedRead("/config", ConfigSchema, { primary: true });
   const tunnel = $derived(read.value?.tunnel);
 </script>
 
@@ -20,15 +20,17 @@
   manageLabel={m.s2_tunnel_manage()}
 >
   {#snippet summary()}
-    <span class="text-sm"
+    <span class="text-xs text-muted-foreground"
       >{tunnel?.named ? "Named Tunnel" : "Quick Tunnel"}</span
     >
   {/snippet}
   {#snippet detail()}
     {#if tunnel?.publicUrl || tunnel?.hostname}
-      <p class="text-sm wrap-anywhere">
+      <p class="wrap-anywhere">
         {tunnel.publicUrl || tunnel.hostname}
       </p>
+    {:else}
+      <p>{m.s2_tunnel_card_desc()}</p>
     {/if}
   {/snippet}
 </AccessSummaryCard>

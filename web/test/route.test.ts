@@ -7,7 +7,12 @@ import {
   parseGitRouteQuery,
   routeFeature,
 } from "../src/hooks/shared/route";
-import { hostRoutePath, parseHostPath } from "../src/platform/host-path";
+import {
+  buildSettingsHref,
+  hostRoutePath,
+  isSettingsPathname,
+  parseHostPath,
+} from "../src/platform/host-path";
 import { HostListResponseSchema } from "../src/contracts/schemas";
 
 describe("route matching", () => {
@@ -133,7 +138,31 @@ describe("route matching", () => {
     expect(
       hostRoutePath("/forward-auth?next=%2Fforward%2F5173%2F", "wsl"),
     ).toBe("/forward-auth?next=%2Fforward%2F5173%2F");
+    expect(hostRoutePath("/settings", "wsl")).toBe("/settings");
+    expect(hostRoutePath("/settings/tunnel", "wsl")).toBe("/settings/tunnel");
+    expect(hostRoutePath("/settings/tailscale", "wsl")).toBe(
+      "/settings/tailscale",
+    );
     expect(hostRoutePath("/settings/relay", "wsl")).toBe("/settings/relay");
+    expect(isSettingsPathname("/settings")).toBe(true);
+    expect(isSettingsPathname("/settings/tunnel")).toBe(true);
+    expect(isSettingsPathname("/s/abcdefgh")).toBe(false);
+    expect(
+      buildSettingsHref({
+        hostId: null,
+        sessionId: "abcdefgh",
+        hash: "quick-commands",
+      }),
+    ).toBe("/settings?session=abcdefgh#quick-commands");
+    expect(
+      buildSettingsHref({
+        hostId: "wsl",
+        sessionId: "abcdefgh",
+        hash: "quick-commands",
+      }),
+    ).toBe("/settings?host=wsl&session=abcdefgh#quick-commands");
+    expect(buildSettingsHref({ hostId: "wsl" })).toBe("/settings?host=wsl");
+    expect(buildSettingsHref({ hostId: "local" })).toBe("/settings");
     const parsedCatalog = HostListResponseSchema.parse({
       localId: "local",
       hosts: [

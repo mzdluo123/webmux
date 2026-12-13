@@ -1,139 +1,205 @@
 <script lang="ts">
-  import AppearanceSettings from "../components/settings/AppearanceSettings.svelte";
-  import SecuritySettings from "../components/settings/SecuritySettings.svelte";
-  import SettingsPageHeader from "../components/settings/SettingsPageHeader.svelte";
-  import ShortcutsSettings from "../components/settings/ShortcutsSettings.svelte";
-  import {
-    settings,
-    changeSettings,
-    saveSettings,
-  } from "../domains/settings/settings.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import { Button } from "$lib/components/ui/button";
-  import { Input } from "$lib/components/ui/input";
-  import { Label } from "$lib/components/ui/label";
   import { InfoHint } from "$lib/components/ui/info-hint";
-  import * as AlertDialog from "$lib/components/ui/alert-dialog";
-  import * as Card from "$lib/components/ui/card";
-  import { api, navigate } from "../platform/api";
-  import {
-    ConfigSchema,
-    PreviewSettingsSchema,
-    type PendingUpdate,
-  } from "../contracts/schemas";
-  import type { StartupShell } from "../domains/settings/launch-configs";
-  import {
-    defaultPreviewSettings,
-    previewSettings,
-  } from "../domains/settings/preview-settings.svelte";
-  import { selectPreview } from "../domains/sessions/preview";
-  import PendingUpdateNotice from "../components/shared/PendingUpdateNotice.svelte";
-  import { setBrowserChrome } from "../platform/browser-chrome";
+  import { InlineNotice } from "$lib/components/ui/inline-notice";
+  import AppearanceSettings from "../components/settings/AppearanceSettings.svelte";
+  import DraftsSettings from "../components/settings/DraftsSettings.svelte";
   import InstallSettings from "../components/settings/InstallSettings.svelte";
-  import SettingsNavigation from "../components/settings/SettingsNavigation.svelte";
   import NetworkSettings from "../components/settings/NetworkSettings.svelte";
-  import { Switch } from "$lib/components/ui/switch";
-  import { browserDraftStorage } from "../domains/terminal/draft-storage";
+  import PreviewSettings from "../components/settings/PreviewSettings.svelte";
+  import RemoteAccessSettings from "../components/settings/RemoteAccessSettings.svelte";
+  import SecuritySettings from "../components/settings/SecuritySettings.svelte";
+  import SettingsNavigation from "../components/settings/SettingsNavigation.svelte";
+  import SettingsPageHeader from "../components/settings/SettingsPageHeader.svelte";
+  import ShortcutsSettings from "../components/settings/ShortcutsSettings.svelte";
+  import PendingUpdateNotice from "../components/shared/PendingUpdateNotice.svelte";
+  import { ConfigSchema, type PendingUpdate } from "../contracts/schemas";
+  import {
+    reloadUserPreferences,
+    userPreferences,
+  } from "../domains/settings/settings.svelte";
   import { getFeatureContributions } from "../features/context";
   import { hostCatalog, selectHostPath } from "../hooks/shared/hosts.svelte";
-  import HostTargetSelect from "../components/shared/HostTargetSelect.svelte";
+  import { navigate, primaryApi } from "../platform/api";
+  import { setBrowserChrome } from "../platform/browser-chrome";
+
+  type SettingsCategoryId =
+    | "general"
+    | "workspace"
+    | "access"
+    | "notifications"
+    | "security";
+
+  const HASH_TO_CATEGORY: Record<string, SettingsCategoryId> = {
+    general: "general",
+    appearance: "general",
+    "code-reader": "general",
+    preview: "general",
+    drafts: "general",
+    shortcuts: "general",
+    workspace: "workspace",
+    "launch-configs": "workspace",
+    "agent-tools": "workspace",
+    "quick-commands": "workspace",
+    voice: "workspace",
+    access: "access",
+    "remote-access": "access",
+    tailscale: "access",
+    relay: "access",
+    network: "access",
+    p2p: "access",
+    notifications: "notifications",
+    push: "notifications",
+    install: "notifications",
+    security: "security",
+  };
 
   const featureSections = getFeatureContributions().settings;
-  const launchSections = featureSections.filter((section) =>
-    ["code-reader", "quick-commands", "voice", "launch-configs"].includes(
-      section.id,
-    ),
+  const codeReaderSection = featureSections.find(
+    (section) => section.id === "code-reader",
   );
-  const accessSections = featureSections.filter((section) =>
+  const workspaceSections = featureSections.filter((section) =>
+    ["launch-configs", "quick-commands", "voice"].includes(section.id),
+  );
+  const accessProviders = featureSections.filter((section) =>
     ["access", "tailscale"].includes(section.id),
   );
   const notificationSections = featureSections.filter(
     (section) => section.id === "push",
   );
-  const sections = $derived([
-    { id: "appearance", label: m.s1_settings_nav_appearance() },
-    { id: "security", label: m.settings_nav_security() },
-    ...launchSections,
-    { id: "drafts", label: m.s1_settings_nav_drafts() },
-    { id: "shortcuts", label: m.s1_settings_nav_shortcuts() },
-    { id: "network", label: m.s1_settings_nav_network() },
-    ...accessSections,
-    { id: "relay", label: m.relay_title() },
-    { id: "install", label: m.s1_settings_nav_install() },
-    ...notificationSections,
-    { id: "preview", label: m.s1_settings_nav_preview() },
-  ]);
 
-  // Only a session ID is accepted as the return target, never an arbitrary path.
-  const returnSession = new URLSearchParams(location.search).get("session");
-  const sessionId =
-    returnSession && /^[a-z2-7]{8}$/.test(returnSession) ? returnSession : "";
-  let defaultShell = $state<"" | StartupShell>("");
+  const categories = $derived.by(() => {
+    const items: { id: SettingsCategoryId; label: string }[] = [
+      { id: "general", label: m.settings_cat_general() },
+    ];
+    if (workspaceSections.length > 0) {
+      items.push({ id: "workspace", label: m.settings_cat_workspace() });
+    }
+    items.push(
+      { id: "access", label: m.settings_cat_access() },
+      { id: "notifications", label: m.settings_cat_notifications() },
+      { id: "security", label: m.settings_cat_security() },
+    );
+    return items;
+  });
+
+  function resolveHash(rawHash: string): {
+    category: SettingsCategoryId;
+    anchorId: string;
+  } {
+    const clean = rawHash.replace(/^#/, "");
+    const mapped = HASH_TO_CATEGORY[clean];
+    const available = categories.some((item) => item.id === mapped);
+    const category: SettingsCategoryId =
+      mapped && available ? mapped : "general";
+    const anchorId = clean === "agent-tools" ? "launch-configs" : clean;
+    return { category, anchorId };
+  }
+
+  let activeCategory = $state<SettingsCategoryId>("general");
   let pendingUpdate = $state<PendingUpdate>();
 
-  async function loadConfig() {
-    try {
-      const config = await api("/config", ConfigSchema, "GET");
-      pendingUpdate = config.pendingUpdate;
-      defaultShell =
-        config.defaultShell === "zsh"
-          ? "zsh"
-          : config.defaultShell === "bash"
-            ? "bash"
-            : "";
-    } catch {
-      // Older or unavailable config responses keep the Bash fallback.
-      defaultShell = "";
+  // Only validated session/host IDs are accepted as return targets.
+  const searchParams = new URLSearchParams(location.search);
+  const rawSession = searchParams.get("session");
+  const sessionId =
+    rawSession && /^[a-z2-7]{8}$/.test(rawSession) ? rawSession : "";
+  const rawHost = searchParams.get("host");
+  const returnHost =
+    rawHost &&
+    /^[A-Za-z0-9_-]{1,64}$/.test(rawHost) &&
+    rawHost !== "local" &&
+    rawHost !== hostCatalog.localId
+      ? rawHost
+      : "";
+
+  function returnBack() {
+    const target = sessionId ? `/s/${sessionId}` : "/";
+    if (returnHost) {
+      selectHostPath(returnHost, target);
+      return;
     }
+    navigate(target);
   }
 
-  const draftStorage = browserDraftStorage();
-  let keepDrafts = $state(draftStorage.enabled);
-  let savedDrafts = $state(draftStorage.count());
-  let savedScratch = $state(draftStorage.scratchCount());
-  let clearDraftsOpen = $state(false);
-  let linesDirty = $state(false);
-  let skipDirty = $state(false);
-  let lines = $state<number | undefined>(previewSettings.lines);
-  let skip = $state<number | undefined>(previewSettings.skip);
-  const validation = $derived(PreviewSettingsSchema.safeParse({ lines, skip }));
-  const example = $derived(
-    [
-      ...Array.from({ length: 12 }, (_, index) =>
-        m.s1_preview_example_line({ line: String(index + 1) }),
-      ),
-      m.s1_preview_example_status_bar(),
-      m.s1_preview_example_prompt(),
-    ].join("\n"),
-  );
-  const preview = $derived(selectPreview(example, previewSettings));
+  async function focusAnchor(anchorId: string) {
+    if (!anchorId) return;
+    await tick();
+    const target = document.getElementById(anchorId);
+    if (!target) return;
+    target.tabIndex = -1;
+    target.scrollIntoView({ block: "start" });
+    target.focus({ preventScroll: true });
+  }
 
-  $effect(() => {
-    if (!linesDirty) lines = previewSettings.lines;
-    if (!skipDirty) skip = previewSettings.skip;
+  function applyLocationHash() {
+    const { category, anchorId } = resolveHash(location.hash);
+    activeCategory = category;
+    if (anchorId) void focusAnchor(anchorId);
+  }
+
+  function selectCategory(id: string) {
+    if (!categories.some((item) => item.id === id)) return;
+    activeCategory = id as SettingsCategoryId;
+    const nextUrl = `${location.pathname}${location.search}#${id}`;
+    history.replaceState(history.state, "", nextUrl);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  const syncNotice = $derived.by(() => {
+    if (userPreferences.error) {
+      return {
+        tone: "danger" as const,
+        message: userPreferences.error,
+        canReload: true,
+      };
+    }
+    if (userPreferences.saving) {
+      return {
+        tone: "info" as const,
+        message: m.s2_saving(),
+        canReload: false,
+      };
+    }
+    if (!userPreferences.ready) {
+      return {
+        tone: "warning" as const,
+        message: m.s2_settings_unavailable(),
+        canReload: true,
+      };
+    }
+    if (!userPreferences.connected) {
+      return {
+        tone: "warning" as const,
+        message: m.s2_settings_reconnecting(),
+        canReload: true,
+      };
+    }
+    return null;
   });
-  async function savePreview(field: "lines" | "skip") {
-    const value = field === "lines" ? lines : skip;
-    const parsed = PreviewSettingsSchema.safeParse({
-      lines: previewSettings.lines,
-      skip: previewSettings.skip,
-      [field]: value,
-    });
-    if (!parsed.success) return;
+
+  async function loadPrimaryConfig() {
     try {
-      await saveSettings({ preview: parsed.data });
-      if (field === "lines") linesDirty = false;
-      else skipDirty = false;
+      const config = await primaryApi("/config", ConfigSchema, "GET");
+      pendingUpdate = config.pendingUpdate;
     } catch {
-      /* keep the input; shared status reports the failure */
+      // Optional update banner stays hidden when /config is unavailable.
     }
   }
+
   $effect(() => {
     setBrowserChrome(m.s1_chrome_settings(), false);
   });
+
   onMount(() => {
-    void loadConfig();
+    applyLocationHash();
+    void loadPrimaryConfig();
+    window.addEventListener("hashchange", applyLocationHash);
+    return () => {
+      window.removeEventListener("hashchange", applyLocationHash);
+    };
   });
 </script>
 
@@ -142,217 +208,76 @@
     switcher
     href="/"
     label={sessionId ? m.s1_back_to_terminal() : m.s1_back_to_workspace()}
-    onclick={sessionId ? () => navigate(`/s/${sessionId}`) : undefined}
+    onclick={sessionId || returnHost ? returnBack : undefined}
   />
   <div class="settings-layout mx-auto max-w-6xl px-4 sm:px-8">
-    <SettingsNavigation {sections} />
+    <SettingsNavigation
+      sections={categories}
+      active={activeCategory}
+      onselect={selectCategory}
+    />
     <main
       id="settings-content"
-      class="settings-content min-w-0 space-y-6 py-8 sm:py-10"
+      class="settings-content min-w-0 space-y-6 py-6 sm:py-10"
     >
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">
-          {m.s1_settings()}
-        </h1>
-        <p class="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-          {m.s1_settings_sync_summary()}<InfoHint label={m.s1_settings()}
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">
+            {m.s1_settings()}
+          </h1>
+          <InfoHint label={m.s1_settings()}
             >{m.s1_settings_sync_hint()}</InfoHint
           >
+        </div>
+        <p class="text-sm text-muted-foreground">
+          {m.s1_settings_sync_summary()}
         </p>
-        {#if hostCatalog.multiHost}
-          <div class="mt-3">
-            <HostTargetSelect
-              hosts={hostCatalog.hosts}
-              value={hostCatalog.activeId}
-              size="navigation"
-              label={m.host_switcher_label()}
-              onchange={(next) =>
-                selectHostPath(next, `/settings${location.hash}`)}
-            />
-          </div>
-        {/if}
       </div>
+
+      {#if syncNotice}
+        <InlineNotice tone={syncNotice.tone} size="compact">
+          {syncNotice.message}
+          {#snippet actions()}
+            {#if syncNotice.canReload}
+              <Button
+                variant="outline"
+                size="sm"
+                onclick={() => void reloadUserPreferences()}
+                >{m.s2_reload()}</Button
+              >
+            {/if}
+          {/snippet}
+        </InlineNotice>
+      {/if}
+
       {#if pendingUpdate}<PendingUpdateNotice update={pendingUpdate} />{/if}
-      <AppearanceSettings />
-      <SecuritySettings />
-      {#each launchSections as section (section.id)}
-        {#if section.id === "launch-configs"}
-          <section.Component {defaultShell} />
-        {:else}
-          <section.Component />
+
+      {#if activeCategory === "general"}
+        <AppearanceSettings />
+        {#if codeReaderSection}
+          <codeReaderSection.Component />
         {/if}
-      {/each}
-      <Card.Root flat id="drafts" class="scroll-mt-4">
-        <Card.Header>
-          <Card.Title>{m.s1_settings_nav_drafts()}</Card.Title>
-          <Card.Description>{m.s1_drafts_card_desc()}</Card.Description>
-        </Card.Header>
-        <Card.Content class="space-y-4">
-          <div class="flex items-center justify-between gap-4">
-            <Label for="keep-drafts">{m.s1_keep_local_drafts()}</Label>
-            <Switch
-              id="keep-drafts"
-              checked={keepDrafts}
-              onCheckedChange={(checked) => {
-                draftStorage.setEnabled(checked);
-                keepDrafts = draftStorage.enabled;
-                savedDrafts = draftStorage.count();
-                savedScratch = draftStorage.scratchCount();
-              }}
-            />
-          </div>
-          <p class="text-xs text-muted-foreground">
-            {m.s1_keep_local_drafts_help()}
-          </p>
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="text-sm" role="status"
-              >{m.s1_saved_drafts_summary({
-                drafts: String(savedDrafts),
-                scratch: String(savedScratch),
-              })}</span
-            >
-            <Button
-              variant="outline"
-              disabled={!savedDrafts && !savedScratch}
-              onclick={() => (clearDraftsOpen = true)}
-              >{m.s1_clear_local_drafts()}</Button
-            >
-          </div>
-        </Card.Content>
-      </Card.Root>
-      <ShortcutsSettings />
-      <NetworkSettings />
-      {#each accessSections as section (section.id)}
-        <section.Component />
-      {/each}
-      <Card.Root flat id="relay" class="scroll-mt-4">
-        <Card.Header>
-          <Card.Title>{m.relay_title()}</Card.Title>
-          <Card.Description>
-            {m.relay_settings_summary()}
-          </Card.Description>
-        </Card.Header>
-        <Card.Content>
-          <Button href="/settings/relay" variant="outline"
-            >{m.relay_manage()}</Button
-          >
-        </Card.Content>
-      </Card.Root>
-      <InstallSettings />
-      {#each notificationSections as section (section.id)}
-        <section.Component />
-      {/each}
-      <Card.Root flat id="preview">
-        <Card.Header>
-          <Card.Title>{m.s1_session_output_preview()}</Card.Title>
-          <Card.Description>{m.s1_preview_card_desc()}</Card.Description>
-        </Card.Header>
-        <Card.Content class="space-y-6">
-          <div class="grid gap-5 sm:grid-cols-2">
-            <div class="space-y-2">
-              <Label for="preview-lines">{m.s1_preview_lines_label()}</Label>
-              <Input
-                id="preview-lines"
-                type="number"
-                min={1}
-                max={50}
-                step={1}
-                bind:value={lines}
-                oninput={() => {
-                  linesDirty = true;
-                }}
-                onchange={() => void savePreview("lines")}
-                disabled={!settings.ready}
-                aria-invalid={!validation.success}
-                aria-describedby="preview-lines-help"
-              />
-              <p id="preview-lines-help" class="text-xs text-muted-foreground">
-                {m.s1_preview_lines_help()}
-              </p>
-            </div>
-            <div class="space-y-2">
-              <Label for="preview-skip">{m.s1_preview_skip_label()}</Label>
-              <Input
-                id="preview-skip"
-                type="number"
-                min={0}
-                max={50}
-                step={1}
-                bind:value={skip}
-                oninput={() => {
-                  skipDirty = true;
-                }}
-                onchange={() => void savePreview("skip")}
-                disabled={!settings.ready}
-                aria-invalid={!validation.success}
-                aria-describedby="preview-skip-help"
-              />
-              <p id="preview-skip-help" class="text-xs text-muted-foreground">
-                {m.s1_preview_skip_help()}
-              </p>
-            </div>
-          </div>
-          {#if !validation.success}
-            <p role="alert" class="text-sm text-destructive">
-              {m.s1_preview_validation_error()}
-            </p>
-          {/if}
-          <div class="space-y-2">
-            <p class="text-sm">
-              {m.s1_preview_current_summary({
-                skip: String(previewSettings.skip),
-                lines: String(previewSettings.lines),
-              })}
-            </p>
-            <p class="text-xs text-muted-foreground">
-              {m.s1_preview_example_caption()}
-            </p>
-            <pre
-              aria-label={m.s1_preview_example_aria()}
-              style:--preview-lines={previewSettings.lines}
-              class="h-preview min-w-0 overflow-hidden bg-muted p-2 font-mono text-xs leading-5 whitespace-pre text-foreground dark:bg-background">{preview ||
-                m.s1_preview_empty_placeholder()}</pre>
-          </div>
-          <Button
-            variant="outline"
-            onclick={() => {
-              linesDirty = false;
-              skipDirty = false;
-              changeSettings({ preview: null });
-            }}
-            >{m.s1_preview_restore_defaults({
-              lines: String(defaultPreviewSettings.lines),
-              skip: String(defaultPreviewSettings.skip),
-            })}</Button
-          >
-        </Card.Content>
-      </Card.Root>
+        <PreviewSettings />
+        <DraftsSettings />
+        <ShortcutsSettings />
+      {:else if activeCategory === "workspace"}
+        {#each workspaceSections as section (section.id)}
+          <section.Component />
+        {/each}
+      {:else if activeCategory === "access"}
+        <RemoteAccessSettings providers={accessProviders} />
+        <NetworkSettings />
+      {:else if activeCategory === "notifications"}
+        {#each notificationSections as section (section.id)}
+          <section.Component />
+        {/each}
+        <InstallSettings />
+      {:else if activeCategory === "security"}
+        <SecuritySettings />
+      {/if}
     </main>
   </div>
 </div>
-
-<AlertDialog.Root bind:open={clearDraftsOpen}>
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>{m.s1_clear_drafts_confirm_title()}</AlertDialog.Title>
-      <AlertDialog.Description
-        >{m.s1_clear_drafts_confirm_desc()}</AlertDialog.Description
-      >
-    </AlertDialog.Header>
-    <AlertDialog.Footer>
-      <AlertDialog.Cancel>{m.s1_cancel()}</AlertDialog.Cancel>
-      <AlertDialog.Action
-        variant="destructive"
-        onclick={() => {
-          draftStorage.clear();
-          savedDrafts = draftStorage.count();
-          savedScratch = draftStorage.scratchCount();
-          clearDraftsOpen = false;
-        }}>{m.s1_confirm_clear()}</AlertDialog.Action
-      >
-    </AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>
 
 <style>
   .settings-layout {

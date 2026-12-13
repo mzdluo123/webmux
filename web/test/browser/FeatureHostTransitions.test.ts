@@ -12,7 +12,14 @@ import {
 } from "../../src/platform/relay-auth";
 import { NoContentSchema } from "../../src/contracts/schemas";
 import { setActiveHostId } from "../../src/platform/storage";
-import { requestFeatureHostRefresh } from "../../src/platform/feature-host.svelte";
+import {
+  hostCatalog,
+  selectHostPath,
+} from "../../src/hooks/shared/hosts.svelte";
+import {
+  requestFeatureHostRefresh,
+  requestPrimaryFeatureHostRefresh,
+} from "../../src/platform/feature-host.svelte";
 import { p2pState } from "../../src/platform/p2p-state.svelte";
 import { voicePreference } from "../../src/hooks/shared/voice-preference.svelte";
 import { emptySettings } from "../../src/domains/settings/settings-intent";
@@ -354,7 +361,7 @@ test("saving a recognizer refreshes availability before returning to terminal an
     });
   });
   await mount();
-  navigate("/settings");
+  navigate("/settings#voice");
   await page
     .getByRole("textbox", { name: "命令与参数", exact: true })
     .fill("recognizer");
@@ -389,7 +396,7 @@ test("P2P business off at bootstrap can start from Settings, retain network life
     p2pReady = true;
     return Response.json({ ...peerStatus, enabled: true, source: "web" });
   });
-  navigate("/settings");
+  navigate("/settings#p2p");
   await page.getByRole("switch", { name: "自动尝试 P2P 直连升级" }).click();
   await expect.poll(() => p2pState.phase).toBe("standby_hysteresis");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -443,6 +450,83 @@ test("host switching releases old P2P resources and disabled selection never res
   vi.useRealTimers();
   expect(direct.negotiate).toHaveBeenCalledTimes(count);
   expect(p2pState.mode).toBe("ws");
+});
+
+test("same-origin aggregated host switch preserves primary P2P until primary disables it", async () => {
+  enabled = ["p2p"];
+  p2pReady = true;
+  respond(/^GET \/api\/hosts$/, () =>
+    Response.json({
+      localId: "local",
+      hosts: [
+        {
+          id: "local",
+          name: "Windows",
+          local: true,
+          baseUrl: "",
+          platform: "windows",
+          online: true,
+          sessionCount: 0,
+          attentionCount: 0,
+          capabilities: ["p2p"],
+        },
+        {
+          id: "wsl",
+          name: "Ubuntu",
+          local: false,
+          baseUrl: "/hosts/wsl",
+          platform: "linux",
+          distro: "ubuntu",
+          online: true,
+          sessionCount: 0,
+          attentionCount: 0,
+          capabilities: [],
+        },
+      ],
+    }),
+  );
+  respond(/^GET \/hosts\/wsl\/api\/capabilities$/, () =>
+    Response.json({
+      version: 2,
+      features: FeatureIDSchema.options.map((id) => ({
+        id,
+        enabled: false,
+        status: "disabled",
+        reason: "feature_disabled",
+      })),
+      capabilities: [{ id: "terminal.pty", available: true }],
+    }),
+  );
+  respond(/^GET \/hosts\/wsl\/api\/config$/, () =>
+    Response.json({
+      defaultCwd: "/home/dev",
+      hostname: "wsl-host",
+      portDetection: false,
+      voice: false,
+    }),
+  );
+  respond(/^GET \/hosts\/wsl\/api\/settings$/, () =>
+    Response.json({ revision: 0, updatedAt: "", values: emptySettings }),
+  );
+  respond(/^GET \/hosts\/wsl\/api\/sessions$/, () => Response.json([]));
+  const pending = Promise.withResolvers<NegotiatedSession>();
+  direct.negotiate.mockReturnValueOnce(pending.promise);
+  await mount();
+  await expect.poll(() => hostCatalog.multiHost).toBe(true);
+  await expect.poll(() => direct.negotiate.mock.calls.length).toBe(1);
+  const signal = direct.negotiate.mock.calls[0]![1] as AbortSignal;
+  selectHostPath("wsl", "/");
+  const wslFeed = await socketAt("/hosts/wsl/ws/sessions");
+  wslFeed.frame({ type: "snapshot", sessions: [], forwards: [] } as never);
+  await expect
+    .element(page.getByRole("searchbox", { name: "搜索会话", exact: true }))
+    .toBeVisible();
+  expect(signal.aborted).toBe(false);
+  p2pReady = false;
+  await requestPrimaryFeatureHostRefresh();
+  expect(signal.aborted).toBe(true);
+  pending.reject(new DOMException("aborted", "AbortError"));
+  await expect.poll(() => p2pState.mode).toBe("ws");
 });
 
 test("relay recovery keeps the terminal, route and unsent draft without replaying actions", async () => {

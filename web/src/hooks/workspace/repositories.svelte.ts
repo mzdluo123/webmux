@@ -3,8 +3,8 @@ import { api, store, stored } from "../../platform/api";
 import { errorMessage } from "../../platform/error";
 import { connect } from "../../platform/ws";
 import {
-  reloadSettings,
-  settings,
+  hostWorkspaceState,
+  reloadHostWorkspaceState,
 } from "../../domains/settings/settings.svelte";
 import { homeCache } from "../../domains/workspace/home-cache";
 import {
@@ -97,7 +97,7 @@ export function createRepositories(): Repositories {
       if (!disposed && current === generation) {
         list = result;
         homeCache.rememberRepositories(result);
-        if (!settings.connected) void reloadSettings();
+        if (!hostWorkspaceState.connected) void reloadHostWorkspaceState();
       }
     } catch (err) {
       if (!disposed && current === generation) error = errorMessage(err);
@@ -209,7 +209,7 @@ export function createRepositories(): Repositories {
         item.id === repository.id ? repository : item,
       );
       homeCache.rememberRepositories(list);
-      if (!settings.connected) void reloadSettings();
+      if (!hostWorkspaceState.connected) void reloadHostWorkspaceState();
     },
     dispose() {
       disposed = true;

@@ -3,7 +3,7 @@ import {
   type Capabilities,
 } from "../contracts/feature-schemas";
 import type { AuthStatus } from "../contracts/auth-schemas";
-import { APIError, api } from "../platform/api";
+import { APIError, api, primaryApi } from "../platform/api";
 import { fetchAuthStatus } from "../platform/auth-api";
 import { errorMessage } from "../platform/error";
 import {
@@ -16,7 +16,9 @@ import {
 } from "../platform/storage";
 import {
   resetFeatureCapabilities,
+  resetPrimaryFeatureCapabilities,
   setFeatureCapabilities,
+  setPrimaryFeatureCapabilities,
 } from "../platform/feature-host.svelte";
 import {
   disposeFeatureContributions,
@@ -87,42 +89,74 @@ export async function loadHostCapabilities(options: {
   isCurrent: () => boolean;
   existingPromise?: Promise<Capabilities>;
   preferCache?: boolean;
+  preservePrimaryRuntimes?: boolean;
   onNormalized: () => void;
   route: () => Route;
 }): Promise<boolean> {
   const cacheKey = currentHostCacheKey();
+  const cachedPrimary = capabilitiesCache.get("local");
+  const primaryPromise =
+    cacheKey !== "local" && !cachedPrimary
+      ? primaryApi(
+          "/capabilities",
+          CapabilitiesSchema,
+          "GET",
+          undefined,
+          options.signal,
+        )
+          .then((caps) => {
+            if (!options.isCurrent()) return undefined;
+            capabilitiesCache.set("local", caps);
+            setPrimaryFeatureCapabilities(caps);
+            return caps;
+          })
+          .catch(() => undefined)
+      : undefined;
   const cached = options.preferCache
     ? capabilitiesCache.get(cacheKey)
     : undefined;
-  const capabilities =
-    cached ??
-    (await (options.existingPromise ??
+  const hostPromise = cached
+    ? Promise.resolve(cached)
+    : (options.existingPromise ??
       api(
         "/capabilities",
         CapabilitiesSchema,
         "GET",
         undefined,
         options.signal,
-      )));
+      ));
+  const capabilities = await hostPromise;
+  if (primaryPromise) await primaryPromise;
   if (!options.isCurrent()) return false;
   capabilitiesCache.set(cacheKey, capabilities);
+  if (cacheKey === "local") {
+    setPrimaryFeatureCapabilities(capabilities);
+  } else if (cachedPrimary) {
+    setPrimaryFeatureCapabilities(cachedPrimary);
+  }
   setFeatureCapabilities(capabilities);
   options.onNormalized();
   const latestRoute = options.route();
-  await loadFeatureContributions({
-    forwardAuth: latestRoute.name === "forward-auth",
-    codePopout: latestRoute.name === "code",
-  });
+  await loadFeatureContributions(
+    {
+      forwardAuth: latestRoute.name === "forward-auth",
+      codePopout: latestRoute.name === "code",
+    },
+    { preservePrimaryRuntimes: options.preservePrimaryRuntimes },
+  );
   return options.isCurrent();
 }
 
-export function clearHostCapabilities(): void {
+export function clearHostCapabilities(
+  options: { includePrimary?: boolean } = {},
+): void {
   resetFeatureCapabilities();
+  if (options.includePrimary) resetPrimaryFeatureCapabilities();
   disposeFeatureContributions();
 }
 
 export function clearHostRuntimeCaches(): void {
-  clearHostCapabilities();
+  clearHostCapabilities({ includePrimary: true });
   clearHomeCache();
   clearSessionListSnapshot();
 }

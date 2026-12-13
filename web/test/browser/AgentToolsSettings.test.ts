@@ -1,5 +1,5 @@
 import {
-  reloadSettings,
+  reloadUserPreferences,
   stopSettings,
 } from "../../src/domains/settings/settings.svelte";
 import { emptySettings } from "../../src/domains/settings/settings-intent";
@@ -215,7 +215,7 @@ test("merges installed tool versions into launch config rows, folds uninstalled 
     .spyOn(navigator.clipboard, "writeText")
     .mockResolvedValue(undefined);
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
 
   render(LaunchConfigsSettings);
 
@@ -285,14 +285,14 @@ test("settings navigation merges launch configs and agent tools into one entry a
   serve();
   history.replaceState(null, "", "/settings#agent-tools");
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
 
   render(Settings);
 
   const nav = page.getByRole("navigation", { name: "设置分区", exact: true });
   await expect
-    .element(nav.getByRole("link", { name: "启动配置", exact: true }))
-    .toBeVisible();
+    .element(nav.getByRole("link", { name: "环境与效率", exact: true }))
+    .toHaveAttribute("aria-current", "page");
   expect(nav.element().querySelector('a[href="#agent-tools"]')).toBeNull();
   await expect.poll(() => document.activeElement?.id).toBe("launch-configs");
 });
@@ -300,7 +300,7 @@ test("settings navigation merges launch configs and agent tools into one entry a
 test("renders warning notice when local scan fails while keeping launch configs usable, and recovers on reload", async () => {
   serve({ failInitialTools: true });
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
 
   render(LaunchConfigsSettings);
 
@@ -596,7 +596,7 @@ test("multi-host mode loads Windows and WSL launch configs side by side, filters
   );
 
   stopSettings();
-  await reloadSettings();
+  await reloadUserPreferences();
   startHostCatalog();
   await vi.waitFor(() =>
     expect(calls.some((call) => call.url.endsWith("/api/hosts"))).toBe(true),

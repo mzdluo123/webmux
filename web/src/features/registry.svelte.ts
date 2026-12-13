@@ -1,7 +1,8 @@
 import type { FeatureID } from "../contracts/feature-schemas";
 import {
-  featureAvailable,
   featureEnabled,
+  primaryFeatureAvailable,
+  primaryFeatureEnabled,
 } from "../platform/feature-host.svelte";
 import { errorMessage } from "../platform/error";
 import { relayAuth } from "../platform/relay-auth.svelte";
@@ -51,6 +52,19 @@ let runtimes: Partial<
 
 type HostContext = { forwardAuth: boolean; codePopout: boolean };
 
+const PRIMARY_ENTRIES = new Set<keyof typeof entries>([
+  "notifications",
+  "p2p",
+  "cloudflare",
+  "tailscale",
+]);
+
+function isEntryEnabled(id: keyof typeof entries): boolean {
+  return PRIMARY_ENTRIES.has(id)
+    ? primaryFeatureEnabled(id)
+    : featureEnabled(id);
+}
+
 /** Rebind only the lifecycle whose business availability changed. */
 export function refreshFeatureRuntimes(context: HostContext): void {
   for (const [id, capability] of [
@@ -60,11 +74,11 @@ export function refreshFeatureRuntimes(context: HostContext): void {
     const entry = loaded[id];
     if (!entry) continue;
     const available =
-      featureAvailable(capability) ||
+      primaryFeatureAvailable(capability) ||
       (id === "p2p" &&
-        featureEnabled("p2p") &&
+        primaryFeatureEnabled("p2p") &&
         relayAuth.authenticated &&
-        featureAvailable("relay.hybrid"));
+        primaryFeatureAvailable("relay.hybrid"));
     const previous = runtimes[id];
     if (previous?.available === available) continue;
     previous?.dispose?.();
@@ -83,13 +97,33 @@ export const featureContributions = {
 
 export async function loadFeatureContributions(
   context: HostContext,
+  options: { preservePrimaryRuntimes?: boolean } = {},
 ): Promise<void> {
-  disposeFeatureContributions();
+  const preservePrimary = Boolean(options.preservePrimaryRuntimes);
+  if (preservePrimary) {
+    generation++;
+    const keptEntries: Entries = {};
+    const keptErrors: Partial<Record<FeatureID, string>> = {};
+    for (const id of PRIMARY_ENTRIES) {
+      if (loaded[id]) {
+        Object.assign(keptEntries, { [id]: loaded[id] });
+      }
+      if (errors[id]) {
+        keptErrors[id] = errors[id];
+      }
+    }
+    loaded = keptEntries;
+    errors = keptErrors;
+    resetCreateSettingsContributions();
+  } else {
+    disposeFeatureContributions();
+  }
   const current = generation;
   await Promise.all(
     Object.entries(entries).map(async ([key, load]) => {
       const id = key as keyof typeof entries;
-      if (!featureEnabled(id)) return;
+      if (preservePrimary && PRIMARY_ENTRIES.has(id) && loaded[id]) return;
+      if (!isEntryEnabled(id)) return;
       try {
         const entry = await load();
         if (generation !== current) return;

@@ -1,6 +1,6 @@
 import { onMount } from "svelte";
 import type { z } from "zod";
-import { api } from "../../platform/api";
+import { api, primaryApi } from "../../platform/api";
 import { errorMessage } from "../../platform/error";
 
 /** One request issued through {@link LatestRequest}. */
@@ -50,14 +50,21 @@ export class LatestRequest {
 }
 
 /** Reads path once after mount; the request is aborted on unmount. */
-export function useMountedRead<T>(path: string, schema: z.ZodType<T>) {
+export function useMountedRead<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  options: { primary?: boolean } = {},
+) {
   const state = $state<{ value: T | undefined; error: string }>({
     value: undefined,
     error: "",
   });
   onMount(() => {
     const controller = new AbortController();
-    void api(path, schema, "GET", undefined, controller.signal)
+    const request = options.primary
+      ? primaryApi(path, schema, "GET", undefined, controller.signal)
+      : api(path, schema, "GET", undefined, controller.signal);
+    void request
       .then((value) => {
         state.value = value;
       })

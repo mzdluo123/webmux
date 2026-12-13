@@ -1,199 +1,280 @@
-import { SvelteSet } from "svelte/reactivity";
-import { m } from "$lib/paraglide/messages.js";
-import { api, APIError } from "../../platform/api";
-import { onActiveHostChange, store, stored } from "../../platform/storage";
-import { connect } from "../../platform/ws";
-import type { SocketConnection } from "../../platform/ws-contracts";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import type { SettingsValues } from "../../contracts/schemas";
+import { activeHostId, onActiveHostChange } from "../../platform/storage";
+import { activeBasePath } from "../../platform/transport";
 import {
-  SettingsSnapshotSchema,
-  SettingsEventSchema,
-  SettingsValuesSchema,
-  type SettingsSnapshot,
-  type SettingsValues,
-} from "../../contracts/schemas";
-import {
-  emptySettings,
-  settingsIntent,
-  type SettingsIntent,
-} from "./settings-intent";
+  createHostSettingsClient,
+  type HostSettingsClient,
+} from "./host-settings-client.svelte";
 
-function cached(): SettingsSnapshot {
-  const raw = stored("settingsCache");
-  if (!raw) {
+export type UserPreferencesValues = Pick<
+  SettingsValues,
+  "quickCommands" | "codeReader" | "preview" | "ignoreHighPorts"
+>;
+
+export type HostWorkspaceValues = Pick<
+  SettingsValues,
+  "sessionPins" | "worktreePins" | "homeWorktrees"
+>;
+
+export interface HostSettingsHandle {
+  readonly client: HostSettingsClient;
+  release(): void;
+}
+
+interface PooledRemoteEntry {
+  client: HostSettingsClient;
+  baseUrl: string;
+  refs: number;
+}
+
+const primaryClient = createHostSettingsClient(null, null);
+const remotePool = new SvelteMap<string, PooledRemoteEntry>();
+let currentHostId = $state<string | null>(activeHostId());
+let activeRemoteHandle: HostSettingsHandle | null = null;
+let primaryStarted = false;
+let activeClientObserverUnsub: (() => void) | undefined;
+const workspaceObservers = new SvelteSet<() => void>();
+
+function normalizeHostId(hostId: string | null | undefined): string | null {
+  if (!hostId || hostId === "local") return null;
+  return hostId;
+}
+
+function getOrCreateRemoteEntry(
+  hostId: string,
+  baseUrl?: string | null,
+): PooledRemoteEntry {
+  const existing = remotePool.get(hostId);
+  if (existing) return existing;
+  const resolved = baseUrl || `/hosts/${hostId}`;
+  const entry: PooledRemoteEntry = {
+    client: createHostSettingsClient(hostId, resolved),
+    baseUrl: resolved,
+    refs: 0,
+  };
+  remotePool.set(hostId, entry);
+  return entry;
+}
+
+function readActiveClient(): HostSettingsClient | null {
+  if (currentHostId === null) return primaryClient;
+  return remotePool.get(currentHostId)?.client ?? null;
+}
+
+function ensureClient(hostId?: string | null): HostSettingsClient {
+  const target = hostId === undefined ? currentHostId : normalizeHostId(hostId);
+  if (target === null) return primaryClient;
+  return getOrCreateRemoteEntry(target).client;
+}
+
+function rebindWorkspaceObservers() {
+  activeClientObserverUnsub?.();
+  const client = ensureClient();
+  activeClientObserverUnsub = client.observe(() => {
+    for (const fn of workspaceObservers) fn();
+  });
+}
+
+/**
+ * Acquires a shared, reference-counted `HostSettingsClient` for `hostId`.
+ * Primary (`null` or `"local"`) always returns the resident primary singleton.
+ */
+export function acquireHostSettings(
+  hostId: string | null,
+  baseUrl?: string | null,
+): HostSettingsHandle {
+  const normalized = normalizeHostId(hostId);
+  if (normalized === null) {
     return {
-      revision: 0,
-      updatedAt: "",
-      values: structuredClone(emptySettings),
+      client: primaryClient,
+      release() {
+        /* primary client lifecycle is owned by primary auth */
+      },
     };
   }
-  try {
-    return SettingsSnapshotSchema.parse(JSON.parse(raw));
-  } catch {
-    store("settingsCache", null);
-    return {
-      revision: 0,
-      updatedAt: "",
-      values: structuredClone(emptySettings),
-    };
-  }
-}
-let confirmed = cached();
-export const settings = $state({
-  values: confirmed.values,
-  revision: confirmed.revision,
-  ready: false,
-  saving: false,
-  error: "",
-  connected: false,
-});
-let socket: SocketConnection | undefined;
-let generation = 0;
-let serial: Promise<unknown> = Promise.resolve();
-let pending: SettingsIntent[] = [];
-const observers = new SvelteSet<() => void>();
-function render() {
-  let values = confirmed.values;
-  for (const operation of pending) values = { ...values, ...operation(values) };
-  settings.values = values;
-  settings.revision = confirmed.revision;
-  settings.saving = pending.length > 0;
-  for (const fn of observers) fn();
-}
-export function observeSettings(fn: () => void) {
-  observers.add(fn);
-  fn();
-  return () => {
-    observers.delete(fn);
+  const entry = getOrCreateRemoteEntry(normalized, baseUrl);
+  entry.refs++;
+  if (entry.refs === 1) entry.client.start();
+  let released = false;
+  return {
+    client: entry.client,
+    release() {
+      if (released) return;
+      released = true;
+      entry.refs = Math.max(0, entry.refs - 1);
+      if (entry.refs === 0) {
+        entry.client.stop();
+        if (currentHostId !== normalized) remotePool.delete(normalized);
+      }
+    },
   };
 }
-function adopt(snapshot: SettingsSnapshot, replace = false) {
-  if (!replace && snapshot.revision < confirmed.revision) return;
-  confirmed = snapshot;
-  settings.ready = true;
-  store("settingsCache", JSON.stringify(snapshot));
-  render();
-}
-export async function reloadSettings() {
-  const epoch = generation;
-  try {
-    const snapshot = await api("/settings", SettingsSnapshotSchema);
-    if (epoch !== generation) return;
-    adopt(snapshot, !settings.ready);
-    settings.error = "";
-  } catch (err) {
-    if (epoch !== generation) return;
-    settings.error = (err as Error).message;
-    settings.ready = false;
+
+function syncActiveRemoteBinding() {
+  const target = currentHostId;
+  if (!primaryStarted || target === null) {
+    activeRemoteHandle?.release();
+    activeRemoteHandle = null;
+    return;
   }
-}
-export function stopSettings() {
-  generation++;
-  socket?.close();
-  socket = undefined;
-  pending = [];
-  serial = Promise.resolve();
-  settings.ready = false;
-  settings.connected = false;
-  render();
-}
-onActiveHostChange(() => {
-  stopSettings();
-  confirmed = cached();
-  settings.error = "";
-  render();
-});
-export function startSettings() {
-  stopSettings();
-  const epoch = generation;
-  void reloadSettings();
-  socket = connect(
-    "/ws/settings",
-    (raw) => {
-      if (epoch !== generation || typeof raw !== "string") return;
-      const event = SettingsEventSchema.parse(JSON.parse(raw));
-      if (event.type === "settings") {
-        // Each subscription begins with an authoritative snapshot, including
-        // revision 0 after an operator restores or resets the state file.
-        adopt(event.settings, true);
-        settings.error = "";
-      } else if (event.revision === confirmed.revision + 1)
-        adopt({
-          revision: event.revision,
-          updatedAt: event.updatedAt,
-          values: SettingsValuesSchema.parse({
-            ...confirmed.values,
-            ...event.changes,
-          }),
-        });
-      else if (event.revision > confirmed.revision + 1) void reloadSettings();
-    },
-    (state) => {
-      settings.connected = state === "connected";
-      if (state === "reconnecting") void reloadSettings();
-    },
-    (message) => {
-      settings.error = message;
-    },
+  if (activeRemoteHandle?.client.hostId === target) return;
+  const previous = activeRemoteHandle;
+  activeRemoteHandle = acquireHostSettings(
+    target,
+    activeBasePath() || `/hosts/${target}`,
   );
+  previous?.release();
 }
-export function saveSettings(changes: Partial<SettingsValues>): Promise<void> {
-  if (!settings.ready)
-    return Promise.reject(
-      new Error(settings.error || m.s2_settings_err_not_connected()),
-    );
-  const epoch = generation;
-  const operation = settingsIntent($state.snapshot(settings.values), changes);
-  pending.push(operation);
-  render();
-  const task = serial.then(async () => {
-    if (epoch !== generation) throw new Error(m.s2_settings_err_conn_changed());
-    try {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const snapshot = await api(
-            "/settings",
-            SettingsSnapshotSchema,
-            "PATCH",
-            {
-              baseRevision: confirmed.revision,
-              changes: operation(confirmed.values),
-            },
-          );
-          if (epoch !== generation)
-            throw new Error(m.s2_settings_err_conn_changed());
-          adopt(snapshot);
-          settings.error = "";
-          return;
-        } catch (err) {
-          if (!(err instanceof APIError) || err.status !== 409 || attempt)
-            throw err;
-          const latest = await api("/settings", SettingsSnapshotSchema);
-          if (epoch !== generation)
-            throw new Error(m.s2_settings_err_conn_changed());
-          adopt(latest, true);
-        }
-      }
-    } catch (err) {
-      if (epoch === generation) {
-        settings.error = (err as Error).message;
-        if (err instanceof APIError && err.status === 503)
-          settings.ready = false;
-      }
-      throw err;
-    } finally {
-      if (epoch === generation) {
-        pending = pending.filter((x) => x !== operation);
-        render();
-      }
-    }
-  });
-  serial = task.catch(() => undefined);
-  return task;
+
+onActiveHostChange((nextHostId) => {
+  currentHostId = normalizeHostId(nextHostId);
+  syncActiveRemoteBinding();
+  if (currentHostId !== null) {
+    const entry = getOrCreateRemoteEntry(currentHostId);
+    if (entry.refs === 0) entry.client.refreshFromCache();
+  }
+  rebindWorkspaceObservers();
+});
+
+/** Starts the resident primary settings client and active host workspace client. */
+export function startSettings() {
+  primaryStarted = true;
+  primaryClient.start();
+  syncActiveRemoteBinding();
+  rebindWorkspaceObservers();
 }
-// Shortcut controls surface failures in the shared status instead of creating
-// unhandled promises. Dialog forms await saveSettings and retain their draft.
-export function changeSettings(changes: Partial<SettingsValues>) {
-  void saveSettings(changes).catch((err: Error) => {
-    settings.error = err.message;
-  });
+
+/** Ensures primary and active host clients are connected without restarting primary. */
+export function syncActiveHostSettings() {
+  if (!primaryStarted) {
+    startSettings();
+    return;
+  }
+  syncActiveRemoteBinding();
+  rebindWorkspaceObservers();
+}
+
+/** Stops primary and every pooled remote settings client (e.g. on auth reset). */
+export function stopSettings() {
+  primaryStarted = false;
+  primaryClient.stop();
+  activeRemoteHandle?.release();
+  activeRemoteHandle = null;
+  for (const entry of remotePool.values()) {
+    entry.refs = 0;
+    entry.client.stop();
+  }
+  remotePool.clear();
+  rebindWorkspaceObservers();
+}
+
+/** Cross-host user preferences — always sourced from the primary entry instance. */
+export const userPreferences = {
+  get values(): UserPreferencesValues {
+    const v = primaryClient.values;
+    return {
+      quickCommands: v.quickCommands,
+      codeReader: v.codeReader,
+      preview: v.preview,
+      ignoreHighPorts: v.ignoreHighPorts,
+    };
+  },
+  get revision() {
+    return primaryClient.revision;
+  },
+  get ready() {
+    return primaryClient.ready;
+  },
+  get saving() {
+    return primaryClient.saving;
+  },
+  get error() {
+    return primaryClient.error;
+  },
+  get connected() {
+    return primaryClient.connected;
+  },
+};
+
+export function saveUserPreferences(
+  changes: Partial<UserPreferencesValues>,
+): Promise<void> {
+  return primaryClient.save(changes);
+}
+
+export function changeUserPreferences(changes: Partial<UserPreferencesValues>) {
+  primaryClient.change(changes);
+}
+
+export function reloadUserPreferences(): Promise<void> {
+  return primaryClient.reload();
+}
+
+export function observeUserPreferences(fn: () => void): () => void {
+  return primaryClient.observe(fn);
+}
+
+const emptyWorkspaceValues: HostWorkspaceValues = {
+  sessionPins: [],
+  worktreePins: {},
+  homeWorktrees: {},
+};
+
+/** Per-host workspace runtime state — shares the primary client when on primary. */
+export const hostWorkspaceState = {
+  get values(): HostWorkspaceValues {
+    const client = readActiveClient();
+    if (!client) return emptyWorkspaceValues;
+    const v = client.values;
+    return {
+      sessionPins: v.sessionPins,
+      worktreePins: v.worktreePins,
+      homeWorktrees: v.homeWorktrees,
+    };
+  },
+  get revision() {
+    return readActiveClient()?.revision ?? 0;
+  },
+  get ready() {
+    return readActiveClient()?.ready ?? false;
+  },
+  get saving() {
+    return readActiveClient()?.saving ?? false;
+  },
+  get error() {
+    return readActiveClient()?.error ?? "";
+  },
+  get connected() {
+    return readActiveClient()?.connected ?? false;
+  },
+};
+
+export function saveHostWorkspaceState(
+  changes: Partial<HostWorkspaceValues>,
+  hostId?: string | null,
+): Promise<void> {
+  return ensureClient(hostId).save(changes);
+}
+
+export function changeHostWorkspaceState(
+  changes: Partial<HostWorkspaceValues>,
+  hostId?: string | null,
+): void {
+  ensureClient(hostId).change(changes);
+}
+
+export function reloadHostWorkspaceState(
+  hostId?: string | null,
+): Promise<void> {
+  return ensureClient(hostId).reload();
+}
+
+export function observeHostWorkspaceState(fn: () => void): () => void {
+  workspaceObservers.add(fn);
+  if (!activeClientObserverUnsub) rebindWorkspaceObservers();
+  fn();
+  return () => {
+    workspaceObservers.delete(fn);
+  };
 }

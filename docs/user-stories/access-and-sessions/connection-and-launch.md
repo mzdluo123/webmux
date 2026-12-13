@@ -148,13 +148,19 @@
   - 入口层暴露 `GET /api/hosts` 只读目录与 `GET /ws/hosts` 轻量汇总流，实时同步本机与各远端主机的在线状态、发行版标识、活跃会话数、待关注计数与已启用功能能力摘要；单主机模式下不展示多余主机图标与目标主机选择器并维持根路径 `/`；
   - 远端主机的 `/hosts/<hostId>/api/*` 与 `/hosts/<hostId>/ws/*` 由主实例经 TCP 反向代理至下游回环监听，复用主入口认证（主 Token / Passkey / Official Relay）与 Origin 校验；
   - 代理出站清除外部 `X-Forwarded-*`、主入口凭据与 Cookie，改写 `Host`/`Origin` 并按需注入下游凭据（HTTP `Authorization: Bearer`、WS `webmux.token.*` 子协议）；
-  - 代理层阻断 `/hosts/<hostId>/local/*`、`/hosts/<hostId>/mcp*`、`/hosts/<hostId>/api/auth/*`、`/hosts/<hostId>/api/relay/*`、`/hosts/<hostId>/api/push/*`、`/hosts/<hostId>/api/hosts*`、`/hosts/<hostId>/ws/hosts` 与嵌套 `/hosts/<hostId>/hosts/*`，全部返回 404；
+  - 代理层对 `/hosts/<hostId>/*` 采用显式执行面放行清单：
+    - 放行健康/能力/配置/设置、终端主题、原生历史、上传、Agent 配额、会话/混合会话/聊天/交接、仓库/项目/文件、启动配置/Agent 工具、端口转发（不含 `/api/forwards/tickets*`）与对应 WebSocket 流；
+    - 拦截 `/api/auth*`、`/api/relay*`、`/api/push*`、`/api/hosts*`、`/ws/hosts`、`/api/tunnel*`、`/api/tailscale*`、`/api/p2p*`、`/api/voice*`、`/ws/voice`、`/api/perf/events`、`/local/*`、`/mcp*`、嵌套 `/hosts/*` 及未列明路径，统一返回 404；
   - 远端端口转发隔离在 `/hosts/<hostId>/forward/{port}/`，由主入口签发 `Path=/hosts/<hostId>/forward/` 的 `webmux_forward` Cookie，并在服务端自动换取缓存下游转发 Cookie；
   - 下游识别回环聚合前缀以完整支持 `prefix: "keep"` 与 `X-Forwarded-Prefix`，响应改写保持 `Location`、`Set-Cookie Path` 与 `Access-Control-Allow-Origin` 携带完整主机前缀；
   - 远端主机注意力信号与已订阅的 Prompt Cache 即将过期提醒均由主入口观察器接入单 Origin Web Push，载荷携带可选 `hostId`，`web/public/sw.js` 点击携带合法 `hostId` 的通知时打开 `/h/<hostId>/s/<sessionId>`，缺省时保持 `/s/<sessionId>` 兼容；
   - 前端在多主机模式下将所有在线主机的项目、工作树与直连会话整合到同一侧边栏（队列与工作区树同步聚合，包含置顶、收起轨道与 `Cmd+K` 切换），并在项目与直连行标注 Windows、macOS 或对应 Linux/WSL 发行版图标（Debian、Ubuntu、Red Hat、Arch、Fedora、Alpine、openSUSE、Kali、NixOS 及通用 Linux）；
-  - 本机主实例保留根路径 `/`（兼容 `/h/local/...`），远端主机使用 `/h/<hostId>/...`；跨主机点击项目或会话时侧栏保持常驻不卸载，仅切换 `activeHostId`、`ClientTransport` 前缀与主内容区并按主机缓存能力发现结果；终端 `clientId` 与本地存储按 `hostId` 独立保存；
-  - 新建会话、快速开始 Composer、添加仓库、端口转发与设置页提供按需目标主机选择器；设置页顶栏切换主机保留当前锚点，启动配置卡片在多主机模式下直接聚合展示各主机配置与工具并支持原位筛选、编辑、重扫与更新检查；
+  - 本机主实例保留根路径 `/`（兼容 `/h/local/...`），远端主机使用 `/h/<hostId>/...`；跨主机点击项目或会话时侧栏保持常驻不卸载，仅切换 `activeHostId`、`ClientTransport` 前缀与主内容区并按主机缓存能力发现结果；
+  - 主入口能力快照（`primaryCapabilities`）与当前主机能力分层维护，切换聚合远端主机时不卸载主入口 P2P 与推送运行时；终端 `clientId` 与主机级本地存储按 `hostId` 独立保存；终端主题变更并发广播至主入口与全部在线从主机，并在从主机上线或重连时自动补同步；
+  - 设置路由统一归并至全局 `/settings`（含 `/settings/tunnel|tailscale|relay`）；访问 `/h/<hostId>/settings*` 自动规范化为 `/settings*` 并经查询参数保留返回目标主机与会话；
+  - 设置页移除顶部全局主机选择器，改为 5 个大类（通用、环境与效率、网络与远程访问、通知与应用、安全）与兼容旧锚点跳转；控制面（安全、Cloudflare Tunnel、Tailscale、Official Relay、P2P、Push）与语音识别始终绑定主入口并在多主机模式下标明作用域；
+  - 用户偏好（`quickCommands`、`codeReader`、`preview`、`ignoreHighPorts`）统一归主入口同步，工作区运行态（`sessionPins`、`worktreePins`、`homeWorktrees`）经按主机引用计数的共享连接池隔离同步；启动配置卡片在多主机模式下直接聚合展示各主机配置与工具并支持原位筛选、编辑、重扫与更新检查；
+  - 新建会话、快速开始 Composer、添加仓库与端口转发提供按需目标主机选择器；
   - 侧栏底部状态栏展示平台/发行版图标与聚合在线/负载摘要，二级弹层展示全局入口连接、各主机指标（含 Windows CPU/内存/页面文件与 WSL 负载/内存/交换空间）及跨主机 Agent 配额；若有远端主机离线，侧栏与弹层提供紧凑离线提示与重试入口。
 
 依据：
@@ -162,6 +168,7 @@
 - [主机配置校验](../../../internal/config/hosts.go)、[主机配置 CLI](../../../cmd/webmux/config_host.go)、[发行版探测](../../../internal/wsl/distro.go)、[多主机聚合](../../../internal/hostproxy/aggregator.go)
 - [远端反向代理](../../../internal/hostproxy/proxy.go)、[远端端口转发网关](../../../internal/hostproxy/forward.go)、[主机路由前缀](../../../web/src/platform/host-path.ts)、[推送 Service Worker](../../../web/public/sw.js)
 - [多主机前端状态](../../../web/src/hooks/shared/hosts.svelte.ts)、[从主机实时池](../../../web/src/hooks/shared/peer-hosts.svelte.ts)、[主机平台图标](../../../web/src/components/shared/HostPlatformIcon.svelte)、[主机目标选择器](../../../web/src/components/shared/HostTargetSelect.svelte)
+- [分主机设置连接池](../../../web/src/domains/settings/host-settings-client.svelte.ts)、[远程访问汇总卡片](../../../web/src/components/settings/RemoteAccessSettings.svelte)、[主入口作用域提示](../../../web/src/components/settings/PrimaryHostScopeHint.svelte)
 - [多主机状态弹窗](../../../web/src/components/shared/MultiHostStatusPopover.svelte)、[宿主机指标列表](../../../web/src/components/shared/HostMetricsList.svelte)
 
 - [认证服务](../../../internal/auth/service.go)、[密码认证](../../../internal/auth/password.go)、[WebAuthn 校验](../../../internal/auth/webauthn.go)、[认证接口](../../../internal/api/auth.go)、[本机直连边界](../../../internal/api/loopback.go)、[认证 CLI](../../../cmd/webmux/authcmd.go)

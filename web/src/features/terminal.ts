@@ -1,6 +1,8 @@
 import {
   featureAvailable,
   featureEnabled,
+  primaryFeatureAvailable,
+  primaryFeatureEnabled,
 } from "../platform/feature-host.svelte";
 import { errorMessage } from "../platform/error";
 import type { FeatureID } from "../contracts/feature-schemas";
@@ -41,7 +43,9 @@ export function availableTerminalFeatures(
     quickCommands: featureAvailable("quick-commands.send")
       ? selected.quickCommands
       : undefined,
-    voice: featureAvailable("voice.recognize") ? selected.voice : undefined,
+    voice: primaryFeatureAvailable("voice.recognize")
+      ? selected.voice
+      : undefined,
     forward: featureAvailable("forward.ports") ? selected.forward : undefined,
     workspace,
     git:
@@ -68,8 +72,13 @@ export function resetTerminalFeaturesCache() {
 export async function loadTerminalFeatures(): Promise<TerminalFeatures> {
   if (cachedFeatures) return cachedFeatures;
   const errors: string[] = [];
-  async function load<T>(id: FeatureID, implementation: () => Promise<T>) {
-    if (!featureEnabled(id)) return undefined;
+  async function load<T>(
+    id: FeatureID,
+    implementation: () => Promise<T>,
+    primary = false,
+  ) {
+    if (!(primary ? primaryFeatureEnabled(id) : featureEnabled(id)))
+      return undefined;
     try {
       return await implementation();
     } catch (cause) {
@@ -83,7 +92,7 @@ export async function loadTerminalFeatures(): Promise<TerminalFeatures> {
       load("files", () => import("./terminal-files")),
       load("code", () => import("./terminal-code")),
       load("quick-commands", () => import("./terminal-quick-commands")),
-      load("voice", () => import("./terminal-voice")),
+      load("voice", () => import("./terminal-voice"), true),
       load("forward", () => import("./terminal-forward")),
       load("workspace", () => import("./terminal-workspace")),
       featureEnabled("code")

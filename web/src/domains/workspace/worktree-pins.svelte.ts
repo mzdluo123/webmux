@@ -1,12 +1,15 @@
-import { settings, changeSettings } from "../settings/settings.svelte";
+import {
+  hostWorkspaceState,
+  changeHostWorkspaceState,
+} from "../settings/settings.svelte";
 import {
   SettingsValuesSchema,
   WorktreePinsSchema,
   type Repository,
-  type SettingsValues,
   type Worktree,
   type WorktreePins,
 } from "../../contracts/schemas";
+import type { HostWorkspaceValues } from "../settings/settings.svelte";
 import { homeLayout, setPinned } from "./home-worktrees";
 import { homeWorktrees } from "./home-worktrees.svelte";
 import {
@@ -22,10 +25,10 @@ import {
 
 export const worktreePins = {
   get value(): WorktreePins {
-    return settings.values.worktreePins ?? {};
+    return hostWorkspaceState.values.worktreePins ?? {};
   },
   get ready(): boolean {
-    return settings.ready;
+    return hostWorkspaceState.ready;
   },
   has(repositoryId: string, worktreeId: string): boolean {
     return isWorktreePinned(this.value, repositoryId, worktreeId);
@@ -49,7 +52,7 @@ export const worktreePins = {
       worktreeId,
     );
     if (!pinned && nextPins === current) return;
-    const changes: Partial<SettingsValues> = {
+    const changes: Partial<HostWorkspaceValues> = {
       worktreePins: WorktreePinsSchema.parse(nextPins),
     };
     if (pinned) {
@@ -65,7 +68,7 @@ export const worktreePins = {
         }
       }
     }
-    changeSettings(changes);
+    changeHostWorkspaceState(changes);
   },
   move(
     repo: Repository,
@@ -81,17 +84,17 @@ export const worktreePins = {
       candidates,
     );
     if (next === this.value) return;
-    changeSettings({ worktreePins: WorktreePinsSchema.parse(next) });
+    changeHostWorkspaceState({ worktreePins: WorktreePinsSchema.parse(next) });
   },
   remove(repositoryId: string, removedIds: readonly string[]) {
     const next = removeWorktreePins(this.value, repositoryId, removedIds);
     if (next === this.value) return;
-    changeSettings({ worktreePins: WorktreePinsSchema.parse(next) });
+    changeHostWorkspaceState({ worktreePins: WorktreePinsSchema.parse(next) });
   },
   removeRepository(repositoryId: string) {
     const next = removeRepositoryWorktreePins(this.value, repositoryId);
     if (next === this.value) return;
-    changeSettings({ worktreePins: WorktreePinsSchema.parse(next) });
+    changeHostWorkspaceState({ worktreePins: WorktreePinsSchema.parse(next) });
   },
   menuProps(
     repo: Repository | undefined,

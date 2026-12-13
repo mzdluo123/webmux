@@ -12,9 +12,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/settings");
-    const link = page.getByRole("link", { name: "快捷键", exact: true });
-    await link.click();
+    await page.goto("/settings#shortcuts");
     await expect(page).toHaveURL(/\/settings#shortcuts$/);
     const reference = page.locator("#shortcuts");
     await expect(reference).toBeFocused();

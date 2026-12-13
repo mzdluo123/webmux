@@ -14,8 +14,8 @@
   import { createCodeFind } from "../../domains/code/code-find.svelte";
   import { codeFont } from "../../hooks/code/code-font-preference.svelte";
   import {
-    settings,
-    changeSettings,
+    userPreferences,
+    changeUserPreferences,
   } from "../../domains/settings/settings.svelte";
   import { defaultCodeReader } from "../../domains/settings/settings-intent";
   import { acquireCodeHighlighter } from "../../domains/code/code-highlighter";
@@ -77,7 +77,7 @@
   } = $props();
 
   const overflow = $derived(
-    (settings.values.codeReader ?? defaultCodeReader).diffOverflow,
+    (userPreferences.values.codeReader ?? defaultCodeReader).diffOverflow,
   );
   let width = $state(0);
   let dark = $state(false);
@@ -165,9 +165,9 @@
   }
 
   function toggleWrap() {
-    changeSettings({
+    changeUserPreferences({
       codeReader: {
-        ...(settings.values.codeReader ?? defaultCodeReader),
+        ...(userPreferences.values.codeReader ?? defaultCodeReader),
         diffOverflow: overflow === "wrap" ? "scroll" : "wrap",
       },
     });

@@ -10,7 +10,12 @@ import {
   getFeatureContributions,
   setFeatureContributions,
 } from "../../src/features/context";
-import { settings } from "../../src/domains/settings/settings.svelte";
+import {
+  reloadUserPreferences,
+  stopSettings,
+  userPreferences,
+} from "../../src/domains/settings/settings.svelte";
+import { emptySettings } from "../../src/domains/settings/settings-intent";
 import { createTerminalDrafts } from "../../src/domains/terminal/terminal-draft.svelte";
 import {
   commands,
@@ -22,10 +27,9 @@ import { chat, launchConfig, repository } from "./shell-fixture";
 import ShellHarness from "./ShellHarness.svelte";
 
 installChatFixture();
-const originalCommands = settings.values.quickCommands;
 const originalPath = location.pathname;
 afterEach(() => {
-  settings.values.quickCommands = originalCommands;
+  stopSettings();
   localStorage.clear();
   history.replaceState(null, "", originalPath);
 });
@@ -122,7 +126,14 @@ test("disabled quick commands keep saved references editable without exposing co
       enter: true,
     },
   ];
-  settings.values.quickCommands = saved;
+  respond(/^GET \/api\/settings$/, () =>
+    Response.json({
+      revision: 1,
+      updatedAt: "",
+      values: { ...emptySettings, quickCommands: saved },
+    }),
+  );
+  await reloadUserPreferences();
   const template = "说明 {{私有指令}} {{user}}";
   respond(/^PATCH \/api\/repositories\/repo1$/, () =>
     Response.json(repository()),
@@ -142,7 +153,7 @@ test("disabled quick commands keep saved references editable without exposing co
   await expect
     .poll(() => commands().at(-1)?.body)
     .toEqual({ initInstruction: template + " 保留新输入" });
-  expect(settings.values.quickCommands).toEqual(saved);
+  expect(userPreferences.values.quickCommands).toEqual(saved);
   await cleanup();
   render(QuickStartInitInstructionBar, {
     repository: repository({ initInstruction: template }),

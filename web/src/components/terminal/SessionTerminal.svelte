@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { buildSettingsHref } from "../../platform/host-path";
   import { navigate } from "../../platform/api";
   import { useTerminal } from "../../hooks/terminal/terminal.svelte";
   import {
@@ -448,7 +449,7 @@
     releaseDraftSubmission={input.releaseDraftSubmission}
     runQuickCommand={(cmd) => void runQuickCommand(cmd)}
     manageQuickCommands={() =>
-      navigate(`/settings?session=${id}#quick-commands`)}
+      navigate(buildSettingsHref({ sessionId: id, hash: "quick-commands" }))}
     {focusTerminal}
     {insertVoiceResult}
     onVoiceError={(message) => {

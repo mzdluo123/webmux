@@ -1,7 +1,7 @@
 import { errorMessage } from "../../platform/error";
 import { onMount } from "svelte";
 import { m } from "$lib/paraglide/messages.js";
-import { api, APIError } from "../../platform/api";
+import { APIError, primaryApi } from "../../platform/api";
 import { LatestRequest } from "../shared/remote-request.svelte";
 import {
   TunnelSettingsSchema,
@@ -23,7 +23,7 @@ export function useTunnelSettings() {
   async function refresh() {
     const ticket = requests.begin();
     try {
-      const current = await api(
+      const current = await primaryApi(
         "/tunnel",
         TunnelSettingsSchema,
         "GET",
@@ -60,7 +60,7 @@ export function useTunnelSettings() {
     notice = "";
     const ticket = requests.begin();
     try {
-      const current = await api(
+      const current = await primaryApi(
         path,
         TunnelSettingsSchema,
         method,
