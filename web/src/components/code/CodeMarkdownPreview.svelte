@@ -20,6 +20,7 @@
     type MarkdownWorkspace,
   } from "../../domains/code/markdown-link";
   import { headingIdPrefix } from "../../domains/code/markdown-slug";
+  import { previewSvg } from "../../domains/code/markdown-svg";
   import {
     measureMarkdownPosition,
     observeMarkdownPictures,
@@ -97,6 +98,14 @@
       notice = "";
       applyRestore();
     });
+    const cleanups: (() => void)[] = [];
+    for (const pre of element.querySelectorAll("pre")) {
+      const cleanup = previewSvg(pre, pre.textContent);
+      if (cleanup) cleanups.push(cleanup);
+    }
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
   });
 
   // Until applied, `capture()` returns it unchanged.
@@ -297,8 +306,10 @@
         <!-- Sanitized by DOMPurify; raw HTML never reaches the page unsanitized. -->
         {@html part.html}
       {:else}
+        {@const source = part.code}
         <div class="relative">
-          <pre><code>{part.code}</code></pre>
+          <pre {@attach (node) => previewSvg(node, source)}><code>{source}</code
+            ></pre>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -471,6 +482,11 @@
   .markdown-preview :global(.markdown-image) {
     color: var(--muted-foreground);
     font-style: italic;
+  }
+  .markdown-preview :global(.markdown-svg) {
+    display: block;
+    max-width: 100%;
+    height: auto;
   }
   .markdown-preview :global(.markdown-image img) {
     display: inline-block;

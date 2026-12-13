@@ -60,6 +60,35 @@ async function png(width: number, height: number) {
 const filler = (count: number) =>
   Array.from({ length: count }, (_, i) => `段落 ${i + 1}`).join("\n\n");
 
+test.each(["message", "document"] as const)(
+  "%s renders standalone and fenced SVG as isolated images with source fallback",
+  async (variant) => {
+    const svg = [
+      '<svg viewBox="0 0 100 40" onload="window.mdScript = true">',
+      '<defs><rect id="bar" width="100" height="40"/></defs>',
+      "",
+      '<use href="#bar" fill="green"/>',
+      "</svg>",
+    ].join("\n");
+    const broken = "<svg><rect></svg>";
+    const text = [
+      svg,
+      "```svg\n" + svg + "\n```",
+      "```\n" + broken + "\n```",
+    ].join("\n\n");
+    render(CodeMarkdownPreview, { variant, text });
+    const root = document.querySelector(".markdown-preview")!;
+    await expect.poll(() => root.querySelectorAll("img").length).toBe(2);
+    for (const image of root.querySelectorAll("img")) {
+      expect(image.naturalWidth).toBeGreaterThan(0);
+      expect(image.clientWidth).toBeLessThanOrEqual(root.clientWidth);
+    }
+    expect(root.querySelector("svg[onload], #bar")).toBeNull();
+    expect("mdScript" in window).toBe(false);
+    await expect.element(page.getByText(broken)).toBeVisible();
+  },
+);
+
 test("scripts, frames, external images, unsafe links and author ids stay inert", async () => {
   const requests = watchFetch();
   const markdown = [

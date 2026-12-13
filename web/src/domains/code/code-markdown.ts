@@ -35,6 +35,20 @@ const imageText = (label: string, address: string) =>
 
 const markdownParser = new Marked({
   gfm: true,
+  extensions: [
+    {
+      name: "standaloneSvg",
+      level: "block",
+      tokenizer(src) {
+        // Keep diagrams together across blank lines inside the SVG.
+        const raw = /^ {0,3}<svg(?=[\s>])[\s\S]*?<\/svg>[ \t]*(?:\n|$)/.exec(
+          src,
+        );
+        if (!raw) return;
+        return { type: "code", raw: raw[0], text: raw[0].trim(), lang: "svg" };
+      },
+    },
+  ],
   tokenizer: {
     url(src) {
       const cap = this.rules.inline.url.exec(src);
@@ -56,7 +70,7 @@ const markdownParser = new Marked({
 });
 
 const messageRenderer = new markdownParser.Renderer();
-// Chat messages never load images: keep the reference as text.
+// Chat never fetches referenced images.
 messageRenderer.image = ({ href, text }) =>
   `<span class="markdown-image">${escapeHtml(imageText(text, href))}</span>`;
 
@@ -102,7 +116,7 @@ function renderCachedRunHtml(
 }
 
 // Prose between fenced code blocks is rendered (and sanitized) as before;
-// the code blocks themselves stay plain text next to their copy buttons.
+// code blocks retain their original text for copying.
 // When no reference-link definitions exist, each prose token prior to any raw
 // HTML token in a prose run is sanitized and cached independently so streaming
 // appends only re-parse and update the trailing block, even when an earlier
