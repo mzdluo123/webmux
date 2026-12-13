@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/svelte-vite";
 import LaunchConfigsSettings from "../src/components/settings/LaunchConfigsSettings.svelte";
 import type {
   AgentToolsReport,
+  HostSummary,
   LaunchConfigSummary,
   LaunchPreset,
 } from "../src/contracts/schemas";
@@ -381,4 +382,119 @@ export const Phone: Story = {
 export const Tablet: Story = {
   ...UpdatesAvailable,
   globals: { viewport: { value: "tablet", isRotated: false } },
+};
+
+const multiHostWindowsHost: HostSummary = {
+  id: "local",
+  name: "RainbitX",
+  baseUrl: "",
+  local: true,
+  online: true,
+  platform: "windows",
+  sessionCount: 1,
+  attentionCount: 0,
+  capabilities: ["launch", "chat", "notifications"],
+};
+
+const multiHostWslHost: HostSummary = {
+  id: "wsl",
+  name: "WSL (Debian)",
+  local: false,
+  baseUrl: "/hosts/wsl",
+  online: true,
+  platform: "linux",
+  distro: "debian",
+  sessionCount: 3,
+  attentionCount: 0,
+  capabilities: ["launch", "chat", "notifications"],
+};
+
+const windowsConfigs: LaunchConfigSummary[] = [
+  {
+    id: "winpwsh2",
+    name: "PowerShell",
+    icon: "terminal",
+    cmd: ["pwsh.exe"],
+    envNames: [],
+    chatOptions: [],
+    chat: false,
+    chatSupport: {
+      supported: false,
+      supportedAgents: [],
+      reason: "unknown_agent",
+    },
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  },
+  {
+    id: "wincop22",
+    name: "GitHub Copilot CLI",
+    icon: "githubcopilot",
+    cmd: ["copilot"],
+    envNames: [],
+    chatOptions: [],
+    chat: false,
+    chatSupport: {
+      supported: false,
+      supportedAgents: [],
+      reason: "unknown_agent",
+    },
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  },
+];
+
+const windowsReport: AgentToolsReport = {
+  checkedAt: timestamp,
+  shell: "direct",
+  tools: [
+    {
+      id: "copilot",
+      title: "GitHub Copilot CLI",
+      icon: "githubcopilot",
+      kind: "terminal",
+      installed: true,
+      executable: "copilot",
+      executables: ["copilot"],
+      path: "C:\\Users\\dev\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\copilot-shim\\copilot.cmd",
+      installedVersion: "1.3.0",
+      updateStatus: "up_to_date",
+      latestVersion: "1.3.0",
+    },
+  ],
+};
+
+export const MultiHost: Story = {
+  args: {
+    fixture: undefined,
+    multiHostFixture: [
+      {
+        host: multiHostWindowsHost,
+        fixture: {
+          configs: windowsConfigs,
+          presets: [],
+          launchState: "ready",
+          report: windowsReport,
+          agentState: "ready",
+          defaultShell: "",
+        },
+      },
+      {
+        host: multiHostWslHost,
+        fixture: {
+          configs: baseConfigs,
+          presets: basePresets,
+          launchState: "ready",
+          report: checkedReport,
+          agentState: "ready",
+          defaultShell: "bash",
+        },
+      },
+    ],
+  },
+};
+
+export const MultiHostPhone: Story = {
+  ...MultiHost,
+  globals: { viewport: { value: "mobile1", isRotated: false } },
 };

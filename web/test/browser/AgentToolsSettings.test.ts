@@ -11,8 +11,13 @@ import Settings from "../../src/pages/Settings.svelte";
 import { FeatureIDSchema } from "../../src/contracts/feature-schemas";
 import type {
   AgentToolsReport,
+  HostSummary,
   LaunchConfigSummary,
 } from "../../src/contracts/schemas";
+import {
+  startHostCatalog,
+  stopHostCatalog,
+} from "../../src/hooks/shared/hosts.svelte";
 import {
   enableCreationFeatures,
   resetCreationFeatures,
@@ -194,6 +199,7 @@ function serve(options: { failInitialTools?: boolean } = {}) {
 }
 
 afterEach(async () => {
+  stopHostCatalog();
   await cleanup();
   await userEvent.cleanup();
   vi.unstubAllGlobals();
@@ -350,4 +356,303 @@ test("enables Check updates when only an external ACP connector is installed", a
   await expect
     .element(page.getByRole("button", { name: "检查更新" }))
     .toBeEnabled();
+});
+
+test("multi-host mode loads Windows and WSL launch configs side by side, filters by host, and routes edits to each host", async () => {
+  const hosts: HostSummary[] = [
+    {
+      id: "local",
+      name: "RainbitX",
+      baseUrl: "",
+      local: true,
+      online: true,
+      platform: "windows",
+      sessionCount: 1,
+      attentionCount: 0,
+      capabilities: ["launch", "chat", "notifications"],
+    },
+    {
+      id: "wsl",
+      name: "WSL (Debian)",
+      local: false,
+      baseUrl: "/hosts/wsl",
+      online: true,
+      platform: "linux",
+      distro: "debian",
+      sessionCount: 2,
+      attentionCount: 0,
+      capabilities: ["launch", "chat", "notifications"],
+    },
+    {
+      id: "lab",
+      name: "Ubuntu Lab",
+      local: false,
+      baseUrl: "/hosts/lab",
+      online: false,
+      platform: "linux",
+      distro: "ubuntu",
+      sessionCount: 0,
+      attentionCount: 0,
+      capabilities: ["launch"],
+    },
+  ];
+
+  const winConfigs: LaunchConfigSummary[] = [
+    {
+      id: "winpwsh2",
+      name: "PowerShell",
+      icon: "terminal",
+      cmd: ["pwsh.exe"],
+      envNames: [],
+      chatOptions: [],
+      chat: false,
+      chatSupport: {
+        supported: false,
+        supportedAgents: [],
+        reason: "unknown_agent",
+      },
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+    {
+      id: "wincop22",
+      name: "GitHub Copilot CLI",
+      icon: "githubcopilot",
+      cmd: ["copilot"],
+      envNames: [],
+      chatOptions: [],
+      chat: false,
+      chatSupport: {
+        supported: false,
+        supportedAgents: [],
+        reason: "unknown_agent",
+      },
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+  ];
+
+  const wslConfigs: LaunchConfigSummary[] = [
+    {
+      id: "wslbash2",
+      name: "Bash Shell",
+      icon: "terminal",
+      cmd: ["/bin/bash", "-l", "-i"],
+      envNames: [],
+      chatOptions: [],
+      chat: false,
+      chatSupport: {
+        supported: false,
+        supportedAgents: [],
+        reason: "unknown_agent",
+      },
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+    {
+      id: "wslclau2",
+      name: "Claude Code",
+      icon: "claudecode",
+      cmd: ["bash", "-ic", 'exec -- "$@"', "webmux", "claude"],
+      envNames: [],
+      chatOptions: [],
+      chat: true,
+      chatSupport: {
+        supported: true,
+        supportedAgents: ["Claude Code"],
+        agent: "claudecode",
+      },
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+  ];
+
+  const winReport: AgentToolsReport = {
+    checkedAt: timestamp,
+    shell: "direct",
+    tools: [
+      {
+        id: "copilot",
+        title: "GitHub Copilot CLI",
+        icon: "githubcopilot",
+        kind: "terminal",
+        installed: true,
+        executable: "copilot",
+        executables: ["copilot"],
+        path: "C:\\Users\\dev\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\copilot-shim\\copilot.cmd",
+        installedVersion: "1.3.0",
+        updateStatus: "unchecked",
+      },
+    ],
+  };
+
+  const wslReport: AgentToolsReport = {
+    checkedAt: timestamp,
+    shell: "bash",
+    tools: [
+      {
+        id: "claudecode",
+        title: "Claude Code",
+        icon: "claudecode",
+        kind: "hybrid",
+        installed: true,
+        executable: "claude",
+        executables: ["claude"],
+        path: "/home/dev/.local/bin/claude",
+        installedVersion: "2.1.320",
+        updateStatus: "unchecked",
+      },
+      {
+        id: "copilot",
+        title: "GitHub Copilot CLI",
+        icon: "githubcopilot",
+        kind: "terminal",
+        installed: false,
+        executable: "copilot",
+        executables: ["copilot"],
+        updateStatus: "not_installed",
+      },
+    ],
+  };
+
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      const parsed = new URL(url, location.href);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, url, body });
+
+      if (parsed.pathname === "/api/hosts") {
+        return Response.json({ localId: "local", hosts });
+      }
+      if (parsed.pathname === "/api/settings") {
+        return Response.json({
+          revision: 0,
+          updatedAt: "",
+          values: emptySettings,
+        });
+      }
+      if (parsed.pathname === "/api/config") {
+        return Response.json({
+          defaultCwd: "C:\\Users\\dev",
+          defaultShell: "",
+          portDetection: true,
+        });
+      }
+      if (parsed.pathname === "/hosts/wsl/api/config") {
+        return Response.json({
+          defaultCwd: "/home/dev",
+          defaultShell: "bash",
+          portDetection: true,
+        });
+      }
+      if (parsed.pathname === "/api/launch-configs" && method === "GET") {
+        return Response.json(winConfigs);
+      }
+      if (
+        parsed.pathname === "/api/launch-configs/winpwsh2" &&
+        method === "GET"
+      ) {
+        return Response.json({ ...winConfigs[0]!, env: {} });
+      }
+      if (
+        parsed.pathname === "/api/launch-configs/presets" &&
+        method === "GET"
+      ) {
+        return Response.json([]);
+      }
+      if (parsed.pathname === "/api/agent-tools" && method === "GET") {
+        return Response.json(winReport);
+      }
+      if (
+        parsed.pathname === "/hosts/wsl/api/launch-configs" &&
+        method === "GET"
+      ) {
+        return Response.json(wslConfigs);
+      }
+      if (
+        parsed.pathname === "/hosts/wsl/api/launch-configs/wslclau2" &&
+        method === "GET"
+      ) {
+        return Response.json({ ...wslConfigs[1]!, env: {} });
+      }
+      if (
+        parsed.pathname === "/hosts/wsl/api/launch-configs/presets" &&
+        method === "GET"
+      ) {
+        return Response.json([]);
+      }
+      if (
+        parsed.pathname === "/hosts/wsl/api/agent-tools" &&
+        method === "GET"
+      ) {
+        return Response.json(wslReport);
+      }
+      return Response.json({ error: "not found" }, { status: 404 });
+    }),
+  );
+
+  stopSettings();
+  await reloadSettings();
+  startHostCatalog();
+  await vi.waitFor(() =>
+    expect(calls.some((call) => call.url.endsWith("/api/hosts"))).toBe(true),
+  );
+
+  render(LaunchConfigsSettings);
+
+  // Default "All" filter renders both Windows and WSL configs plus the offline notice.
+  const winList = page.getByRole("list", { name: "RainbitX 启动配置列表" });
+  const wslList = page.getByRole("list", {
+    name: "WSL (Debian) 启动配置列表",
+  });
+  await expect.element(winList).toBeVisible();
+  await expect.element(wslList).toBeVisible();
+  await expect.element(winList).toMatchTextContent(/PowerShell/);
+  await expect.element(winList).toMatchTextContent(/GitHub Copilot CLI/);
+  await expect.element(wslList).toMatchTextContent(/Claude Code/);
+  await expect.element(page.getByText(/Ubuntu Lab.*当前离线/)).toBeVisible();
+
+  // Filter to Windows only hides WSL without refetching.
+  const filter = page.getByRole("radiogroup", { name: "按主机筛选启动配置" });
+  await filter.getByRole("radio", { name: "RainbitX" }).click();
+  await expect.element(winList).toBeVisible();
+  await expect.element(wslList).not.toBeInTheDocument();
+
+  // Editing Windows config hits primary /api/launch-configs/winpwsh1 and omits Unix startup-shell toggle.
+  await page.getByRole("button", { name: "编辑 PowerShell" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog).toBeVisible();
+  await expect.element(dialog).toMatchTextContent(/RainbitX/);
+  expect(dialog.element().querySelector("#launch-config-startup")).toBeNull();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  expect(
+    calls.some(
+      (call) =>
+        call.method === "GET" &&
+        call.url.endsWith("/api/launch-configs/winpwsh2"),
+    ),
+  ).toBe(true);
+
+  // Filter to WSL and edit WSL config: hits /hosts/wsl/api/launch-configs/wslclau1 and shows startup-shell toggle.
+  await filter.getByRole("radio", { name: "WSL (Debian)" }).click();
+  await expect.element(wslList).toBeVisible();
+  await page.getByRole("button", { name: "编辑 Claude Code" }).click();
+  const wslDialog = page.getByRole("dialog");
+  await expect.element(wslDialog).toBeVisible();
+  await expect.element(wslDialog).toMatchTextContent(/WSL \(Debian\)/);
+  expect(
+    wslDialog.element().querySelector("#launch-config-startup"),
+  ).not.toBeNull();
+  await wslDialog.getByRole("button", { name: "取消" }).click();
+  expect(
+    calls.some(
+      (call) =>
+        call.method === "GET" &&
+        call.url.endsWith("/hosts/wsl/api/launch-configs/wslclau2"),
+    ),
+  ).toBe(true);
 });

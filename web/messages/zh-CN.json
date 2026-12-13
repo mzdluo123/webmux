@@ -4586,5 +4586,12 @@
   "quota_refresh_now": "立即刷新",
   "quota_refreshing": "刷新中…",
   "quota_load_failed": "配额统计暂不可用",
-  "quota_retry": "重试"
+  "quota_retry": "重试",
+  "s2_launch_host_filter_aria": "按主机筛选启动配置",
+  "s2_launch_host_list_aria": "{host} 启动配置列表",
+  "s2_launch_host_installed_aria": "{host} 已安装的 Agent 工具",
+  "s2_launch_host_uninstalled_aria": "{host} 未安装的 Agent 工具",
+  "s2_launch_host_offline": "主机「{host}」当前离线，无法读取或修改启动配置。",
+  "s2_launch_host_unsupported": "主机「{host}」未启用启动配置功能。",
+  "s2_launch_delete_host_desc": "确定要从「{host}」删除启动配置「{name}」吗？运行中的会话不受影响。"
 }

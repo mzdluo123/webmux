@@ -5,6 +5,7 @@
   import { Label } from "$lib/components/ui/label";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { api } from "../../platform/api";
+  import { hostApi } from "../../platform/primary-api";
   import {
     ChatSupportSchema,
     type ChatSupport,
@@ -21,11 +22,13 @@
     cmd,
     hybrid = $bindable(false),
     disabled = false,
+    hostBaseUrl,
   }: {
     config: LaunchConfig | null;
     cmd: string[] | undefined;
     hybrid: boolean;
     disabled?: boolean;
+    hostBaseUrl?: string | null;
   } = $props();
   let probe = $state<{ command: string; support: ChatSupport }>();
   const supportCmd = $derived(cmd ? JSON.stringify(cmd) : "");
@@ -47,13 +50,25 @@
     if (!command) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void api(
-        "/launch-configs/chat-support",
-        ChatSupportSchema,
-        "POST",
-        { cmd: command },
-        controller.signal,
-      )
+      const request =
+        hostBaseUrl !== undefined
+          ? hostApi(
+              hostBaseUrl,
+              "/launch-configs/chat-support",
+              ChatSupportSchema,
+              "POST",
+              { cmd: command },
+              controller.signal,
+              { ignoreAuthEvent: hostBaseUrl !== null },
+            )
+          : api(
+              "/launch-configs/chat-support",
+              ChatSupportSchema,
+              "POST",
+              { cmd: command },
+              controller.signal,
+            );
+      void request
         .then((result) => {
           if (!controller.signal.aborted && asked === supportCmd)
             probe = { command: asked, support: result };

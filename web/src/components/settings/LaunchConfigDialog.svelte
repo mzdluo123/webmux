@@ -1,9 +1,11 @@
 <script lang="ts">
   import { errorMessage } from "../../platform/error";
   import { untrack } from "svelte";
+  import { z } from "zod";
   import { m } from "$lib/paraglide/messages.js";
   import EnvRowsEditor from "./EnvRowsEditor.svelte";
   import LaunchConfigBehaviorFields from "./LaunchConfigBehaviorFields.svelte";
+  import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import { Checkbox } from "$lib/components/ui/checkbox";
   import { Input } from "$lib/components/ui/input";
@@ -12,13 +14,16 @@
   import * as Dialog from "$lib/components/ui/dialog";
   import * as Select from "$lib/components/ui/select";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
+  import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
   import LaunchConfigIcon from "./LaunchConfigIcon.svelte";
   import { api, APIError } from "../../platform/api";
+  import { hostApi } from "../../platform/primary-api";
   import { featureEnabled } from "../../platform/feature-host.svelte";
   import { getFeatureContributions } from "../../features/context";
   import {
     LaunchConfigSchema,
     type AttentionSettings,
+    type HostSummary,
     type LaunchConfig,
     type PreviewSettings,
   } from "../../contracts/schemas";
@@ -36,6 +41,8 @@
     open = $bindable(false),
     configId,
     defaultShell = "",
+    host,
+    hostBaseUrl,
     onsaved,
   }: {
     open: boolean;
@@ -43,12 +50,42 @@
     configId: string | undefined;
     /** Startup file shell to preselect; "" falls back to Bash. */
     defaultShell?: "" | StartupShell;
+    /** Target host in multi-host mode; undefined targets the active host. */
+    host?: HostSummary;
+    /** Explicit host transport base URL (null for primary host). */
+    hostBaseUrl?: string | null;
     onsaved: (config: LaunchConfig) => void;
   } = $props();
   const providers = getFeatureContributions().creation;
-  const chatEnabled = featureEnabled("chat") && !!providers.LaunchChatFields;
-  const notificationsEnabled =
-    featureEnabled("notifications") && !!providers.LaunchAttentionFields;
+  const hostHasChat = $derived(
+    host?.capabilities?.length
+      ? host.capabilities.includes("chat")
+      : featureEnabled("chat"),
+  );
+  const hostHasNotifications = $derived(
+    host?.capabilities?.length
+      ? host.capabilities.includes("notifications")
+      : featureEnabled("notifications"),
+  );
+  const chatEnabled = $derived(hostHasChat && !!providers.LaunchChatFields);
+  const notificationsEnabled = $derived(
+    hostHasNotifications && !!providers.LaunchAttentionFields,
+  );
+
+  function requestLaunch<T extends z.ZodType>(
+    path: string,
+    schema: T,
+    method: "GET" | "POST" | "PUT",
+    body?: unknown,
+    signal?: AbortSignal,
+  ) {
+    if (hostBaseUrl !== undefined) {
+      return hostApi(hostBaseUrl, path, schema, method, body, signal, {
+        ignoreAuthEvent: hostBaseUrl !== null,
+      });
+    }
+    return api(path, schema, method, body, signal);
+  }
 
   let loadedConfig = $state<LaunchConfig | null>(null);
   let name = $state("");
@@ -91,6 +128,9 @@
   const autoIcon = $derived(
     draft.ok ? launchConfigIcon(draft.value) : "terminal",
   );
+  const showStartupShellOption = $derived(
+    host?.platform !== "windows" || loadStartup,
+  );
 
   function row(name = "", value = ""): EnvRow {
     return { key: nextKey++, name, value };
@@ -118,7 +158,7 @@
       hybrid = false;
       loading = !!configId;
       if (configId)
-        api(
+        requestLaunch(
           `/launch-configs/${configId}`,
           LaunchConfigSchema,
           "GET",
@@ -158,16 +198,16 @@
     error = "";
     try {
       const { attention: draftAttention, ...launch } = draft.value;
-      const saved = await api(
+      const saved = await requestLaunch(
         configId ? `/launch-configs/${configId}` : "/launch-configs",
         LaunchConfigSchema,
         configId ? "PUT" : "POST",
         {
           ...launch,
-          ...(featureEnabled("chat")
+          ...(hostHasChat
             ? { chat: chatEnabled ? hybrid : (loadedConfig?.chat ?? false) }
             : {}),
-          ...(featureEnabled("notifications")
+          ...(hostHasNotifications
             ? {
                 attention: notificationsEnabled
                   ? draftAttention
@@ -197,11 +237,24 @@
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit}>
       <div class="shrink-0 border-b px-5 py-4 pr-12">
         <Dialog.Header>
-          <Dialog.Title
-            >{configId
-              ? m.s2_launch_edit_title()
-              : m.s2_launch_new_title()}</Dialog.Title
-          >
+          <div class="flex flex-wrap items-center gap-2">
+            <Dialog.Title
+              >{configId
+                ? m.s2_launch_edit_title()
+                : m.s2_launch_new_title()}</Dialog.Title
+            >
+            {#if host}
+              <Badge variant="outline">
+                <HostPlatformIcon
+                  platform={host.platform}
+                  distro={host.distro}
+                  name={host.name}
+                  size="xs"
+                />
+                <span class="max-w-44 truncate">{host.name}</span>
+              </Badge>
+            {/if}
+          </div>
           <Dialog.Description>{m.s2_launch_dialog_desc()}</Dialog.Description>
         </Dialog.Header>
       </div>
@@ -292,59 +345,65 @@
               >
                 {m.s2_launch_cmd_help()}
               </p>
-              <div
-                class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
-              >
-                <div class="flex min-w-0 items-center gap-2">
-                  <Checkbox
-                    id="launch-config-startup"
-                    bind:checked={loadStartup}
-                    aria-describedby="launch-config-startup-help"
-                  />
-                  <Label for="launch-config-startup"
-                    >{m.s2_launch_load_startup()}</Label
-                  >
-                </div>
-                <div class:invisible={!loadStartup} inert={!loadStartup}>
-                  <Select.Root
-                    type="single"
-                    value={startupShell}
-                    onValueChange={(value) => {
-                      if (value === "bash" || value === "zsh")
-                        startupShell = value;
-                    }}
-                    items={startupShellOptions}
-                  >
-                    <Select.Trigger
-                      id="launch-config-startup-shell"
-                      aria-label={m.s2_launch_startup_shell_aria()}
+              {#if showStartupShellOption}
+                <div
+                  class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+                >
+                  <div class="flex min-w-0 items-center gap-2">
+                    <Checkbox
+                      id="launch-config-startup"
+                      bind:checked={loadStartup}
+                      aria-describedby="launch-config-startup-help"
+                    />
+                    <Label for="launch-config-startup"
+                      >{m.s2_launch_load_startup()}</Label
                     >
-                      {startupShellOptions.find(
-                        (option) => option.value === startupShell,
-                      )?.label}
-                    </Select.Trigger>
-                    <Select.Content>
-                      {#each startupShellOptions as option (option.value)}
-                        <Select.Item value={option.value} label={option.label}>
-                          {option.label}
-                        </Select.Item>
-                      {/each}
-                    </Select.Content>
-                  </Select.Root>
+                  </div>
+                  <div class:invisible={!loadStartup} inert={!loadStartup}>
+                    <Select.Root
+                      type="single"
+                      value={startupShell}
+                      onValueChange={(value) => {
+                        if (value === "bash" || value === "zsh")
+                          startupShell = value;
+                      }}
+                      items={startupShellOptions}
+                    >
+                      <Select.Trigger
+                        id="launch-config-startup-shell"
+                        aria-label={m.s2_launch_startup_shell_aria()}
+                      >
+                        {startupShellOptions.find(
+                          (option) => option.value === startupShell,
+                        )?.label}
+                      </Select.Trigger>
+                      <Select.Content>
+                        {#each startupShellOptions as option (option.value)}
+                          <Select.Item
+                            value={option.value}
+                            label={option.label}
+                          >
+                            {option.label}
+                          </Select.Item>
+                        {/each}
+                      </Select.Content>
+                    </Select.Root>
+                  </div>
                 </div>
-              </div>
-              <p
-                id="launch-config-startup-help"
-                class="text-xs text-muted-foreground"
-              >
-                {m.s2_launch_startup_help()}
-              </p>
-              {#if providers.LaunchChatFields}
+                <p
+                  id="launch-config-startup-help"
+                  class="text-xs text-muted-foreground"
+                >
+                  {m.s2_launch_startup_help()}
+                </p>
+              {/if}
+              {#if chatEnabled && providers.LaunchChatFields}
                 <providers.LaunchChatFields
                   config={loadedConfig}
                   cmd={draft.ok ? draft.value.cmd : draft.cmd}
                   bind:hybrid
                   disabled={busy}
+                  {hostBaseUrl}
                 />
               {/if}
             </div>

@@ -12,6 +12,7 @@ import (
 
 	"github.com/rainchan/webmux/internal/agentcatalog"
 	"github.com/rainchan/webmux/internal/agentprofile"
+	"github.com/rainchan/webmux/internal/wsl"
 )
 
 const (
@@ -166,21 +167,34 @@ func (s *Service) resolveExecutables(ctx context.Context, shell string, env, nam
 	if len(names) == 0 {
 		return out, env
 	}
+	excluded := s.excludedPathRoots()
+	cleanEnv := filterEnvPATH(env, excluded)
 	if agentprofile.SupportedStartupShell(shell) {
 		if shellMap, shellPath, ok := s.lookupInStartupShell(ctx, shell, env, names); ok {
-			probeEnv := env
+			probeEnv := cleanEnv
 			if shellPath != "" {
-				probeEnv = setEnvVar(env, "PATH", shellPath)
+				cleanShellPath := wsl.FilterPathList(shellPath, excluded)
+				probeEnv = setEnvVar(cleanEnv, "PATH", cleanShellPath)
+			}
+			if len(excluded) > 0 {
+				for name, p := range shellMap {
+					if wsl.IsPathUnderAny(p, excluded) {
+						delete(shellMap, name)
+						if fallback := lookPathInEnv(name, probeEnv); fallback != "" {
+							shellMap[name] = fallback
+						}
+					}
+				}
 			}
 			return shellMap, probeEnv
 		}
 	}
 	for _, name := range names {
-		if p := lookPathInEnv(name, env); p != "" {
+		if p := lookPathInEnv(name, cleanEnv); p != "" {
 			out[name] = p
 		}
 	}
-	return out, env
+	return out, cleanEnv
 }
 
 func (s *Service) lookupInStartupShell(parent context.Context, shell string, env, names []string) (map[string]string, string, bool) {

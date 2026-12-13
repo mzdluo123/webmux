@@ -95,6 +95,7 @@
   - 已选择的聊天或通知编辑器加载失败时，修改名称等其他字段仍保留已读取的混合模式与提醒策略，不把缺少编辑器当成用户清空选项；
   - CLI 在只选择 `launch` 时可新增并实际运行普通配置，也可修改名称、环境和预览；省略未启用功能拥有的写入字段，保留已存混合与提醒选项。显式聊天开关不因省略而伪装成功；
   - 设置导航合并为单一「启动配置」入口（`#launch-configs`，旧锚点 `#agent-tools` 自动重定向至 `#launch-configs`）；卡片以不带边框的行列表呈现（行高不低于 44px）：
+    - 多主机模式下默认同时展示所有已聚合主机（如 Windows 与 WSL）的启动配置与工具状态，提供按主机筛选分段控件（全部 / 各主机）；编辑、新建、删除与补回预设直接作用于对应主机且不重载页面，Windows 主机隐藏 Unix 专属的 Bash/Zsh 启动文件勾选；
     - 非 Agent 配置与已安装的 Agent 配置展示在主列表中，展示图标、名称与一行配置摘要（终端或混合会话、环境变量数、预览行数与提醒策略；完整命令在编辑对话框中显示），已安装 Agent 行内融合展示当前版本号、解析路径、更新状态、复制升级命令及外部 ACP 连接器子卡片；
     - 整行主体或编辑按钮可打开编辑对话框，行尾“⋯”菜单提供编辑与删除；
     - 本机未安装的受检 Agent 启动配置与无对应配置的未安装工具收纳在底部可折叠的「未安装的工具（N）」区域，保留编辑、删除与复制安装命令入口；新建或补回未安装的 Agent 预设后自动展开该区域；
@@ -179,6 +180,7 @@
   验收要点：
   - 依赖 `launch` 内置功能；禁用时不构造扫描服务，`/api/agent-tools` 与 `/api/agent-tools/check` 经认证与 Origin 校验后返回 404，设置页隐藏 `#launch-configs` 分区与导航且不发请求，`webmux agents` 按 `launch.configs` 能力报功能未开启（退出码 1）；
   - 本机扫描复用服务端交互式启动 Shell（`bash -ic` 或 `zsh -ic`，其他回退进程 `PATH`）单次批量定位候选路径与启动后 `PATH`（5 秒、输出上限 64 KiB），在独立进程组并发执行有界超时（3 秒、输出上限 4 KiB）的 `--version` 采集并做内存 TTL 缓存，`?refresh=1` 或 `--refresh` 强制重扫；
+  - 在 WSL 环境下自动从 `/proc/mounts` 识别 Windows DrvFs 挂载路径（如 `/mnt/c`）并排除其中的 Windows 可执行文件与 shim（如 VS Code 的 `copilot-shim`），避免把 Windows 侧工具误报为 WSL 本机已安装；若同时存在 Linux 原生二进制则继续解析 Linux 路径；
   - 打开 `/settings#launch-configs`（含兼容锚点 `/settings#agent-tools`）或请求 `GET /api/agent-tools` 时零外发网络请求，仅合并未过期的内存远端版本缓存；
   - 仅在点击“检查更新”或执行 `POST /api/agent-tools/check` / `webmux agents --check` 时，才对已安装且具公开包源的工具及连接器查只读 HTTPS 上游（npm 主源失败回退 `registry.npmmirror.com`、PyPI JSON、GitHub Releases），重定向限白名单 HTTPS 域名且不带鉴权头；
   - 上游 JSON 响应上限为 1 MiB，支持含完整发行历史的 Kimi PyPI 元数据；超过上限时该项返回 `check_failed`；
@@ -194,7 +196,8 @@
 - [启动图标](../../../web/src/components/settings/LaunchConfigIcon.svelte)、[LobeHub 图标来源与许可](../../../web/src/icons/lobehub/README.md)
 - [Agent 工具目录](../../../internal/agentcatalog/catalog.go)、[本机扫描与更新检查](../../../internal/agentcheck/service.go)、[Agent 工具接口](../../../internal/featureapi/agent_tools.go)
 - [CLI agents 命令](../../../internal/clicmd/agents.go)、[设置页启动配置与工具融合卡片](../../../web/src/components/settings/LaunchConfigsSettings.svelte)
-- [Agent 工具栏](../../../web/src/components/settings/AgentToolsToolbar.svelte)、[Agent 工具单行](../../../web/src/components/settings/AgentToolRow.svelte)
+- [单主机启动配置面板](../../../web/src/components/settings/LaunchHostPanel.svelte)、[单主机启动配置控制器](../../../web/src/hooks/settings/host-launch-configs.svelte.ts)
+- [WSL Windows 挂载过滤](../../../internal/wsl/mounts.go)、[Agent 工具栏](../../../web/src/components/settings/AgentToolsToolbar.svelte)、[Agent 工具单行](../../../web/src/components/settings/AgentToolRow.svelte)
 - [行归并规则](../../../web/src/domains/settings/agent-tools.ts)、[扫描控制器](../../../web/src/hooks/settings/agent-tools-inspector.svelte.ts)、[启动配置可见性规则](../../../web/src/domains/settings/launch-configs.ts)
 - [新建会话](../../../web/src/components/sessions/NewSessionDialog.svelte)、[位置选择](../../../web/src/components/workspace/LocationPicker.svelte)、[命令选择](../../../web/src/components/sessions/LaunchPicker.svelte)、[默认值解析](../../../web/src/domains/sessions/new-session-defaults.ts)
 - [启动配置编辑](../../../web/src/components/settings/LaunchConfigDialog.svelte)、[系统预设菜单](../../../web/src/components/settings/LaunchPresetMenu.svelte)、[启动配置存储](../../../internal/launch/store.go)、[首次启动预设](../../../internal/launch/presets.go)

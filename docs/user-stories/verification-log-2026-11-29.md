@@ -164,3 +164,21 @@
 - 前端静态与测试套件：`vp fmt --check`、`vp lint --deny-warnings`、`svelte-check`（app/test/storybook 均 0 错误）、`check:arch`（49/49，`jscpd` 0 克隆）、`test:unit`、`test:browser`（133/133 文件共 1093 项）与 `build-storybook` 全部通过；
 - 多视口视觉核对：通过双实例真实聚合采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色对比截图与交互 GIF（`.github/pr-assets/multihost-status-windows-metrics/`），并在 320–1280px 宽度核对零横向溢出；
 - 局限：Windows Win32 系统调用已通过纯算法与状态机单测及 `GOOS=windows` 交叉编译/vet 校验，未在物理 Windows 宿主机上直接运行采集；无头 Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证真机触屏与物理悬停。
+
+## 2026-12-13：多主机启动配置设置聚合与 WSL Windows 挂载路径过滤（US-A12、US-B08、US-B13）
+
+### 范围
+
+- 后端新增 `internal/wsl/mounts.go`（解析 `/proc/mounts` 识别 WSL1 `drvfs` 与 WSL2 `9p aname=drvfs` 的 Windows 盘符挂载点并过滤 `PATH`）；
+- `internal/agentcheck` 在 WSL 下自动排除 Windows 盘符挂载路径（如 `/mnt/c/.../copilot-shim/copilot`），若同时存在 Linux 原生二进制则继续解析 Linux 路径，并拆分报告构建至 `report.go`；
+- 前端抽离 `host-launch-configs.svelte.ts` 与 `LaunchHostPanel.svelte`，`LaunchConfigsSettings.svelte` 在多主机模式下默认同时展示所有已聚合主机（如 Windows 与 WSL）的启动配置与工具状态，提供原位主机筛选分段控件（全部 / 各主机）与离线主机提示；
+- `LaunchConfigDialog.svelte` 与 `LaunchChatFields.svelte` 支持显式 `hostBaseUrl` 与目标主机标识，编辑/新建/删除/补回预设/重扫/检查更新直接路由至对应主机；Windows 主机隐藏 Unix 专属的 Bash/Zsh 启动文件勾选；`Settings.svelte` 顶栏切换主机保留 URL hash；
+- 同步更新 `LaunchConfigsSettings.stories.ts`、`AgentToolsSettings.test.ts` 与 `US-A12` / `US-B08` / `US-B13`。
+
+### 已执行验证与局限
+
+- Go 竞态与文档门禁：`go test -race ./internal/wsl ./internal/agentcheck ./internal/docguard ./internal/archtest`、`internal/api` 相关测试、`GOOS=windows`/`darwin` `go vet`、`GOOS=windows` 构建与 `golangci-lint run`（0 issues）全部通过；
+- 本机 WSL 实测：运行本分支二进制并查询 `GET /api/agent-tools`，确认即使 `which copilot` 指向 `/mnt/c/.../copilot-shim/copilot`，扫描结果仅保留 Linux 原生工具（`omp`、`agy`）且 `copilot` 状态为 `not_installed`；
+- 前端静态与测试套件：`vp fmt --check`、`vp lint --deny-warnings`、`svelte-check`（app/test/storybook 均 0 错误）、`check:arch`（49/49，`jscpd` 0 克隆）、`test:unit`（102/102 文件 1370 项）、Settings/Launch 浏览器组件测试（4/4 文件 46 项）与 `build-storybook` 通过；
+- 多视口视觉核对：通过双实例真实聚合采集 `origin/main` 与本分支在 `1280×900`、`768×800`、`390×844` 浅/深色对比截图与桌面交互 GIF（`.github/pr-assets/multihost-launch-settings-wsl-scan/`），并在 `320×568` 核对零横向溢出（`scrollWidth=320`）；
+- 局限：无头 Linux Chromium 下 `hover` 与 `any-pointer: coarse` 为 false，未验证真机触屏与物理悬停；未在真实 Windows 宿主机实测 Windows 端启动配置读写，多主机交互由双实例本地聚合与路由拦截/单测覆盖。

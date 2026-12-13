@@ -3,6 +3,7 @@ import {
   type AgentToolsReport,
 } from "../../contracts/schemas";
 import { APIError, api } from "../../platform/api";
+import { hostApi } from "../../platform/primary-api";
 import { errorMessage } from "../../platform/error";
 
 export type AgentToolsViewState =
@@ -17,10 +18,30 @@ export type AgentToolsSeed = {
   error?: string;
 };
 
+export type AgentToolsInspectorOptions = {
+  baseUrl?: string | null;
+  ignoreAuthEvent?: boolean;
+};
+
 export function createAgentToolsInspector(
   getSeed: () => AgentToolsSeed | undefined,
   onRefreshed?: () => void,
+  options?: AgentToolsInspectorOptions,
 ) {
+  function requestReport(path: string, method: "GET" | "POST", body?: unknown) {
+    if (options && options.baseUrl !== undefined) {
+      return hostApi(
+        options.baseUrl,
+        path,
+        AgentToolsReportSchema,
+        method,
+        body,
+        undefined,
+        { ignoreAuthEvent: options.ignoreAuthEvent },
+      );
+    }
+    return api(path, AgentToolsReportSchema, method, body);
+  }
   let fetched = $state<{
     report?: AgentToolsReport;
     state: AgentToolsViewState;
@@ -61,7 +82,7 @@ export function createAgentToolsInspector(
     checkError = "";
     try {
       const path = refresh ? "/agent-tools?refresh=1" : "/agent-tools";
-      const next = await api(path, AgentToolsReportSchema, "GET");
+      const next = await requestReport(path, "GET");
       fetched = { report: next, state: "ready", error: "" };
       if (refresh) onRefreshed?.();
     } catch (err) {
@@ -87,14 +108,9 @@ export function createAgentToolsInspector(
     overridden = true;
     checkError = "";
     try {
-      const next = await api(
-        "/agent-tools/check",
-        AgentToolsReportSchema,
-        "POST",
-        {
-          refreshLocal: false,
-        },
-      );
+      const next = await requestReport("/agent-tools/check", "POST", {
+        refreshLocal: false,
+      });
       fetched = { report: next, state: "ready", error: "" };
     } catch (err) {
       fetched = {

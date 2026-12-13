@@ -154,7 +154,7 @@
   - 远端主机注意力信号与已订阅的 Prompt Cache 即将过期提醒均由主入口观察器接入单 Origin Web Push，载荷携带可选 `hostId`，`web/public/sw.js` 点击携带合法 `hostId` 的通知时打开 `/h/<hostId>/s/<sessionId>`，缺省时保持 `/s/<sessionId>` 兼容；
   - 前端在多主机模式下将所有在线主机的项目、工作树与直连会话整合到同一侧边栏（队列与工作区树同步聚合，包含置顶、收起轨道与 `Cmd+K` 切换），并在项目与直连行标注 Windows、macOS 或对应 Linux/WSL 发行版图标（Debian、Ubuntu、Red Hat、Arch、Fedora、Alpine、openSUSE、Kali、NixOS 及通用 Linux）；
   - 本机主实例保留根路径 `/`（兼容 `/h/local/...`），远端主机使用 `/h/<hostId>/...`；跨主机点击项目或会话时侧栏保持常驻不卸载，仅切换 `activeHostId`、`ClientTransport` 前缀与主内容区并按主机缓存能力发现结果；终端 `clientId` 与本地存储按 `hostId` 独立保存；
-  - 新建会话、快速开始 Composer、添加仓库、端口转发与设置页提供按需目标主机选择器；
+  - 新建会话、快速开始 Composer、添加仓库、端口转发与设置页提供按需目标主机选择器；设置页顶栏切换主机保留当前锚点，启动配置卡片在多主机模式下直接聚合展示各主机配置与工具并支持原位筛选、编辑、重扫与更新检查；
   - 侧栏底部状态栏展示平台/发行版图标与聚合在线/负载摘要，二级弹层展示全局入口连接、各主机指标（含 Windows CPU/内存/页面文件与 WSL 负载/内存/交换空间）及跨主机 Agent 配额；若有远端主机离线，侧栏与弹层提供紧凑离线提示与重试入口。
 
 依据：
