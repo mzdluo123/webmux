@@ -172,8 +172,10 @@ func TestCatFilePoolIdleReapAndLRUEviction(t *testing.T) {
 		t.Fatal("failed to resolve repo keys")
 	}
 
-	pool := newCatFilePool(2, 1, 60*time.Millisecond)
-	defer pool.close()
+	// Use a generous idle TTL for LRU eviction so slow subprocess startup under
+	// -race cannot trigger idle reaping before the hard-cap assertion runs.
+	lruPool := newCatFilePool(2, 1, 10*time.Second)
+	defer lruPool.close()
 
 	ctx := context.Background()
 	for _, tc := range []struct {
@@ -184,16 +186,16 @@ func TestCatFilePoolIdleReapAndLRUEviction(t *testing.T) {
 		{catFileKey{gitPath: gitB, commonDir: commonB, mode: catFileModeCheck}, oidsB[0]},
 		{catFileKey{gitPath: gitC, commonDir: commonC, mode: catFileModeCheck}, oidsC[0]},
 	} {
-		if _, err := pool.query(ctx, tc.key, tc.oid, 128); err != nil {
+		if _, err := lruPool.query(ctx, tc.key, tc.oid, 128); err != nil {
 			t.Fatalf("query %s: %v", tc.oid, err)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	pool.mu.Lock()
-	total := pool.totalWorkers
-	_, hasA := pool.idle[catFileKey{gitPath: gitA, commonDir: commonA, mode: catFileModeCheck}]
-	pool.mu.Unlock()
+	lruPool.mu.Lock()
+	total := lruPool.totalWorkers
+	_, hasA := lruPool.idle[catFileKey{gitPath: gitA, commonDir: commonA, mode: catFileModeCheck}]
+	lruPool.mu.Unlock()
 	if total != 2 {
 		t.Fatalf("totalWorkers = %d, want 2 (hard cap)", total)
 	}
@@ -201,20 +203,26 @@ func TestCatFilePoolIdleReapAndLRUEviction(t *testing.T) {
 		t.Fatalf("oldest repo A was not evicted by LRU")
 	}
 
-	// Wait for idle TTL reaper to reclaim all idle workers.
+	// Verify the idle TTL reaper reclaims idle workers independently.
+	reapPool := newCatFilePool(2, 1, 60*time.Millisecond)
+	defer reapPool.close()
+	if _, err := reapPool.query(ctx, catFileKey{gitPath: gitA, commonDir: commonA, mode: catFileModeCheck}, oidsA[0], 128); err != nil {
+		t.Fatalf("reap query %s: %v", oidsA[0], err)
+	}
+
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		pool.mu.Lock()
-		n := pool.totalWorkers
-		pool.mu.Unlock()
+		reapPool.mu.Lock()
+		n := reapPool.totalWorkers
+		reapPool.mu.Unlock()
 		if n == 0 {
 			return
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	pool.mu.Lock()
-	left := pool.totalWorkers
-	pool.mu.Unlock()
+	reapPool.mu.Lock()
+	left := reapPool.totalWorkers
+	reapPool.mu.Unlock()
 	t.Fatalf("idle workers not reaped after TTL: totalWorkers=%d", left)
 }
 
