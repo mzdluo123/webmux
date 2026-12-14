@@ -24,7 +24,7 @@
 
 ### Requirement: 打开与 Windows 侧可达性
 
-“打开 WebMux”与左键单击 SHALL 用 Windows 默认浏览器打开本机链接。
+“打开 WebMux”、左键点击图标及托盘内的本机设置页入口 SHALL 用 Windows 默认浏览器打开本机链接；当本机链接主机为回环 IP 字面量（如 `127.0.0.1` 或 `::1`）时 SHALL 改写为 `localhost` 并保留原端口，使浏览器 Passkey 与会话 Cookie 同源；非回环地址保持原样。
 
 托盘 SHALL 从 Windows 侧直接请求本机链接的健康检查以确认可达；该请求 SHALL NOT 携带 Token，返回成功或“需要认证”都视为可达。WebMux 在 WSL 中运行但 Windows 侧不可达时，状态行 SHALL 提示检查 WSL 的 localhost 转发或网络模式设置，图标 SHALL 显示异常。
 

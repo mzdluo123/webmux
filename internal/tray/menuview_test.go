@@ -267,7 +267,7 @@ func TestTailscaleEntry(t *testing.T) {
 		t.Fatalf("old server shows Tailscale: %+v", got)
 	}
 	off := TailscaleEntry(running(&contract.TailscaleSummary{Mode: "off", State: contract.TailscaleOff}))
-	if !off.Show || off.Checked || off.Info != "" || off.SettingsURL != "http://127.0.0.1:7681/settings/tailscale" {
+	if !off.Show || off.Checked || off.Info != "" || off.SettingsURL != "http://localhost:7681/settings/tailscale" {
 		t.Fatalf("off %+v", off)
 	}
 	ready := TailscaleEntry(running(&contract.TailscaleSummary{Mode: "funnel", State: contract.TailscaleReady, PublicURL: "https://node.ts.net"}))
@@ -408,7 +408,7 @@ func TestTunnelEffectiveDesireAndSettingsCapability(t *testing.T) {
 			if !item.Show || item.Checked != row.checked || (item.SettingsURL != "") != row.capability {
 				t.Fatalf("menu %+v", item)
 			}
-			if row.capability && item.SettingsURL != "http://127.0.0.1:7681/settings/tunnel" {
+			if row.capability && item.SettingsURL != "http://localhost:7681/settings/tunnel" {
 				t.Fatal("incorrect settings URL")
 			}
 			guide := PushEntry(snap).Guide
@@ -420,5 +420,26 @@ func TestTunnelEffectiveDesireAndSettingsCapability(t *testing.T) {
 				t.Fatal("old server advertised unsupported settings page")
 			}
 		})
+	}
+}
+
+func TestBrowserLocalURL(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{in: "http://127.0.0.1:7681", want: "http://localhost:7681"},
+		{in: "http://127.0.0.1:7681/", want: "http://localhost:7681/"},
+		{in: "http://127.0.0.1", want: "http://localhost"},
+		{in: "http://[::1]:7681", want: "http://localhost:7681"},
+		{in: "http://0.0.0.0:7681", want: "http://localhost:7681"},
+		{in: "http://localhost:7681", want: "http://localhost:7681"},
+		{in: "http://100.64.0.5:7681", want: "http://100.64.0.5:7681"},
+		{in: "https://webmux.example.com", want: "https://webmux.example.com"},
+		{in: "", want: ""},
+	} {
+		if got := BrowserLocalURL(tc.in); got != tc.want {
+			t.Errorf("BrowserLocalURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
