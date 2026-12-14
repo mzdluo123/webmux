@@ -1044,6 +1044,10 @@
       "count": 1,
       "owner": "project-clones"
     },
+    "internal/pathutil/publish_windows.go|PublishDirectory|golang.org/x/sys/windows.MoveFileEx": {
+      "count": 1,
+      "owner": "project-clones"
+    },
     "internal/pathutil/temporary.go|*TemporaryDirectory.Remove|os.RemoveAll": {
       "count": 1,
       "owner": "user-files"

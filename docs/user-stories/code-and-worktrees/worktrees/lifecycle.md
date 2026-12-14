@@ -8,8 +8,8 @@
   验收要点：
   - 「添加仓库」弹窗通过分段控件在「本地目录」（默认）与「Git 链接克隆」间切换，并沿用多主机目标选择器；
   - 「本地目录」模式只登记可信的现有 Git 目录（主仓库、worktree 或子目录均可），同一仓库只登记一次，不执行 `init` 或 `clone`；
-  - 「Git 链接克隆」模式复用幂等克隆接口（US-B11：`POST /api/projects/clone`、`GET /api/projects/operations/{id}`、`POST /api/projects/operations/{id}/register`，多主机下经目标主机代理路由）：
-    - 输入 HTTPS / SSH / `user@host:path` 地址时自动建议目标新目录，手动修改后保留自定义路径；浏览目录选中父文件夹时保留目标目录名或按远程地址重算路径，目标已存在时拒绝覆盖；
+  - 「Git 链接克隆」模式复用幂等克隆接口（US-B11：`POST /api/projects/clone`、`GET /api/projects/operations/{id}`、`POST /api/projects/operations/{id}/register`，多主机下经目标主机代理或主主机直连路由，当前停留在 WSL 等从主机时选择主主机仍路由至主主机）：
+    - 输入 HTTPS / SSH / `user@host:path` 地址时自动建议目标新目录（POSIX 与 Windows 盘符/UNC 路径均保留各自路径分隔符），手动修改后保留自定义路径；浏览目录选中父文件夹时保留目标目录名或按远程地址重算路径，目标已存在时拒绝覆盖；Windows 服务端通过 `MoveFileEx`（无覆盖标志）原子发布克隆目录；
     - 克隆提交后轮询状态直至登记完成并刷新仓库列表；关闭并重开弹窗可恢复跟踪同一操作且不重复发起克隆；点击「暂不跟踪此克隆」仅清除本地跟踪、不取消服务端克隆；登记失败时保留目录并提供「重试仓库登记」；克隆失败或中断后释放表单以便修改并使用新 `requestId` 重试；
     - 目标主机 `workspace.clone` 不可用时展示说明并禁用克隆提交；
   - 登记保存在服务端状态目录，重启后仍在；最多登记 500 个仓库，超出时拒绝并提示先移除不再使用的仓库。
@@ -228,5 +228,6 @@
 - [仓库清单](../../../../internal/workspace/registry.go)、[创建](../../../../internal/workspace/create.go)、[删除](../../../../internal/workspace/remove.go)、[工作区 API](../../../../internal/featureapi/workspace.go)
 - [仓库设置弹窗](../../../../web/src/components/workspace/RepositorySettingsDialog.svelte)、[指令输入框](../../../../web/src/components/sessions/InitInstructionField.svelte)、[添加仓库弹窗](../../../../web/src/components/workspace/AddRepositoryDialog.svelte)
 - [仓库克隆表单](../../../../web/src/components/workspace/RepositoryCloneForm.svelte)、[仓库克隆控制器](../../../../web/src/hooks/workspace/repository-clone.svelte.ts)
+- [目录路径解析](../../../../web/src/domains/workspace/directory-path.ts)、[Windows 克隆发布](../../../../internal/pathutil/publish_windows.go)
 - [指令浏览器用例](../../../../web/test/browser/RepositoryInstruction.test.ts)、[添加仓库浏览器用例](../../../../web/test/browser/AddRepositoryDialog.test.ts)、[克隆路径单测](../../../../web/test/project-clone-path.test.ts)
 - [添加仓库 Storybook](../../../../web/stories/AddRepositoryDialog.stories.ts)、[指令服务端测试](../../../../internal/workspace/instruction_test.go)

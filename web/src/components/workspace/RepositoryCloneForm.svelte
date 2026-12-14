@@ -35,7 +35,7 @@
     onclose,
   }: {
     defaultCwd: string;
-    targetBaseUrl: string | null;
+    targetBaseUrl?: string | null;
     cloneAvailable: boolean;
     submitting: boolean;
     dialogBusy: boolean;

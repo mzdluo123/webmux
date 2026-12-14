@@ -18,7 +18,7 @@ func CompleteDirectories(prefix, defaultCwd string) ([]string, error) {
 		return nil, err
 	}
 	dir, base := filepath.Split(expanded)
-	if strings.HasSuffix(prefix, "/") || prefix == "~" {
+	if prefix == "~" || os.IsPathSeparator(prefix[len(prefix)-1]) {
 		dir, base = expanded, ""
 	}
 	entries, err := os.ReadDir(dir)
