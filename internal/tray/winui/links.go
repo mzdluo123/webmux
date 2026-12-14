@@ -21,7 +21,7 @@ func (a *App) openLocal() {
 		a.notifier.Show("WebMux", tooltip(snap))
 		return
 	}
-	if err := a.o.OpenURL(snap.Status.URLs.Local); err != nil {
+	if err := a.o.OpenURL(tray.BrowserLocalURL(snap.Status.URLs.Local)); err != nil {
 		a.fail("无法打开浏览器", err)
 	}
 }

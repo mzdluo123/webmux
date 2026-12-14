@@ -2,11 +2,34 @@ package tray
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"strings"
 
 	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/update"
 )
+
+// BrowserLocalURL rewrites loopback IP literals (such as 127.0.0.1 or ::1) to
+// localhost for browser links, matching server browserOrigin so WebAuthn
+// Passkeys and session cookies share the localhost origin. Non-loopback or
+// unparseable URLs are returned unchanged.
+func BrowserLocalURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	ip := net.ParseIP(u.Hostname())
+	if ip == nil || (!ip.IsLoopback() && !ip.IsUnspecified()) {
+		return raw
+	}
+	if port := u.Port(); port != "" {
+		u.Host = net.JoinHostPort("localhost", port)
+	} else {
+		u.Host = "localhost"
+	}
+	return u.String()
+}
 
 // InstallItem describes the install / upgrade menu entry.
 type InstallItem struct {
@@ -230,7 +253,7 @@ func TunnelEntry(snap Snapshot) TunnelItem {
 	}
 	item := TunnelItem{Show: true, Checked: snap.TunnelEnabled()}
 	if t.SettingsAvailable && snap.Status.URLs.Local != "" {
-		item.SettingsURL = strings.TrimRight(snap.Status.URLs.Local, "/") + "/settings/tunnel"
+		item.SettingsURL = strings.TrimRight(BrowserLocalURL(snap.Status.URLs.Local), "/") + "/settings/tunnel"
 	}
 	switch t.State {
 	case contract.TunnelStarting:
@@ -264,7 +287,7 @@ func TailscaleEntry(snap Snapshot) TailscaleItem {
 		item.Title = "Tailscale Funnel（公网）"
 	}
 	if snap.Status.URLs.Local != "" {
-		item.SettingsURL = strings.TrimRight(snap.Status.URLs.Local, "/") + "/settings/tailscale"
+		item.SettingsURL = strings.TrimRight(BrowserLocalURL(snap.Status.URLs.Local), "/") + "/settings/tailscale"
 	}
 	switch t.State {
 	case contract.TailscaleStarting:
