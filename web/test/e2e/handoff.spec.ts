@@ -357,7 +357,7 @@ test("switch agent searches available chats and delivers to the chosen session",
   await expect(page).toHaveURL(new RegExp("/s/" + target + "$"));
 });
 
-test("image-unsupported targets block delivery and text previews are rejected", async ({
+test("targets without ACP image capability still deliver via temp paths and text previews are rejected", async ({
   request,
   server,
 }) => {
@@ -365,12 +365,14 @@ test("image-unsupported targets block delivery and text previews are rejected", 
   const cfg = await config(request, "Text-only target", false);
   const target = await create(request, server.workDir, cfg);
   const image = await preview(request, src.id, cfg, server.workDir, target);
-  expect(image.capability).toBe("unsupported");
-  expect(image.blockedReason).not.toBe("");
-  const refused = await request.post(`/api/handoff-previews/${image.id}/send`, {
+  expect(image.capability).toBe("supported");
+  expect(image.blockedReason).toBe("");
+  const sent = await request.post(`/api/handoff-previews/${image.id}/send`, {
     data: { operationId: image.operationId },
   });
-  expect(refused.status()).toBe(400);
+  expect(sent.status(), await sent.text()).toBe(202);
+  const op = await finish(request, image.operationId);
+  expect(op.state).toBe("succeeded");
   const response = await request.post(
     `/api/sessions/${src.id}/handoff-previews`,
     {

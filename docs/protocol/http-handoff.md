@@ -21,19 +21,19 @@ GET /api/handoff-previews/{previewId}
 - `pages[]` 按页序包含 `index`（从 0 开始）、`mimeType`、base64 `data`、`sha256`、`width`、`height`、原始 `bytes`。
 - `imageBudget` 包含 `maxPages`、实际 `pages`、原始 `bytes`、`maxBytes` 与编码请求上限 `maxRequestBytes`。
   另含投影正文字符数 `projectedRunes`、实际保留字符数 `retainedRunes`、图片 `estimatedTokens`、`tokenEstimateKnown`、`tokenBasis` 与 `shape`。
-- `capability` 为 `pending`、`supported` 或 `unsupported`；需要图片的新目标在创建前为 `pending`，发送前检查真实 ACP 图片能力。零页归档无需图片能力。
+- `capability` 固定返回 `supported`（图片通过目标会话的临时文件路径投递，不依赖 ACP 原生图片块能力）。
 - `blockedReason` 给出图片无法发送的原因。
-- `historyText` 仅供审阅。ACP 按来源指引、历史图片及当前任务的顺序发送。
+- `historyText` 仅供审阅。发送时将冻结 PNG 写入目标会话的临时 `handoff/` 目录，提示词按来源指引、图片路径列表（要求优先读取图片）、`thread_read` 回退说明及当前任务的顺序发送。
 
 ## 选择与预算
 
 Snapcompact 从可导出的正文和可见工具参数、结果生成带角色及调用关联的图片。私有推理及 provider 状态留在来源。
 归档在可用上下文、页数和字节上限内规划高低密度页面，省略量随预览返回。
-短历史同样生成 PNG。渲染失败、缺字、目标能力不足或请求超限会阻止发送。
-每条最多 8 张、单图 10 MiB、原始数据合计 20 MiB；编码请求最多 30 MiB，并受服务端更低配置限制。
+短历史同样生成 PNG。渲染失败、缺字、图片超限或文本超限会阻止发送。
+每条最多 8 张、单图 10 MiB、原始数据合计 20 MiB；提示文本遵守单条长度与编码请求上限。
 上下文预算包含当前任务、历史和工作预留，受 `handoff_token_cap` 限制。
 来源指引使用 `cl100k_base` 加 15% 余量估算，图片单独估算，`tokenBasis` 标注依据。
-预览冻结文本、图片字节、顺序及 SHA-256；发送使用这些内容，不重新渲染。已有目标模型配置变化使原预览失效。
+预览冻结文本结构、图片字节、顺序及 SHA-256；发送时将相同 PNG 字节原子写入目标会话的临时目录并填充绝对路径，不重新渲染，也不发送 ACP 原生图片块。已有目标模型配置变化使原预览失效。
 预览在五分钟内有效，最多 32 项；manifest、文本及图片表示共同计入 64 MiB 内存预算。
 
 ## 确认发送与查询

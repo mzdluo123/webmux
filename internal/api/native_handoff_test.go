@@ -55,7 +55,24 @@ func TestNativeHandoffHTTP(t *testing.T) {
 		}},
 	})
 	projection := historyprojection.New(historyprojection.Options{Source: native, Preprocess: historyprojection.DefaultPreprocessConfig()})
-	handoffs := handoff.New(handoff.Options{Hybrid: runtime, Launch: handoffConfig{}, NativeHistory: native, HistoryProjection: projection})
+	imageDir := t.TempDir()
+	handoffs := handoff.New(handoff.Options{
+		Hybrid:            runtime,
+		Launch:            handoffConfig{},
+		NativeHistory:     native,
+		HistoryProjection: projection,
+		SaveImage: func(sessionID, name string, data []byte) (string, error) {
+			dir := filepath.Join(imageDir, sessionID, "handoff")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return "", err
+			}
+			path := filepath.Join(dir, name)
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				return "", err
+			}
+			return path, nil
+		},
+	})
 	t.Cleanup(handoffs.Close)
 	manager := session.NewManager(session.Options{})
 	handler := New(testDeps(t, testServices{Config: config.Config{Token: "secret"}, Manager: manager, Handoffs: handoffs, NativeHistory: native, HistoryProjection: projection}))

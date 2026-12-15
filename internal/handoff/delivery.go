@@ -3,6 +3,9 @@ package handoff
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 
 	"github.com/rainchan/webmux/internal/hybrid"
@@ -123,12 +126,36 @@ func (s *Service) send(ctx context.Context, e *operationEntry) {
 		s.finish(e, "failed", recordErr)
 		return
 	}
+	var imagePaths []string
 	if len(p.Pages) > 0 {
-		capability, err := s.imageCapability(ctx, target)
-		if err != nil || capability != "supported" {
-			s.finish(e, "failed", errors.New("目标 agent 未确认支持图片，消息未发送；请选择支持图片的目标重新预览"))
+		if s.options.SaveImage == nil {
+			s.finish(e, "failed", ErrUnavailable)
 			return
 		}
+		imagePaths = make([]string, len(p.Pages))
+		for i, page := range p.Pages {
+			raw, err := base64.StdEncoding.DecodeString(page.Data)
+			if err != nil {
+				s.finish(e, "failed", ErrInvalid)
+				return
+			}
+			sum := sha256.Sum256(raw)
+			if hex.EncodeToString(sum[:]) != page.SHA256 {
+				s.finish(e, "failed", ErrConflict)
+				return
+			}
+			path, err := s.options.SaveImage(target, handoffImageFileName(page), raw)
+			if err != nil {
+				s.finish(e, "failed", err)
+				return
+			}
+			imagePaths[i] = path
+		}
+	}
+	promptText := handoffPrompt(p.header, p.SnapshotID, p.UserText, imagePaths)
+	if err := hybrid.ValidatePromptText(promptText, 0); err != nil || int64(len(promptText)) > s.options.MaxPromptBytes {
+		s.finish(e, "failed", ErrInvalid)
+		return
 	}
 	s.mu.Lock()
 	s.history[target+"_"+p.SnapshotID] = historyBinding{scopeID: p.SnapshotID, identity: runtimeIdentity(targetRecord)}
@@ -141,8 +168,7 @@ func (s *Service) send(ctx context.Context, e *operationEntry) {
 	if p.Request.TargetSessionID != "" {
 		expectedIdentity = p.targetIdentity
 	}
-	input := hybrid.PromptInput{ClientRequestID: rand.Text(), Text: p.Text, TitleSource: p.UserText, Mode: hybrid.ModeRefuse, ExpectedIdentity: expectedIdentity, AwaitAcknowledgement: true, ExpectedUsage: expectedUsage, ImageTextOffset: p.imageTextOffset}
-	input.Images = previewImages(p)
+	input := hybrid.PromptInput{ClientRequestID: rand.Text(), Text: promptText, TitleSource: p.UserText, Mode: hybrid.ModeRefuse, ExpectedIdentity: expectedIdentity, AwaitAcknowledgement: true, ExpectedUsage: expectedUsage}
 	_, err = s.options.Hybrid.Prompt(ctx, target, input)
 	if err != nil {
 		if errors.Is(err, hybrid.ErrBusy) || errors.Is(err, hybrid.ErrWrongSide) || errors.Is(err, hybrid.ErrSwitching) || errors.Is(err, hybrid.ErrInvalid) || errors.Is(err, hybrid.ErrConflict) || errors.Is(err, hybrid.ErrTooLarge) {

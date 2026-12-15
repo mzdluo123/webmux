@@ -904,7 +904,24 @@ func newWireFixture(t *testing.T, rec *wireRecorder) *wireFixture {
 		}},
 	})
 	projection := historyprojection.New(historyprojection.Options{Source: native, Preprocess: historyprojection.DefaultPreprocessConfig()})
-	f.handoffs = handoff.New(handoff.Options{Hybrid: hybrids, Launch: launches, NativeHistory: native, HistoryProjection: projection})
+	handoffImageDir := t.TempDir()
+	f.handoffs = handoff.New(handoff.Options{
+		Hybrid:            hybrids,
+		Launch:            launches,
+		NativeHistory:     native,
+		HistoryProjection: projection,
+		SaveImage: func(sessionID, name string, data []byte) (string, error) {
+			dir := filepath.Join(handoffImageDir, sessionID, "handoff")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return "", err
+			}
+			path := filepath.Join(dir, name)
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				return "", err
+			}
+			return path, nil
+		},
+	})
 	t.Cleanup(f.handoffs.Close)
 	controllers := featureapi.Bind(featureapi.Deps{Config: c, Manager: m, Settings: prefs, Workspace: workspaces, Code: codes, Files: files.New(root), Artifacts: folders, Handoffs: f.handoffs, NativeHistory: native, HistoryProjection: projection, Push: pushes, Launch: launches, AgentTools: agentTools, Hybrid: hybrids, Resume: recovery, Forward: forwards, Guide: guide, Public: public, ProjectSession: f.project})
 	creation := sessioncreate.New(m, sessioncreate.Options{DefaultCwd: root, Commands: launches, Locations: workspaces, Files: folders, Chat: hybrids.Creation(), Brief: func(id, dir string) string {

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 
 	snapcompact "github.com/mzdluo123/snapcompact-go"
@@ -25,18 +26,15 @@ func (s *Service) archiveModel(in Request) (string, error) {
 	return record.Config["model"], nil
 }
 
-func (s *Service) prepareArchive(ctx context.Context, in Request, doc historysource.Document, header string, p *Preview) error {
+func (s *Service) prepareArchive(ctx context.Context, in Request, doc historysource.Document, header, snapshotID string, p *Preview) error {
 	model, err := s.archiveModel(in)
 	if err != nil {
 		return err
 	}
-	guide := header + "Read the history images in page order as reference for the current task. A black cell marks a newline.\n"
-	p.imageTextOffset = len(guide)
-	p.Text = guide + "\n当前用户任务：\n" + in.UserText
-	p.Budget.Used = historyprojection.ArchiveTextTokens(guide + "\n当前用户任务：\n")
+	p.Text = handoffPrompt(header, snapshotID, in.UserText, nil)
+	p.Budget.Used = historyprojection.ArchiveTextTokens(handoffPrompt(header, snapshotID, "", nil))
 	tokens := p.Budget.History - p.Budget.Used
-	wire := int64(p.ImageBudget.MaxRequestBytes) - jsonBytes(p.Text) - int64(1024+in.MaxPages*80)
-	if tokens <= 0 || wire < 2 {
+	if tokens <= 0 {
 		p.Budget.OverBudget = true
 		return nil
 	}
@@ -49,6 +47,18 @@ func (s *Service) prepareArchive(ctx context.Context, in Request, doc historysou
 	if len(projection.Segments) == 0 {
 		return nil
 	}
+	// Reserve token budget for the image path guide before rasterizing pages.
+	estimatedPaths := make([]string, in.MaxPages)
+	for i := range estimatedPaths {
+		estimatedPaths[i] = fmt.Sprintf("/tmp/webmux-artifacts-user-00000000/session0/handoff/page-%02d-000000000000.png", i+1)
+	}
+	guideTokens := historyprojection.ArchiveTextTokens(handoffPrompt(header, snapshotID, "", estimatedPaths))
+	tokens = p.Budget.History - guideTokens
+	if tokens <= 0 {
+		p.Budget.Used = guideTokens
+		p.Budget.OverBudget = true
+		return nil
+	}
 	// Snapcompact uses zero for the default text budget. A one-byte budget
 	// leaves only this record terminator outside the rasterized pages.
 	last := &projection.Segments[len(projection.Segments)-1]
@@ -59,7 +69,7 @@ func (s *Service) prepareArchive(ctx context.Context, in Request, doc historysou
 	}
 	archive, err := renderer.Compact(ctx, projection, snapcompact.ArchiveConfig{
 		Model: model, MaxPages: in.MaxPages, MaxImageTokens: tokens, MaxTextBytes: 1,
-		MaxImageBytes: min(hybrid.MaxPromptAttachmentBytes, wire*3/4),
+		MaxImageBytes: hybrid.MaxPromptAttachmentBytes,
 	})
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -80,16 +90,18 @@ func (s *Service) prepareArchive(ctx context.Context, in Request, doc historysou
 		p.BlockedReason = "当前预算无法容纳历史图片"
 		return nil
 	}
-	capability, capabilityErr := s.imageCapability(ctx, in.TargetSessionID)
-	p.Capability = capability
-	if capabilityErr != nil {
-		p.BlockedReason = "目标会话图片能力暂不可确认，请重新预览"
-	} else if capability == "unsupported" {
-		p.BlockedReason = "目标 agent 不支持图片，请选择支持图片的目标重新预览"
+	placeholders := make([]string, len(p.Pages))
+	for i, page := range p.Pages {
+		placeholders[i] = fmt.Sprintf("<temp:%s>", handoffImageFileName(page))
+		if page.Bytes > int(hybrid.MaxAttachmentBytes) {
+			p.BlockedReason = "历史图片超过大小限制，请减少图片页数后重新预览"
+		}
 	}
-	if wire, wireErr := hybrid.ValidatePromptImages(p.Text, previewImages(p)); wireErr != nil || int64(wire) > s.options.MaxPromptWireBytes {
-		p.BlockedReason = "历史图片超过附件或编码请求限制，请减少图片页数后重新预览"
+	if p.ImageBudget.Bytes > int(hybrid.MaxPromptAttachmentBytes) {
+		p.BlockedReason = "历史图片超过大小限制，请减少图片页数后重新预览"
 	}
+	p.Text = handoffPrompt(header, snapshotID, in.UserText, placeholders)
+	p.Budget.Used = historyprojection.ArchiveTextTokens(handoffPrompt(header, snapshotID, "", placeholders)) + archive.ImageTokens
 	return ctx.Err()
 }
 
@@ -118,5 +130,4 @@ func applyArchive(archive snapcompact.Archive, p *Preview) {
 	p.ImageBudget.TokenBasis = archive.TokenBasis
 	p.ImageBudget.Shape = archive.Shape
 	p.HistoryText = archive.HistoryText
-	p.Budget.Used += archive.ImageTokens
 }

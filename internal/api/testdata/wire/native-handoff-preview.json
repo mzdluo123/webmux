@@ -64,7 +64,7 @@
     "selectedCount": 1,
     "snapshotId": "<snapshotId#1>",
     "sourceSessionId": "<targetSessionId#1>",
-    "text": "Historical reference. Source agent=\"omp\" session=\"wire-native\" branch=\"\" cwd=\"<repo>\". Frozen scope: <frozen-scope>. Source gaps: 0. Exact text: thread_read with view=activity snapshotId=<frozen-scope>.\nRead the history images in page order as reference for the current task. A black cell marks a newline.\n\n当前用户任务：\nnew task\n  indentation",
+    "text": "Historical reference. Source agent=\"omp\" session=\"wire-native\" branch=\"\" cwd=\"<repo>\". Frozen scope: <frozen-scope>. Source gaps: 0.\nHistory image files (read these PNG files in page order first using your image/file reading tool for higher information density; a black cell marks a newline):\n1. <temp:page-01-ed2e75b42063.png>\nFallback: only if you cannot read the image files, or need exact code indentation, full tool output, or omitted history, call thread_read with view=activity snapshotId=<frozen-scope>.\n\n当前用户任务：\nnew task\n  indentation",
     "userText": "new task\n  indentation"
   }
 }

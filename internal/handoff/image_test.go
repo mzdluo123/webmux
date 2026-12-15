@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -26,7 +28,20 @@ func useLongImageHistory(b *testBackend) {
 	b.records["target"] = target
 }
 
-func TestDefaultImagePreviewSendsFrozenPages(t *testing.T) {
+func extractPromptPaths(text string) []string {
+	var paths []string
+	for _, line := range strings.Split(text, "\n") {
+		if idx := strings.Index(line, ". "); idx > 0 {
+			candidate := strings.TrimSpace(line[idx+2:])
+			if strings.HasSuffix(candidate, ".png") && filepath.IsAbs(candidate) {
+				paths = append(paths, candidate)
+			}
+		}
+	}
+	return paths
+}
+
+func TestDefaultImagePreviewSendsFrozenImagePaths(t *testing.T) {
 	s, b := newTestService(t)
 	useLongImageHistory(b)
 	task := "当前任务\n\tkeep  spacing\n"
@@ -37,7 +52,7 @@ func TestDefaultImagePreviewSendsFrozenPages(t *testing.T) {
 	if p.Format != "image" || p.Request.Format != "image" || p.Capability != "supported" || p.BlockedReason != "" || len(p.Pages) == 0 || p.ImageBudget.MaxPages != maxImagePages {
 		t.Fatalf("preview format=%s capability=%s blocked=%q pages=%d budget=%+v", p.Format, p.Capability, p.BlockedReason, len(p.Pages), p.ImageBudget)
 	}
-	if strings.Contains(p.Text, "early constraint") || strings.Contains(p.Text, "latest correction") || strings.Contains(p.Text, "MIDDLE_ONLY_SENTINEL") || !strings.Contains(p.HistoryText, "MIDDLE_ONLY_SENTINEL") || !strings.Contains(p.Text, "snapshotId="+p.SnapshotID) || !strings.HasSuffix(p.Text, task) || p.imageTextOffset <= 0 {
+	if strings.Contains(p.Text, "early constraint") || strings.Contains(p.Text, "latest correction") || strings.Contains(p.Text, "MIDDLE_ONLY_SENTINEL") || !strings.Contains(p.HistoryText, "MIDDLE_ONLY_SENTINEL") || !strings.Contains(p.Text, "snapshotId="+p.SnapshotID) || !strings.Contains(p.Text, "Fallback:") || !strings.HasSuffix(p.Text, task) {
 		t.Fatalf("text=%q history=%q", p.Text, p.HistoryText)
 	}
 	var total int
@@ -76,12 +91,27 @@ func TestDefaultImagePreviewSendsFrozenPages(t *testing.T) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.text != frozen.Text || len(b.images) != len(frozen.Pages) {
-		t.Fatal("delivery differs from preview")
+	if len(b.images) != 0 {
+		t.Fatalf("expected no inline ACP image blocks, got %d", len(b.images))
 	}
-	for i, image := range b.images {
-		if image.Data != frozen.Pages[i].Data || image.MimeType != frozen.Pages[i].MimeType {
-			t.Fatalf("sent page %d differs from preview", i)
+	paths := extractPromptPaths(b.text)
+	if len(paths) != len(frozen.Pages) {
+		t.Fatalf("expected %d image paths in prompt, got %d: %q", len(frozen.Pages), len(paths), b.text)
+	}
+	if !strings.Contains(b.text, "read these PNG files in page order first") || !strings.Contains(b.text, "Fallback:") || !strings.Contains(b.text, "snapshotId="+frozen.SnapshotID) || !strings.HasSuffix(b.text, task) {
+		t.Fatalf("unexpected prompt text: %q", b.text)
+	}
+	for i, path := range paths {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read saved page %d (%s): %v", i, path, err)
+		}
+		want, err := base64.StdEncoding.DecodeString(frozen.Pages[i].Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("saved page %d differs from frozen preview", i)
 		}
 	}
 }
@@ -106,11 +136,10 @@ func TestImageFailureBlocksTextFallback(t *testing.T) {
 		name   string
 		change func(*Service, *testBackend)
 	}{
-		{"capability", func(_ *Service, b *testBackend) { b.image = false }},
 		{"missing-glyph", func(_ *Service, b *testBackend) {
 			b.body = strings.Replace(b.body, "MIDDLE_ONLY_SENTINEL", strings.Repeat("\U0010ffff", 5000), 1)
 		}},
-		{"wire-limit", func(s *Service, _ *testBackend) { s.options.MaxPromptWireBytes = 2048 }},
+		{"wire-limit", func(s *Service, _ *testBackend) { s.options.MaxPromptWireBytes = 128 }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,30 +166,28 @@ func TestImageFailureBlocksTextFallback(t *testing.T) {
 	}
 }
 
-func TestImageCapabilityRecheckedBeforeSend(t *testing.T) {
+func TestDeliverySucceedsWithoutACPImageCapability(t *testing.T) {
 	s, b := newTestService(t)
 	useLongImageHistory(b)
-	p, err := s.Preview(context.Background(), "source", Request{TargetSessionID: "target"})
-	if err != nil || p.BlockedReason != "" {
-		t.Fatalf("preview blocked=%q err=%v", p.BlockedReason, err)
-	}
-	b.mu.Lock()
 	b.image = false
-	b.mu.Unlock()
+	p, err := s.Preview(context.Background(), "source", Request{TargetSessionID: "target"})
+	if err != nil || p.BlockedReason != "" || p.Capability != "supported" {
+		t.Fatalf("preview capability=%q blocked=%q err=%v", p.Capability, p.BlockedReason, err)
+	}
 	if _, err := s.Deliver(context.Background(), p.ID, p.OperationID); err != nil {
 		t.Fatal(err)
 	}
-	if op := awaitOperation(t, s, p.OperationID); op.State != "failed" {
+	if op := awaitOperation(t, s, p.OperationID); op.State != "succeeded" {
 		t.Fatalf("operation %+v", op)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.promptCalls != 0 {
-		t.Fatal("unsupported image was sent")
+	if b.promptCalls != 1 || len(b.images) != 0 || len(extractPromptPaths(b.text)) != len(p.Pages) {
+		t.Fatalf("calls=%d images=%d text=%q", b.promptCalls, len(b.images), b.text)
 	}
 }
 
-func TestNewSessionImageCapabilityCheckedAfterCreation(t *testing.T) {
+func TestNewSessionDeliverySavesImagesToTargetFolder(t *testing.T) {
 	for _, supported := range []bool{false, true} {
 		t.Run(fmt.Sprint(supported), func(t *testing.T) {
 			s, b := newTestService(t)
@@ -180,7 +207,7 @@ func TestNewSessionImageCapabilityCheckedAfterCreation(t *testing.T) {
 				return sessioncreate.Result{Session: created}, nil
 			}
 			p, err := s.Preview(context.Background(), "source", Request{ConfigID: "config"})
-			if err != nil || p.Capability != "pending" || p.BlockedReason != "" {
+			if err != nil || p.Capability != "supported" || p.BlockedReason != "" {
 				t.Fatalf("capability=%q blocked=%q err=%v", p.Capability, p.BlockedReason, err)
 			}
 			if _, err := s.Deliver(context.Background(), p.ID, p.OperationID); err != nil {
@@ -189,8 +216,14 @@ func TestNewSessionImageCapabilityCheckedAfterCreation(t *testing.T) {
 			op := awaitOperation(t, s, p.OperationID)
 			b.mu.Lock()
 			defer b.mu.Unlock()
-			if calls != 1 || op.TargetSessionID != id || (supported && (op.State != "succeeded" || b.promptCalls != 1)) || (!supported && (op.State != "failed" || b.promptCalls != 0)) {
-				t.Fatalf("operation=%+v creates=%d prompts=%d", op, calls, b.promptCalls)
+			paths := extractPromptPaths(b.text)
+			if calls != 1 || op.TargetSessionID != id || op.State != "succeeded" || b.promptCalls != 1 || len(b.images) != 0 || len(paths) != len(p.Pages) {
+				t.Fatalf("operation=%+v creates=%d prompts=%d paths=%d", op, calls, b.promptCalls, len(paths))
+			}
+			for _, path := range paths {
+				if !strings.Contains(path, filepath.Join(id, "handoff")) {
+					t.Fatalf("expected path under target session %q, got %q", id, path)
+				}
 			}
 		})
 	}
@@ -212,7 +245,7 @@ func TestImageTokensParticipateInHistoryBudget(t *testing.T) {
 	}
 }
 
-func TestShortArchiveSendsOnlyImageHistory(t *testing.T) {
+func TestShortArchiveSendsOnlyImagePathHistory(t *testing.T) {
 	s, b := newTestService(t)
 	b.body = "sentinel_short_history"
 	p := previewTarget(t, s)
@@ -222,8 +255,8 @@ func TestShortArchiveSendsOnlyImageHistory(t *testing.T) {
 	if _, err := s.Deliver(context.Background(), p.ID, p.OperationID); err != nil {
 		t.Fatal(err)
 	}
-	if op := awaitOperation(t, s, p.OperationID); op.State != "succeeded" || len(b.images) != 1 || b.images[0].Data != p.Pages[0].Data || b.text != p.Text {
-		t.Fatalf("short archive operation: %+v", op)
+	if op := awaitOperation(t, s, p.OperationID); op.State != "succeeded" || len(b.images) != 0 || len(extractPromptPaths(b.text)) != 1 {
+		t.Fatalf("short archive operation: %+v text=%q", op, b.text)
 	}
 }
 

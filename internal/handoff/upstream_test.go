@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -95,8 +96,8 @@ func TestUpstreamConfirmationResumesFrozenDeliveryOnce(t *testing.T) {
 			o := awaitOperation(t, s, p.OperationID)
 			b.mu.Lock()
 			defer b.mu.Unlock()
-			if o.State != "succeeded" || created.Load() != 1 || b.promptCalls != 1 || b.text != p.Text {
-				t.Fatalf("delivery=%+v sessions=%d prompts=%d frozen=%v", o, created.Load(), b.promptCalls, b.text == p.Text)
+			if o.State != "succeeded" || created.Load() != 1 || b.promptCalls != 1 || len(b.images) != 0 || len(extractPromptPaths(b.text)) != len(p.Pages) || !strings.HasSuffix(b.text, p.UserText) {
+				t.Fatalf("delivery=%+v sessions=%d prompts=%d text=%q", o, created.Load(), b.promptCalls, b.text)
 			}
 		})
 	}

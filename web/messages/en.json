@@ -5065,7 +5065,7 @@
   "handoff_max_pages_invalid": "Enter a whole number from 1 to {max}.",
   "handoff_image_budget": "Images: {pages} / {maxPages} pages, PNG: {bytes} / {maxBytes} bytes; request limit: {maxRequestBytes} bytes",
   "handoff_image_cost": "Images use context tokens. Actual usage depends on the target model.",
-  "handoff_image_supported": "The target advertises ACP image support. Reading quality depends on the selected model.",
+  "handoff_image_supported": "Handoff images are written to the target session's temp folder and referenced by path in the prompt; the target agent reads the images first and falls back to thread_read when needed.",
   "handoff_image_unsupported": "Choose a target agent that supports images.",
   "handoff_image_pending": "Image support is checked after the new target initializes. Unsupported targets stop delivery and retain the operation result.",
   "handoff_image_page": "History image page {page}",
