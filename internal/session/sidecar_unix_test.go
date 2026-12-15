@@ -286,7 +286,11 @@ func TestSidecarStopDoesNotWaitSecondsWhenStdinEOFIgnored(t *testing.T) {
 	sidecar, err := s.StartSidecar(
 		[]string{exe, "-test.run=^TestSidecarHUPHelper$"},
 		false,
-		map[string]string{"WEBMUX_TEST_SIDECAR_HUP": "1"},
+		map[string]string{
+			"WEBMUX_TEST_SIDECAR_HUP": "1",
+			// Measure shutdown, excluding the race runtime's one-second exit sleep.
+			"GORACE": os.Getenv("GORACE") + " atexit_sleep_ms=0",
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
