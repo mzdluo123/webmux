@@ -100,41 +100,61 @@ export async function loadFeatureContributions(
   options: { preservePrimaryRuntimes?: boolean } = {},
 ): Promise<void> {
   const preservePrimary = Boolean(options.preservePrimaryRuntimes);
+  const previousEntries = preservePrimary ? loaded : {};
+  const previousErrors = preservePrimary ? errors : {};
   if (preservePrimary) {
     generation++;
-    const keptEntries: Entries = {};
-    const keptErrors: Partial<Record<FeatureID, string>> = {};
-    for (const id of PRIMARY_ENTRIES) {
-      if (loaded[id]) {
-        Object.assign(keptEntries, { [id]: loaded[id] });
-      }
-      if (errors[id]) {
-        keptErrors[id] = errors[id];
-      }
-    }
-    loaded = keptEntries;
-    errors = keptErrors;
   } else {
     disposeFeatureContributions();
   }
   const current = generation;
+  const nextEntries: Entries = {};
+  const nextErrors: Partial<Record<FeatureID, string>> = {};
+  if (preservePrimary) {
+    for (const id of PRIMARY_ENTRIES) {
+      if (previousEntries[id]) {
+        Object.assign(nextEntries, { [id]: previousEntries[id] });
+      }
+      if (previousErrors[id]) {
+        nextErrors[id] = previousErrors[id];
+      }
+    }
+  }
   await Promise.all(
     Object.entries(entries).map(async ([key, load]) => {
       const id = key as keyof typeof entries;
-      if (preservePrimary && PRIMARY_ENTRIES.has(id) && loaded[id]) return;
+      if (preservePrimary && PRIMARY_ENTRIES.has(id) && nextEntries[id]) return;
       if (!isEntryEnabled(id)) return;
+      if (preservePrimary && previousEntries[id]) {
+        Object.assign(nextEntries, { [id]: previousEntries[id] });
+        return;
+      }
       try {
         const entry = await load();
         if (generation !== current) return;
-        loaded = { ...loaded, [id]: entry };
-        refreshFeatureRuntimes(context);
+        if (preservePrimary) {
+          Object.assign(nextEntries, { [id]: entry });
+        } else {
+          loaded = { ...loaded, [id]: entry };
+          refreshFeatureRuntimes(context);
+        }
       } catch (error) {
-        if (generation === current)
-          errors = { ...errors, [id]: errorMessage(error) };
+        if (generation === current) {
+          if (preservePrimary) {
+            nextErrors[id] = errorMessage(error);
+          } else {
+            errors = { ...errors, [id]: errorMessage(error) };
+          }
+        }
       }
     }),
   );
   if (generation !== current) return;
+  if (preservePrimary) {
+    loaded = nextEntries;
+    errors = nextErrors;
+    refreshFeatureRuntimes(context);
+  }
   const contributionErrors = await loadCreateSettingsContributions();
   if (generation === current) errors = { ...errors, ...contributionErrors };
 }

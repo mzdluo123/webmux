@@ -21,6 +21,7 @@ import type {
   HandoffOptions,
   SocketConnection,
 } from "./ws-contracts";
+import { activeHostId } from "./storage";
 import {
   currentTransport,
   primaryBrowserTransport,
@@ -86,6 +87,10 @@ export function connect(
   const resolveTarget = () => (typeof path === "string" ? path : path());
   let targetPath = resolveTarget();
   let normalizedTargetPath = normalizePath(targetPath);
+  const ownerHostId =
+    options.primary || options.transport ? undefined : activeHostId();
+  const hostStale = () =>
+    ownerHostId !== undefined && activeHostId() !== ownerHostId;
   const ownerStream = relayOwnerAuthenticated() || relayAuthStatus().relay;
   let relaySuspended = relayAuthStatus().relay && !relayOwnerAuthenticated();
   let clientSuspended = false;
@@ -118,7 +123,7 @@ export function connect(
   }
   const handoffController = createManagedHandoff({
     inputFence,
-    isActive: () => !disposed && !finished && !isSuspended(),
+    isActive: () => !disposed && !finished && !isSuspended() && !hostStale(),
     resolvePath: resolveTarget,
     getSocket: () => socket,
     openCandidate: (transport, target) =>
@@ -264,6 +269,7 @@ export function connect(
         state(finished);
         return;
       }
+      if (hostStale()) return;
       state("reconnecting");
       if (ownerStream && !options.ignoreAuthEvent && relayAuthStatus().relay) {
         window.dispatchEvent(new Event("webmux:relay-check"));
@@ -276,7 +282,7 @@ export function connect(
     next.onerror = () => next.close();
   }
   function open() {
-    if (disposed || finished || isSuspended()) return;
+    if (disposed || finished || isSuspended() || hostStale()) return;
     clearTimeout(timer);
     clearTimeout(stableTimer);
     clearTimeout(resumeTimer);
@@ -306,7 +312,7 @@ export function connect(
     // the socket in the background.
     clearTimeout(resumeTimer);
     resumeTimer = undefined;
-    if (document.hidden || finished || isSuspended()) return;
+    if (document.hidden || finished || isSuspended() || hostStale()) return;
     // A suspended mobile socket may still claim OPEN after the network died.
     // Callers that can probe it keep a healthy connection.
     const current = socket;

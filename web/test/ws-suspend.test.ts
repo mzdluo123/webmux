@@ -12,6 +12,8 @@ import type {
   SocketConnection,
 } from "../src/platform/ws-contracts";
 import { resetRelayAuth } from "../src/platform/relay-auth";
+import { setActiveHostId } from "../src/platform/storage";
+import { setHostBaseUrl } from "../src/platform/transport";
 
 class MockWebSocket {
   static OPEN = 1;
@@ -62,6 +64,8 @@ describe("WebSocket suspend and resume", () => {
   afterEach(() => {
     connection?.close();
     connection = undefined;
+    setHostBaseUrl(null);
+    setActiveHostId(null);
     resetRelayAuth();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -99,5 +103,26 @@ describe("WebSocket suspend and resume", () => {
     expect(MockWebSocket.instances[1]!.url).toBe(
       "ws://localhost/ws/s/demo?offset=4096",
     );
+  });
+
+  it("ignores reconnect and resume after active host switches away", () => {
+    setHostBaseUrl("/hosts/wsl");
+    setActiveHostId("wsl", { inheritAuth: true });
+    connection = connect("/ws/s/demo/chat", vi.fn(), vi.fn(), vi.fn());
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(MockWebSocket.instances[0]!.url).toBe(
+      "ws://localhost/hosts/wsl/ws/s/demo/chat",
+    );
+
+    connection.suspend();
+    setHostBaseUrl(null);
+    setActiveHostId(null);
+
+    connection.resume();
+    connection.reconnect();
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(60_000);
+    expect(MockWebSocket.instances).toHaveLength(1);
   });
 });

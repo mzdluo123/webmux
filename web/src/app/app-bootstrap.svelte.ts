@@ -302,6 +302,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
       bootstrapAbort = controller;
       const epoch = ++bootstrapEpoch;
       featureRefresh.cancel();
+      rebuildingFeatures = false;
       callbacks.onHostSwitched();
       clearDiscoveryErrors();
       const cached = preferCache && hasCachedHostCapabilities();

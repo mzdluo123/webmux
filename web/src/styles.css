@@ -373,11 +373,9 @@
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
     env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.session-cache-slot[data-cache-hidden="true"],
 .terminal-page[data-cache-hidden="true"] {
   visibility: hidden;
   pointer-events: none;
-  content-visibility: hidden;
   z-index: -1;
 }
 /* A narrow single-pane chat view in a browser tab flows with the document so
