@@ -20,6 +20,7 @@
     following = true,
     preview,
     waiting,
+    liveMessageId,
     onreview,
     onopenlocation,
     onjump,
@@ -33,6 +34,8 @@
     following?: boolean;
     preview: (path: string) => string | undefined;
     waiting: readonly string[];
+    /** The agent reply still streaming in the running turn. */
+    liveMessageId?: string;
     onreview?: (path: string) => void;
     onopenlocation?: (target: ChatCodeLink) => void;
     onjump: (id: string) => boolean;
@@ -131,6 +134,7 @@
           {sessionId}
           {preview}
           {waiting}
+          live={entry.type === "message" && entry.id === liveMessageId}
           {onreview}
           {onopenlocation}
         />

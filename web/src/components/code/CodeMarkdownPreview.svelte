@@ -324,8 +324,9 @@
         </div>
       {/if}
     {/each}
-    {#if notice}<InlineNotice tone="warning" class="mt-1">{notice}</InlineNotice
-      >{/if}
+    {#if notice}<div data-reveal-skip>
+        <InlineNotice tone="warning" class="mt-1">{notice}</InlineNotice>
+      </div>{/if}
   </div>
 {:else}
   <div class="flex h-full min-h-0 flex-col">

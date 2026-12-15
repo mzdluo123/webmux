@@ -12,6 +12,7 @@
   import ChatDisclosure from "./ChatDisclosure.svelte";
   import TurnChanges from "./TurnChanges.svelte";
   import ToolGroup from "./ToolGroup.svelte";
+  import { revealStreamingText } from "../../hooks/chat/text-reveal";
 
   // One transcript entry: the user's turn is a bubble, the agent's reply is
   // prose, and its work is a column of quiet one-line rows.
@@ -20,6 +21,7 @@
     sessionId,
     preview,
     waiting,
+    live = false,
     onreview,
     onopenlocation,
   }: {
@@ -28,6 +30,8 @@
     preview?: (path: string) => string | undefined;
     /** Tool calls whose permission request waits for an answer. */
     waiting: readonly string[];
+    /** The agent reply still streaming; its new text fades in. */
+    live?: boolean;
     onreview?: (path: string) => void;
     onopenlocation?: ChatCodeLinkHandler;
   } = $props();
@@ -111,11 +115,16 @@
   </div>
 {:else if entry.type === "message" && entry.role === "agent"}
   <div class="min-w-0">
-    <CodeMarkdownPreview
-      text={entry.text}
-      variant="message"
-      onopenlink={onopenlocation}
-    />
+    <div
+      class="min-w-0"
+      {@attach live && revealStreamingText(`${sessionId}:${entry.id}`)}
+    >
+      <CodeMarkdownPreview
+        text={entry.text}
+        variant="message"
+        onopenlink={onopenlocation}
+      />
+    </div>
     {#if entry.truncated}<p class="text-xs text-muted-foreground">
         {m.s3_content_too_long_truncated()}
       </p>{/if}
