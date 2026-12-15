@@ -102,6 +102,14 @@
     scrollMode.releaseEditing();
   }
   const entries = $derived(groupTimeline(model.entries));
+  // The newest agent reply of a running turn is still streaming.
+  const liveMessageId = $derived.by(() => {
+    if (!chat?.turn.running) return undefined;
+    const last = entries.at(-1);
+    return last?.type === "message" && last.role === "agent"
+      ? last.id
+      : undefined;
+  });
   const turns = $derived(conversationTurns(model.entries));
   const turnIds = $derived(new Set(turns.flatMap((item) => item.messageIds)));
   const request = $derived(chat?.requests[0]);
@@ -365,6 +373,7 @@
           following={stick}
           {preview}
           {waiting}
+          {liveMessageId}
           {onreview}
           {onopenlocation}
           onjump={jumpToTurn}
