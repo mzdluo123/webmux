@@ -345,6 +345,13 @@ func runReadGit(ctx context.Context, cwd string, input io.Reader, overrides []st
 	// Disabling diff.autoRefreshIndex would report those paths as modified.
 	if len(args) > 0 && args[0] == "diff" && !cachedDiff(args[1:]) {
 		tmp, err := pathutil.MakeTemporaryDirectory("", "webmux-diff-")
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
+			// A service may have no usable system temp directory. Keep the
+			// private index beside Git's own lock files, outside tracked paths.
+			if dir, dirErr := worktreeGitDir(cwd); dirErr == nil {
+				tmp, err = pathutil.MakeTemporaryDirectory(dir, "webmux-diff-")
+			}
+		}
 		if err != nil {
 			return fmt.Errorf("创建 Git 差异临时目录: %w", err)
 		}
