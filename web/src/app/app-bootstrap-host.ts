@@ -144,25 +144,29 @@ export async function loadHostCapabilities(options: {
   const cached = options.preferCache
     ? getCachedHostCapabilities(hostId)
     : undefined;
-  const hostPromise = cached
-    ? Promise.resolve(cached)
-    : (options.existingPromise ??
-      api(
-        "/capabilities",
-        CapabilitiesSchema,
-        "GET",
-        undefined,
-        options.signal,
-      ));
   let capabilities: Capabilities;
-  try {
-    capabilities = await hostPromise;
-  } catch (err) {
+  if (cached && !primaryPromise) {
+    capabilities = cached;
+  } else {
+    const hostPromise = cached
+      ? Promise.resolve(cached)
+      : (options.existingPromise ??
+        api(
+          "/capabilities",
+          CapabilitiesSchema,
+          "GET",
+          undefined,
+          options.signal,
+        ));
+    try {
+      capabilities = await hostPromise;
+    } catch (err) {
+      if (primaryPromise) await primaryPromise;
+      throw err;
+    }
     if (primaryPromise) await primaryPromise;
-    throw err;
+    if (!options.isCurrent()) return false;
   }
-  if (primaryPromise) await primaryPromise;
-  if (!options.isCurrent()) return false;
   setCachedHostCapabilities(hostId, capabilities);
   if (hostId === null) {
     setPrimaryFeatureCapabilities(capabilities);
