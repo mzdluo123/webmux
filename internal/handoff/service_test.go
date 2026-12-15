@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,7 +94,24 @@ func newTestService(t *testing.T) (*Service, *testBackend) {
 		return historyimport.Identity{Agent: r.Agent, NativeID: r.AgentSessionID, Root: r.HistoryRoot}, err
 	}})
 	projection := historyprojection.New(historyprojection.Options{Source: native, Preprocess: historyprojection.DefaultPreprocessConfig()})
-	s := New(Options{Hybrid: b, Launch: testConfig{}, NativeHistory: native, HistoryProjection: projection})
+	imageDir := t.TempDir()
+	s := New(Options{
+		Hybrid:            b,
+		Launch:            testConfig{},
+		NativeHistory:     native,
+		HistoryProjection: projection,
+		SaveImage: func(sessionID, name string, data []byte) (string, error) {
+			dir := filepath.Join(imageDir, sessionID, "handoff")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return "", err
+			}
+			path := filepath.Join(dir, name)
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				return "", err
+			}
+			return path, nil
+		},
+	})
 	t.Cleanup(s.Close)
 	return s, b
 }
@@ -141,7 +160,7 @@ func TestConcurrentPreviewConsumptionCallsPromptOnce(t *testing.T) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.promptCalls != 1 || b.text != p.Text || !strings.HasSuffix(b.text, "当前任务\n\tkeep  spacing") {
+	if b.promptCalls != 1 || len(b.images) != 0 || len(extractPromptPaths(b.text)) != len(p.Pages) || !strings.Contains(b.text, "snapshotId="+p.SnapshotID) || !strings.HasSuffix(b.text, "当前任务\n\tkeep  spacing") {
 		t.Fatalf("calls=%d text=%q", b.promptCalls, b.text)
 	}
 }

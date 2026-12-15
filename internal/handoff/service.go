@@ -205,8 +205,8 @@ func (s *Service) Preview(ctx context.Context, source string, in Request) (Previ
 	if err != nil {
 		return empty, err
 	}
-	header := fmt.Sprintf("Historical reference. Source agent=%q session=%q branch=%q cwd=%q. Frozen scope: %s. Source gaps: %d. Exact text: thread_read with view=activity snapshotId=%s.\n", doc.Source.Agent, doc.Source.NativeID, doc.Source.Branch, rec.Cwd, scope.ID, len(doc.Gaps), scope.ID)
-	p, err := s.preparePreview(ctx, in, doc, header, budget)
+	header := fmt.Sprintf("Historical reference. Source agent=%q session=%q branch=%q cwd=%q. Frozen scope: %s. Source gaps: %d.\n", doc.Source.Agent, doc.Source.NativeID, doc.Source.Branch, rec.Cwd, scope.ID, len(doc.Gaps))
+	p, err := s.preparePreview(ctx, in, doc, header, scope.ID, budget)
 	if err != nil {
 		return empty, err
 	}

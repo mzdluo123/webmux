@@ -65,7 +65,8 @@
 请求 `format` SHALL 仅接受 `image` 并以此为默认值。maxPages 省略或为 0 SHALL 采用 8 页上限，显式范围 SHALL 为 1–8。
 图片预览 SHALL 包含按序的 `pages`，每页包含 index、mimeType、base64 data、sha256、width、height、bytes。
 预览 SHALL 提供 `imageBudget` 的页数、字节、正文保留量、图片 token 估计及依据，以及 blockedReason、capability、historyText。
-系统 SHALL 按来源指引、历史图片、原样当前任务的顺序发送。历史正文包括首尾和短历史，均 SHALL 只通过图片投递。historyText SHALL 仅供预览审阅。
+发送时系统 SHALL 将冻结 PNG 原子写入目标会话的临时目录（`handoff/`，权限 `0600`，生命周期绑定目标会话的 artifacts 目录），并按来源指引、图片文件路径列表（优先读取图片）、`thread_read` 回退说明及原样当前任务的顺序发送文本 prompt。
+系统 SHALL NOT 发送 ACP 原生图片块；历史正文包括首尾和短历史，均 SHALL 通过临时图片路径投递。historyText SHALL 仅供预览审阅。
 
 #### Scenario: 请求省略格式
 
@@ -76,20 +77,20 @@
 
 系统 SHALL 使用内置 Snapcompact 按目标模型和预算分页，显示省略量。
 预览 SHALL 报告规范化正文的保留与省略字符数。冻结原文 SHALL 继续提供未经归档规范化的正文。
-图片字节、页序和 hash SHALL 在预览时冻结；发送 SHALL 使用相同图片，不重新渲染。
-字体覆盖率低、渲染失败、需要图片时能力不足或附件及编码请求超限 SHALL 阻止发送，并提供 blockedReason。
-图片 SHALL 遵守每条最多 8 张、单张 10 MiB、总原始数据 20 MiB、编码请求 30 MiB 及更低服务配置上限。
-来源指引和图片的 token 估计 SHALL 计入历史预算。图片编码字节独立校验，未知费率 SHALL 明确标注。
+图片字节、页序和 hash SHALL 在预览时冻结；发送 SHALL 落盘相同图片字节，不重新渲染。
+字体覆盖率低、渲染失败、图片超限或提示文本超限 SHALL 阻止发送，并提供 blockedReason。
+图片 SHALL 遵守每条最多 8 张、单张 10 MiB、总原始数据 20 MiB 上限；提示文本遵守服务端长度与编码请求上限。
+来源指引和图片的 token 估计 SHALL 计入历史预算。图片大小独立校验，未知费率 SHALL 明确标注。
 
 #### Scenario: 历史超过页数上限
 
 - **WHEN** 完整候选渲染超过 maxPages
 - **THEN** 系统按容量规划图片并报告省略范围，成功页集覆盖选入的正文
 
-#### Scenario: 新目标尚未确认图片能力
+#### Scenario: 目标未声明 ACP 图片能力
 
-- **WHEN** 预览目标尚未创建
-- **THEN** capability 为 pending；归档含图片时，确认后创建目标并检查实际 ACP 图片能力，能力不足时失败
+- **WHEN** 已有目标或新目标的 ACP 握手未声明 `promptCapabilities.image`
+- **THEN** 预览 capability 为 supported 且不因 ACP 图片能力受阻；发送将冻结 PNG 写入目标会话临时目录并通过路径投递，目标无法读图时回退调用 `thread_read`
 
 #### Scenario: 旧客户端请求文本
 

@@ -151,6 +151,9 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 		handoffOptions := handoff.Options{Launch: p.launch, Hybrid: p.chat, TokenCap: int64(c.HandoffTokenCap), MaxPromptBytes: hybrid.MaxPromptBytes, MaxPromptWireBytes: hybrid.MaxPromptWireBytes, Create: func(ctx context.Context, in sessioncreate.Input) (sessioncreate.Result, error) {
 			return p.creation.Create(ctx, in)
 		}}
+		if p.artifacts != nil {
+			handoffOptions.SaveImage = p.artifacts.WriteHandoffImage
+		}
 		handoffOptions.NativeHistory, handoffOptions.HistoryProjection = p.nativeHistory, p.historyProjection
 		if p.workspace != nil {
 			resumeOptions.Locations, resumeOptions.ResumeLocations = p.workspace, p.workspace

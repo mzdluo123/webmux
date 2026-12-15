@@ -34,6 +34,7 @@ type Options struct {
 	NativeHistory                                *historyimport.Service
 	HistoryProjection                            *historyprojection.Service
 	Create                                       func(context.Context, sessioncreate.Input) (sessioncreate.Result, error)
+	SaveImage                                    func(sessionID, name string, data []byte) (string, error)
 	TokenCap, MaxPromptBytes, MaxPromptWireBytes int64
 }
 type Location struct{ Cwd, RepositoryID, WorktreeID, NewWorktreeBase, NewWorktreeBranch string }
@@ -51,8 +52,7 @@ type Preview struct {
 	CreatedAt, ExpiresAt                                                     time.Time
 	SelectedCount, OmittedCount, GapCount                                    int
 	Budget                                                                   Budget
-	targetIdentity, configHash                                               string
-	imageTextOffset                                                          int
+	targetIdentity, configHash, header                                       string
 	consumed                                                                 bool
 	Format, BlockedReason, Capability, HistoryText                           string
 	Pages                                                                    []ImagePage

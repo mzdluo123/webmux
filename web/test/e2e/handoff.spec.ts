@@ -167,11 +167,20 @@ test("concurrent confirmation creates one target and sends one native prompt", a
   const task = "\n当前用户任务：\n" + p.userText;
   expect(p.pages).toHaveLength(1);
   expect(p.text).not.toContain("original source constraint");
-  expect(prompt.blocks).toEqual([
-    { type: "text", text: p.text.slice(0, -task.length) },
-    { type: "image", mimeType: "image/png", data: p.pages[0].data },
-    { type: "text", text: task },
-  ]);
+  expect(prompt.blocks).toHaveLength(1);
+  expect(prompt.blocks[0].type).toBe("text");
+  const promptText = prompt.blocks[0].text as string;
+  expect(promptText).toContain("read these PNG files in page order first");
+  expect(promptText).toContain(`snapshotId=${p.snapshotId}`);
+  expect(promptText.endsWith(task)).toBe(true);
+  const pathMatch = promptText.match(
+    new RegExp(
+      `1\\. ([^\\n]+/${operation.targetSessionId}/handoff/page-01-[a-f0-9]+\\.png)`,
+    ),
+  );
+  expect(pathMatch, promptText).toBeTruthy();
+  const savedImage = await readFile(pathMatch![1]!);
+  expect(savedImage.equals(Buffer.from(p.pages[0]!.data, "base64"))).toBe(true);
   const original = await request.get(
     `/api/sessions/${src.id}/native-history?snapshotId=${p.snapshotId}`,
   );
@@ -357,7 +366,7 @@ test("switch agent searches available chats and delivers to the chosen session",
   await expect(page).toHaveURL(new RegExp("/s/" + target + "$"));
 });
 
-test("image-unsupported targets block delivery and text previews are rejected", async ({
+test("targets without ACP image capability still deliver via temp paths and text previews are rejected", async ({
   request,
   server,
 }) => {
@@ -365,12 +374,14 @@ test("image-unsupported targets block delivery and text previews are rejected", 
   const cfg = await config(request, "Text-only target", false);
   const target = await create(request, server.workDir, cfg);
   const image = await preview(request, src.id, cfg, server.workDir, target);
-  expect(image.capability).toBe("unsupported");
-  expect(image.blockedReason).not.toBe("");
-  const refused = await request.post(`/api/handoff-previews/${image.id}/send`, {
+  expect(image.capability).toBe("supported");
+  expect(image.blockedReason).toBe("");
+  const sent = await request.post(`/api/handoff-previews/${image.id}/send`, {
     data: { operationId: image.operationId },
   });
-  expect(refused.status()).toBe(400);
+  expect(sent.status(), await sent.text()).toBe(202);
+  const op = await complete(request, image.operationId);
+  expect(op.state).toBe("succeeded");
   const response = await request.post(
     `/api/sessions/${src.id}/handoff-previews`,
     {
