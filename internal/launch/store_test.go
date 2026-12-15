@@ -437,7 +437,9 @@ func TestCorruptFileKept(t *testing.T) {
 			if !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), path) {
 				t.Fatalf("corrupt file: %v", err)
 			}
-			if strings.Contains(err.Error(), "secret-value") || strings.Contains(err.Error(), "12345") {
+			// The required diagnostic path can itself contain the numeric fixture.
+			message := strings.ReplaceAll(err.Error(), path, "")
+			if strings.Contains(message, "secret-value") || strings.Contains(message, "12345") {
 				t.Fatalf("error leaks a value: %v", err)
 			}
 			if _, err := s.Create(Input{Name: "b", Cmd: []string{"b"}}); !errors.Is(err, ErrUnavailable) {

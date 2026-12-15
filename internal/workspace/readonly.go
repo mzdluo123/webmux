@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rainchan/webmux/internal/pathutil"
 )
 
 type configFileStamp struct {
@@ -299,16 +301,71 @@ func readGitCommand(ctx context.Context, cwd string, limit int, input io.Reader,
 	return out.Bytes(), err
 }
 
+func cachedDiff(args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--":
+			return false
+		case "--cached", "--staged":
+			return true
+		}
+	}
+	return false
+}
+
+func snapshotDiffIndex(ctx context.Context, cwd string, tmp *pathutil.TemporaryDirectory) (string, error) {
+	dir, err := worktreeGitDir(cwd)
+	index := filepath.Join(dir, "index")
+	if err != nil || os.Getenv("GIT_DIR") != "" || os.Getenv("GIT_INDEX_FILE") != "" {
+		raw, err := readGitCommand(ctx, cwd, 64<<10, nil, nil, "rev-parse", "--git-path", "index")
+		if err != nil {
+			return "", err
+		}
+		index = strings.TrimSuffix(string(raw), "\n")
+		if !filepath.IsAbs(index) {
+			index = filepath.Join(cwd, index)
+		}
+	}
+	snapshot, err := tmp.Snapshot(index)
+	if errors.Is(err, os.ErrNotExist) {
+		// An unborn worktree may have no index yet.
+		return filepath.Join(tmp.Path(), "index"), nil
+	}
+	return snapshot, err
+}
+
 func runReadGit(ctx context.Context, cwd string, input io.Reader, overrides []string, out io.Writer, args ...string) error {
 	prefix := []string{"--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", cwd}
 	if len(args) > 0 && (args[0] == "check-ignore" || args[0] == "check-attr") {
 		prefix = []string{"--no-pager", "-c", "core.fsmonitor=false", "-C", cwd}
 	}
 	prefix = append(prefix, overrides...)
+	env := gitEnv
+	// git diff refreshes stat-only changes even with GIT_OPTIONAL_LOCKS=0.
+	// Disabling diff.autoRefreshIndex would report those paths as modified.
+	if len(args) > 0 && args[0] == "diff" && !cachedDiff(args[1:]) {
+		tmp, err := pathutil.MakeTemporaryDirectory("", "webmux-diff-")
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
+			// A service may have no usable system temp directory. Keep the
+			// private index beside Git's own lock files, outside tracked paths.
+			if dir, dirErr := worktreeGitDir(cwd); dirErr == nil {
+				tmp, err = pathutil.MakeTemporaryDirectory(dir, "webmux-diff-")
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("创建 Git 差异临时目录: %w", err)
+		}
+		defer func() { _ = tmp.Remove() }()
+		index, err := snapshotDiffIndex(ctx, cwd, tmp)
+		if err != nil {
+			return fmt.Errorf("读取 Git 索引快照: %w", err)
+		}
+		env = append(slices.Clip(env), "GIT_INDEX_FILE="+index)
+	}
 	run := runGitProcess(ctx, gitProcess{
 		path:        "git",
 		args:        append(prefix, args...),
-		env:         []string{"GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "LC_ALL=C"},
+		env:         env,
 		stdin:       input,
 		stdout:      out,
 		stderrLimit: 8192,
