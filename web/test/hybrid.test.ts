@@ -203,6 +203,30 @@ describe("hybrid view and end-signal resolution", () => {
         where: "chat",
       }),
     ).toBe("recovery");
+    expect(
+      resolveHybridView({
+        known: true,
+        terminalConnection: "connecting",
+        chatConnection: "connecting",
+        hasChatState: false,
+        hasRecord: true,
+        moving: false,
+        lingering: false,
+        where: undefined,
+      }),
+    ).toBe("recovery");
+    expect(
+      resolveHybridView({
+        known: true,
+        terminalConnection: "moved",
+        chatConnection: "connected",
+        hasChatState: true,
+        hasRecord: true,
+        moving: false,
+        lingering: false,
+        where: "chat",
+      }),
+    ).toBe("chat");
   });
 
   test("endKey changes when close transitions from recovery tip to chat exit", () => {

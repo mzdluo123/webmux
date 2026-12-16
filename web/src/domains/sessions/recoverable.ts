@@ -41,7 +41,7 @@ export async function lookupSessionRecord(
   signal?: AbortSignal,
 ): Promise<
   | { kind: "record"; record: ArchivedSession }
-  | { kind: "present" }
+  | { kind: "present"; session: SessionInfo }
   | { kind: "missing" }
 > {
   let session: SessionInfo;
@@ -61,7 +61,7 @@ export async function lookupSessionRecord(
   const archived = ArchivedSessionSchema.safeParse(session);
   return archived.success
     ? { kind: "record", record: archived.data }
-    : { kind: "present" };
+    : { kind: "present", session };
 }
 
 export type ResumeChoice = {

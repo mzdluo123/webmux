@@ -325,6 +325,13 @@ export function resolveHybridView(input: {
 }): HybridView {
   if (!input.known) return "terminal";
   if (
+    input.hasRecord &&
+    !input.hasChatState &&
+    !input.moving &&
+    !input.lingering
+  )
+    return "recovery";
+  if (
     (input.terminalConnection === "missing" ||
       input.chatConnection === "missing" ||
       input.chatConnection === "exited") &&

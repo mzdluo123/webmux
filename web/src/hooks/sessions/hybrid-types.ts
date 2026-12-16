@@ -52,10 +52,16 @@ export interface HybridSession {
   readonly notices: HybridNotice[];
   /** The closed or interrupted session, to resume it. */
   readonly recoverable: ArchivedSession | undefined;
+  /** Live session found by canonical lookup after a stream reported missing. */
+  readonly liveSession?: SessionInfo;
   /** Neither the session nor a record exists: its drafts can go. */
   readonly missing: boolean;
   /** True while checking whether a missing/ended session has an archive record. */
   readonly checkingRecord?: boolean;
+  /** Error message when checking a missing session's archive state failed. */
+  readonly lookupError?: string;
+  /** Re-runs the archive/live lookup after a transient lookup failure. */
+  retryLookup?(): void;
   /** The chat side's connector is not installed; undefined once dismissed. */
   readonly connector: AgentConnector | undefined;
   /** A switch to chat waiting for the user to pick the agent session. */
