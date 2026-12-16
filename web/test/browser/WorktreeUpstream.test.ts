@@ -2,9 +2,10 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
 import { z } from "zod";
-import { api } from "../../src/platform/api";
+import { api, hostApi } from "../../src/platform/api";
 import {
   CreateSessionRequestSchema,
+  CreateSessionResultSchema,
   CreateWorktreeRequestSchema,
 } from "../../src/contracts/schemas";
 import {
@@ -12,6 +13,7 @@ import {
   WorktreeUpstreamErrorSchema,
 } from "../../src/contracts/worktree-upstream-schemas";
 import { worktreeUpstreamConfirmation } from "../../src/platform/worktree-upstream";
+import AppOverlays from "../../src/components/shell/AppOverlays.svelte";
 import WorktreeUpstreamDialog from "../../src/components/shared/WorktreeUpstreamDialog.svelte";
 import type { HandoffEditor } from "../../src/hooks/sessions/handoff.svelte";
 import Harness from "./WorktreeUpstreamHarness.svelte";
@@ -103,6 +105,55 @@ test.each([
     ]);
   },
 );
+
+test("peer session precheck resumes on the same host and returns session info", async () => {
+  const body = {
+    cmd: ["bash"],
+    newWorktree: { repositoryId: "repo", ...worktree },
+  };
+  const requests: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect(new URL(url).pathname).toBe("/hosts/peer/api/sessions");
+    requests.push(JSON.parse(String(init.body)));
+    return requests.length === 1
+      ? Response.json(
+          {
+            error: "creation location conflict\n" + challenge.warning,
+            step: "precheck",
+            reason: "worktree_upstream_confirmation",
+            worktreeUpstream: challenge,
+          },
+          { status: 409 },
+        )
+      : Response.json(
+          { session: session(), configWarnings: [] },
+          { status: 201 },
+        );
+  });
+  render(AppOverlays, { ready: true });
+  const result = hostApi(
+    "/hosts/peer",
+    "/sessions",
+    CreateSessionResultSchema,
+    "POST",
+    body,
+    undefined,
+    { bodySchema: CreateSessionRequestSchema, ignoreAuthEvent: true },
+  ).catch((error: unknown) => error);
+  await expect.element(dialog()).toMatchTextContent(challenge.upstreamHead);
+  await page.getByRole("button", { name: "使用上游最新", exact: true }).click();
+  expect(await result).toMatchObject({ session: { id: session().id } });
+  expect(requests).toEqual([
+    body,
+    {
+      ...body,
+      newWorktree: {
+        ...body.newWorktree,
+        upstreamChoice: { confirmationId: "initial", useUpstream: true },
+      },
+    },
+  ]);
+});
 
 test("cancel sends no second create request", async () => {
   const fetcher = vi.fn(async () => conflict());

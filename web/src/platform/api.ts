@@ -39,11 +39,11 @@ import {
   APIError,
   hostApi,
   primaryApi,
+  requestJson,
   requestWithTransport,
   responseError,
 } from "./primary-api";
 import { ensureReadableFile } from "./upload-entries";
-import { resolveWorktreeUpstream } from "./worktree-upstream";
 
 export { APIError, hostApi, primaryApi, store, stored };
 const tokenFragment = "#token=";
@@ -83,24 +83,14 @@ export async function api<T extends z.ZodType>(
   bodySchema?: z.ZodType,
   retryNetwork = false,
 ): Promise<z.output<T>> {
-  let payload = bodySchema ? bodySchema.parse(body) : body;
-  for (;;) {
-    try {
-      const response = await request(path, method, payload, signal);
-      return schema.parse(
-        response.status === 204 ? undefined : await response.json(),
-      );
-    } catch (error) {
-      if (retryNetwork && error instanceof TypeError) {
-        retryNetwork = false;
-        continue;
-      }
-      if (!(error instanceof APIError) || error.status !== 409) throw error;
-      const next = await resolveWorktreeUpstream(error.body, payload, signal);
-      if (next === undefined) throw error;
-      payload = bodySchema ? bodySchema.parse(next) : next;
-    }
-  }
+  return requestJson(
+    (payload) => request(path, method, payload, signal),
+    schema,
+    body,
+    signal,
+    bodySchema,
+    retryNetwork,
+  );
 }
 // Raw bytes share the JSON transport's Bearer header, APIError and 401 event.
 // received, when given, sees the running byte count of a streamed body.
