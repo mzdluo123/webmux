@@ -63,6 +63,8 @@ type Options struct {
 	// returns it cleaned (artifacts.Service.UploadPath). Nil refuses every
 	// attachment.
 	Uploads func(id, path string) (string, error)
+	// StoreReplayImage returns a session-owned upload path for a validated image.
+	StoreReplayImage func(id string, data []byte, ordinal int) (string, error)
 	// SkipOrphanCleanup skips restart orphan cleanup when this instance is a
 	// degraded non-primary server sharing a state directory.
 	SkipOrphanCleanup bool
@@ -114,6 +116,7 @@ type Service struct {
 	version             string
 	log                 *slog.Logger
 	timing              timing
+	storeReplayImage    func(string, []byte, int) (string, error)
 	uploads             func(id, path string) (string, error)
 	workspace           func(id string) *WorkspaceRef
 	cacheExpiryNotifier func(CacheExpiryAlert)
@@ -166,7 +169,7 @@ func New(o Options) *Service {
 	closeCtx, closeCancel := context.WithCancel(context.Background())
 	s := &Service{
 		mcpServers: o.MCPServers, historyReader: o.HistoryReader, manager: o.Manager, records: openRecords(o.StateDir), options: openAgentOptions(o.StateDir), capacity: capacity, version: o.Version, log: log,
-		uploads: o.Uploads, userHome: userHome, agents: o.Agents,
+		storeReplayImage: o.StoreReplayImage, uploads: o.Uploads, userHome: userHome, agents: o.Agents,
 		nativeRoot: o.NativeRoot,
 		metadata:   make(map[string]*Metadata),
 		timing:     defaultTiming, probes: make(chan struct{}, maxProbes), actors: make(map[string]*actor),

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -28,7 +29,24 @@ func (s *Service) WriteHandoffImage(id, name string, data []byte) (string, error
 	if err != nil {
 		return "", err
 	}
+	return writeImage(dir, name, data, sha256.Sum256(data))
+}
+
+// StoreReplayImage restores an inline image to the session's uploads. The
+// ordinal keeps repeated images distinct within the same message.
+func (s *Service) StoreReplayImage(id string, data []byte, ordinal int) (string, error) {
+	if len(data) == 0 || int64(len(data)) > maxReadUploadBytes || ordinal < 0 {
+		return "", ErrInvalid
+	}
+	dir, err := s.EnsureUploads(id)
+	if err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256(data)
+	return writeImage(dir, fmt.Sprintf("replay-%x-%d", sum, ordinal), data, sum)
+}
+
+func writeImage(dir, name string, data []byte, sum [sha256.Size]byte) (string, error) {
 	digest := hex.EncodeToString(sum[:])
 	target := filepath.Join(dir, name)
 	matches := func(path string) bool {
