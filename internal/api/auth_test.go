@@ -186,12 +186,18 @@ func TestPasskeyDirectSetupAndStepUpAPI(t *testing.T) {
 	}
 	var st contract.AuthStatusResponse
 	_ = json.NewDecoder(rec.Body).Decode(&st)
-	if st.State != contract.AuthUninitialized || !st.LocalDirect || !st.CanLocalOnly || st.RequiresClaimCode || !st.RPIDValid || st.RPID != "localhost" {
+	if st.State != contract.AuthUninitialized || !st.LocalDirect || !st.RequiresClaimCode || !st.RPIDValid || st.RPID != "localhost" {
 		t.Fatalf("unexpected auth status: %+v", st)
 	}
 
-	// Direct loopback browser can register the first passkey without leaving the browser.
-	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/setup/passkey/begin", "", "", contract.SetupPasskeyBeginRequest{})
+	grant, err := authSvc.SetupInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := doAuthJSON(t, h, http.MethodPost, "/api/auth/setup/passkey/begin", "", "", contract.SetupPasskeyBeginRequest{}); res.Code != http.StatusUnauthorized {
+		t.Fatalf("missing claim: %d", res.Code)
+	}
+	rec = doAuthJSON(t, h, http.MethodPost, "/api/auth/setup/passkey/begin", "", "", contract.SetupPasskeyBeginRequest{Code: grant.Code})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("setup passkey begin = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -261,7 +267,7 @@ func TestPasskeyDirectSetupAndStepUpAPI(t *testing.T) {
 	}
 }
 
-func TestLocalOnlyAndPasswordSetupSecurityBoundaries(t *testing.T) {
+func TestAccessKeyAndPasswordSetupSecurityBoundaries(t *testing.T) {
 	dir := t.TempDir()
 	authSvc := auth.Open(dir, auth.Options{RPDisplayName: "WebMux", UserName: "alice@host"})
 	t.Cleanup(authSvc.Close)
@@ -272,63 +278,42 @@ func TestLocalOnlyAndPasswordSetupSecurityBoundaries(t *testing.T) {
 		Manager: m,
 	})
 
-	// Cross-site request or proxied request must never use local-only setup.
-	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "http://localhost:7681", "cross-site", "", "", nil, nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("cross-site local-only setup = %d, want 403", rec.Code)
+	if err := authSvc.EnsureAccessKey(); err != nil {
+		t.Fatal(err)
 	}
-	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "http://localhost:7681", "same-origin", "", "", nil, map[string]string{"X-Forwarded-For": "203.0.113.10"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("proxied local-only setup = %d, want 403", rec.Code)
+	key := authSvc.AccessKey()
+	for _, row := range []struct{ method, path string }{
+		{"GET", "/api/health"}, {"POST", "/api/sessions"}, {"GET", "/ws/sessions"}, {"POST", "/api/auth/upgrade/password"}, {"POST", "/api/auth/setup/local-only"},
+	} {
+		for _, credential := range []string{"", "wrong"} {
+			if rec := doAuthJSON(t, h, row.method, row.path, credential, "", nil); rec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s %s = %d", row.method, row.path, rec.Code)
+			}
+		}
 	}
-	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("missing-Origin local-only setup = %d, want 403", rec.Code)
+	if rec := doAuthJSON(t, h, "GET", "/api/health", key, "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("valid key: %d", rec.Code)
 	}
-
-	// Proxy headers (including multi-value X-Forwarded-For with empty first value and Via) must never bypass loopback checks.
-	reqMultiXFF := httptest.NewRequest(http.MethodPost, "http://localhost:7681/api/auth/setup/local-only", bytes.NewReader([]byte(`{}`)))
-	reqMultiXFF.RemoteAddr = "127.0.0.1:5000"
-	reqMultiXFF.Host = "localhost:7681"
-	reqMultiXFF.Header.Set("Origin", "http://localhost:7681")
-	reqMultiXFF.Header.Set("Sec-Fetch-Site", "same-origin")
-	reqMultiXFF.Header.Set("Content-Type", "application/json")
-	reqMultiXFF.Header.Add("X-Forwarded-For", "")
-	reqMultiXFF.Header.Add("X-Forwarded-For", "203.0.113.10")
-	recMulti := httptest.NewRecorder()
-	h.ServeHTTP(recMulti, reqMultiXFF)
-	if recMulti.Code != http.StatusForbidden {
-		t.Fatalf("multi-value X-Forwarded-For local-only setup = %d, want 403", recMulti.Code)
+	for _, path := range []string{"/ws/sessions", "/api/sessions"} {
+		method := "POST"
+		if path == "/ws/sessions" {
+			method = "GET"
+		}
+		if res := doAuthJSONFrom(t, h, method, path, "127.0.0.1:5000", "localhost:7681", "", "same-origin", key, "", nil, nil); res.Code != http.StatusForbidden {
+			t.Fatalf("missing origin %s: %d", path, res.Code)
+		}
 	}
-	if rec := doAuthJSONFrom(t, h, http.MethodPost, "/api/auth/setup/local-only", "127.0.0.1:5000", "localhost:7681", "http://localhost:7681", "same-origin", "", "", nil, map[string]string{"Via": "1.1 proxy"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("Via-proxied local-only setup = %d, want 403", rec.Code)
+	for _, headers := range []map[string]string{{"X-Forwarded-For": "203.0.113.10"}, {"Via": "1.1 proxy"}, {"Sec-Fetch-Site": "cross-site"}, {"Origin": ""}, {"Origin": "http://evil.example"}} {
+		if rec := doAuthJSONFrom(t, h, "POST", "/api/auth/upgrade/password", "127.0.0.1:5000", "localhost:7681", "http://localhost:7681", "same-origin", key, "", nil, headers); rec.Code != http.StatusForbidden {
+			t.Fatalf("upgrade %v: %d", headers, rec.Code)
+		}
 	}
-
-	// Direct same-origin loopback enables local-only mode.
-	if rec := doAuthJSON(t, h, http.MethodPost, "/api/auth/setup/local-only", "", "", nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("direct local-only setup = %d: %s", rec.Code, rec.Body.String())
-	}
-
-	// Local-only WebSocket CSWSH checks: missing or cross-site Origin must be rejected.
-	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/ws/sessions", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, map[string]string{"Upgrade": "websocket"}); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("local-only WS without Origin = %d, want 401", rec.Code)
-	}
-	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/ws/sessions", "127.0.0.1:5000", "localhost:7681", "http://evil.example", "cross-site", "", "", nil, map[string]string{"Upgrade": "websocket"}); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("local-only WS cross-site = %d, want 401", rec.Code)
-	}
-
-	// Direct loopback GET succeeds without Bearer token; proxied or remote requests are rejected.
-	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/api/health", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, nil); rec.Code != http.StatusOK {
-		t.Fatalf("local-only GET /api/health = %d, want 200", rec.Code)
-	}
-	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/api/health", "10.0.0.5:5000", "localhost:7681", "", "same-origin", "", "", nil, nil); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("non-loopback GET /api/health in local_only = %d, want 401", rec.Code)
-	}
-	if rec := doAuthJSONFrom(t, h, http.MethodGet, "/api/health", "127.0.0.1:5000", "localhost:7681", "", "same-origin", "", "", nil, map[string]string{"X-Forwarded-For": "10.0.0.5"}); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("proxied GET /api/health in local_only = %d, want 401", rec.Code)
-	}
-
-	// Upgrade local_only -> protected with password.
-	rec := doAuthJSON(t, h, http.MethodPost, "/api/auth/upgrade/password", "", "", contract.SetupPasswordRequest{Password: "super-secret-pass"})
+	rec := doAuthJSON(t, h, http.MethodPost, "/api/auth/upgrade/password", key, "", contract.SetupPasswordRequest{Password: "super-secret-pass"})
 	if rec.Code != http.StatusCreated {
-		t.Fatalf("upgrade password = %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("upgrade password: %d %s", rec.Code, rec.Body.String())
+	}
+	if res := doAuthJSON(t, h, "GET", "/api/health", key, "", nil); res.Code != http.StatusUnauthorized {
+		t.Fatal("access key survived upgrade")
 	}
 	var upgraded contract.AuthLoginResponse
 	_ = json.NewDecoder(rec.Body).Decode(&upgraded)

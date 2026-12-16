@@ -73,44 +73,6 @@ func isLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func loopbackListenAddress(listen string) bool {
-	if strings.TrimSpace(listen) == "" {
-		return true
-	}
-	host, _, err := net.SplitHostPort(listen)
-	if err != nil {
-		return false
-	}
-	return isLoopbackHost(host)
-}
-
-// canUseLocalOnly reports whether the server and current request allow choosing
-// local-only (passwordless loopback) mode.
-func (s *Server) canUseLocalOnly(r *http.Request) bool {
-	if !s.isDirectLoopback(r) {
-		return false
-	}
-	if s.Config.Auth.RequireSetupCode {
-		return false
-	}
-	if !loopbackListenAddress(s.Config.Listen) {
-		return false
-	}
-	if s.Config.Tunnel.Enabled || s.Config.Tailscale.Enabled() || s.Config.Relay.Enabled {
-		return false
-	}
-	return true
-}
-
-// requiresSetupClaim reports whether initial setup on this request must prove
-// host ownership with the one-time setup code.
-func (s *Server) requiresSetupClaim(r *http.Request) bool {
-	if s.Config.Auth.RequireSetupCode {
-		return true
-	}
-	return !s.isDirectLoopback(r)
-}
-
 // loopbackOriginAllowed accepts only an exact same-origin loopback browser
 // Origin (or a loopback allowed_origins entry such as Vite dev server).
 func (s *Server) loopbackOriginAllowed(r *http.Request) bool {
@@ -137,7 +99,7 @@ func (s *Server) loopbackOriginAllowed(r *http.Request) bool {
 }
 
 // sameOriginLoopbackAllowed enforces strict CSRF and CSWSH checks for
-// credential-less direct-loopback requests (local-only mode and direct local setup).
+// direct local setup and requests authenticated with a local access key.
 func (s *Server) sameOriginLoopbackAllowed(r *http.Request) bool {
 	if s.local {
 		return true

@@ -8,7 +8,7 @@ import (
 // Auth lifecycle states reported to clients and CLI diagnostics.
 const (
 	StateUninitialized = "uninitialized"
-	StateLocalOnly     = "local_only"
+	StateAccessKey     = "access_key"
 	StateReady         = "ready"
 	StateStorageError  = "storage_error"
 	StateDisabled      = "disabled"
@@ -20,7 +20,7 @@ const (
 	PrincipalSession     = "session"
 	PrincipalAPIToken    = "api_token"
 	PrincipalLegacyToken = "legacy_token"
-	PrincipalLocalOnly   = "local_only"
+	PrincipalAccessKey   = "access_key"
 	PrincipalDisabled    = "disabled"
 )
 
@@ -49,7 +49,7 @@ var (
 	ErrSignCountAnomaly   = errors.New("passkey signature counter anomaly detected")
 	ErrAlreadyInitialized = errors.New("WebMux authentication is already initialized")
 	ErrNotInitialized     = errors.New("WebMux authentication has not been initialized")
-	ErrLocalOnlyRequired  = errors.New("instance is not in local-only mode")
+	ErrAccessKeyRequired  = errors.New("instance is not in access key mode")
 	ErrInvalidPairingCode = errors.New("invalid or expired pairing code")
 	ErrInvalidRecovery    = errors.New("invalid or already used recovery code")
 	ErrInvalidRPID        = errors.New("invalid WebAuthn RP ID")

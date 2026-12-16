@@ -103,7 +103,7 @@ func (s *Service) verifyPasswordBounded(rec *PasswordRecord, password string) bo
 
 // SetupPassword initializes authentication from uninitialized using a master
 // password, commits auth.json, clears setup codes, and returns an initial session.
-func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, deviceName, host string, client ...ClientMeta) (LoginResult, error) {
+func (s *Service) SetupPassword(claimCode, password, deviceName, host string, client ...ClientMeta) (LoginResult, error) {
 	if err := validatePassword(password); err != nil {
 		return LoginResult{}, err
 	}
@@ -121,7 +121,7 @@ func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, d
 		return LoginResult{}, ErrAlreadyInitialized
 	}
 	now := s.now().UTC()
-	if requireClaim && !s.matchSetupCodeLocked(claimCode, now) {
+	if !s.matchSetupCodeLocked(claimCode, now) {
 		s.mu.Unlock()
 		return LoginResult{}, ErrInvalidSetupCode
 	}
@@ -144,12 +144,13 @@ func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, d
 		return LoginResult{}, ErrAlreadyInitialized
 	}
 	now = s.now().UTC()
-	if requireClaim && !s.matchSetupCodeLocked(claimCode, now) {
+	if !s.matchSetupCodeLocked(claimCode, now) {
 		return LoginResult{}, ErrInvalidSetupCode
 	}
 	rpID, _ := ValidateRPID(host)
 	next := s.cloneDocLocked()
 	next.V = storeVersion
+	next.AccessKey = ""
 	next.Mode = ModeProtected
 	next.Password = rec
 	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, AuthMethodPassword, firstClientMeta(client), now)
@@ -165,7 +166,7 @@ func (s *Service) SetupPassword(claimCode string, requireClaim bool, password, d
 	}, nil
 }
 
-// UpgradeWithPassword transitions a local_only instance into protected mode by
+// UpgradeWithPassword transitions a access_key instance into protected mode by
 // setting a master password and minting an active browser session.
 func (s *Service) UpgradeWithPassword(password, deviceName, host string, client ...ClientMeta) (LoginResult, error) {
 	if err := validatePassword(password); err != nil {
@@ -180,9 +181,9 @@ func (s *Service) UpgradeWithPassword(password, deviceName, host string, client 
 		s.mu.Unlock()
 		return LoginResult{}, ErrStorageUnavailable
 	}
-	if s.stateLocked() != StateLocalOnly {
+	if s.stateLocked() != StateAccessKey {
 		s.mu.Unlock()
-		return LoginResult{}, ErrLocalOnlyRequired
+		return LoginResult{}, ErrAccessKeyRequired
 	}
 	now := s.now().UTC()
 	s.mu.Unlock()
@@ -200,13 +201,14 @@ func (s *Service) UpgradeWithPassword(password, deviceName, host string, client 
 	if s.storageFailedLocked() {
 		return LoginResult{}, ErrStorageUnavailable
 	}
-	if s.stateLocked() != StateLocalOnly {
-		return LoginResult{}, ErrLocalOnlyRequired
+	if s.stateLocked() != StateAccessKey {
+		return LoginResult{}, ErrAccessKeyRequired
 	}
 	now = s.now().UTC()
 	rpID, _ := ValidateRPID(host)
 	next := s.cloneDocLocked()
 	next.V = storeVersion
+	next.AccessKey = ""
 	next.Mode = ModeProtected
 	next.Password = rec
 	sessionToken, sess := s.appendSessionLocked(&next, deviceName, rpID, AuthMethodPassword, firstClientMeta(client), now)
@@ -340,6 +342,7 @@ func (s *Service) SetPassword(newPassword string) error {
 	}
 	next := s.cloneDocLocked()
 	next.V = storeVersion
+	next.AccessKey = ""
 	next.Mode = ModeProtected
 	next.Password = rec
 	return s.commitLocked(next)

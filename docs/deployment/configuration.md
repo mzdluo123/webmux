@@ -2,20 +2,20 @@
 
 本页说明怎么生成和修改 `~/.config/webmux/config.toml`、命令行怎么覆盖配置、各配置项的作用，以及状态目录里保存什么。
 
-最短路径：直接运行 `webmux`，首次启动会自动生成带随机 Token 的配置文件；改完配置后重启服务生效。
+运行 `webmux` 后，点击 Windows 托盘图标登录，或从独立终端运行 `webmux status --json --reveal-token` 获取本机访问密钥。
 
 ## 常改的配置项
 
-| 键                   | 默认值                        | 作用                                                            |
-| -------------------- | ----------------------------- | --------------------------------------------------------------- |
-| `listen`             | `127.0.0.1:7681`              | 监听地址；局域网或 VPN 直连改为 `0.0.0.0:7681`                  |
-| `token`              | 首次启动自动生成              | 访问用的共享 Token；规则见 [访问与安全](#访问与安全)            |
-| `allowed_origins`    | `[]`                          | 经反向代理或自定义域名访问时，额外允许的完整 Origin             |
-| `scrollback_bytes`   | `2097152`                     | 每会话保留的原始终端字节数                                      |
-| `pty_backend`        | `sidecar`（Windows `inproc`） | 普通 PTY 托管后端：`sidecar`（跨重启保活）或 `inproc`（进程内） |
-| `idle_after_seconds` | `30`                          | 多少秒没有等待特征就判定为空闲                                  |
-| `default_cwd`        | `~`                           | 新建会话的默认目录                                              |
-| `state_dir`          | `$XDG_STATE_HOME/webmux`      | 服务端状态目录，见 [状态目录](#状态目录)                        |
+| 键                   | 默认值                        | 作用                                                                         |
+| -------------------- | ----------------------------- | ---------------------------------------------------------------------------- |
+| `listen`             | `127.0.0.1:7681`              | 监听地址；局域网或 VPN 直连改为 `0.0.0.0:7681`                               |
+| `token`              | 空                            | 显式静态 Token，默认本机访问密钥保存在认证文件，见 [访问与安全](#访问与安全) |
+| `allowed_origins`    | `[]`                          | 经反向代理或自定义域名访问时，额外允许的完整 Origin                          |
+| `scrollback_bytes`   | `2097152`                     | 每会话保留的原始终端字节数                                                   |
+| `pty_backend`        | `sidecar`（Windows `inproc`） | 普通 PTY 托管后端：`sidecar`（跨重启保活）或 `inproc`（进程内）              |
+| `idle_after_seconds` | `30`                          | 多少秒没有等待特征就判定为空闲                                               |
+| `default_cwd`        | `~`                           | 新建会话的默认目录                                                           |
+| `state_dir`          | `$XDG_STATE_HOME/webmux`      | 服务端状态目录，见 [状态目录](#状态目录)                                     |
 
 - 配置只在启动时读取；修改后需重启服务。
 - 全部 13 项内置功能默认随服务启动，配置文件已关闭 `[features]` 开关（见 [内置功能选择](#内置功能选择)）。
@@ -24,7 +24,7 @@
 ## 生成与加载配置
 
 ```sh
-webmux config init                 # 手动预生成 0600 的 ~/.config/webmux/config.toml，含随机 Token
+webmux config init                 # 手动预生成 0600 的 ~/.config/webmux/config.toml
 # 或：mkdir -p ~/.config/webmux && cp deploy/config.example.toml ~/.config/webmux/config.toml && chmod 600 ~/.config/webmux/config.toml
 ```
 
@@ -39,9 +39,9 @@ curl -H 'Authorization: Bearer YOUR_TOKEN' http://127.0.0.1:7681/api/health
 
 - 默认路径为 `~/.config/webmux/config.toml`。
 - 未显式指定 `--config` 且该文件不存在时，首次 `webmux` / `webmux serve` / `webmux start` 会自动生成它。
-  - 生成时使用与 `config init` 相同的模板和随机 token，目录 0700、文件 0600，然后正常启动。
+  - 使用与 `config init` 相同的模板，目录 0700、文件 0600。默认回环监听首次启动时，在私有的 `<state_dir>/auth.json` 中持久化 256 位随机密钥。
   - 启动输出会说明是新建还是使用现有配置，并提示用 `webmux status --json --reveal-token` 查看已持久化的 token。
-  - 并发首次启动通过原子发布只创建一个文件，各进程读取同一 token。
+  - 配置文件原子发布，认证文件有独占锁。密钥在重启后保持有效。
 - 默认配置已存在时直接读取，不修改、不重写。
 - 生成失败（主目录只读、权限不足、磁盘满等）会报错退出，不会静默回退到内存默认值。
 - 仅 `config show`、`config validate`、`status`、`stop` 等客户端命令只读取配置，不会触发生成。
@@ -71,14 +71,14 @@ curl -H 'Authorization: Bearer YOUR_TOKEN' http://127.0.0.1:7681/api/health
 | `webmux version [--json]`                                          | 输出版本号；`--json` 另含控制契约版本                                                                                                                             |
 | `webmux help`                                                      | 显示全部命令                                                                                                                                                      |
 
-| `config` 子命令 | 作用                                                               |
-| --------------- | ------------------------------------------------------------------ |
-| `path`          | 定位配置文件                                                       |
-| `show`          | 查看生效配置（不含 Token）                                         |
-| `validate`      | 校验配置，错误含 TOML 行列号                                       |
-| `check`         | `config validate` 的别名                                           |
-| `init`          | 以模板和随机 Token 初始化；已存在需 `--force`，原文件保留为 `.bak` |
-| `listen`        | 原子更新配置文件中的 `listen` 地址                                 |
+| `config` 子命令 | 作用                                                      |
+| --------------- | --------------------------------------------------------- |
+| `path`          | 定位配置文件                                              |
+| `show`          | 查看生效配置（不含 Token）                                |
+| `validate`      | 校验配置，错误含 TOML 行列号                              |
+| `check`         | `config validate` 的别名                                  |
+| `init`          | 从模板初始化配置；已存在需 `--force`，原文件保留为 `.bak` |
+| `listen`        | 原子更新配置文件中的 `listen` 地址                        |
 
 JSON 输出契约见 [控制面 JSON 契约](../protocol/control-json.md#控制面-json-契约)。
 
@@ -115,7 +115,7 @@ JSON 输出契约见 [控制面 JSON 契约](../protocol/control-json.md#控制�
 | 键                | 默认值           | 作用                                                                                              |
 | ----------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
 | `listen`          | `127.0.0.1:7681` | HTTP / WebSocket 监听地址；默认仅监听本机回环                                                     |
-| `token`           | 空               | 共享 token；首次启动自动生成并持久化                                                              |
+| `token`           | 空               | 兼容已有静态凭据；显式配置时使用该 Token                                                          |
 | `allowed_origins` | `[]`             | 额外允许的完整 Origin，例如 `https://myhost.example`                                              |
 | `tunnel`          | 未启用           | Cloudflare Tunnel，见 [公网访问（Cloudflare Tunnel）](remote-access.md#公网访问cloudflare-tunnel) |
 | `push`            | 启用             | 注意力 Web Push，见 [手机推送（Web Push）](pwa-and-push.md#手机推送web-push)                      |
@@ -126,13 +126,13 @@ JSON 输出契约见 [控制面 JSON 契约](../protocol/control-json.md#控制�
 
 - `listen` 用于局域网或 VPN 直连时可设为 `0.0.0.0:7681`。
 - 已持久化的 `token` 可用 `webmux status --json --reveal-token` 查看。
-- 已有配置监听 loopback 且未启用隧道时，`token` 为空表示不认证。
-- 其他监听地址或启用隧道且 `token` 为空时，每次启动临时生成 token；启动链接与二维码不携带 token，可用 `webmux status --json --reveal-token` 查看。
+- 旧 `local_only` 用户升级后，在默认本机启动时自动获得密钥。托盘通过本地控制接口读取密钥并在 URL 片段中传递，页面读取后清理地址栏。含密钥的链接等同登录凭据，请妥善保管。
+- 新实例使用非回环监听或 `--require-setup-code` 时，凭一次性认领码创建密码或 Passkey。已有本机密钥的用户先在安全设置升级凭据，再开启远程访问。
 - 隧道模式下显式设置的 token 至少 43 字符。
 - `allowed_origins` 的每一项须全小写，不能带路径、末尾斜杠或默认端口（http 的 `:80`、https 的 `:443`），否则启动失败。
 
 > [!WARNING]
-> 把 `listen` 改为非回环地址会把浏览器 Shell 暴露到网络；务必保留 token。
+> 非回环监听会把浏览器 Shell 暴露到网络。请使用可信网络，并配置密码、Passkey 或显式静态 Token。
 
 ### 会话与目录
 

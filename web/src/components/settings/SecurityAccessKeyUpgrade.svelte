@@ -42,7 +42,7 @@
 </script>
 
 <InlineNotice tone="warning">
-  {m.settings_local_only_desc()}
+  {m.settings_access_key_desc()}
 </InlineNotice>
 
 <form class="space-y-3" onsubmit={(e) => void submit(e)}>

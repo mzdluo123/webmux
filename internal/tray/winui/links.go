@@ -21,16 +21,28 @@ func (a *App) openLocal() {
 		a.notifier.Show("WebMux", tooltip(snap))
 		return
 	}
-	if err := a.o.OpenURL(tray.BrowserLocalURL(snap.Status.URLs.Local)); err != nil {
-		a.fail("无法打开浏览器", err)
-	}
+	a.openLocalPage(snap.Status, tray.BrowserLocalURL(snap.Status.URLs.Local))
 }
 
 func (a *App) openTunnelSettings() {
-	if url := tray.TunnelEntry(a.snapshot()).SettingsURL; url != "" {
-		if err := a.o.OpenURL(url); err != nil {
-			a.fail("无法打开 Cloudflare 设置", err)
-		}
+	snap := a.snapshot()
+	if target := tray.TunnelEntry(snap).SettingsURL; target != "" {
+		a.openLocalPage(snap.Status, target)
+	}
+}
+
+func (a *App) openLocalPage(status contract.StatusV1, target string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	link, token, err := tray.LocalLoginURL(ctx, a.svc.Current(), status, target)
+	if err != nil {
+		a.notifier.Show("WebMux", err.Error())
+	}
+	if token != "" {
+		defer a.log.Redact(token)()
+	}
+	if err := a.o.OpenURL(link); err != nil {
+		a.fail("无法打开浏览器", errors.New("请检查默认浏览器设置"))
 	}
 }
 
@@ -245,7 +257,5 @@ func (a *App) openTailscaleSettings(url string) {
 	if url == "" {
 		return
 	}
-	if err := a.o.OpenURL(url); err != nil {
-		a.fail("无法打开 Tailscale 设置", err)
-	}
+	a.openLocalPage(a.snapshot().Status, url)
 }

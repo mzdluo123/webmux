@@ -46,7 +46,7 @@ type Service interface {
 	Systemctl(ctx context.Context, action string) error
 	UnitFailed(ctx context.Context) bool
 	Keepalive(on bool) error
-	// Token reads the token for one clipboard copy; callers discard it.
+	// Token reads the token for one browser launch or clipboard copy; callers discard it.
 	Token(ctx context.Context) (string, error)
 	ConfigInit(ctx context.Context) error
 	ConfigListen(ctx context.Context, listen string) error

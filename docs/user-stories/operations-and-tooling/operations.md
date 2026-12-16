@@ -8,14 +8,14 @@
   - 浏览器资源内嵌，运行端无需 Node、Go、tmux 或数据库；
   - `webmux` 与 `webmux serve` 均可启动；
   - `--log-file` 以 0600 文件保存 stdout/stderr，旧文件保留为 `.1`，启动方关闭管道后仍可运行。
-- **US-K02 初始化私有配置**：作为部署者，我希望自动生成带随机 token 的配置，以便快速准备自己的服务。
+- **US-K02 初始化私有配置**：作为部署者，我希望自动生成私有配置并在本机首次启动时建立访问密钥，以便快速准备自己的服务。
   验收要点：
-  - `config init` 使用模板与随机 token 创建私有目录和 0600 文件，不向输出打印 token；
+  - `config init` 使用模板创建私有目录和 0600 文件，不向输出打印 token；
   - 默认拒绝覆盖，显式 `--force` 时原文件保留为 `.bak`；
   - 支持 `--listen` 和配置路径；
-  - `config listen <地址>` 原子更新配置文件中的 `listen`（文件缺失时按模板与随机 token 初始化，已有文件 `token = ""` 且切到非 loopback 时自动填入随机 token）；
+  - `config listen <地址>` 原子更新配置文件中的 `listen`（文件缺失时按模板初始化）；
   - `config path` 可显示存在状态或 JSON；
-  - 未显式 `--config` 且默认文件缺失时，首次 `serve` / `start` 使用同一模板与 token 生成逻辑自动创建，启动输出说明创建/使用的路径并提示用 `webmux status --json --reveal-token` 查看 token；
+  - 未显式 `--config` 且默认文件缺失时，首次 `serve` / `start` 使用同一模板自动创建配置，在默认本机模式下持久化随机访问密钥，启动输出说明创建/使用的路径并提示用 `webmux status --json --reveal-token` 查看 token；
   - 并发首次启动通过原子发布只创建一个文件，已有文件不重写；
   - `service install` 与托盘复用同一逻辑。
 - **US-K03 检查与覆盖配置**：作为部署者，我希望启动前检查配置并用命令行覆盖地址或 token，以便发现配置错误和临时调整运行环境。

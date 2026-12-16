@@ -128,7 +128,15 @@ export default async function globalSetup() {
     const frontendDone = performance.now();
     await build(
       "go",
-      ["build", "-trimpath", "-o", binary, "./cmd/webmux"],
+      [
+        "build",
+        "-tags",
+        "webmux_e2e",
+        "-trimpath",
+        "-o",
+        binary,
+        "./cmd/webmux",
+      ],
       root,
     );
     await build(

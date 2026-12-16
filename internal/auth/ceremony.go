@@ -9,8 +9,8 @@ import (
 var supportedPubKeyAlgs = []int64{AlgES256, AlgEdDSA, AlgRS256}
 
 // BeginSetupPasskey starts WebAuthn creation for the first Passkey during initial
-// setup. When requireClaim is true, claimCode must match the active setup code.
-func (s *Service) BeginSetupPasskey(claimCode string, requireClaim bool, host string) (RegistrationOptions, error) {
+// setup. The claimCode must match the active setup code.
+func (s *Service) BeginSetupPasskey(claimCode, host string) (RegistrationOptions, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.opts.Disabled {
@@ -23,7 +23,7 @@ func (s *Service) BeginSetupPasskey(claimCode string, requireClaim bool, host st
 		return RegistrationOptions{}, ErrAlreadyInitialized
 	}
 	now := s.now().UTC()
-	if requireClaim && !s.matchSetupCodeLocked(claimCode, now) {
+	if !s.matchSetupCodeLocked(claimCode, now) {
 		return RegistrationOptions{}, ErrInvalidSetupCode
 	}
 	return s.beginInitialPasskeyLocked(challengeSetup, host, now)
@@ -43,7 +43,7 @@ func (s *Service) FinishSetupPasskey(in PasskeyFinishInput) (SetupPasskeyResult,
 	return s.finishInitialPasskeyLocked(challengeSetup, in)
 }
 
-// BeginUpgradePasskey starts WebAuthn creation to upgrade a local_only instance
+// BeginUpgradePasskey starts WebAuthn creation to upgrade an access key instance
 // into protected mode.
 func (s *Service) BeginUpgradePasskey(host string) (RegistrationOptions, error) {
 	s.mu.Lock()
@@ -54,13 +54,13 @@ func (s *Service) BeginUpgradePasskey(host string) (RegistrationOptions, error) 
 	if s.storageFailedLocked() {
 		return RegistrationOptions{}, ErrStorageUnavailable
 	}
-	if s.stateLocked() != StateLocalOnly {
-		return RegistrationOptions{}, ErrLocalOnlyRequired
+	if s.stateLocked() != StateAccessKey {
+		return RegistrationOptions{}, ErrAccessKeyRequired
 	}
 	return s.beginInitialPasskeyLocked(challengeUpgrade, host, s.now().UTC())
 }
 
-// FinishUpgradePasskey verifies the Passkey, upgrades local_only to protected
+// FinishUpgradePasskey verifies the Passkey, upgrades access_key to protected
 // mode, and returns an active session token + recovery codes.
 func (s *Service) FinishUpgradePasskey(in PasskeyFinishInput) (SetupPasskeyResult, error) {
 	s.mu.Lock()
@@ -68,8 +68,8 @@ func (s *Service) FinishUpgradePasskey(in PasskeyFinishInput) (SetupPasskeyResul
 	if s.storageFailedLocked() {
 		return SetupPasskeyResult{}, ErrStorageUnavailable
 	}
-	if s.stateLocked() != StateLocalOnly {
-		return SetupPasskeyResult{}, ErrLocalOnlyRequired
+	if s.stateLocked() != StateAccessKey {
+		return SetupPasskeyResult{}, ErrAccessKeyRequired
 	}
 	return s.finishInitialPasskeyLocked(challengeUpgrade, in)
 }
@@ -126,6 +126,7 @@ func (s *Service) finishInitialPasskeyLocked(kind challengeKind, in PasskeyFinis
 	}
 	next := s.cloneDocLocked()
 	next.V = storeVersion
+	next.AccessKey = ""
 	next.Mode = ModeProtected
 	next.UserHandle = ch.userHandle
 	passkey := PasskeyRecord{

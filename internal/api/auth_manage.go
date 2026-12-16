@@ -85,8 +85,9 @@ func (s *Server) authUpgradePassword(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthService(w) {
 		return
 	}
-	if !s.isDirectLoopback(r) || !s.sameOriginLoopbackAllowed(r) {
-		failure(w, http.StatusForbidden, errors.New("upgrading local-only mode requires a direct local browser"))
+	p, ok := principalFrom(r)
+	if !ok || p.Kind != auth.PrincipalAccessKey {
+		failure(w, http.StatusForbidden, errors.New("upgrading access key mode requires a direct local browser"))
 		return
 	}
 	var req contract.SetupPasswordRequest
@@ -106,8 +107,9 @@ func (s *Server) authUpgradePasskeyBegin(w http.ResponseWriter, r *http.Request)
 	if !s.requireAuthService(w) {
 		return
 	}
-	if !s.isDirectLoopback(r) || !s.sameOriginLoopbackAllowed(r) {
-		failure(w, http.StatusForbidden, errors.New("upgrading local-only mode requires a direct local browser"))
+	p, ok := principalFrom(r)
+	if !ok || p.Kind != auth.PrincipalAccessKey {
+		failure(w, http.StatusForbidden, errors.New("upgrading access key mode requires a direct local browser"))
 		return
 	}
 	opts, err := s.Auth.BeginUpgradePasskey(s.webAuthnHost(r))
@@ -123,8 +125,9 @@ func (s *Server) authUpgradePasskeyFinish(w http.ResponseWriter, r *http.Request
 	if !s.requireAuthService(w) {
 		return
 	}
-	if !s.isDirectLoopback(r) || !s.sameOriginLoopbackAllowed(r) {
-		failure(w, http.StatusForbidden, errors.New("upgrading local-only mode requires a direct local browser"))
+	p, ok := principalFrom(r)
+	if !ok || p.Kind != auth.PrincipalAccessKey {
+		failure(w, http.StatusForbidden, errors.New("upgrading access key mode requires a direct local browser"))
 		return
 	}
 	var req contract.PasskeyFinishRequest

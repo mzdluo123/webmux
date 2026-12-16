@@ -226,6 +226,10 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 					failure(w, 401, errors.New("authentication required"))
 					return
 				}
+				if principal.Kind == auth.PrincipalAccessKey && (!s.isDirectLoopback(r) || !s.sameOriginLoopbackAllowed(r)) {
+					failure(w, http.StatusForbidden, errors.New("local access key requires a direct same-origin request"))
+					return
+				}
 				if principal.Kind != "" {
 					r = r.WithContext(withPrincipal(r.Context(), principal))
 				}
@@ -252,12 +256,6 @@ func (s *Server) authenticate(r *http.Request) (auth.Principal, bool) {
 		token = protocolToken(r)
 	}
 	if s.Auth != nil {
-		if s.Auth.State() == auth.StateLocalOnly {
-			if s.isDirectLoopback(r) && s.sameOriginLoopbackAllowed(r) {
-				return auth.Principal{Kind: auth.PrincipalLocalOnly}, true
-			}
-			return auth.Principal{}, false
-		}
 		return s.Auth.AuthenticateBearerWithMeta(token, s.clientMetaFrom(r))
 	}
 	if s.Config.Token == "" {

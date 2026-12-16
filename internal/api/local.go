@@ -122,11 +122,15 @@ func NewLocal(d Deps, local Local) http.Handler {
 			failure(w, http.StatusForbidden, errors.New("processes inside a WebMux session cannot read the token"))
 			return
 		}
-		if c.Token == "" {
+		token := c.Token
+		if token == "" && d.Auth != nil {
+			token = d.Auth.AccessKey()
+		}
+		if token == "" {
 			failure(w, http.StatusNotFound, errors.New("no token configured"))
 			return
 		}
-		reply(w, http.StatusOK, contract.TokenResponse{Token: c.Token})
+		reply(w, http.StatusOK, contract.TokenResponse{Token: token})
 	})
 	if d.Auth != nil {
 		mux.HandleFunc("POST "+contract.PathAuthSetup, func(w http.ResponseWriter, r *http.Request) {

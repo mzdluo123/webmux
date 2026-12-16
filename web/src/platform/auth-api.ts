@@ -61,15 +61,6 @@ export async function fetchAuthStatus(
   return status;
 }
 
-export async function setupLocalOnly(): Promise<void> {
-  await authRequest("/auth/setup/local-only", VoidSchema, {
-    method: "POST",
-    body: {},
-  });
-  clearCachedStepUp();
-  storeAuthKey("token", null);
-}
-
 export async function setupWithPassword(
   password: string,
   code = "",
@@ -109,6 +100,7 @@ export async function upgradeWithPassword(
     "/auth/upgrade/password",
     AuthLoginResponseSchema,
     {
+      authenticated: true,
       method: "POST",
       body: { password, deviceName: defaultDeviceLabel() },
     },
@@ -124,6 +116,8 @@ export function upgradeWithPasskey(
     "/auth/upgrade/passkey/begin",
     "/auth/upgrade/passkey/finish",
     passkeyName,
+    {},
+    true,
   );
 }
 

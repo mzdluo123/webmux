@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import IconDeviceDesktop from "~icons/tabler/device-desktop";
   import IconFingerprint from "~icons/tabler/fingerprint";
   import IconLock from "~icons/tabler/lock";
   import AuthGateFrame from "../components/shell/AuthGateFrame.svelte";
@@ -14,11 +13,9 @@
     SegmentedControl,
     SegmentedControlItem,
   } from "$lib/components/ui/segmented-control";
-  import { Separator } from "$lib/components/ui/separator";
   import type { AuthStatus } from "../contracts/auth-schemas";
   import {
     consumeAuthFragment,
-    setupLocalOnly,
     setupWithPasskey,
     setupWithPassword,
   } from "../platform/auth-api";
@@ -43,13 +40,12 @@
   let password = $state("");
   let confirmPassword = $state("");
   let passkeyName = $state(defaultDeviceLabel());
-  let busy = $state<"password" | "passkey" | "local" | null>(null);
+  let busy = $state<"password" | "passkey" | null>(null);
   let error = $state("");
 
   const hostLabel = $derived(authStatus?.hostname || location.host);
   const rpId = $derived(authStatus?.rpId || location.hostname);
   const requiresClaim = $derived(Boolean(authStatus?.requiresClaimCode));
-  const canLocalOnly = $derived(Boolean(authStatus?.canLocalOnly));
   const canCreatePasskey = $derived(
     isWebAuthnSupported() &&
       !localhostRedirectUrl() &&
@@ -96,20 +92,6 @@
         passkeyName.trim() || defaultDeviceLabel(),
         claimCode.trim(),
       );
-      await oncomplete();
-    } catch (err) {
-      error = errorMessage(err);
-    } finally {
-      busy = null;
-    }
-  }
-
-  async function handleLocalOnly() {
-    if (!canLocalOnly) return;
-    error = "";
-    busy = "local";
-    try {
-      await setupLocalOnly();
       await oncomplete();
     } catch (err) {
       error = errorMessage(err);
@@ -226,22 +208,6 @@
             : m.setup_passkey_submit()}
         </Button>
       </form>
-    {/if}
-
-    {#if canLocalOnly}
-      <Separator />
-      <Button
-        type="button"
-        variant="outline"
-        class="w-full"
-        disabled={busy !== null}
-        onclick={() => void handleLocalOnly()}
-      >
-        <IconDeviceDesktop class="size-4" aria-hidden="true" />
-        {busy === "local"
-          ? m.setup_local_only_submitting()
-          : m.setup_local_only_button()}
-      </Button>
     {/if}
   </div>
 </AuthGateFrame>

@@ -210,6 +210,7 @@ func localStatus(record runtime.Record, c serverRun, deps api.Deps, features *fe
 	if deps.Auth != nil {
 		summary := wire.AuthSummary(deps.Auth.Summary())
 		s.Auth = &summary
+		s.TokenConfigured = s.TokenConfigured || summary.State == contract.AuthAccessKey
 	}
 	if deps.InstalledVersion != nil {
 		s.InstalledVersion = deps.InstalledVersion()

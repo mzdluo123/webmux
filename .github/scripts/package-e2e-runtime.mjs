@@ -36,7 +36,7 @@ await cp(join(web, "dist"), join(destination, "web/dist"), {
 // under the names agentprofile recognises (as `make e2e-runtime` lays out
 // .cache/webmux-e2e), so they need no Go toolchain.
 function build(platform, arch, output, pkg) {
-  execFileSync("go", ["build", "-trimpath", "-o", output, pkg], {
+  execFileSync("go", ["build", "-tags", "webmux_e2e", "-trimpath", "-o", output, pkg], {
     env: { ...process.env, CGO_ENABLED: "0", GOOS: platform, GOARCH: arch },
     stdio: "inherit",
   });

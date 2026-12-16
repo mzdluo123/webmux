@@ -20,12 +20,12 @@ func AuthSummary(s auth.InspectSummary) contract.AuthSummary {
 	}
 }
 
-func AuthStatus(s auth.StatusSnapshot, hostname string, localDirect, canLocalOnly, requiresClaim bool) contract.AuthStatusResponse {
+func AuthStatus(s auth.StatusSnapshot, hostname string, localDirect bool) contract.AuthStatusResponse {
 	return contract.AuthStatusResponse{
-		State:                  s.State,
-		LocalDirect:            localDirect,
-		CanLocalOnly:           canLocalOnly,
-		RequiresClaimCode:      requiresClaim,
+		State:       s.State,
+		LocalDirect: localDirect,
+
+		RequiresClaimCode:      s.State == auth.StateUninitialized,
 		HasPassword:            s.HasPassword,
 		RPID:                   s.RPID,
 		RPIDValid:              s.RPIDValid,

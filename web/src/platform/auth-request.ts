@@ -95,11 +95,12 @@ export async function registerPasskeyAt(
   finishPath: string,
   passkeyName: string,
   beginBody: Record<string, string> = {},
+  authenticated = false,
 ): Promise<SetupPasskeyFinishResponse> {
   const creationOptions = await authRequest(
     beginPath,
     WebAuthnCreationOptionsSchema,
-    { method: "POST", body: beginBody },
+    { method: "POST", body: beginBody, authenticated },
   );
   const attested = await createPasskey(creationOptions);
   const result = await authRequest(
@@ -107,6 +108,7 @@ export async function registerPasskeyAt(
     SetupPasskeyFinishResponseSchema,
     {
       method: "POST",
+      authenticated,
       body: passkeyAttestationBody(
         creationOptions.challengeId,
         passkeyName,
