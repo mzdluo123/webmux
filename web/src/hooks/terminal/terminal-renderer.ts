@@ -129,6 +129,7 @@ export function createTerminalRenderer(
   const releaseSync = holdRepaintsDuringSync(term);
   const WEBGL_RELEASE_GRACE_MS = 8_000;
   let webgl: WebglAddon | undefined;
+  let canvas: HTMLCanvasElement | undefined;
   let webglDisabled = false;
   let active = true;
   let releaseWebglTimer: number | undefined;
@@ -139,7 +140,15 @@ export function createTerminalRenderer(
     if (!webgl) return;
     const addon = webgl;
     webgl = undefined;
+    canvas?.removeEventListener("webglcontextlost", useDomRenderer);
+    const gl = canvas?.getContext("webgl2");
+    canvas = undefined;
     addon.dispose();
+    // Removing the canvas leaves its context live until GC. Repeated cache
+    // switches can exhaust the browser's context limit before then.
+    if (gl && !gl.isContextLost()) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
     if (!disposed) term.refresh(0, term.rows - 1);
   };
   const useDomRenderer = () => disposeWebgl(true);
@@ -149,6 +158,13 @@ export function createTerminalRenderer(
       webgl = new WebglAddon();
       term.loadAddon(webgl);
       webgl.onContextLoss(useDomRenderer);
+      // Fall back immediately instead of showing a blank canvas while the
+      // addon waits for context restoration. The link overlay uses 2D.
+      canvas =
+        parent.querySelector<HTMLCanvasElement>(
+          ".xterm-screen > canvas:not(.xterm-link-layer)",
+        ) ?? undefined;
+      canvas?.addEventListener("webglcontextlost", useDomRenderer);
     } catch {
       useDomRenderer();
       // xterm's built-in DOM renderer remains available without WebGL.
@@ -269,8 +285,7 @@ export function createTerminalRenderer(
         requestAnimationFrame(() => {
           // Older WebGL addons recreate the DOM renderer on dispose, so
           // release the addon while the terminal's services still exist.
-          webgl?.dispose();
-          webgl = undefined;
+          disposeWebgl(false);
           releaseSync();
           term.dispose();
         });

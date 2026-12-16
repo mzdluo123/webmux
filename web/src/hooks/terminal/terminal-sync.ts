@@ -38,7 +38,7 @@ export function holdRepaintsDuringSync(term: Terminal): () => void {
   const setRenderer = service?.setRenderer;
   if (!service || typeof setRenderer !== "function") return () => {};
   const synchronized = () => term.modes.synchronizedOutputMode;
-  const restores: (() => void)[] = [];
+  let restore: (() => void) | undefined;
   const refresh = (start: number, end: number) =>
     term.refresh(Math.max(0, start), Math.min(term.rows - 1, end));
 
@@ -56,14 +56,16 @@ export function holdRepaintsDuringSync(term: Terminal): () => void {
     };
     renderer.renderRows = heldRows;
     renderer.clear = heldClear;
-    restores.push(() => {
+    restore = () => {
       if (renderer.renderRows === heldRows) renderer.renderRows = renderRows;
       if (renderer.clear === heldClear) renderer.clear = clear;
-    });
+    };
   };
   hold(service._renderer?.value);
   // The DOM renderer is replaced when WebGL loads or falls back.
   const heldSetRenderer: typeof setRenderer = (renderer) => {
+    restore?.();
+    restore = undefined;
     hold(renderer);
     setRenderer.call(service, renderer);
   };
@@ -72,7 +74,7 @@ export function holdRepaintsDuringSync(term: Terminal): () => void {
   return () => {
     if (service.setRenderer === heldSetRenderer)
       service.setRenderer = setRenderer;
-    for (const restore of restores.splice(0)) restore();
+    restore?.();
   };
 }
 
