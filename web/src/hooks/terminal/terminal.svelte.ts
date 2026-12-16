@@ -50,6 +50,7 @@ export function useTerminal(
   // A soft keyboard opened from the keyboard button: keep the grid while
   // only the host height changes. Width and font changes still refit.
   isHeightHeld: () => boolean = () => false,
+  connect = true,
 ): TerminalController {
   let terminal = $state.raw<Terminal>();
   let renderer: TerminalRenderer | undefined;
@@ -60,7 +61,7 @@ export function useTerminal(
   let fitFont = 0;
   let follow = true;
   const gridFixed = () => isSizeLocked() || isHeightHeld();
-  const stream = createTerminalSocket(id, manageChrome);
+  const stream = createTerminalSocket(id, manageChrome, !connect);
   useTerminalReadiness(
     () => terminal,
     () => stream.accepting || !!userInput?.draftEnabled(),
@@ -226,6 +227,7 @@ export function useTerminal(
   });
 
   onMount(() => {
+    if (!connect) return;
     const parent = getContainer();
     let disposed = false;
     let release = () => {};
