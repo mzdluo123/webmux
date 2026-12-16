@@ -21,6 +21,9 @@ import type { Connection } from "../../platform/ws-contracts";
 export interface SessionHybridView {
   readonly view: HybridView;
   readonly missing: boolean;
+  readonly checkingRecord?: boolean;
+  readonly lookupError?: string;
+  readonly recoverable?: unknown;
   readonly info: SessionInfo | undefined;
   readonly chat: { readonly connection: Connection };
 }
@@ -29,12 +32,16 @@ export function createHeaderTerminalView(
   hybrid: SessionHybridView,
   t: TerminalController,
   terminalShown: () => boolean,
+  isResuming: () => boolean = () => false,
 ) {
   return {
     get info() {
       return hybrid.info;
     },
-    get connection() {
+    get connection(): Connection {
+      if (isResuming() || hybrid.checkingRecord) return "connecting";
+      if (hybrid.recoverable) return "exited";
+      if (hybrid.lookupError) return "reconnecting";
       return terminalShown() ? t.connection : hybrid.chat.connection;
     },
     get exitCode() {

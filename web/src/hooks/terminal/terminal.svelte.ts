@@ -15,11 +15,11 @@ import {
   modifiedInput,
   type Modifiers,
 } from "../../domains/terminal/terminal-keys";
-import { loadTerminalFont } from "../../platform/fonts";
 import { hasTouchInput } from "../../platform/touch-input";
 import { attachTouchGestures } from "./touch";
 import {
   createTerminalRenderer,
+  mountTerminalWhenReady,
   type TerminalRenderer,
 } from "./terminal-renderer";
 import {
@@ -50,6 +50,7 @@ export function useTerminal(
   // A soft keyboard opened from the keyboard button: keep the grid while
   // only the host height changes. Width and font changes still refit.
   isHeightHeld: () => boolean = () => false,
+  initialConnection: "connecting" | "missing" | "moved" = "connecting",
 ): TerminalController {
   let terminal = $state.raw<Terminal>();
   let renderer: TerminalRenderer | undefined;
@@ -60,7 +61,7 @@ export function useTerminal(
   let fitFont = 0;
   let follow = true;
   const gridFixed = () => isSizeLocked() || isHeightHeld();
-  const stream = createTerminalSocket(id, manageChrome);
+  const stream = createTerminalSocket(id, manageChrome, initialConnection);
   useTerminalReadiness(
     () => terminal,
     () => stream.accepting || !!userInput?.draftEnabled(),
@@ -127,13 +128,14 @@ export function useTerminal(
   let keyboardReopenAttempted = false;
   function anchorBottom(parent: HTMLElement) {
     terminal?.scrollToBottom();
-    parent.scrollTop = parent.scrollHeight;
-    // Anchoring is an explicit request to follow the tail, not a user scroll.
+    parent.scrollTop =
+      stream.observing || gridFixed() ? parent.scrollHeight : 0;
     follow = true;
   }
   function safeFit() {
     const parent = getContainer();
     if (isVisible() && parent?.clientWidth > 0 && parent?.clientHeight > 0) {
+      const wasFollowing = follow;
       const held =
         isHeightHeld() &&
         sized &&
@@ -151,7 +153,7 @@ export function useTerminal(
         fitWidth,
         fitFont,
       ));
-      if ((scrollOnFit || (gridFixed() && follow)) && terminal) {
+      if ((scrollOnFit || wasFollowing) && terminal) {
         anchorBottom(parent);
         scrollOnFit = false;
       }
@@ -226,12 +228,14 @@ export function useTerminal(
   });
 
   onMount(() => {
+    if (initialConnection === "missing") return;
     const parent = getContainer();
-    let disposed = false;
-    let release = () => {};
-    void loadTerminalFont(fontSize).then(() => {
-      if (!disposed) release = mountTerminal();
-    });
+    return mountTerminalWhenReady(
+      parent,
+      initialConnection === "moved",
+      () => fontSize,
+      mountTerminal,
+    );
 
     function mountTerminal() {
       const view = createTerminalRenderer(parent, fontSize, {
@@ -306,7 +310,6 @@ export function useTerminal(
       if (!hasTouchInput() && isVisible() && isActive() && !sidebarFocused)
         term.focus();
       return () => {
-        disposed = true;
         if (bottomFrame) {
           cancelAnimationFrame(bottomFrame);
           bottomFrame = 0;
@@ -330,11 +333,6 @@ export function useTerminal(
         scrollOnFit = false;
       };
     }
-
-    return () => {
-      disposed = true;
-      release();
-    };
   });
 
   return {

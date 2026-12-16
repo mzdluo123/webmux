@@ -44,10 +44,14 @@ import { createTerminalInputError } from "./terminal-input-error";
 import type { SessionCacheTier } from "../../domains/sessions/session-cache";
 
 // Terminal stream of one session (`/ws/s/{id}`, docs/protocol/websocket.md).
-export function createTerminalSocket(id: string, manageChrome = true) {
+export function createTerminalSocket(
+  id: string,
+  manageChrome = true,
+  initialConnection: "connecting" | "missing" | "moved" = "connecting",
+) {
   let info = $state<SessionInfo>();
-  let connection = $state<Connection>("connecting");
-  let restoring = $state(true);
+  let connection = $state<Connection>(initialConnection);
+  let restoring = $state(initialConnection === "connecting");
   let exitCode = $state<number | null>(null);
   const inputError = createTerminalInputError();
   let error = $state(inputError.capture(""));

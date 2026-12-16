@@ -44,6 +44,8 @@
     dismiss = () => {},
     recovery,
     hideMissing = false,
+    lookupError = "",
+    retryLookup,
     session = "",
     listening,
     showForwards,
@@ -70,6 +72,10 @@
     recovery?: Snippet;
     /** Suppresses the missing-session strip when recovery renders outside notices. */
     hideMissing?: boolean;
+    /** Error message when checking an ended session's archive state failed. */
+    lookupError?: string;
+    /** Retries the archive/live lookup after a transient failure. */
+    retryLookup?: () => void;
     /** The session ID whose listening ports get forwarding prompts. */
     session?: string;
     /** Listening ports, or undefined while unknown (see TerminalPortPrompts). */
@@ -178,6 +184,18 @@
     {m.s4_session_missing_strip()}
     {#snippet actions()}
       <Button variant="outline" size="sm" onclick={leave}
+        >{m.s4_back_to_list()}</Button
+      >
+    {/snippet}
+  </StripNotice>{:else if lookupError && t.connection === "missing"}<StripNotice
+    tone="warning"
+  >
+    {m.s4_session_check_failed({ error: lookupError })}
+    {#snippet actions()}
+      {#if retryLookup}<Button variant="outline" size="sm" onclick={retryLookup}
+          >{m.s3_retry()}</Button
+        >{/if}
+      <Button variant="ghost" size="sm" onclick={leave}
         >{m.s4_back_to_list()}</Button
       >
     {/snippet}

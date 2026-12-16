@@ -26,7 +26,7 @@ import {
   type HybridSession,
   type HybridTerminal,
 } from "./hybrid-types";
-import { lookupSessionRecord } from "../../domains/sessions/recoverable";
+import { createHybridRecordLookup } from "./hybrid-record.svelte";
 import { sessionConflict } from "../../domains/sessions/session-conflict";
 import {
   SessionInfoSchema,
@@ -48,6 +48,12 @@ import type { SessionCacheTier } from "../../domains/sessions/session-cache";
 const arrivalTimeout = 10_000;
 const minimumProgress = 400;
 
+interface UseHybridOptions {
+  initialRecord?: ArchivedSession;
+  initialSession?: SessionInfo;
+  isResuming?: () => boolean;
+}
+
 // The hybrid side of the session page: the chat channel, where the session
 // is, switching (with the D21 choice and the confirmation before a running
 // turn is interrupted), switch notices, and the record fallback once the
@@ -61,7 +67,18 @@ export function useHybrid(
   subscribeRemoved?: (listener: (id: string) => void) => () => void,
   available: () => boolean = () => true,
   cacheTier: () => SessionCacheTier = () => "active",
+  options?: UseHybridOptions,
 ): HybridSession {
+  const initialRecord = options?.initialRecord;
+  const initialSession =
+    options?.initialSession?.state === "active" &&
+    options.initialSession.view === "chat"
+      ? options.initialSession
+      : undefined;
+  const isResuming = options?.isResuming ?? (() => false);
+  const seededHybrid =
+    !initialRecord && !!initialSession?.views.includes("chat");
+
   const chat = createChatSocket(id, live);
   const actions = chatActions(id);
   onDestroy(() => {
@@ -69,14 +86,10 @@ export function useHybrid(
     clearTimeout(lingerTimer);
   });
 
-  let record = $state.raw<ArchivedSession>();
-  let lookup = $state<"none" | "found" | "present" | "absent" | "failed">(
-    "none",
-  );
   // The session as last read: from a terminal frame while the stream is
   // attached, otherwise from the server whenever the chat channel or the
   // stream reports a change. The latest of the two wins.
-  let current = $state.raw<SessionInfo>();
+  let current = $state.raw<SessionInfo | undefined>(initialSession);
   // Whether `current` was read from the server rather than the stream.
   let fromServer = $state(false);
   let requesting = $state<SwitchTarget | null>(null);
@@ -99,9 +112,32 @@ export function useHybrid(
   const state = $derived(chat.state);
   // The session's streams exist: its terminal reported a chat view, or moved.
   const streaming = $derived(
-    !!terminal.info?.views.includes("chat") || terminal.connection === "moved",
+    seededHybrid ||
+      !!terminal.info?.views.includes("chat") ||
+      terminal.connection === "moved",
   );
-  const known = $derived(available() && (streaming || !!state || !!record));
+  const endKey = $derived(
+    hybridEndKey({
+      terminalConnection: terminal.connection,
+      chatConnection: chat.connection,
+      state: current?.state,
+      hasRecovery: !!state?.recovery,
+    }),
+  );
+  const ended = $derived(endKey !== undefined);
+  const recordLookup = createHybridRecordLookup({
+    id,
+    initialRecord,
+    available,
+    ended: () => ended,
+    endKey: () => endKey,
+    terminalConnection: () => terminal.connection,
+    isResuming,
+    subscribeRemoved,
+  });
+  const known = $derived(
+    available() && (streaming || !!state || !!recordLookup.record),
+  );
   const where = $derived(current?.view);
   const phase = $derived(current?.transition?.phase);
   const side = $derived<SwitchTarget | null>(phase ? null : (where ?? null));
@@ -124,7 +160,7 @@ export function useHybrid(
       terminalConnection: terminal.connection,
       chatConnection: chat.connection,
       hasChatState: !!state,
-      hasRecord: !!record,
+      hasRecord: !!recordLookup.record,
       moving,
       lingering,
       where,
@@ -151,17 +187,8 @@ export function useHybrid(
       terminal.drawn === run
     );
   });
-  const endKey = $derived(
-    hybridEndKey({
-      terminalConnection: terminal.connection,
-      chatConnection: chat.connection,
-      state: current?.state,
-      hasRecovery: !!state?.recovery,
-    }),
-  );
-  const ended = $derived(endKey !== undefined);
   const info = $derived(
-    record ??
+    recordLookup.record ??
       deriveHybridHeaderInfo(where, fromServer, current, terminal.info, state),
   );
   // While the stream is not attached, the session's view, transition and
@@ -169,7 +196,7 @@ export function useHybrid(
   // stream reports. The model's title re-reads the session so the server's
   // name precedence still applies.
   const readKey = $derived.by(() => {
-    if (!known || terminal.connection === "connected") return undefined;
+    if (!streaming || terminal.connection === "connected") return undefined;
     return [
       state,
       chat.model.title,
@@ -286,51 +313,6 @@ export function useHybrid(
     reattachedFor = current;
     terminal.reconnect();
   });
-  let recordEpoch = 0;
-  let recordController: AbortController | undefined;
-  function refreshRecord() {
-    if (!available()) return;
-    recordController?.abort();
-    const controller = new AbortController();
-    recordController = controller;
-    const epoch = ++recordEpoch;
-    lookup = "none";
-    lookupSessionRecord(id, controller.signal).then(
-      (result) => {
-        if (disposed || controller.signal.aborted || epoch !== recordEpoch)
-          return;
-        record = result.kind === "record" ? result.record : undefined;
-        lookup =
-          result.kind === "missing"
-            ? "absent"
-            : result.kind === "record"
-              ? "found"
-              : "present";
-      },
-      () => {
-        if (!disposed && !controller.signal.aborted && epoch === recordEpoch) {
-          record = undefined;
-          lookup = "failed";
-        }
-      },
-    );
-  }
-  const unsubscribeRemoved = subscribeRemoved?.((removed) => {
-    if (removed === id) refreshRecord();
-  });
-  onDestroy(() => {
-    unsubscribeRemoved?.();
-    ++recordEpoch;
-    recordController?.abort();
-  });
-  $effect(() => {
-    if (!available() || !endKey) return;
-    untrack(refreshRecord);
-    return () => {
-      ++recordEpoch;
-      recordController?.abort();
-    };
-  });
 
   // Notices reaching this device off-timeline (e.g. returned prompts).
   function live(events: ChatEvent[]) {
@@ -429,13 +411,22 @@ export function useHybrid(
       return notices;
     },
     get recoverable() {
-      return record;
+      return recordLookup.record;
+    },
+    get liveSession() {
+      return recordLookup.liveSession;
     },
     get missing() {
-      return lookup === "absent";
+      return recordLookup.missing;
     },
     get checkingRecord() {
-      return available() && ended && lookup === "none";
+      return recordLookup.checking;
+    },
+    get lookupError() {
+      return recordLookup.error;
+    },
+    retryLookup() {
+      recordLookup.retry();
     },
     get connector() {
       return connector;

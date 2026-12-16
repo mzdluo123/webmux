@@ -179,17 +179,16 @@
   const feed = useTerminalPageFeed({
     ids: () => ids,
     source: shell?.sessions,
+    archived: shell?.archived,
     forward: () => availableFeatures?.forward,
     error: (message) => (error = message),
   });
   const paneTitle = (sessionId: string) =>
-    feed.byId.get(sessionId)?.title ||
+    feed.metaFor(sessionId)?.title ||
     info[sessionId]?.title ||
     m.s4_tab_terminal();
   const pageLabel = $derived(
-    feed.byId.get(id)?.view === "chat"
-      ? m.s1_page_chat()
-      : m.s1_page_terminal(),
+    feed.metaFor(id)?.view === "chat" ? m.s1_page_chat() : m.s1_page_terminal(),
   );
   const dockSessions = $derived(dockSessionLabels(ids, paneTitle));
   function createSession(target: string) {
@@ -270,6 +269,7 @@
   function removeSession(sessionId: string) {
     close(sessionId);
     delete info[sessionId];
+    feed.forgetReopened(sessionId);
     delete connections[sessionId];
     delete scrollStates[sessionId];
   }
@@ -449,6 +449,7 @@
               {cacheTier}
               reopen={(session) => {
                 info[sessionId] = session;
+                feed.rememberReopened(session);
                 dock?.show(panels.terminal);
                 revisions[sessionId] = (revisions[sessionId] ?? 0) + 1;
               }}
@@ -457,11 +458,13 @@
               onleave={ids.length > 1 ? () => close(sessionId) : undefined}
               showForwards={() => (forwarding = true)}
               feedSession={feed.byId.get(sessionId)}
+              initialSeed={feed.seedFor(sessionId)}
               subscribeRemoved={feed.subscribeRemoved}
               {documentScroll}
               onscrollstate={(state) => (scrollStates[sessionId] = state)}
               oninfo={(value, conn) => {
                 info[value.id] = value;
+                if (value.state !== "active") feed.forgetReopened(value.id);
                 connections[value.id] = conn;
               }}
             />

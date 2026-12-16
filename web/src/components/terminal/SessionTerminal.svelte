@@ -7,34 +7,25 @@
     createSessionUploadHandlers,
     useSessionTerminalChrome,
   } from "../../hooks/terminal/session-terminal-chrome.svelte";
-  import type { KeyboardVisibility } from "../../hooks/shared/viewport.svelte";
   import { terminalSession } from "../../hooks/sessions/terminal-session";
-  import {
-    availableTerminalFeatures,
-    type TerminalFeatures,
-  } from "../../features/terminal";
-  import type { ChatScrollState } from "../../platform/capabilities";
-  import type { QuickCommand, SessionInfo } from "../../contracts/schemas";
+  import { availableTerminalFeatures } from "../../features/terminal";
+  import { useSessionRecovery } from "../../hooks/terminal/session-recovery.svelte";
+  import type { QuickCommand } from "../../contracts/schemas";
   import type CodePanelComponent from "../code/CodePanel.svelte";
   import SessionTerminalDialogs from "./SessionTerminalDialogs.svelte";
   import SessionTerminalStage from "./SessionTerminalStage.svelte";
+  import type { SessionTerminalProps } from "./session-terminal-props";
   import { getDock } from "../shared/dock-context";
-  import type { sessionPanelIds } from "../../domains/terminal/session-dock";
   import {
     createHeaderTerminalView,
     deriveChatUploadUnavailable,
     deriveQuickUnavailable,
     deriveSendUnavailable,
   } from "../../domains/terminal/session-terminal-io";
-  import type {
-    TerminalDrafts,
-    TextInsertion,
-  } from "../../domains/terminal/terminal-draft.svelte";
   import { createSessionTerminalInput } from "../../hooks/terminal/session-terminal-input.svelte";
   import { allowAutomaticInputFocus } from "../../hooks/shared/input-focus";
   import { m } from "$lib/paraglide/messages.js";
   import { primaryFeatureAvailable } from "../../platform/feature-host.svelte";
-  import type { SessionCacheTier } from "../../domains/sessions/session-cache";
 
   let {
     id,
@@ -60,40 +51,11 @@
     onleave,
     showForwards,
     feedSession,
+    initialSeed,
     subscribeRemoved,
     documentScroll = false,
     onscrollstate,
-  }: {
-    id: string;
-    features: TerminalFeatures;
-    drafts: TerminalDrafts;
-    onUploadNotice: (message: string) => void;
-    reopen: (session: SessionInfo) => void;
-    visible: boolean;
-    active: boolean;
-    cacheTier?: SessionCacheTier;
-    panels: ReturnType<typeof sessionPanelIds>;
-    referenceTarget?: {
-      paste: (text: string) => TextInsertion;
-      readonly draftEnabled: boolean;
-    };
-    dockSessionName?: string;
-    dockSessionNumber?: number;
-    desktop: boolean;
-    onactivate: () => void;
-    keyboardDismissed: () => boolean;
-    keyboardVisibility: () => KeyboardVisibility;
-    viewportHeight: () => number;
-    oninfo: (info: SessionInfo, connection: string) => void;
-    onremoved: () => void;
-    onleave?: () => void;
-    onarchived: () => void;
-    showForwards: () => void;
-    feedSession?: SessionInfo;
-    subscribeRemoved?: (listener: (id: string) => void) => () => void;
-    documentScroll?: boolean;
-    onscrollstate?: (state: ChatScrollState) => void;
-  } = $props();
+  }: SessionTerminalProps = $props();
   // The page keys the contribution snapshot, including explicit load retries.
   const features = untrack(() => initialFeatures);
   const availableFeatures = $derived(availableTerminalFeatures(features));
@@ -159,6 +121,15 @@
     onUploadNotice: untrack(() => onUploadNotice),
   });
   const pageActive = $derived(cacheTier === "active");
+  const initialRecord = untrack(() => initialSeed?.record);
+  const initialSession = untrack(() => initialSeed?.session);
+  const initialTerminalConnection = untrack(() => {
+    if (!availableFeatures.chat) return "connecting" as const;
+    if (initialRecord) return "missing" as const;
+    if (initialSession?.state === "active" && initialSession.view === "chat")
+      return "moved" as const;
+    return "connecting" as const;
+  });
   const terminalShown = () =>
     hybrid.view === "terminal" || hybrid.view === "recovery";
   const terminalVisible = () =>
@@ -286,6 +257,7 @@
     () => active && allowAutomaticInputFocus(),
     false,
     () => chrome.keyboardHeld,
+    initialTerminalConnection,
   );
   const sendUnavailable = $derived(deriveSendUnavailable(t));
   const quickUnavailable = $derived(deriveQuickUnavailable(t));
@@ -299,8 +271,25 @@
         untrack(() => subscribeRemoved),
         () => chatAvailable,
         () => cacheTier,
+        {
+          initialRecord,
+          initialSession,
+          isResuming: () => recovery.resuming,
+        },
       )
     : terminalSession(t);
+  const recovery = useSessionRecovery({
+    id: () => id,
+    pageActive: () => pageActive,
+    closing: () => closing,
+    hasChat: () => Boolean(features.chat),
+    terminalConnection: () => t.connection,
+    chatConnection: () => (features.chat ? hybrid.chat.connection : undefined),
+    recoverable: () => hybrid.recoverable,
+    liveSession: () => hybrid.liveSession,
+    feedSession: () => feedSession,
+    reopen: (session) => reopen(session),
+  });
   $effect(() => {
     t.setCacheTier(cacheTier);
   });
@@ -319,7 +308,12 @@
         )
       : undefined;
   const chatUploadUnavailable = $derived(deriveChatUploadUnavailable(hybrid));
-  const headerTerminal = createHeaderTerminalView(hybrid, t, terminalShown);
+  const headerTerminal = createHeaderTerminalView(
+    hybrid,
+    t,
+    terminalShown,
+    () => recovery.resuming,
+  );
   function showScratch() {
     draft.scratchUpdatedWhileHidden = false;
     scratchOpen = true;
@@ -401,10 +395,15 @@
     bind:notice
     codeShown={dock.compact() && codeVisible()}
     {active}
+    {pageActive}
     {panels}
     {dockSessionName}
     {dockSessionNumber}
     {onactivate}
+    recoveryBusy={recovery.busy}
+    recoveryAutoResuming={recovery.autoResuming}
+    claimAutoResume={recovery.claimAutoResume}
+    onRecoveryBusy={recovery.setBusy}
     {chatActions}
     {id}
     {headerTerminal}

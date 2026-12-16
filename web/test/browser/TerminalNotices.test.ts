@@ -348,3 +348,23 @@ test("leaving during preview creation closes the pending tab", async () => {
   await vi.waitFor(() => expect(forwards.list).toHaveLength(1));
   expect(showForwards).not.toHaveBeenCalled();
 });
+
+test("transient session lookup failure shows retryable strip instead of missing notice", async () => {
+  const retryLookup = vi.fn();
+  const leave = vi.fn();
+  await notices({
+    terminal: { ...terminal, connection: "missing" as const },
+    hideMissing: true,
+    lookupError: "HTTP 503",
+    retryLookup,
+    leave,
+  });
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
+  await expect
+    .element(page.getByText("暂时无法确认会话状态：HTTP 503"))
+    .toBeVisible();
+  await page.getByRole("button", { name: "重试", exact: true }).click();
+  expect(retryLookup).toHaveBeenCalledOnce();
+});

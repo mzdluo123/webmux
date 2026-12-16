@@ -5,7 +5,6 @@
   import DockPanel from "../shared/DockPanel.svelte";
   import { paneEnter } from "../../hooks/shared/pane-enter";
   import { bottomToolbar } from "../../hooks/terminal/bottom-toolbar-preference.svelte";
-  import { resumesOnOpen } from "../../domains/sessions/archived";
   import { m } from "$lib/paraglide/messages.js";
   import DraftToggle from "./DraftToggle.svelte";
   import TerminalFindBar from "./TerminalFindBar.svelte";
@@ -26,7 +25,12 @@
     dockSessionName,
     dockSessionNumber,
     active,
+    pageActive = true,
     onactivate,
+    recoveryBusy,
+    recoveryAutoResuming,
+    claimAutoResume,
+    onRecoveryBusy,
     chatActions,
     headerTerminal,
     codeShown,
@@ -127,30 +131,12 @@
   }
 
   const noticesInTerminal = $derived(terminalVisible && !hybrid.recoverable);
-  // Recovery controls may remount while a failed agent launch is reconciled.
-  // Only a new visit to the session should initiate another automatic attempt.
-  let attemptedResume = $state<string | undefined>(undefined);
-  let recoveryBusy = $state(false);
-  const recoveryAutoResuming = $derived(
-    !!hybrid.recoverable &&
-      !closing &&
-      resumesOnOpen(hybrid.recoverable) &&
-      attemptedResume !== id,
-  );
   const recoveryOverlay = $derived(
     !!features.chat &&
       !!hybrid.recoverable &&
       !closing &&
       (recoveryBusy || recoveryAutoResuming),
   );
-  $effect(() => {
-    if (!hybrid.recoverable || closing) recoveryBusy = false;
-  });
-  function claimAutoResume() {
-    if (attemptedResume === id) return false;
-    attemptedResume = id;
-    return true;
-  }
 </script>
 
 {#snippet voiceButton(
@@ -212,11 +198,11 @@
   />
 {/snippet}
 {#snippet recovery()}
-  {#if features.chat && hybrid.recoverable && !closing}<features.chat.Recovery
+  {#if features.chat && hybrid.recoverable && !closing && (pageActive || recoveryBusy)}<features.chat.Recovery
       record={hybrid.recoverable}
       {claimAutoResume}
       autoResuming={recoveryAutoResuming}
-      onbusy={(active) => (recoveryBusy = active)}
+      onbusy={onRecoveryBusy}
       onresumed={reopen}
       {leave}
     />{/if}
@@ -275,8 +261,9 @@
       dismissScratch={() => (draft.scratchUpdatedWhileHidden = false)}
       notices={hybrid.notices}
       dismiss={(key) => hybrid.dismiss(key)}
-      hideMissing={(!!hybrid.recoverable && !closing) ||
-        !!hybrid.checkingRecord}
+      hideMissing={closing || !!hybrid.recoverable || !hybrid.missing}
+      lookupError={closing ? "" : hybrid.lookupError}
+      retryLookup={hybrid.retryLookup}
       session={id}
       listening={hybrid.view === "chat"
         ? (feedSession?.listeningPorts ?? hybrid.info?.listeningPorts)
@@ -321,7 +308,7 @@
         upload={uploads.uploadFiles}
       />{/if}
     {@render paneNotices()}
-    {#if hybrid.view === "chat"}{@render chatPane()}{/if}
+    {#if hybrid.view === "chat" && !recoveryOverlay}{@render chatPane()}{/if}
     <div
       class="session-terminal split-terminal relative flex min-h-0 flex-1 flex-col"
       class:hidden={hybrid.view === "chat" || recoveryOverlay}
@@ -353,6 +340,7 @@
       {terminal}
       visible={terminalVisible}
       interactive={terminalShown}
+      checking={!!hybrid.checkingRecord}
       sizeLocked={sizeLocked || keyboardHeld}
       {findOpen}
       {uploads}

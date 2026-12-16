@@ -19,7 +19,12 @@ export interface SessionTerminalStageProps {
   dockSessionName?: string;
   dockSessionNumber?: number;
   active: boolean;
+  pageActive?: boolean;
   onactivate: () => void;
+  recoveryBusy: boolean;
+  recoveryAutoResuming: boolean;
+  claimAutoResume: () => boolean;
+  onRecoveryBusy: (busy: boolean) => void;
   chatActions?: Snippet;
   headerTerminal: ReturnType<typeof createHeaderTerminalView>;
   codeShown: boolean;

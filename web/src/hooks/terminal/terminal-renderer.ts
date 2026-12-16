@@ -10,6 +10,7 @@ import { observeDevicePixelRatio } from "./terminal-dpr";
 import { holdRepaintsDuringSync } from "./terminal-sync";
 import { observeTerminalCursor } from "./terminal-cursor";
 import {
+  loadTerminalFont,
   onTerminalFontLoad,
   terminalFontFamilyAlt,
   terminalFontFamilyCss,
@@ -52,6 +53,39 @@ export interface TerminalRenderer {
   setActive(active: boolean): void;
   // Releases observers now and the terminal after its pending frames.
   dispose(): void;
+}
+
+/** Waits for layout visibility (when deferred) and terminal font load before mounting xterm. */
+export function mountTerminalWhenReady(
+  parent: HTMLElement,
+  defer: boolean,
+  fontSize: () => number,
+  mount: () => () => void,
+): () => void {
+  let disposed = false;
+  let release = () => {};
+  const start = () =>
+    void loadTerminalFont(fontSize()).then(() => {
+      if (!disposed) release = mount();
+    });
+  let observer: ResizeObserver | undefined;
+  if (!defer || (parent.clientWidth > 0 && parent.clientHeight > 0)) {
+    start();
+  } else {
+    observer = new ResizeObserver(() => {
+      if (parent.clientWidth > 0 && parent.clientHeight > 0) {
+        observer?.disconnect();
+        observer = undefined;
+        start();
+      }
+    });
+    observer.observe(parent);
+  }
+  return () => {
+    disposed = true;
+    observer?.disconnect();
+    release();
+  };
 }
 
 // Opens xterm in `parent` with WebGL rendering, falling back to xterm's DOM
