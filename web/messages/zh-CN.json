@@ -1879,6 +1879,7 @@
   "s4_send_unavail_missing": "会话不存在，无法发送",
   "s4_send_unavail_not_ready": "终端未就绪，草稿不会自动发送",
   "s4_retry_sessions": "重试加载会话",
+  "s4_session_check_failed": "暂时无法确认会话状态：{error}",
   "s4_session_exited_suffix": "（已退出）",
   "s4_session_menu": "会话菜单",
   "s4_session_missing_strip": "会话不存在或已被移除。",
