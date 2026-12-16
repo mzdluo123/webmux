@@ -304,7 +304,12 @@
         )
       : undefined;
   const chatUploadUnavailable = $derived(deriveChatUploadUnavailable(hybrid));
-  const headerTerminal = createHeaderTerminalView(hybrid, t, terminalShown);
+  const headerTerminal = createHeaderTerminalView(
+    hybrid,
+    t,
+    terminalShown,
+    () => recovery.resuming,
+  );
   function showScratch() {
     draft.scratchUpdatedWhileHidden = false;
     scratchOpen = true;
