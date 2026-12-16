@@ -90,6 +90,7 @@ Use `--config vitest.browser.config.ts` for the Chromium component suite. Storyb
 - `.github/workflows/test.yml` runs parallel jobs:
   - Ubuntu: formatting/architecture guard/frontend build, Go race, Vitest, Storybook, single-worker 4x CPU performance, and six E2E shards (desktop and iPhone SE phone projects).
   - Go race schedules the hybrid, CLI and API packages first, then covers all remaining packages through the same `./...` pattern and coverage profile.
+  - Playwright splits the ordered cases using `PWTEST_SHARD_WEIGHTS`. To recalibrate, sum durations from the six E2E reports in `--list` order and place boundaries near equal cumulative time. Compare the combined project, file and test names against an unsharded listing.
   - E2E shards reuse the executable and packaged runtime dependencies; they skip pnpm/frontend dependency installation and Go setup.
   - No macOS runner: GitHub's macOS arm64 capacity left jobs queued until they failed. The Ubuntu Go job vets the darwin build (`GOOS=darwin go vet`); macOS runtime behaviour (process tree, `sysctl`, `/private/var` paths) is not tested in CI, so run `make test` on a Mac when changing it.
   - `Test result` aggregates every job, accepts intentionally `skipped` results, and cross-checks that every job the classifier selected actually succeeded.

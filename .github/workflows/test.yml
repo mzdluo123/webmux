@@ -328,6 +328,10 @@ jobs:
         uses: ./.github/actions/playwright
       - name: Run Playwright E2E shard
         env:
+          # Playwright partitions the ordered desktop and mobile cases into
+          # contiguous ranges. Rebalance from report durations (run 49806633352)
+          # when the slow hybrid and terminal cases move across boundaries.
+          PWTEST_SHARD_WEIGHTS: "19:26:30:20:20:20"
           WEBMUX_E2E_BINARY: ${{ github.workspace }}/.ci-runtime/linux/webmux
         working-directory: web
         run: node node_modules/playwright/cli.js test --config playwright.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}
