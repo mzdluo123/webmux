@@ -47,13 +47,11 @@ import type { SessionCacheTier } from "../../domains/sessions/session-cache";
 export function createTerminalSocket(
   id: string,
   manageChrome = true,
-  initialMissing = false,
+  initialConnection: "connecting" | "missing" | "moved" = "connecting",
 ) {
   let info = $state<SessionInfo>();
-  let connection = $state<Connection>(
-    initialMissing ? "missing" : "connecting",
-  );
-  let restoring = $state(!initialMissing);
+  let connection = $state<Connection>(initialConnection);
+  let restoring = $state(initialConnection === "connecting");
   let exitCode = $state<number | null>(null);
   const inputError = createTerminalInputError();
   let error = $state(inputError.capture(""));

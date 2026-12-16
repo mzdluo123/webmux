@@ -123,9 +123,13 @@
   const pageActive = $derived(cacheTier === "active");
   const initialRecord = untrack(() => initialSeed?.record);
   const initialSession = untrack(() => initialSeed?.session);
-  const connectTerminal = untrack(
-    () => !(initialRecord && availableFeatures.chat),
-  );
+  const initialTerminalConnection = untrack(() => {
+    if (!availableFeatures.chat) return "connecting" as const;
+    if (initialRecord) return "missing" as const;
+    if (initialSession?.state === "active" && initialSession.view === "chat")
+      return "moved" as const;
+    return "connecting" as const;
+  });
   const terminalShown = () =>
     hybrid.view === "terminal" || hybrid.view === "recovery";
   const terminalVisible = () =>
@@ -253,7 +257,7 @@
     () => active && allowAutomaticInputFocus(),
     false,
     () => chrome.keyboardHeld,
-    connectTerminal,
+    initialTerminalConnection,
   );
   const sendUnavailable = $derived(deriveSendUnavailable(t));
   const quickUnavailable = $derived(deriveQuickUnavailable(t));
