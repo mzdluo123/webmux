@@ -1,54 +1,53 @@
 package hybrid
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/rainchan/webmux/internal/acp"
 )
 
 type replayUserBuffer struct {
-	text                  strings.Builder
-	messageID             string
-	role                  string
-	buffered, passthrough bool
-	epoch                 int
+	text, body strings.Builder
+	overflow   bool
+	messageID  string
+	buffered   bool
+	epoch      int
+	images     replayImages
 }
 
-// onUpdate holds at most one prompt-sized replayed user message. Verification
-// happens before either durable capture or the bounded UI translator sees it.
+// Collect one replayed user message before the UI translator caps its text.
 func (a *actor) onUpdate(epoch int, n acp.SessionNotification) {
 	if epoch != a.epoch || a.stopped {
 		return
 	}
 	if a.control.replay {
-		role, id, text, ok := replayTextChunk(n.Update)
-		if ok && role == "user" {
+		switch u := n.Update.(type) {
+		case *acp.UserMessageChunk:
 			b := &a.replayUser
-			if b.buffered && (b.messageID != id || b.role != role) {
+			if b.buffered && b.messageID != u.MessageID {
 				a.flushReplayUser()
 			}
-			if b.passthrough && b.messageID == id && b.role == role {
-				a.onUpdateDirect(epoch, n)
-				return
+			b.messageID, b.epoch, b.buffered = u.MessageID, epoch, true
+			c := u.Content
+			switch {
+			case c.Type == acp.ContentText:
+				b.appendText(c.Text)
+			case c.Type == acp.ContentResourceLink && strings.HasPrefix(c.URI, "data:image/"):
+				b.drainText(a)
+				b.images.addURI(a, strings.TrimPrefix(c.URI, "data:"))
+			case c.Type == acp.ContentImage:
+				b.drainText(a)
+				var image PromptImage
+				if err := json.Unmarshal(c.Raw, &image); err != nil {
+					image = PromptImage{}
+				}
+				b.images.add(a, image)
+			default:
+				b.appendText(blocksText([]acp.ContentBlock{c}))
 			}
-			if b.messageID != id || b.role != role {
-				b.passthrough = false
-			}
-			b.messageID, b.role, b.epoch = id, role, epoch
-			if b.text.Len()+len(text) > MaxPromptBytes {
-				a.flushReplayUser()
-				b.passthrough = true
-				b.messageID, b.role = id, role
-				a.onUpdateDirect(epoch, n)
-				return
-			}
-			b.buffered = true
-			b.text.WriteString(text)
 			return
-		}
 		// Session metadata can be interleaved between chunks of one message.
-		// It is not evidence that the buffered replay message has ended.
-		switch n.Update.(type) {
 		case *acp.UsageUpdate, *acp.ConfigOptionUpdate, *acp.CurrentModeUpdate,
 			*acp.AvailableCommandsUpdate, *acp.SessionInfoUpdate:
 			a.onUpdateDirect(epoch, n)
@@ -56,12 +55,19 @@ func (a *actor) onUpdate(epoch int, n acp.SessionNotification) {
 		}
 	}
 	a.flushReplayUser()
-	if u, ok := n.Update.(*acp.UserMessageChunk); ok && a.control.replay && a.replayOwnedMessage && u.MessageID == a.replayOwnedMessageID {
+	a.onUpdateDirect(epoch, n)
+}
+
+func (b *replayUserBuffer) appendText(text string) {
+	if b.overflow {
 		return
 	}
-	a.replayOwnedMessage = false
-	a.replayUser.passthrough = false
-	a.onUpdateDirect(epoch, n)
+	if len(text) > MaxPromptWireBytes-b.text.Len() {
+		b.overflow = true
+		b.text.WriteString(text[:MaxPromptWireBytes-b.text.Len()])
+		return
+	}
+	b.text.WriteString(text)
 }
 
 func (a *actor) flushReplayUser() {
@@ -69,28 +75,16 @@ func (a *actor) flushReplayUser() {
 	if !b.buffered {
 		return
 	}
-	text := b.text.String()
-
-	var attachments []Attachment
-
-	n := acp.SessionNotification{SessionID: a.agentSessionID, Update: &acp.UserMessageChunk{Content: acp.TextBlock(text), MessageID: b.messageID}}
-	if b.role == "assistant" {
-		n.Update = &acp.AgentMessageChunk{Content: acp.TextBlock(text), MessageID: b.messageID}
+	b.drainText(a)
+	text := b.body.String()
+	if b.overflow || b.images.failed {
+		text += "［图片无法恢复］"
 	}
-	epoch := b.epoch
+	b.emitText(a, text, b.images.attachments)
 	*b = replayUserBuffer{}
-	a.onUpdateDirect(epoch, n, attachments...)
 }
 
-func replayTextChunk(update acp.Update) (role, id, text string, ok bool) {
-	var content acp.ContentBlock
-	switch u := update.(type) {
-	case *acp.UserMessageChunk:
-		role, id, content = "user", u.MessageID, u.Content
-	case *acp.AgentMessageChunk:
-		role, id, content = "assistant", u.MessageID, u.Content
-	default:
-		return "", "", "", false
-	}
-	return role, id, content.Text, content.Type == acp.ContentText
+func (b *replayUserBuffer) emitText(a *actor, text string, attachments []Attachment) {
+	n := acp.SessionNotification{SessionID: a.agentSessionID, Update: &acp.UserMessageChunk{Content: acp.TextBlock(text), MessageID: b.messageID}}
+	a.onUpdateDirect(b.epoch, n, attachments...)
 }

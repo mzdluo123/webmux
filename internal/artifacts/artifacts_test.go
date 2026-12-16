@@ -271,3 +271,27 @@ func must(s string, err error) string {
 	}
 	return s
 }
+
+func TestStoreReplayImage(t *testing.T) {
+	m := newManager(t)
+	id, other := create(t, m), create(t, m)
+	s := New(Options{TempDir: t.TempDir(), StateDir: t.TempDir(), Manager: m})
+	data := []byte("\x89PNG\r\n\x1a\n")
+	path, err := s.StoreReplayImage(id, data, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := s.ReadUpload(id, path)
+	if err != nil || file.MediaType != "image/png" || string(file.Data) != string(data) {
+		t.Fatalf("read: %+v %v", file, err)
+	}
+	if _, err := s.ReadUpload(other, path); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("other session: %v", err)
+	}
+	if again, err := s.StoreReplayImage(id, data, 0); err != nil || again != path {
+		t.Fatalf("repeat: %q %v", again, err)
+	}
+	if second, err := s.StoreReplayImage(id, data, 1); err != nil || second == path {
+		t.Fatalf("second: %q %v", second, err)
+	}
+}

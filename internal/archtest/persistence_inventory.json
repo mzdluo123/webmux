@@ -960,15 +960,15 @@
       "count": 1,
       "owner": "user-files"
     },
-    "internal/artifacts/handoff.go|*Service.WriteHandoffImage|os.CreateTemp": {
+    "internal/artifacts/handoff.go|writeImage|os.CreateTemp": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/artifacts/handoff.go|*Service.WriteHandoffImage|os.Link": {
+    "internal/artifacts/handoff.go|writeImage|os.Link": {
       "count": 1,
       "owner": "user-files"
     },
-    "internal/artifacts/handoff.go|*Service.WriteHandoffImage|os.Remove": {
+    "internal/artifacts/handoff.go|writeImage|os.Remove": {
       "count": 1,
       "owner": "user-files"
     },
