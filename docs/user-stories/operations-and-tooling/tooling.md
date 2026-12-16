@@ -35,7 +35,8 @@
     - 未知路径、非 `pr-assets` 的 `.github/**`、`Makefile`、`.nvmrc` 与 `baseline/**` 强制全量；
   - 每次推送到 `main` 都强制完整运行（跳过分类），供发版复用；GitHub 并发组只保留一个待运行，密集合并仍可能取消中间提交的待运行，该提交发版时回退完整重跑；
   - 独立的 `E2E runtime` job 仅在前端测试被选中时运行，按冻结锁文件统一安装并打包 Playwright 与能力契约校验所需的 Zod；`Go race` 直接构建内嵌前端并独立运行，不再等待 `E2E runtime`；
-  - Makefile、CI 与本地 Playwright 从同一清单构建全部 agent 与连接器假程序（含 `agy`、`qoder`、`qodercn`、`kimi`），Qoder/QoderCN 也有双向往返 E2E，供 Ubuntu 4 个 E2E 分片共用；
+  - Makefile、CI 与本地 Playwright 从同一清单构建全部 agent 与连接器假程序（含 `agy`、`qoder`、`qodercn`、`kimi`），Qoder/QoderCN 也有双向往返 E2E，供 Ubuntu 6 个 E2E 分片共用，分片总数由任务矩阵提供；
+  - Go race 优先调度混合会话、命令行与 API 包，再由 `./...` 覆盖其余包，每个包只执行一次并汇总到同一份覆盖率报告；
   - 分片仅准备 Node 与浏览器，不重复安装 pnpm、前端依赖、Go 或构建应用；
   - 显式预构建路径无效或缺少假 agent 时失败，本地默认仍从源码构建；
   - CI 不再使用 macOS runner（GitHub macOS arm64 容量不足导致 job 长时间排队后失败），只以 `GOOS=darwin go vet` 检查 macOS 构建；macOS 运行时行为需在 Mac 本机运行 `make test` 验证；

@@ -88,7 +88,8 @@ Use `--config vitest.browser.config.ts` for the Chromium component suite. Storyb
 - CI builds the Linux E2E executable, fake agents and frontend output once in the `E2E runtime` job (`.github/scripts/package-e2e-runtime.mjs`) when `web` is selected.
   - Every E2E shard depends on that job and reuses its same-run artifact, including locked Playwright and Zod for validating capabilities with the production schemas. `Go race` builds its own embedded frontend directly so it runs independently without waiting on `E2E runtime`.
 - `.github/workflows/test.yml` runs parallel jobs:
-  - Ubuntu: formatting/architecture guard/frontend build, Go race, Vitest, Storybook, single-worker 4x CPU performance, and four E2E shards (desktop and iPhone SE phone projects).
+  - Ubuntu: formatting/architecture guard/frontend build, Go race, Vitest, Storybook, single-worker 4x CPU performance, and six E2E shards (desktop and iPhone SE phone projects).
+  - Go race schedules the hybrid, CLI and API packages first, then covers all remaining packages through the same `./...` pattern and coverage profile.
   - E2E shards reuse the executable and packaged runtime dependencies; they skip pnpm/frontend dependency installation and Go setup.
   - No macOS runner: GitHub's macOS arm64 capacity left jobs queued until they failed. The Ubuntu Go job vets the darwin build (`GOOS=darwin go vet`); macOS runtime behaviour (process tree, `sysctl`, `/private/var` paths) is not tested in CI, so run `make test` on a Mac when changing it.
   - `Test result` aggregates every job, accepts intentionally `skipped` results, and cross-checks that every job the classifier selected actually succeeded.
