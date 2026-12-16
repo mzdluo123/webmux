@@ -4,6 +4,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-svelte/pure";
 import Terminal from "../../src/pages/Terminal.svelte";
 import type {
+  ArchivedSession,
   ChatState,
   SessionInfo,
   ViewChangeResult,
@@ -609,4 +610,309 @@ test("prompts still queued return to this device's draft; a new TUI session ID i
   expect(commands().map((request) => request.body)).toEqual([
     { clientRequestId: expect.any(String), to: "terminal" },
   ]);
+});
+
+function archivedHybrid(
+  overrides: Partial<ArchivedSession> = {},
+): ArchivedSession {
+  return {
+    ...info,
+    generation: "",
+    status: "exited",
+    cols: 0,
+    rows: 0,
+    clients: 0,
+    state: "interrupted",
+    view: "chat",
+    archive: {
+      configMissing: false,
+      previousAgentSessionIds: [],
+      queuedCount: 0,
+      resumeOnOpen: false,
+      interruptedAt: "2026-10-28T00:00:00Z",
+      updatedAt: "2026-10-28T00:00:00Z",
+    },
+    ...overrides,
+  };
+}
+
+test("when a missing terminal socket finds the session active on lookup, it reopens instead of showing missing", async () => {
+  await page.viewport(1280, 900);
+  const liveChat: SessionInfo = {
+    ...info,
+    generation: "",
+    view: "chat",
+  };
+  respond(/^GET \/api\/sessions\/hybrid22$/, () => Response.json(liveChat));
+  const drafts = createTerminalDrafts();
+  render(Terminal, {
+    id,
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const firstTerminal = await socketAt(terminalPath, 0);
+  firstTerminal.drop(4404);
+
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
+  const chat = await socketAt(chatPath);
+  chat.frame(snapshot(chatState({ side: "acp" })));
+  await expect
+    .element(page.getByRole("textbox", { name: "消息" }))
+    .toBeVisible();
+});
+
+test("in-flight resume ignores removed and active-shell lookup races without flashing missing", async () => {
+  await page.viewport(1280, 900);
+  const record = archivedHybrid();
+  const liveChat: SessionInfo = {
+    ...info,
+    generation: "",
+    view: "chat",
+  };
+  let serverState: SessionInfo = record;
+  respond(/^GET \/api\/sessions\/hybrid22$/, () => Response.json(serverState));
+  const resumeDone = Promise.withResolvers<Response>();
+  respond(/^POST \/api\/sessions\/hybrid22\/resume$/, () => resumeDone.promise);
+
+  const drafts = createTerminalDrafts();
+  render(Terminal, {
+    id,
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const firstTerminal = await socketAt(terminalPath, 0);
+  firstTerminal.drop(4404);
+  const listSocket = await socketAt("/ws/sessions");
+  listSocket.frame({ type: "snapshot", sessions: [], forwards: [] } as never);
+
+  const resumeButton = page.getByRole("button", { name: "恢复" });
+  await expect.element(resumeButton).toBeVisible();
+  await resumeButton.click();
+  await expect
+    .element(page.getByRole("heading", { name: "正在恢复聊天…" }))
+    .toBeVisible();
+
+  // Backend s.clear() broadcasts removed and CreateShell() makes GET return active
+  // before POST /resume completes.
+  serverState = liveChat;
+  listSocket.frame({ type: "removed", id } as never);
+  await expect
+    .element(page.getByRole("heading", { name: "正在恢复聊天…" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
+
+  resumeDone.resolve(Response.json(liveChat));
+  const chat = await socketAt(chatPath);
+  chat.frame(snapshot(chatState({ side: "acp" })));
+  await expect
+    .element(page.getByRole("textbox", { name: "消息" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
+});
+
+test("transient record lookup failure shows retryable error instead of missing and recovers on retry", async () => {
+  await page.viewport(1280, 900);
+  const record = archivedHybrid();
+  let calls = 0;
+  respond(/^GET \/api\/sessions\/hybrid22$/, () => {
+    calls += 1;
+    if (calls === 1)
+      return Response.json({ error: "temporary error" }, { status: 503 });
+    return Response.json(record);
+  });
+
+  const drafts = createTerminalDrafts();
+  render(Terminal, {
+    id,
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const firstTerminal = await socketAt(terminalPath, 0);
+  firstTerminal.drop(4404);
+
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByText(/暂时无法确认会话状态/)).toBeVisible();
+
+  await page.getByRole("button", { name: "重试", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "恢复" }))
+    .toBeVisible();
+});
+
+test("background cached dormant page does not auto-resume and reopens when resumed externally", async () => {
+  await page.viewport(1280, 900);
+  const dormant = archivedHybrid({
+    archive: {
+      configMissing: false,
+      previousAgentSessionIds: [],
+      queuedCount: 0,
+      resumeOnOpen: true,
+      interruptedAt: "2026-10-28T00:00:00Z",
+      updatedAt: "2026-10-28T00:00:00Z",
+    },
+  });
+  const liveChat: SessionInfo = {
+    ...info,
+    generation: "",
+    view: "chat",
+  };
+  let serverState: SessionInfo = dormant;
+  respond(/^GET \/api\/sessions\/hybrid22$/, () => Response.json(serverState));
+  respond(/^POST \/api\/sessions\/hybrid22\/resume$/, () =>
+    Response.json(liveChat),
+  );
+
+  const drafts = createTerminalDrafts();
+  const view = await render(Terminal, {
+    id,
+    pageActive: false,
+    cacheTier: "warm",
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const firstTerminal = await socketAt(terminalPath, 0);
+  const listSocket = await socketAt("/ws/sessions");
+  listSocket.frame({ type: "snapshot", sessions: [], forwards: [] } as never);
+  firstTerminal.drop(4404);
+
+  await expect
+    .poll(() =>
+      commands().filter((c) => c.path === `/api/sessions/${id}/resume`),
+    )
+    .toEqual([]);
+
+  // Session is resumed externally (e.g. from sidebar), then user activates the cached page.
+  serverState = liveChat;
+  listSocket.frame({ type: "created", session: liveChat } as never);
+  await view.rerender({
+    id,
+    pageActive: true,
+    cacheTier: "active",
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const chat = await socketAt(chatPath);
+  chat.frame(snapshot(chatState({ side: "acp" })));
+  await expect
+    .element(page.getByRole("textbox", { name: "消息" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
+  expect(
+    commands().filter((c) => c.path === `/api/sessions/${id}/resume`),
+  ).toEqual([]);
+});
+
+test("transient 503 refresh preserves an already-displayed recovery banner", async () => {
+  await page.viewport(1280, 900);
+  const record = archivedHybrid();
+  let calls = 0;
+  respond(/^GET \/api\/sessions\/hybrid22$/, () => {
+    calls += 1;
+    if (calls === 1) return Response.json(record);
+    return Response.json({ error: "store busy" }, { status: 503 });
+  });
+
+  const drafts = createTerminalDrafts();
+  render(Terminal, {
+    id,
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const firstTerminal = await socketAt(terminalPath, 0);
+  const listSocket = await socketAt("/ws/sessions");
+  listSocket.frame({ type: "snapshot", sessions: [], forwards: [] } as never);
+  firstTerminal.drop(4404);
+
+  const resumeButton = page.getByRole("button", { name: "恢复" });
+  await expect.element(resumeButton).toBeVisible();
+
+  // A follow-up removed refresh failing with 503 keeps the valid recovery view intact.
+  listSocket.frame({ type: "removed", id } as never);
+  await expect.poll(() => calls).toBe(2);
+  await expect.element(resumeButton).toBeVisible();
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
+});
+
+test("background cached chat page that lost its chat stream reopens after external resume", async () => {
+  await page.viewport(1280, 900);
+  const liveChat: SessionInfo = {
+    ...info,
+    generation: "",
+    view: "chat",
+  };
+  const archived = archivedHybrid();
+  let serverState: SessionInfo = liveChat;
+  respond(/^GET \/api\/sessions\/hybrid22$/, () => Response.json(serverState));
+
+  const drafts = createTerminalDrafts();
+  const view = await render(Terminal, {
+    id,
+    pageActive: true,
+    cacheTier: "active",
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const firstTerminal = await socketAt(terminalPath, 0);
+  const listSocket = await socketAt("/ws/sessions");
+  listSocket.frame({
+    type: "snapshot",
+    sessions: [liveChat],
+    forwards: [],
+  } as never);
+  firstTerminal.drop(4409);
+  const firstChat = await socketAt(chatPath, 0);
+  firstChat.frame(snapshot(chatState({ side: "acp" })));
+  await expect
+    .element(page.getByRole("textbox", { name: "消息" }))
+    .toBeVisible();
+
+  // Move to background cache (warm), session ends while hidden, then is resumed externally.
+  await view.rerender({
+    id,
+    pageActive: false,
+    cacheTier: "warm",
+    drafts,
+    onUploadNotice: () => {},
+  });
+  serverState = archived;
+  listSocket.frame({ type: "removed", id } as never);
+  firstChat.drop(4404);
+
+  serverState = liveChat;
+  listSocket.frame({ type: "created", session: liveChat } as never);
+  await view.rerender({
+    id,
+    pageActive: true,
+    cacheTier: "active",
+    drafts,
+    onUploadNotice: () => {},
+  });
+
+  const reopenedChat = await socketAt(chatPath, 1);
+  reopenedChat.frame(snapshot(chatState({ side: "acp" })));
+  await expect
+    .element(page.getByRole("textbox", { name: "消息" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByText("会话不存在或已被移除。"))
+    .not.toBeInTheDocument();
 });
