@@ -69,7 +69,7 @@
 - **US-O09 打开和复制受保护入口**：作为 Windows 使用者，我希望从托盘打开页面、在统一的“复制链接”子菜单中复制本机/远程/经托盘转发链接以及所有已就绪的远程访问入口（Cloudflare Tunnel、Tailscale Serve/Funnel 等）的域名链接，或复制 token，以便把访问入口带到另一设备。
   验收要点：
   - 点击托盘图标、“打开 WebMux”或本机设置页入口在默认浏览器中打开页面时，回环 IP 字面量（`127.0.0.1`、`::1`）统一转换为 `localhost` 并保留端口，使 Passkey WebAuthn 与会话 Cookie 与服务端 `localhost` 同源；非回环地址保持原样；
-  - 操作时从 WSL 获取 token，不在 Windows 配置中保存；
+  - 点击时通过 Windows 原生或 WSL 本地控制接口读取密钥，核对当前实例、端口与本机目标后附加 `#token=`；远程地址和密码或 Passkey 模式使用普通链接；
   - 复制链接可带 `#token=`，不配置 token 时复制普通链接；
   - 远程访问入口按服务端 `urls.access` 的顺序逐项显示“URL（入口名称 · 公网/仅私有网络）”，托盘不按入口类型写专门代码，新入口无需修改托盘；旧服务端缺少该字段时回退为就绪的 Cloudflare 公网链接；
   - 仅服务明确返回 `settingsAvailable: true` 时提供“公网访问设置”，打开本机 `/settings/tunnel` 并沿用 token 片段交接；

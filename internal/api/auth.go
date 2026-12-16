@@ -31,7 +31,6 @@ func principalFrom(r *http.Request) (auth.Principal, bool) {
 func isPublicAuthPath(path string) bool {
 	switch path {
 	case "/api/auth/status",
-		"/api/auth/setup/local-only",
 		"/api/auth/setup/password",
 		"/api/auth/setup/passkey/begin",
 		"/api/auth/setup/passkey/finish",
@@ -49,7 +48,6 @@ func isPublicAuthPath(path string) bool {
 
 func (s *Server) authRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/status", s.authStatus)
-	mux.HandleFunc("POST /api/auth/setup/local-only", s.authSetupLocalOnly)
 	mux.HandleFunc("POST /api/auth/setup/password", s.authSetupPassword)
 	mux.HandleFunc("POST /api/auth/setup/passkey/begin", s.authSetupPasskeyBegin)
 	mux.HandleFunc("POST /api/auth/setup/passkey/finish", s.authSetupPasskeyFinish)
@@ -66,40 +64,20 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 	noStore(w)
 	hostname, _ := os.Hostname()
 	localDirect := s.isDirectLoopback(r)
-	canLocalOnly := s.canUseLocalOnly(r)
-	requiresClaim := s.requiresSetupClaim(r)
 	if s.Auth == nil {
 		state := contract.AuthDisabled
 		if s.Config.Token != "" {
 			state = contract.AuthLegacyToken
 		}
 		reply(w, http.StatusOK, contract.AuthStatusResponse{
-			State:             state,
-			LocalDirect:       localDirect,
-			CanLocalOnly:      false,
-			RequiresClaimCode: requiresClaim,
-			Hostname:          hostname,
+			State:       state,
+			LocalDirect: localDirect,
+			Hostname:    hostname,
 		})
 		return
 	}
 	snap := s.Auth.Status(s.webAuthnHost(r))
-	reply(w, http.StatusOK, wire.AuthStatus(snap, hostname, localDirect, canLocalOnly, requiresClaim))
-}
-
-func (s *Server) authSetupLocalOnly(w http.ResponseWriter, r *http.Request) {
-	noStore(w)
-	if !s.allowPublicAuth(w, r) {
-		return
-	}
-	if !s.canUseLocalOnly(r) || !s.sameOriginLoopbackAllowed(r) {
-		failure(w, http.StatusForbidden, errors.New("local-only setup is only allowed from a direct local browser on loopback"))
-		return
-	}
-	if err := s.Auth.SetupLocalOnly(); err != nil {
-		authFailure(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	reply(w, http.StatusOK, wire.AuthStatus(snap, hostname, localDirect))
 }
 
 func (s *Server) authSetupPassword(w http.ResponseWriter, r *http.Request) {
@@ -107,8 +85,7 @@ func (s *Server) authSetupPassword(w http.ResponseWriter, r *http.Request) {
 	if !s.allowPublicAuth(w, r) {
 		return
 	}
-	requireClaim := s.requiresSetupClaim(r)
-	if !requireClaim && !s.sameOriginLoopbackAllowed(r) {
+	if s.isDirectLoopback(r) && !s.sameOriginLoopbackAllowed(r) {
 		failure(w, http.StatusForbidden, errors.New("same-origin local browser required for direct setup"))
 		return
 	}
@@ -116,7 +93,7 @@ func (s *Server) authSetupPassword(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	res, err := s.Auth.SetupPassword(req.Code, requireClaim, req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r), s.clientMetaFrom(r))
+	res, err := s.Auth.SetupPassword(req.Code, req.Password, deviceNameFrom(req.DeviceName, r), s.webAuthnHost(r), s.clientMetaFrom(r))
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -129,8 +106,7 @@ func (s *Server) authSetupPasskeyBegin(w http.ResponseWriter, r *http.Request) {
 	if !s.allowPublicAuth(w, r) {
 		return
 	}
-	requireClaim := s.requiresSetupClaim(r)
-	if !requireClaim && !s.sameOriginLoopbackAllowed(r) {
+	if s.isDirectLoopback(r) && !s.sameOriginLoopbackAllowed(r) {
 		failure(w, http.StatusForbidden, errors.New("same-origin local browser required for direct setup"))
 		return
 	}
@@ -138,7 +114,7 @@ func (s *Server) authSetupPasskeyBegin(w http.ResponseWriter, r *http.Request) {
 	if !decodeOptional(w, r, &req) {
 		return
 	}
-	opts, err := s.Auth.BeginSetupPasskey(req.Code, requireClaim, s.webAuthnHost(r))
+	opts, err := s.Auth.BeginSetupPasskey(req.Code, s.webAuthnHost(r))
 	if err != nil {
 		authFailure(w, err)
 		return
@@ -151,7 +127,7 @@ func (s *Server) authSetupPasskeyFinish(w http.ResponseWriter, r *http.Request) 
 	if !s.allowPublicAuth(w, r) {
 		return
 	}
-	if !s.requiresSetupClaim(r) && !s.sameOriginLoopbackAllowed(r) {
+	if s.isDirectLoopback(r) && !s.sameOriginLoopbackAllowed(r) {
 		failure(w, http.StatusForbidden, errors.New("same-origin local browser required for direct setup"))
 		return
 	}
@@ -458,7 +434,7 @@ func authFailure(w http.ResponseWriter, err error) {
 		failure(w, http.StatusUnauthorized, err)
 	case errors.Is(err, auth.ErrAlreadyInitialized),
 		errors.Is(err, auth.ErrNotInitialized),
-		errors.Is(err, auth.ErrLocalOnlyRequired),
+		errors.Is(err, auth.ErrAccessKeyRequired),
 		errors.Is(err, auth.ErrNoPasskeyForRPID),
 		errors.Is(err, auth.ErrLimitReached),
 		errors.Is(err, auth.ErrDisabled):

@@ -65,7 +65,7 @@ type rateBucket struct {
 	count       int
 }
 
-// Service owns authentication (local-only mode, master password, Passkeys),
+// Service owns authentication (access key mode, master password, Passkeys),
 // revocable sessions, remote setup claim grants, recovery codes, and optional
 // named API tokens for one WebMux instance.
 type Service struct {
@@ -215,8 +215,8 @@ func (s *Service) stateLocked() string {
 	if s.storageFailedLocked() {
 		return StateStorageError
 	}
-	if s.doc.Mode == ModeLocalOnly && !s.hasCredentialsLocked() {
-		return StateLocalOnly
+	if s.doc.Mode == ModeAccessKey && !s.hasCredentialsLocked() {
+		return StateAccessKey
 	}
 	if s.hasCredentialsLocked() {
 		return StateReady
@@ -358,28 +358,36 @@ func (s *Service) RefreshSetupCode() (SetupGrant, error) {
 	return SetupGrant{Code: s.setup.code, DisplayCode: s.setup.display, ExpiresAt: s.setup.expiresAt}, nil
 }
 
-// SetupLocalOnly commits local-only mode on a loopback-only uninitialized instance.
-func (s *Service) SetupLocalOnly() error {
+// EnsureAccessKey initializes a fresh or formerly passwordless local instance.
+// The lifetime store lock and atomic commit keep migration restart-safe.
+func (s *Service) EnsureAccessKey() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.opts.Disabled {
-		return ErrDisabled
-	}
 	if s.storageFailedLocked() {
 		return ErrStorageUnavailable
 	}
 	if s.stateLocked() != StateUninitialized {
-		return ErrAlreadyInitialized
+		return nil
 	}
 	next := s.cloneDocLocked()
-	next.V = storeVersion
-	next.Mode = ModeLocalOnly
+	next.Mode = ModeAccessKey
+	next.AccessKey = randomToken(32)
 	if err := s.commitLocked(next); err != nil {
 		return err
 	}
 	s.setup = nil
 	s.challenges = map[string]challengeEntry{}
 	return nil
+}
+
+// AccessKey is for the authenticated local control socket only.
+func (s *Service) AccessKey() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stateLocked() != StateAccessKey {
+		return ""
+	}
+	return s.doc.AccessKey
 }
 
 func (s *Service) matchSetupCodeLocked(raw string, now time.Time) bool {
@@ -419,6 +427,12 @@ func (s *Service) AuthenticateBearerWithMeta(token string, client ClientMeta) (P
 		return Principal{}, false
 	}
 	gotHash := hashSecret(token)
+	if s.stateLocked() == StateAccessKey {
+		if constantTimeStringEqual(gotHash, hashSecret(s.doc.AccessKey)) {
+			return Principal{Kind: PrincipalAccessKey}, true
+		}
+		return Principal{}, false
+	}
 	now := s.now().UTC()
 	for i := range s.doc.Sessions {
 		sess := s.doc.Sessions[i]

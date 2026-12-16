@@ -49,7 +49,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import ApiTokensSection from "./ApiTokensSection.svelte";
   import SecurityListRow from "./SecurityListRow.svelte";
-  import SecurityLocalOnlyUpgrade from "./SecurityLocalOnlyUpgrade.svelte";
+  import SecurityAccessKeyUpgrade from "./SecurityAccessKeyUpgrade.svelte";
   import SecurityPasswordSection from "./SecurityPasswordSection.svelte";
   import SecuritySessionsSection from "./SecuritySessionsSection.svelte";
   import SecurityStepUpDialog from "./SecurityStepUpDialog.svelte";
@@ -207,8 +207,8 @@
       <InlineNotice tone="info">{notice}</InlineNotice>
     {/if}
 
-    {#if !loading && status?.state === "local_only"}
-      <SecurityLocalOnlyUpgrade
+    {#if !loading && status?.state === "access_key"}
+      <SecurityAccessKeyUpgrade
         {busy}
         {canUsePasskeyHere}
         onUpgradePassword={(password) =>

@@ -209,7 +209,7 @@ frontend:
 # E2E puts $(E2E_AGENTS) first on each backend's PATH.
 e2e-runtime: frontend
 	mkdir -p $(dir $(abspath $(E2E_BINARY))) $(E2E_AGENTS)
-	CGO_ENABLED=0 $(GO) build -trimpath -o $(abspath $(E2E_BINARY)) ./cmd/webmux
+	CGO_ENABLED=0 $(GO) build -tags webmux_e2e -trimpath -o $(abspath $(E2E_BINARY)) ./cmd/webmux
 	CGO_ENABLED=0 $(GO) build -trimpath -o $(E2E_AGENTS)/omp ./internal/acp/testdata/fakeagent
 	for name in $(filter-out omp,$(E2E_FAKE_AGENTS)); do cp $(E2E_AGENTS)/omp $(E2E_AGENTS)/$$name; done
 

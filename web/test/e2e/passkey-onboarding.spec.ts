@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
 import { startE2EServer, type E2EServer } from "./server.mjs";
 
@@ -21,7 +22,7 @@ async function attachVirtualAuthenticator(page: Page) {
 }
 
 test.describe("Web-first local setup and authentication", () => {
-  test("completes one-click Passkey setup directly in the browser without terminal setup codes", async ({
+  test("claims the instance and completes Passkey setup", async ({
     page,
     browserName,
   }) => {
@@ -29,15 +30,18 @@ test.describe("Web-first local setup and authentication", () => {
       browserName !== "chromium",
       "CDP Virtual WebAuthn Authenticator requires Chromium",
     );
-    const server: E2EServer = await startE2EServer({ onboarding: true });
+    const server = await startE2EServer({
+      onboarding: true,
+      requireSetupCode: true,
+    });
     try {
       await attachVirtualAuthenticator(page);
 
       // Opening 127.0.0.1 seamlessly redirects to localhost for WebAuthn.
-      await page.goto(server.apiURL);
+      await page.goto(server.apiURL + "#code=" + server.setupCode);
       await expect(page).toHaveURL(/^http:\/\/localhost:\d+\//);
 
-      // Switch setup method to Passkey and register in one click (no terminal setup code).
+      // Switch setup method to Passkey and register in one click.
       await page.getByRole("radio", { name: /Passkey/ }).click();
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page
@@ -111,19 +115,32 @@ test.describe("Web-first local setup and authentication", () => {
     }
   });
 
-  test("enters immediately in local-only mode and upgrades to password protection in Settings", async ({
+  test("requires a local access key and upgrades to password protection in Settings", async ({
     page,
   }) => {
     const server: E2EServer = await startE2EServer({ onboarding: true });
     try {
       await page.goto(server.baseURL);
-
-      // One click to enter locally without setting a password.
-      await page
-        .getByRole("button", {
-          name: /仅本机免密进入|Enter locally without password/,
-        })
-        .click();
+      await expect(page.locator("#token")).toBeVisible();
+      const readKey = () =>
+        JSON.parse(
+          execFileSync(
+            process.env.WEBMUX_E2E_BINARY!,
+            ["status", "--config", server.config, "--json", "--reveal-token"],
+            { env: server.env, encoding: "utf8" },
+          ),
+        ).token;
+      const accessKey = readKey();
+      expect(accessKey).toHaveLength(43);
+      await server.restart();
+      expect(readKey()).toBe(accessKey);
+      await page.goto("about:blank");
+      await page.goto(server.baseURL + "/#token=" + accessKey);
+      await expect(
+        page.getByRole("textbox", { name: "任务描述" }),
+      ).toBeVisible();
+      await page.reload();
+      await expect(page).toHaveURL(server.baseURL + "/");
       await expect(
         page.getByRole("textbox", { name: "任务描述" }),
       ).toBeVisible();
@@ -131,7 +148,7 @@ test.describe("Web-first local setup and authentication", () => {
       // Open Settings -> Security & Login and upgrade to password protection.
       await page.goto(`${server.baseURL}/settings#security`);
       await expect(
-        page.getByText(/当前为仅本机模式|Local-only mode is active/),
+        page.getByText(/当前访问密钥会立即失效|revokes the current access key/),
       ).toBeVisible();
       await page
         .getByLabel(/访问密码|Password/)
@@ -146,6 +163,11 @@ test.describe("Web-first local setup and authentication", () => {
         page.getByRole("heading", { name: /访问密码|Access password/ }),
       ).toBeVisible();
 
+      expect(readKey()).toBeFalsy();
+      const old = await page.request.get(server.baseURL + "/api/health", {
+        headers: { Authorization: "Bearer " + accessKey },
+      });
+      expect(old.status()).toBe(401);
       // Sign out and sign back in with the new password.
       await page
         .getByRole("button", { name: /退出当前设备|Sign out this device/ })
@@ -165,9 +187,12 @@ test.describe("Web-first local setup and authentication", () => {
   test("sets up directly with password, keeps session on wrong Step-Up password, and signs in with rotated password", async ({
     page,
   }) => {
-    const server: E2EServer = await startE2EServer({ onboarding: true });
+    const server = await startE2EServer({
+      onboarding: true,
+      requireSetupCode: true,
+    });
     try {
-      await page.goto(server.baseURL);
+      await page.goto(server.baseURL + "/#code=" + server.setupCode);
 
       // Default method is password setup; fill and submit without leaving browser.
       await page

@@ -6,6 +6,9 @@ WebMux 把服务器上的 CLI agent 或 Shell 会话跑在后台，你可以随�
 
 ## 第一次使用
 
+在 Windows 上点击托盘中的 WebMux 图标即可登录默认本机实例。手动打开页面时，在运行 WebMux 的机器上另开终端，执行 `webmux status --json --reveal-token`，把 `token` 的值填入「访问密钥」。
+在「设置 → 安全与登录」设置密码或 Passkey 后，自动生成的密钥随即失效。之后请用新凭据登录。
+
 1. **想直接把任务交给 agent**（`chat` + `launch` + `files`，仓库流程另需 `workspace`）：打开首页 `/`（按会话模式）即可在独立的居中任务区选好仓库、工作树方式与 agent，写下任务并发送。
    服务端会按所选方式启动聊天 agent 并发出第一条消息。见 [快速开始与聊天视图](usage/chat.md)。
 2. **想管理多个终端或查看全局状态**：点侧栏「全部」或切到「按分支」，再点「＋ 新建会话」，填写目录与临时命令；开启 `workspace` 项目能力后先选项目，开启 `launch` 后也可选保存的启动配置（如 Claude Code、Codex、Shell）。

@@ -20,7 +20,7 @@ import (
 
 func TestWorkspaceDegradedServerProcess(t *testing.T) {
 	if configPath := os.Getenv("WEBMUX_TEST_DEGRADED_CONFIG"); configPath != "" {
-		if err := run([]string{"--config", configPath, "--insecure-no-auth"}); err != nil {
+		if err := run([]string{"--config", configPath, "--token", "fixture"}); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -91,7 +91,12 @@ func TestWorkspaceDegradedServerProcess(t *testing.T) {
 				t.Fatal("real server did not start in degraded environment")
 			}
 			client := &http.Client{Timeout: 3 * time.Second}
-			response, err := client.Get(url + "/api/config")
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/config", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer fixture")
+			response, err := client.Do(req)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -103,7 +108,13 @@ func TestWorkspaceDegradedServerProcess(t *testing.T) {
 			if err != nil || settings.Workspace.GitAvailable || settings.Workspace.RegistryAvailable == brokenState {
 				t.Fatalf("degraded capability: %+v %v", settings, err)
 			}
-			response, err = client.Post(url+"/api/sessions", "application/json", strings.NewReader(`{"cmd":["/bin/sh","-c","printf REAL_DEGRADED"]}`))
+			req, err = http.NewRequestWithContext(ctx, http.MethodPost, url+"/api/sessions", strings.NewReader(`{"cmd":["/bin/sh","-c","printf REAL_DEGRADED"]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer fixture")
+			req.Header.Set("Content-Type", "application/json")
+			response, err = client.Do(req)
 			if err != nil {
 				t.Fatal(err)
 			}

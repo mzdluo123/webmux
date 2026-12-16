@@ -264,13 +264,13 @@ func TestOnboardingLoginPairStepUpRecoveryAndPAT(t *testing.T) {
 	if err != nil || grant.Code == "" || grant.DisplayCode == "" {
 		t.Fatalf("SetupInfo failed: %+v, %v", grant, err)
 	}
-	if _, err := svc.BeginSetupPasskey("WRONG-CODE", true, "localhost:7681"); !errors.Is(err, ErrInvalidSetupCode) {
+	if _, err := svc.BeginSetupPasskey("WRONG-CODE", "localhost:7681"); !errors.Is(err, ErrInvalidSetupCode) {
 		t.Fatalf("expected ErrInvalidSetupCode, got %v", err)
 	}
 
 	// Register first passkey (ES256, synced 0->0 counter) using display code.
 	esKey := newFakeES256(t)
-	regOpts, err := svc.BeginSetupPasskey(grant.DisplayCode, true, "localhost:7681")
+	regOpts, err := svc.BeginSetupPasskey(grant.DisplayCode, "localhost:7681")
 	if err != nil {
 		t.Fatalf("BeginSetupPasskey failed: %v", err)
 	}
@@ -298,7 +298,7 @@ func TestOnboardingLoginPairStepUpRecoveryAndPAT(t *testing.T) {
 	res.RecoveryCodes = recoveryCodes
 
 	// Setup code must now be invalid / already initialized.
-	if _, err := svc.BeginSetupPasskey(grant.Code, true, "localhost:7681"); !errors.Is(err, ErrAlreadyInitialized) {
+	if _, err := svc.BeginSetupPasskey(grant.Code, "localhost:7681"); !errors.Is(err, ErrAlreadyInitialized) {
 		t.Fatalf("expected ErrAlreadyInitialized after setup, got %v", err)
 	}
 
@@ -528,25 +528,25 @@ func TestFailClosedOnCorruptAuthStore(t *testing.T) {
 	}
 }
 
-func TestLocalOnlyAndPasswordLifecycle(t *testing.T) {
+func TestAccessKeyAndPasswordLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 12, 1, 0, 0, 0, time.UTC)
 	svc := Open(dir, Options{RPDisplayName: "WebMux Test", UserName: "alice@dev", Now: func() time.Time { return now }})
 	defer svc.Close()
 
-	// Local-only setup transitions uninitialized -> local_only without remote readiness.
-	if err := svc.SetupLocalOnly(); err != nil {
-		t.Fatalf("SetupLocalOnly failed: %v", err)
+	// Access key setup transitions uninitialized -> access_key without remote readiness.
+	if err := svc.EnsureAccessKey(); err != nil {
+		t.Fatalf("EnsureAccessKey failed: %v", err)
 	}
-	if svc.State() != StateLocalOnly || svc.Ready() {
-		t.Fatalf("after SetupLocalOnly: state=%q ready=%v", svc.State(), svc.Ready())
+	if svc.State() != StateAccessKey || svc.Ready() {
+		t.Fatalf("after EnsureAccessKey: state=%q ready=%v", svc.State(), svc.Ready())
 	}
 	insp, err := Inspect(dir)
-	if err != nil || insp.State != StateLocalOnly || insp.HasPassword {
-		t.Fatalf("Inspect local_only = (%+v, %v)", insp, err)
+	if err != nil || insp.State != StateAccessKey || insp.HasPassword {
+		t.Fatalf("Inspect access_key = (%+v, %v)", insp, err)
 	}
 
-	// Upgrade local_only -> ready with master password.
+	// Upgrade access_key -> ready with master password.
 	if _, err := svc.UpgradeWithPassword("short", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("short password error = %v, want ErrInvalidInput", err)
 	}
@@ -661,17 +661,17 @@ func TestSetupPasswordClaimAndUpgradeWithPasskey(t *testing.T) {
 	defer svc.Close()
 
 	// Remote claim code enforcement on SetupPassword.
-	if _, err := svc.SetupPassword("WRONG", true, "strong-password-1", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidSetupCode) {
+	if _, err := svc.SetupPassword("WRONG", "strong-password-1", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidSetupCode) {
 		t.Fatalf("SetupPassword wrong claim = %v, want ErrInvalidSetupCode", err)
 	}
 	// Multi-byte UTF-8 password shorter than 8 runes must be rejected even if >8 bytes.
-	if _, err := svc.SetupPassword("", false, "密码密码", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidInput) {
+	if _, err := svc.SetupPassword("", "密码密码", "Browser", "localhost:7681"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("short UTF-8 password = %v, want ErrInvalidInput", err)
 	}
 
-	// Local-only -> UpgradeWithPasskey produces recovery codes and transitions to ready.
-	if err := svc.SetupLocalOnly(); err != nil {
-		t.Fatalf("SetupLocalOnly: %v", err)
+	// Access key -> UpgradeWithPasskey produces recovery codes and transitions to ready.
+	if err := svc.EnsureAccessKey(); err != nil {
+		t.Fatalf("EnsureAccessKey: %v", err)
 	}
 	opts, err := svc.BeginUpgradePasskey("localhost:7681")
 	if err != nil {
@@ -703,7 +703,11 @@ func TestSessionDetailsTrackingAndSorting(t *testing.T) {
 
 	// 1. Setup with password records authMethod, createdIp, lastIp, userAgent.
 	setupMeta := ClientMeta{IP: "192.168.1.20", UserAgent: "Mozilla/5.0 Chrome/131.0"}
-	s1, err := svc.SetupPassword("", false, "strong-password-123", "Chrome on macOS", "localhost:7681", setupMeta)
+	grant, err := svc.SetupInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s1, err := svc.SetupPassword(grant.Code, "strong-password-123", "Chrome on macOS", "localhost:7681", setupMeta)
 	if err != nil {
 		t.Fatalf("SetupPassword: %v", err)
 	}
@@ -811,5 +815,36 @@ func TestLegacySessionBackfillsMetadataOnAuth(t *testing.T) {
 	}
 	if sessions[0].LastIP != "127.0.0.1" || sessions[0].UserAgent != "Mozilla/5.0 Firefox/133.0" || sessions[0].CreatedIP != "" {
 		t.Fatalf("backfilled legacy session = %+v", sessions[0])
+	}
+}
+
+func TestAccessKeyMigration(t *testing.T) {
+	for _, legacy := range []bool{true, false} {
+		dir := t.TempDir()
+		if legacy {
+			if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"v":1,"mode":"local_only","passkeys":[],"sessions":[],"recoveryCodes":[],"apiTokens":[]}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s := Open(dir, Options{})
+		if _, ok := s.AuthenticateBearer(""); ok {
+			t.Fatal("empty credential accepted")
+		}
+		if err := s.EnsureAccessKey(); err != nil {
+			t.Fatal(err, s.StorageError())
+		}
+		key := s.AccessKey()
+		if len(key) != 43 {
+			t.Fatal("unexpected key length")
+		}
+		s.Close()
+		s = Open(dir, Options{})
+		if err := s.EnsureAccessKey(); err != nil || s.AccessKey() != key {
+			t.Fatal("key changed on restart", err)
+		}
+		if _, ok := s.AuthenticateBearer(key); !ok {
+			t.Fatal("key rejected")
+		}
+		s.Close()
 	}
 }

@@ -28,8 +28,7 @@ type serverRun struct {
 	LogFile       string
 	// TokenGenerated marks a per-process token absent from the config.
 	TokenGenerated bool
-	// InsecureNoAuth disables TCP authentication for explicit loopback-only
-	// local development and automated test suites.
+	// Set only by the isolated E2E build.
 	InsecureNoAuth   bool
 	TunnelSettings   *tunnelsettings.Service
 	TunnelWebManaged bool
@@ -64,6 +63,8 @@ func loadConfig(args []string) (serverRun, error) {
 	return parseServerRun("webmux serve", args, os.Stderr)
 }
 
+var registerE2EFlags func(*flag.FlagSet, *bool)
+
 func parseServerRun(name string, args []string, stderr io.Writer) (serverRun, error) {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -71,7 +72,10 @@ func parseServerRun(name string, args []string, stderr io.Writer) (serverRun, er
 	listen := flags.String("listen", "", "HTTP listen address")
 	token := flags.String("token", "", "legacy static access token (deprecated; configure auth in browser)")
 	requireSetupCode := flags.Bool("require-setup-code", false, "require the one-time setup code even for direct loopback setup (for shared hosts)")
-	insecureNoAuth := flags.Bool("insecure-no-auth", false, "disable TCP authentication (loopback only; for local dev/tests)")
+	var insecureNoAuth bool
+	if registerE2EFlags != nil {
+		registerE2EFlags(flags, &insecureNoAuth)
+	}
 	tunnelFlag := flags.Bool("tunnel", false, "expose webmux through a Cloudflare Tunnel")
 	logFile := flags.String("log-file", "", "write stdout and stderr to this file, keeping the previous one as .1")
 	if err := flags.Parse(args); err != nil {
@@ -156,7 +160,7 @@ func parseServerRun(name string, args []string, stderr io.Writer) (serverRun, er
 		run.P2PSettings = p2psettings.Open(c.StateDir, c.P2P)
 		c.P2P, run.P2PWebManaged = run.P2PSettings.Effective()
 	}
-	run.InsecureNoAuth = *insecureNoAuth
+	run.InsecureNoAuth = insecureNoAuth
 	if run.InsecureNoAuth {
 		if !loopbackListen(c.Listen) {
 			closeSettings()

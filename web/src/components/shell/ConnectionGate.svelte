@@ -51,7 +51,6 @@
   let recoveryCode = $state("");
   let pendingMethod = $state<"passkey" | "password" | "recovery" | null>(null);
 
-  const localOnlyBlocked = $derived(authStatus?.state === "local_only");
   const managedMode = $derived(authStatus?.state === "ready");
   const activeMethod = $derived(checking ? pendingMethod : null);
   const hostLabel = $derived(authStatus?.hostname || location.host);
@@ -94,7 +93,7 @@
           ? m.s1_connecting_ellipsis()
           : m.s1_connection_retry()}</Button
       >
-      {#if onusetoken && !managedMode && !localOnlyBlocked}
+      {#if onusetoken && !managedMode}
         <Button
           type="button"
           variant="ghost"
@@ -105,14 +104,6 @@
       {/if}
     </div>
   </AuthGateFrame>
-{:else if localOnlyBlocked}
-  {@render statusNoticeGate(
-    m.auth_local_only_blocked_title(),
-    m.auth_local_only_blocked_subtitle({ host: hostLabel }),
-    "warning",
-    m.auth_local_only_blocked_desc(),
-    "",
-  )}
 {:else if managedMode}
   <AuthGateFrame
     title={m.auth_passkey_login_title()}
@@ -295,7 +286,12 @@
     </div>
   </AuthGateFrame>
 {:else}
-  <AuthGateFrame title={m.s1_gate_headline()} subtitle={m.s1_gate_subtitle()}>
+  <AuthGateFrame
+    title={m.s1_gate_headline()}
+    subtitle={authStatus?.state === "access_key"
+      ? m.access_key_hint()
+      : m.s1_gate_subtitle()}
+  >
     <form
       class="space-y-5"
       onsubmit={(event) => {
@@ -305,7 +301,11 @@
     >
       <div class="space-y-2">
         <div class="flex items-center gap-1">
-          <Label for="token">{m.s1_shared_token()}</Label>
+          <Label for="token"
+            >{authStatus?.state === "access_key"
+              ? m.access_key_label()
+              : m.s1_shared_token()}</Label
+          >
           <TokenHelp />
         </div>
         <Input

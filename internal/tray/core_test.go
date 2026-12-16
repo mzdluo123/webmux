@@ -410,3 +410,32 @@ func TestTargetServiceRetargets(t *testing.T) {
 		t.Fatal("immediate retarget ignored")
 	}
 }
+
+type loginService struct {
+	Service
+	live  contract.StatusV1
+	reads int
+}
+
+func (s *loginService) Token(context.Context) (string, error)             { s.reads++; return "test +key", nil }
+func (s *loginService) Status(context.Context) (contract.StatusV1, error) { return s.live, nil }
+func TestLocalLoginURL(t *testing.T) {
+	pid := 12
+	st := contract.StatusV1{PID: &pid, LocalAPI: true, TokenConfigured: true, Listen: "127.0.0.1:7681", URLs: contract.URLs{Local: "http://127.0.0.1:7681"}, Auth: &contract.AuthSummary{State: contract.AuthAccessKey}}
+	svc := &loginService{live: st}
+	const home = "http://localhost:7681"
+	for _, target := range []string{"https://example.com", "http://localhost:1234", home + "@example.com", home + "/forward/", home + "/settings/tunnel?next=x"} {
+		if link, _, _ := LocalLoginURL(t.Context(), svc, st, target); link != target || svc.reads != 0 {
+			t.Fatal("unexpected credential read", target)
+		}
+	}
+	for _, target := range []string{home, home + "/settings/tunnel", home + "/settings/tailscale"} {
+		if link, _, err := LocalLoginURL(t.Context(), svc, st, target); link != target+"#token=test%20%2Bkey" || err != nil {
+			t.Fatal("missing local credential", err)
+		}
+	}
+	svc.live.StartedAt = "changed"
+	if link, _, err := LocalLoginURL(t.Context(), svc, st, home); link != home || err == nil {
+		t.Fatal("changed instance received credential")
+	}
+}

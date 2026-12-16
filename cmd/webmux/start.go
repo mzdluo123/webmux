@@ -77,7 +77,9 @@ func startCommand(args []string, stdout, stderr io.Writer) int {
 	printConfigNotice(stdout, run)
 	_, _ = fmt.Fprintf(stdout, "WebMux started (PID %d)\n", record.PID)
 	_, _ = fmt.Fprintln(stdout, "WebMux local:  "+browserListenURL(record.Listen))
-	if !run.InsecureNoAuth && run.Token == "" && (!loopbackListen(record.Listen) || run.Auth.RequireSetupCode) {
+	if record.TokenConfigured || (run.Token == "" && loopbackListen(record.Listen) && !run.Auth.RequireSetupCode) {
+		_, _ = fmt.Fprintln(stdout, "Access key:    if configured, use webmux status --json --reveal-token")
+	} else if run.Token == "" && (!loopbackListen(record.Listen) || run.Auth.RequireSetupCode) {
 		_, _ = fmt.Fprintln(stdout, "Setup code:    run 'webmux auth setup' for remote or strict setup")
 	}
 	_, _ = fmt.Fprintln(stdout, "Log file:      "+logPath)

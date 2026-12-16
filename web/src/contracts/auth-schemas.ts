@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const AuthStateSchema = z.enum([
   "uninitialized",
-  "local_only",
+  "access_key",
   "ready",
   "storage_error",
   "disabled",
@@ -12,7 +12,6 @@ const AuthStateSchema = z.enum([
 export const AuthStatusSchema = z.object({
   state: AuthStateSchema,
   localDirect: z.boolean().default(false),
-  canLocalOnly: z.boolean().default(false),
   requiresClaimCode: z.boolean().default(false),
   hasPassword: z.boolean().default(false),
   rpId: z.string().optional(),

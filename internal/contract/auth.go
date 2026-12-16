@@ -3,7 +3,7 @@ package contract
 // Auth states returned by GET /api/auth/status and /local/v1/status.
 const (
 	AuthUninitialized = "uninitialized"
-	AuthLocalOnly     = "local_only"
+	AuthAccessKey     = "access_key"
 	AuthReady         = "ready"
 	AuthStorageError  = "storage_error"
 	AuthDisabled      = "disabled"
@@ -27,7 +27,6 @@ type AuthSummary struct {
 type AuthStatusResponse struct {
 	State                  string `json:"state"`
 	LocalDirect            bool   `json:"localDirect"`
-	CanLocalOnly           bool   `json:"canLocalOnly"`
 	RequiresClaimCode      bool   `json:"requiresClaimCode"`
 	HasPassword            bool   `json:"hasPassword"`
 	RPID                   string `json:"rpId,omitempty"`

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,11 +18,13 @@ const (
 	maxRecoveryCodes  = 10
 	recoveryCodeCount = 6
 
-	ModeLocalOnly = "local_only"
+	ModeLocalOnly = "local_only" // Read only for migration.
+	ModeAccessKey = "access_key"
 	ModeProtected = "protected"
 )
 
 type storedAuth struct {
+	AccessKey           string           `json:"accessKey,omitempty"`
 	V                   int              `json:"v"`
 	Mode                string           `json:"mode,omitempty"`
 	OnboardingCompleted bool             `json:"onboardingCompleted,omitempty"`
@@ -94,8 +97,16 @@ func validateStoredAuth(doc storedAuth) error {
 	if doc.V != storeVersion {
 		return fmt.Errorf("unsupported auth store version %d", doc.V)
 	}
-	if doc.Mode != "" && doc.Mode != ModeLocalOnly && doc.Mode != ModeProtected {
+	if doc.Mode != "" && doc.Mode != ModeLocalOnly && doc.Mode != ModeAccessKey && doc.Mode != ModeProtected {
 		return fmt.Errorf("unsupported auth mode %q", doc.Mode)
+	}
+	if doc.Mode == ModeAccessKey {
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(doc.AccessKey)
+		if err != nil || len(raw) != 32 || doc.Password != nil || len(doc.Passkeys) != 0 {
+			return errors.New("invalid access key state")
+		}
+	} else if doc.AccessKey != "" {
+		return errors.New("unexpected access key")
 	}
 	if doc.Password != nil {
 		if doc.Password.Salt == "" || doc.Password.Hash == "" || doc.Password.Time == 0 || doc.Password.Memory == 0 || doc.Password.Threads == 0 {
@@ -168,8 +179,8 @@ func Inspect(stateDir string) (InspectSummary, error) {
 	hasCreds := doc.Password != nil || len(doc.Passkeys) > 0
 	state := StateUninitialized
 	switch {
-	case doc.Mode == ModeLocalOnly && !hasCreds:
-		state = StateLocalOnly
+	case doc.Mode == ModeAccessKey && !hasCreds:
+		state = StateAccessKey
 	case hasCreds:
 		state = StateReady
 	}

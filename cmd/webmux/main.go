@@ -96,6 +96,36 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	hostname, _ := os.Hostname()
+	rpName := "WebMux"
+	if hostname != "" {
+		rpName = "WebMux (" + hostname + ")"
+	}
+	userName := "webmux"
+	if currentUser, uErr := user.Current(); uErr == nil && currentUser.Username != "" {
+		userName = currentUser.Username
+		if hostname != "" {
+			userName += "@" + hostname
+		}
+	}
+	authSvc := auth.Open(c.StateDir, auth.Options{
+		Disabled:      c.InsecureNoAuth,
+		LegacyToken:   c.Token,
+		RPDisplayName: rpName,
+		UserName:      userName,
+	})
+	var rt *localRuntime
+	defer func() {
+		authSvc.Close()
+		if rt != nil {
+			rt.releaseLock()
+		}
+	}()
+	if loopbackListen(c.Listen) && !c.Auth.RequireSetupCode && !c.Tunnel.Enabled && !c.Tailscale.Enabled() && !c.Relay.Enabled && authSvc.State() == auth.StateUninitialized {
+		if err := authSvc.EnsureAccessKey(); err != nil {
+			return fmt.Errorf("persist local access key: %w", err)
+		}
+	}
 	listener, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return err
@@ -155,27 +185,8 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 		}
 	}
 	preferences := settings.Open(c.StateDir)
-	hostname, _ := os.Hostname()
-	rpName := "WebMux"
-	if hostname != "" {
-		rpName = "WebMux (" + hostname + ")"
-	}
-	userName := "webmux"
-	if currentUser, uErr := user.Current(); uErr == nil && currentUser.Username != "" {
-		userName = currentUser.Username
-		if hostname != "" {
-			userName += "@" + hostname
-		}
-	}
-	authSvc := auth.Open(c.StateDir, auth.Options{
-		Disabled:      c.InsecureNoAuth,
-		LegacyToken:   c.Token,
-		RPDisplayName: rpName,
-		UserName:      userName,
-	})
 	features := &featureServices{agents: registry, authReady: authSvc.Ready}
 	var server *http.Server
-	var rt *localRuntime
 	var killSessions atomic.Bool
 	defer func() {
 		// Preserve Sidecar sessions on default detach shutdown; kill all
@@ -205,13 +216,7 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 			rt.stopServer(shutdown)
 		}
 		features.release()
-		authSvc.Close()
 		preferences.Close()
-		// Release run/server.json.lock strictly last so a restarting serve
-		// never races on auth/settings/workspace state files.
-		if rt != nil {
-			rt.releaseLock()
-		}
 	}()
 	public := &transport.PublicOrigins{}
 	guide := &agentguide.Instance{
@@ -300,16 +305,12 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 	local := localOrigin(listener.Addr())
 	browser := browserOrigin(listener.Addr())
 	_, _ = fmt.Fprintln(out, "WebMux local:  "+browser)
-	if c.InsecureNoAuth {
-		slog.Warn("authentication disabled via --insecure-no-auth (loopback only)")
+	if authSvc.State() == auth.StateAccessKey {
+		_, _ = fmt.Fprintln(out, "Access key:    run 'webmux status --json --reveal-token' or open WebMux from the Windows tray")
 	} else if authSvc.State() == auth.StateUninitialized {
-		if !loopbackListen(c.Listen) || c.Auth.RequireSetupCode {
-			if grant, setupErr := authSvc.SetupInfo(); setupErr == nil {
-				_, _ = fmt.Fprintln(out, "WebMux setup:  "+browser+"/setup#code="+url.QueryEscape(grant.Code))
-				_, _ = fmt.Fprintln(out, "Setup code:    "+grant.DisplayCode)
-			}
-		} else {
-			_, _ = fmt.Fprintln(out, "First run:     open "+browser+" in your browser to finish setup")
+		if grant, setupErr := authSvc.SetupInfo(); setupErr == nil {
+			_, _ = fmt.Fprintln(out, "WebMux setup:  "+browser+"/setup#code="+url.QueryEscape(grant.Code))
+			_, _ = fmt.Fprintln(out, "Setup code:    "+grant.DisplayCode)
 		}
 	} else if authSvc.State() == auth.StateStorageError {
 		slog.Error("auth storage unavailable (fail-closed); run 'webmux auth status' or 'webmux auth reset'", "error", authSvc.StorageError())
