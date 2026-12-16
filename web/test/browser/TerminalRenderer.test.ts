@@ -199,8 +199,7 @@ test("real WebGL context loss falls back visibly without discarding existing his
   const extension = gl.getExtension("WEBGL_lose_context");
   expect(extension).not.toBeNull();
   extension!.loseContext();
-  // addon-webgl allows three seconds for context restoration before fallback.
-  await expect.poll(domText, { timeout: 10000 }).toContain(prompt);
+  await expect.poll(domText, { timeout: 2000 }).toContain(prompt);
   await expectDomText(prompt);
   socket.receive(0, "output after real context loss\r\n");
   await expectDomText("output after real context loss");
@@ -441,4 +440,29 @@ test("font changes stay in this browser and never patch server settings", async 
   await rendered.unmount();
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(settingsPatches()).toHaveLength(0);
+});
+
+test("a cached terminal releases its GPU context and repaints idle history on return", async () => {
+  observeGlyphPixels();
+  const { api, socket } = await openTerminalApi();
+  const canvas = await expectGlyphs();
+  const gl = canvas.getContext("webgl2")!;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    api.setCacheTier("warm");
+    vi.advanceTimersByTime(8000);
+  } finally {
+    vi.useRealTimers();
+  }
+  await expectDomText(prompt);
+  expect(gl.isContextLost()).toBe(true);
+  api.setCacheTier("active");
+  const next = await expectGlyphs();
+  expect(next).not.toBe(canvas);
+  const previous = glyphPixels.get(next)!;
+  socket.receive(0, "\x1b[38;2;255;0;0moutput after switch\x1b[0m\r\n");
+  await expect
+    .poll(() => glyphPixels.get(next) ?? 0)
+    .toBeGreaterThan(previous + 100);
+  expectNoSessionMutation(socket);
 });
