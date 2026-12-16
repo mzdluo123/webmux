@@ -1,3 +1,4 @@
+import { resolveWorktreeUpstream } from "./worktree-upstream";
 import { z } from "zod";
 import { ErrorSchema } from "../contracts/schemas";
 import { RelayAuthReasonSchema } from "../contracts/relay-schemas";
@@ -101,6 +102,34 @@ export async function requestWithTransport(
   return response;
 }
 
+export async function requestJson<T extends z.ZodType>(
+  send: (payload: unknown) => Promise<Response>,
+  schema: T,
+  body?: unknown,
+  signal?: AbortSignal,
+  bodySchema?: z.ZodType,
+  retryNetwork = false,
+): Promise<z.output<T>> {
+  let payload = bodySchema ? bodySchema.parse(body) : body;
+  for (;;) {
+    try {
+      const response = await send(payload);
+      return schema.parse(
+        response.status === 204 ? undefined : await response.json(),
+      );
+    } catch (error) {
+      if (retryNetwork && error instanceof TypeError) {
+        retryNetwork = false;
+        continue;
+      }
+      if (!(error instanceof APIError) || error.status !== 409) throw error;
+      const next = await resolveWorktreeUpstream(error.body, payload, signal);
+      if (next === undefined) throw error;
+      payload = bodySchema ? bodySchema.parse(next) : next;
+    }
+  }
+}
+
 /** Calls an API endpoint pinned to the primary entry origin (ignoring active host basePath). */
 export async function primaryApi<T extends z.ZodType>(
   path: string,
@@ -133,16 +162,13 @@ export async function hostApi<T extends z.ZodType>(
   signal?: AbortSignal,
   options: { bodySchema?: z.ZodType; ignoreAuthEvent?: boolean } = {},
 ): Promise<z.output<T>> {
-  const payload = options.bodySchema ? options.bodySchema.parse(body) : body;
-  const response = await requestWithTransport(
-    hostBrowserTransport(baseUrl),
-    path,
-    method,
-    payload,
+  const transport = hostBrowserTransport(baseUrl);
+  return requestJson(
+    (payload) =>
+      requestWithTransport(transport, path, method, payload, signal, options),
+    schema,
+    body,
     signal,
-    { ignoreAuthEvent: options.ignoreAuthEvent },
-  );
-  return schema.parse(
-    response.status === 204 ? undefined : await response.json(),
+    options.bodySchema,
   );
 }
