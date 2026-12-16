@@ -2,7 +2,7 @@ import { observeDarkTheme } from "./code-pierre";
 
 // Decode only as an image: SVG scripts and external resources are disabled,
 // and diagram IDs, styles and <use> references stay local to the image.
-export function previewSvg(pre: HTMLPreElement, source: string) {
+function previewSvg(pre: HTMLPreElement, source: string, alt = "SVG") {
   const text = source.trim();
   if (!text.endsWith("</svg>") || /\p{Surrogate}/u.test(text)) return;
   const opening = /^(?:<\?xml\s[^?]*\?>\s*)?<svg(?=[\s>])[^>]*>/.exec(text);
@@ -12,13 +12,18 @@ export function previewSvg(pre: HTMLPreElement, source: string) {
     : text.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
   const image = new Image();
   image.className = "markdown-svg";
-  image.alt = "SVG";
+  image.alt = alt;
+  const container = alt === "Mermaid" ? document.createElement("div") : image;
+  if (container !== image) {
+    container.className = "markdown-mermaid";
+    container.append(image);
+  }
   image.onload = () => {
     pre.hidden = true;
-    pre.before(image);
+    pre.before(container);
   };
   image.onerror = () => {
-    image.remove();
+    container.remove();
     pre.hidden = false;
   };
   const stop = observeDarkTheme(() => {
@@ -36,7 +41,48 @@ export function previewSvg(pre: HTMLPreElement, source: string) {
   return () => {
     stop();
     image.onload = image.onerror = null;
-    image.remove();
+    container.remove();
     pre.hidden = false;
+  };
+}
+
+// Keep layout work off the UI thread and discard stale streaming results.
+export function previewDiagram(
+  pre: HTMLPreElement,
+  source: string,
+  language?: string,
+) {
+  const text = source.trim();
+  const mermaid = language?.toLowerCase() === "mermaid";
+  if (!mermaid && (language || !/^sequenceDiagram\s*\n/i.test(text))) {
+    return previewSvg(pre, source);
+  }
+  if (text.length > 32768 || !/[\n;]\s*\S/.test(text)) return;
+  if (/^sequenceDiagram\b/i.test(text) && !/->|-[x)]/.test(text)) return;
+
+  let cleanup: (() => void) | undefined;
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    const worker = new Worker(new URL("./mermaid.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    const timeout = setTimeout(stop, 5000);
+    function stop() {
+      clearTimeout(timeout);
+      worker.terminate();
+    }
+    cleanup = stop;
+    worker.onerror = stop;
+    worker.onmessage = ({ data }: MessageEvent<string | null>) => {
+      stop();
+      if (data) cleanup = previewSvg(pre, data, "Mermaid");
+    };
+    worker.postMessage(text);
+  });
+  observer.observe(pre);
+  return () => {
+    observer.disconnect();
+    cleanup?.();
   };
 }

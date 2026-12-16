@@ -170,6 +170,7 @@ export default defineConfig({
       "@lezer/highlight",
       "dompurify",
       "marked",
+      "beautiful-mermaid",
       "diff",
       "@pierre/diffs",
       "@pierre/diffs/worker",

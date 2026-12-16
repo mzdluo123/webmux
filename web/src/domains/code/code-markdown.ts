@@ -12,6 +12,7 @@ import {
   sanitizeDocumentFragment,
   sanitizeMessageHtml,
 } from "./code-markdown-sanitize";
+import { previewDiagram } from "./markdown-svg";
 import { createSlugger, headingIdPrefix } from "./markdown-slug";
 
 export type MarkdownHeading = { level: number; text: string; slug: string };
@@ -76,7 +77,7 @@ messageRenderer.image = ({ href, text }) =>
 
 export type MarkdownBlock =
   | { kind: "html"; html: string }
-  | { kind: "code"; code: string };
+  | { kind: "code"; code: string; language?: string };
 
 const MAX_TOKEN_HTML_CACHE = 256;
 const tokenHtmlCache = new Map<string, string>();
@@ -184,7 +185,8 @@ export function renderMessageBlocks(
       continue;
     }
     flush();
-    out.push({ kind: "code", code: token.text });
+    const language = token.lang?.split(/\s+/)[0];
+    out.push({ kind: "code", code: token.text, language });
   }
   flush();
   return out;
@@ -261,10 +263,15 @@ export function renderMarkdownDocument(
   }
   element.replaceChildren(fragment);
   const fencedBlocks: { code: Element; language: string; plain: string }[] = [];
-  for (const code of element.querySelectorAll("pre > code")) {
-    const language = /(?:^|\s)language-(\S+)/.exec(code.className)?.[1];
-    if (!language) continue;
-    fencedBlocks.push({ code, language, plain: code.textContent ?? "" });
+  const cleanups: (() => void)[] = [];
+  for (const pre of element.querySelectorAll("pre")) {
+    const code = pre.querySelector(":scope > code");
+    const language = /(?:^|\s)language-(\S+)/.exec(code?.className ?? "")?.[1];
+    const cleanup = previewDiagram(pre, pre.textContent, language);
+    if (cleanup) cleanups.push(cleanup);
+    else if (code && language) {
+      fencedBlocks.push({ code, language, plain: code.textContent ?? "" });
+    }
   }
   if (fencedBlocks.length > 0) {
     void Promise.all([import("./code-language"), import("./code-highlight")])
@@ -282,7 +289,13 @@ export function renderMarkdownDocument(
       })
       .catch(() => undefined);
   }
-  return { outline, pictures: found };
+  return {
+    outline,
+    pictures: found,
+    cleanup() {
+      for (const dispose of cleanups) dispose();
+    },
+  };
 }
 
 const maxImages = 50;

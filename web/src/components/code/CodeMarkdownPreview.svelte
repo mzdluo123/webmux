@@ -20,7 +20,7 @@
     type MarkdownWorkspace,
   } from "../../domains/code/markdown-link";
   import { headingIdPrefix } from "../../domains/code/markdown-slug";
-  import { previewSvg } from "../../domains/code/markdown-svg";
+  import { previewDiagram } from "../../domains/code/markdown-svg";
   import {
     measureMarkdownPosition,
     observeMarkdownPictures,
@@ -83,29 +83,20 @@
     const element = content;
     if (variant !== "document" || !element) return;
     void locale.current;
-    const source = text;
-    const base = path;
     const generation = ++rendering;
-    const { outline, pictures: found } = renderMarkdownDocument(
+    const result = renderMarkdownDocument(
       element,
-      source,
-      base,
+      text,
+      path,
       () => generation === rendering,
     );
     untrack(() => {
-      headings = outline;
-      pictures = found;
+      headings = result.outline;
+      pictures = result.pictures;
       notice = "";
       applyRestore();
     });
-    const cleanups: (() => void)[] = [];
-    for (const pre of element.querySelectorAll("pre")) {
-      const cleanup = previewSvg(pre, pre.textContent);
-      if (cleanup) cleanups.push(cleanup);
-    }
-    return () => {
-      for (const cleanup of cleanups) cleanup();
-    };
+    return result.cleanup;
   });
 
   // Until applied, `capture()` returns it unchanged.
@@ -307,8 +298,10 @@
         {@html part.html}
       {:else}
         {@const source = part.code}
+        {@const language = part.language}
         <div class="relative">
-          <pre {@attach (node) => previewSvg(node, source)}><code>{source}</code
+          <pre {@attach (node) => previewDiagram(node, source, language)}><code
+              >{source}</code
             ></pre>
           <Button
             variant="ghost"
@@ -488,6 +481,13 @@
     display: block;
     max-width: 100%;
     height: auto;
+  }
+  .markdown-preview :global(.markdown-mermaid) {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .markdown-preview :global(.markdown-mermaid img) {
+    max-width: none;
   }
   .markdown-preview :global(.markdown-image img) {
     display: inline-block;

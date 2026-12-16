@@ -618,3 +618,38 @@ test("captured reading position restores at the same heading, also when mounted 
   expect(second.component.capture().heading).toBe("section-7");
   expect(second.component.capture().offset).toBeCloseTo(30, 0);
 });
+
+test.each(["message", "document"] as const)(
+  "%s previews Mermaid locally and preserves other code fences",
+  async (variant) => {
+    const source =
+      "sequenceDiagram\n    participant U as 用户\n    U->>B: 打开工作区\n    B-->>U: 完成";
+    const fence = (lang: string, code: string) =>
+      "```" + lang + "\n" + code + "\n```";
+    const text = [
+      fence("mermaid", source),
+      fence("", source),
+      fence("text", source),
+      fence("mermaid", "sequenceDiagram\n    participant U"),
+      fence("mermaid", "gantt\n  title example"),
+    ].join("\n\n");
+    render(CodeMarkdownPreview, { variant, text });
+    const root = document.querySelector(".markdown-preview")!;
+    await expect.poll(() => root.querySelectorAll("img").length).toBe(2);
+    for (const img of root.querySelectorAll("img")) {
+      expect(img.naturalWidth).toBeGreaterThan(0);
+      expect(decodeURIComponent(img.src)).toContain("打开工作区");
+      expect(img.src).not.toContain("googleapis");
+    }
+    expect(root.querySelector(".markdown-mermaid svg")).toBeNull();
+    const blocks = root.querySelectorAll("pre");
+    expect(blocks[0]?.textContent?.trim()).toBe(source);
+    expect([...blocks].map((block) => block.hidden)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  },
+);

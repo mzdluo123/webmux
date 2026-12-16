@@ -38,6 +38,7 @@ test("Markdown preview opens relative links, finds headings and loads workspace 
       '<img src="docs/img/logo.svg" width="80" alt="标志">',
       "![外部](https://markdown-leak.invalid/x.png)",
       "[部署](docs/deploy.md#systemd) [缺失](docs/missing.md)",
+      "```mermaid\nsequenceDiagram\nU->>T: 打开工作区\n```",
     ].join("\n\n"),
   );
   // Any request for the document's images outside the authenticated raw
@@ -72,6 +73,10 @@ test("Markdown preview opens relative links, finds headings and loads workspace 
     preview.getByText("图片：外部（https://markdown-leak.invalid/x.png）"),
   ).toBeVisible();
 
+  await preview.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(preview.getByAltText("Mermaid")).toBeVisible();
   await preview.getByText("缺失").click();
   await expect(page.getByText("链接目标不存在")).toBeVisible();
   const before = page.url();
