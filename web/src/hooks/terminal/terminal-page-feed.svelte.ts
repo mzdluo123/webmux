@@ -1,12 +1,14 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { SessionInfo } from "../../contracts/schemas";
 import { applySessionEvent } from "../../domains/sessions/session-events";
+import type { Archived } from "../sessions/archived.svelte";
 import { connectSessions, type SessionEvent } from "../sessions/session-feed";
 import type { SessionList } from "../sessions/session-list.svelte";
 
 interface TerminalPageFeedOptions {
   ids: () => string[];
   source?: SessionList;
+  archived?: Archived;
   forward: () =>
     | { observeSessionEvent: (event: SessionEvent) => void }
     | undefined;
@@ -18,10 +20,16 @@ export function useTerminalPageFeed(options: TerminalPageFeedOptions) {
   let standaloneSessions = $state.raw<SessionInfo[]>([]);
   let standaloneReady = $state(false);
   const removedListeners = new SvelteSet<(id: string) => void>();
+  const reopened = new SvelteMap<string, SessionInfo>();
   const standaloneFeed = $derived(!options.source && options.ids().length > 0);
   const sessions = $derived(options.source?.sessions ?? standaloneSessions);
   const byId = $derived(
     new SvelteMap(sessions.map((session) => [session.id, session])),
+  );
+  const archivedById = $derived(
+    new SvelteMap(
+      (options.archived?.records ?? []).map((record) => [record.id, record]),
+    ),
   );
   // The shell owns its feed. A standalone page keeps one for every owner,
   // including recovery before chat attaches, so final removal has no gap.
@@ -40,6 +48,20 @@ export function useTerminalPageFeed(options: TerminalPageFeedOptions) {
     );
     return () => socket.close();
   });
+  $effect(() => {
+    for (const id of reopened.keys()) {
+      if (byId.has(id)) reopened.delete(id);
+    }
+  });
+  $effect(() => subscribeRemoved((id) => reopened.delete(id)));
+
+  function subscribeRemoved(listener: (id: string) => void) {
+    if (options.source) return options.source.subscribeRemoved(listener);
+    removedListeners.add(listener);
+    return () => {
+      removedListeners.delete(listener);
+    };
+  }
 
   return {
     get sessions() {
@@ -51,12 +73,22 @@ export function useTerminalPageFeed(options: TerminalPageFeedOptions) {
     get byId() {
       return byId;
     },
-    subscribeRemoved(listener: (id: string) => void) {
-      if (options.source) return options.source.subscribeRemoved(listener);
-      removedListeners.add(listener);
-      return () => {
-        removedListeners.delete(listener);
+    metaFor(sessionId: string) {
+      return byId.get(sessionId) ?? archivedById.get(sessionId);
+    },
+    seedFor(sessionId: string) {
+      const session = byId.get(sessionId) ?? reopened.get(sessionId);
+      return {
+        session,
+        record: session ? undefined : archivedById.get(sessionId),
       };
     },
+    rememberReopened(session: SessionInfo) {
+      reopened.set(session.id, session);
+    },
+    forgetReopened(sessionId: string) {
+      reopened.delete(sessionId);
+    },
+    subscribeRemoved,
   };
 }

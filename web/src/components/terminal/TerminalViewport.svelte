@@ -39,6 +39,7 @@
     terminal: t,
     visible,
     interactive = true,
+    checking = false,
     sizeLocked = false,
     uploads,
     quickMenu,
@@ -57,6 +58,8 @@
     // Whether the terminal pane is on screen (mobile may show code instead).
     visible: boolean;
     interactive?: boolean;
+    /** Keeps the connecting overlay up while checking whether a missing session is archived. */
+    checking?: boolean;
     // Keeps the PTY grid fixed and lets the host scroll past its edges.
     sizeLocked?: boolean;
     uploads?: ViewportUploads;
@@ -85,7 +88,7 @@
     <div
       class="terminal-host"
       class:size-locked={sizeLocked}
-      class:restoring={t.restoring && t.connection !== "missing"}
+      class:restoring={(t.restoring && t.connection !== "missing") || checking}
       bind:this={container}
     ></div>
     {@render findBar?.()}
@@ -149,11 +152,11 @@
         {/if}
       </div>
     {/if}
-    {#if t.restoring && t.connection !== "missing"}<div
+    {#if (t.restoring && t.connection !== "missing") || checking}<div
         class="restore-overlay"
         role="status"
       >
-        {t.connection === "connecting"
+        {t.connection === "connecting" || checking
           ? m.s4_connecting_ellipsis()
           : m.s4_restoring_ellipsis()}
       </div>{:else if t.connection === "connecting" || t.connection === "reconnecting"}<div
