@@ -71,7 +71,8 @@ export function useHybrid(
 ): HybridSession {
   const initialRecord = options?.initialRecord;
   const initialSession =
-    options?.initialSession?.state === "active"
+    options?.initialSession?.state === "active" &&
+    options.initialSession.view === "chat"
       ? options.initialSession
       : undefined;
   const isResuming = options?.isResuming ?? (() => false);
