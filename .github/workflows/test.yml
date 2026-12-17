@@ -394,6 +394,9 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           go test ./internal/tray/traysys -count=1
           if ($LASTEXITCODE) { exit 1 }
+          $env:WEBMUX_TRAY_SCREENSHOT_DIR = Join-Path $env:RUNNER_TEMP 'tray-menu-screenshots'
+          go test -v ./internal/tray/winui -count=1
+          if ($LASTEXITCODE) { exit 1 }
           go test -v ./internal/historysource ./internal/agent/agy/history ./internal/agent/devin/history ./internal/agent/opencode/history ./internal/statefile ./internal/worktreefs ./internal/tunnel ./internal/runtime ./internal/client ./internal/localclient -count=1
           if ($LASTEXITCODE) { exit 1 }
           go test -v ./internal/session -run '^TestWindows' -count=1
@@ -410,6 +413,14 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           go test -v ./cmd/internal/assemble -run '^TestDefaultShellCmdWindows$' -count=1
           if ($LASTEXITCODE) { exit 1 }
+      - name: Upload tray menu screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tray-menu-screenshots
+          path: ${{ runner.temp }}/tray-menu-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Build installers
         shell: pwsh
         run: |

@@ -4,15 +4,12 @@ package winui
 
 import (
 	"bytes"
-	_ "embed"
 	"errors"
-	"net"
 	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"fyne.io/systray"
 	"golang.org/x/sys/windows"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -21,22 +18,10 @@ import (
 	"github.com/rainchan/webmux/internal/wslclient"
 )
 
-var (
-	//go:embed icons/stopped.ico
-	iconStopped []byte
-	//go:embed icons/starting.ico
-	iconStarting []byte
-	//go:embed icons/running.ico
-	iconRunning []byte
-	//go:embed icons/error.ico
-	iconError []byte
-)
-
 const (
-	settingsPoll   = 2 * time.Second
-	uiInterval     = 10 * time.Second
-	probeInterval  = 30 * time.Second
-	invalidSetting = "托盘设置无效，已使用默认值"
+	settingsPoll  = 2 * time.Second
+	uiInterval    = 10 * time.Second
+	probeInterval = 30 * time.Second
 )
 
 // Options wire the tray; cmd/webmux-tray builds them.
@@ -75,6 +60,8 @@ type Options struct {
 	ApplyFirewall func(exe string, allow, clearBlocks bool) tray.FirewallApplyResult
 	// AdapterCategories maps Windows interface names to "public", "private", or "domain".
 	AdapterCategories func() map[string]tray.NetworkCategory
+	// SystemTheme reads Windows light/dark theme and DWM accent color (0x00RRGGBB).
+	SystemTheme func() (dark bool, accentRGB uint32, hasAccent bool)
 	// OpenURL opens an http(s) URL in the default browser.
 	OpenURL func(url string) error
 	// OpenInNotepad opens a Windows path in Notepad.
@@ -96,13 +83,12 @@ type App struct {
 	svc      *tray.TargetService
 	wslBoot  *tray.WSLBoot
 	updater  *tray.SelfUpdater
-	menu     *menu
+	host     *trayHost
+	popup    *menuController
 	notifier *Notifier
 	clip     *Clipboard
 	relays   *relays
 
-	hwnd               windows.HWND
-	prevProc           atomic.Uintptr
 	pendingHostRestart atomic.Bool
 
 	applyMu    sync.Mutex // serializes settings changes and their dialogs
@@ -122,7 +108,7 @@ type App struct {
 	detected     bool
 	lastProbe    time.Time
 	probing      bool
-	bound        bindings
+	menuModel    MenuModel
 	journal      string
 
 	lastIcon   []byte
@@ -138,8 +124,16 @@ type App struct {
 // must run on the main goroutine.
 func Run(o Options) {
 	a := &App{o: o, log: o.Log, relays: newRelays(o.Log.Printf), kick: make(chan struct{}, 1), done: make(chan struct{})}
-	a.notifier = &Notifier{Window: func() windows.HWND { return a.hwnd }, Logf: a.log.Printf}
-	a.clip = &Clipboard{Owner: func() windows.HWND { return a.hwnd }}
+	a.host = newTrayHost(trayHostCallbacks{
+		OnReady:       a.onReady,
+		OnExit:        a.onExit,
+		OnLeftClick:   func() { go a.openLocal() },
+		OnContextMenu: a.onContextMenu,
+		OnThemeChange: a.onThemeChange,
+		Logf:          a.log.Printf,
+	})
+	a.notifier = &Notifier{Window: a.host.HWND, Logf: a.log.Printf}
+	a.clip = &Clipboard{Owner: a.host.HWND}
 	a.stamp = statFile(o.SettingsPath)
 	settings, err := tray.LoadSettings(o.SettingsPath)
 	if err != nil {
@@ -178,7 +172,17 @@ func Run(o Options) {
 		Updated:       updated,
 		FailedAttempt: failed,
 	})
-	systray.Run(a.onReady, a.onExit)
+	if err := a.host.Run(); err != nil {
+		a.log.Printf("tray host exited with error: %v", err)
+	}
+}
+
+func (a *App) currentPalette() FluentPalette {
+	if a.o.SystemTheme != nil {
+		dark, accent, hasAccent := a.o.SystemTheme()
+		return FluentPaletteFor(dark, accent, hasAccent)
+	}
+	return FluentPaletteFor(false, 0, false)
 }
 
 // recordVersion saves this tray's version as lastVersion, clears an update
@@ -250,20 +254,14 @@ func (a *App) updateIdle() bool {
 }
 
 func (a *App) onReady() {
-	systray.SetIcon(iconStarting)
+	a.popup = newMenuController(a.host.HWND(), a.currentPalette(), a.dispatchAction, a.log.Printf)
+	a.host.SetIcon(iconStarting)
 	a.lastIcon = iconStarting
 	if a.svc.Current().IsNative() {
-		systray.SetTooltip("WebMux · 正在启动")
+		a.host.SetTooltip("WebMux · 正在启动")
 	} else {
-		systray.SetTooltip("WebMux · 正在检查 WSL")
+		a.host.SetTooltip("WebMux · 正在检查 WSL")
 	}
-	a.hwnd = findTrayWindow()
-	if a.hwnd == 0 {
-		a.log.Printf("tray window not found; notifications and menu refresh are unavailable")
-	}
-	a.menu = buildMenu()
-	a.listen()
-	systray.SetOnTapped(func() { go a.openLocal() })
 	if a.svc.Current().IsNative() {
 		a.attachSupervisor()
 	}
@@ -278,9 +276,6 @@ func (a *App) onReady() {
 		OnReady: a.onWSLReady,
 		Logf:    a.log.Printf,
 	})
-	if a.hwnd != 0 {
-		subclass(a.hwnd, windows.NewCallback(a.wndProc), &a.prevProc)
-	}
 	if a.o.Instance != nil {
 		a.o.Instance.Wakes(a.onWake)
 		a.o.Instance.Quits(a.externalQuit)
@@ -294,16 +289,30 @@ func (a *App) onReady() {
 // onExit runs when the tray quits or Windows ends the session; it never
 // asks anything.
 func (a *App) onExit() {
+	if a.popup != nil {
+		a.popup.Destroy()
+	}
 	a.shutdown(false)
 }
 
-// wndProc refreshes the status whenever the menu is about to open; the
-// menu itself always shows the latest snapshot without waiting.
-func (a *App) wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
-	if msg == systrayMessage && lParam == wmRButtonUp {
-		go a.onMenuOpen()
+func (a *App) onContextMenu(anchor Rect) {
+	model := a.latestModel()
+	if len(model.Items) == 0 {
+		// Build a fresh fallback model if the first uiLoop pass hasn't finished yet.
+		a.mu.Lock()
+		v := view{settings: cloneSettings(a.settings), settingsWarn: a.settingsWarn, native: a.svc.Current().IsNative(), nativeAvail: a.o.NativeAvailable}
+		sup := a.sup
+		a.mu.Unlock()
+		model = buildMenuModel(a.snapshotFor(sup, v.settings), v)
 	}
-	return callWindowProc(a.prevProc.Load(), hwnd, msg, wParam, lParam)
+	a.popup.Open(anchor, model, a.currentPalette())
+	go a.onMenuOpen()
+}
+
+func (a *App) onThemeChange() {
+	if a.popup != nil {
+		a.popup.UpdateTheme(a.currentPalette())
+	}
 }
 
 func (a *App) onMenuOpen() {
@@ -438,16 +447,23 @@ func (a *App) update() {
 		return
 	default:
 	}
-	b := a.menu.render(snap, v)
+
+	model := buildMenuModel(snap, v)
 	a.mu.Lock()
-	a.bound = b
+	a.menuModel = model
 	a.mu.Unlock()
+
+	a.host.Invoke(func() {
+		if a.popup != nil && a.popup.IsOpen() {
+			a.popup.UpdateModel(model)
+		}
+	})
 	if icon := iconFor(snap.State); !bytes.Equal(icon, a.lastIcon) {
-		systray.SetIcon(icon)
+		a.host.SetIcon(icon)
 		a.lastIcon = icon
 	}
 	if tip := tooltip(snap); tip != a.lastTip {
-		systray.SetTooltip(truncateUTF16(tip, 127))
+		a.host.SetTooltip(truncateUTF16(tip, 127))
 		a.lastTip = tip
 	}
 }
@@ -458,21 +474,6 @@ func truncateUTF16(s string, limit int) string {
 		return s
 	}
 	return windows.UTF16ToString(u[:limit])
-}
-
-// reconcileForward listens on all candidate Windows addresses while LAN access
-// is enabled and NAT forwarding is needed, following address, port and
-// condition changes.
-func (a *App) reconcileForward(snap tray.Snapshot, v view) {
-	want := map[string]string{}
-	target := ""
-	if host, port, ok := tray.ForwardTarget(snap.Status); ok && snap.LANEnabled() && v.plan.Needed && v.plan.Blocked == "" && snap.HasStatus {
-		target = net.JoinHostPort(host, port)
-		for _, c := range v.plan.Candidates {
-			want[c.Address] = net.JoinHostPort(c.Address, port)
-		}
-	}
-	a.relays.reconcile(want, target)
 }
 
 func (a *App) onWake() {
