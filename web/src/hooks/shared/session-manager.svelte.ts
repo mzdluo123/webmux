@@ -69,15 +69,34 @@ export function createSessionManager(options?: {
       }));
 
   let state = $state.raw<SessionCacheState>(emptySessionCache());
-  let mountedIds = $state.raw<string[]>([]);
+  let mountedIds: string[] = [];
   let scope = $state(0);
-  let host = $state("");
+  let host = "";
   let revision = $state(0);
   let rebuilt = "";
   let versions = $state<Record<string, number>>({});
   let failed = $state(false);
-  let refreshingId = $state("");
-  const pages = $derived(sessionPages(host, state, mountedIds, refreshingId));
+  let refreshingId = "";
+  let pages = $state.raw<ReturnType<typeof sessionPages>>([]);
+
+  function publishPages() {
+    // A list update can change activity timestamps without changing a page.
+    // Keep its object stable so the viewport observer retains its IME baseline.
+    const next = sessionPages(host, state, mountedIds, refreshingId).map(
+      (page) => {
+        const old = pages.find((item) => item.key === page.key);
+        return old?.tier === page.tier && old.active === page.active
+          ? old
+          : page;
+      },
+    );
+    if (
+      next.length !== pages.length ||
+      next.some((page, i) => page !== pages[i])
+    )
+      pages = next;
+  }
+
   let runningIds: ReadonlySet<string> | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
@@ -87,8 +106,8 @@ export function createSessionManager(options?: {
     for (const id of mountedIds)
       if (!next.entries.some((entry) => entry.id === id)) delete versions[id];
     state = next;
-    const nextMounted = reconcileMountedSessionIds(mountedIds, next.entries);
-    if (nextMounted !== mountedIds) mountedIds = nextMounted;
+    mountedIds = reconcileMountedSessionIds(mountedIds, next.entries);
+    publishPages();
   }
 
   function stopRefreshWindow() {
@@ -124,11 +143,12 @@ export function createSessionManager(options?: {
     }
     const { state: next, sessionId } = takeDueBackgroundRefresh(state, now());
     if (!sessionId) return;
-    commitState(next);
     refreshingId = sessionId;
+    commitState(next);
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
       refreshingId = "";
+      publishPages();
     }, refreshWindowMs);
   }
 
@@ -140,6 +160,7 @@ export function createSessionManager(options?: {
     hiddenTimer = undefined;
     if (document.hidden) {
       stopRefreshWindow();
+      publishPages();
       hiddenTimer = setTimeout(() => {
         hiddenTimer = undefined;
         if (disposed || !document.hidden) return;

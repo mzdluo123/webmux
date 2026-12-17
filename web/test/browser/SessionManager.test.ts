@@ -65,3 +65,19 @@ test("hidden shrink retains the foreground while clearing Warm and Cool entries"
     document.dispatchEvent(new Event("visibilitychange"));
   }
 });
+
+test("activity and background eviction preserve the active viewport binding", () => {
+  const manager = createSessionManager();
+  try {
+    manager.activate("host", "a");
+    manager.activate("host", "b");
+    const pages = manager.pages;
+    const foreground = pages.find((p) => p.active);
+    manager.syncSessions([]);
+    expect(manager.pages).toBe(pages);
+    manager.evict("a");
+    expect(manager.pages[0]).toBe(foreground);
+  } finally {
+    manager.dispose();
+  }
+});
