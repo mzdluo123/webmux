@@ -215,11 +215,43 @@ function placeholder(image: Element) {
   return { span, alt, address };
 }
 
+export function renderMessageCode(
+  pre: HTMLPreElement,
+  source: string,
+  language?: string,
+) {
+  const code = pre.querySelector("code")!;
+  code.textContent = source;
+  return enhanceCodeBlock(pre, code, source, language);
+}
+
+function enhanceCodeBlock(
+  pre: HTMLPreElement,
+  code: Element | null,
+  source: string,
+  language?: string,
+) {
+  const diagram = previewDiagram(pre, source, language);
+  if (diagram || !code || !language) return diagram;
+
+  const plain = code.textContent;
+  let active = true;
+  void Promise.all([import("./code-language"), import("./code-highlight")])
+    .then(async ([{ loadFenceLanguage }, { highlightInto }]) => {
+      const support = await loadFenceLanguage(language);
+      if (active && support) highlightInto(code, plain, support);
+    })
+    // Failed grammar loads leave the original text intact.
+    .catch(() => undefined);
+  return () => {
+    active = false;
+  };
+}
+
 export function renderMarkdownDocument(
   element: HTMLElement,
   source: string,
   base: string,
-  isCurrent: () => boolean,
 ) {
   const fragment =
     sanitizeDocumentFragment(markdownParser.parse(source, { async: false })) ??
@@ -262,32 +294,12 @@ export function renderMarkdownDocument(
     });
   }
   element.replaceChildren(fragment);
-  const fencedBlocks: { code: Element; language: string; plain: string }[] = [];
   const cleanups: (() => void)[] = [];
   for (const pre of element.querySelectorAll("pre")) {
     const code = pre.querySelector(":scope > code");
     const language = /(?:^|\s)language-(\S+)/.exec(code?.className ?? "")?.[1];
-    const cleanup = previewDiagram(pre, pre.textContent, language);
+    const cleanup = enhanceCodeBlock(pre, code, pre.textContent, language);
     if (cleanup) cleanups.push(cleanup);
-    else if (code && language) {
-      fencedBlocks.push({ code, language, plain: code.textContent ?? "" });
-    }
-  }
-  if (fencedBlocks.length > 0) {
-    void Promise.all([import("./code-language"), import("./code-highlight")])
-      .then(([{ loadFenceLanguage }, { highlightInto }]) => {
-        for (const block of fencedBlocks) {
-          void loadFenceLanguage(block.language)
-            .then((support) => {
-              if (support && isCurrent()) {
-                highlightInto(block.code, block.plain, support);
-              }
-            })
-            // A grammar chunk that fails to load leaves the block as plain text.
-            .catch(() => undefined);
-        }
-      })
-      .catch(() => undefined);
   }
   return {
     outline,

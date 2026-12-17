@@ -542,43 +542,65 @@ test("image reads run two at a time, stop at fifty and are cancelled when hidden
   expect(peak).toBe(2);
 });
 
-test("fenced code is highlighted by language, unknown languages stay plain", async () => {
-  watchFetch();
-  render(CodeMarkdownPreview, {
-    text: [
-      "```ts",
-      'const a: string = "x";',
-      "```",
-      "```go",
-      'func main() { println("x") }',
-      "```",
-      "```bash",
-      'echo "x" && exit 0',
-      "```",
-      "```nosuchlanguage",
-      "plain text",
-      "```",
-      "```html",
-      "<img src=x onerror=alert(1)>",
-      "```",
-    ].join("\n"),
-    path: "README.md",
+test.each(["message", "document"] as const)(
+  "%s fenced code is highlighted by language, unknown languages stay plain",
+  async (variant) => {
+    watchFetch();
+    render(CodeMarkdownPreview, {
+      variant,
+      text: [
+        "```ts",
+        'const a: string = "x";',
+        "```",
+        "```go",
+        'func main() { println("x") }',
+        "```",
+        "```bash",
+        'echo "x" && exit 0',
+        "```",
+        "```nosuchlanguage",
+        "plain text",
+        "```",
+        "```html",
+        "<img src=x onerror=alert(1)>",
+        "```",
+      ].join("\n"),
+      path: "README.md",
+    });
+    const blocks = () => [
+      ...document.querySelectorAll(".markdown-preview pre > code"),
+    ];
+    await expect
+      .poll(() => blocks().map((code) => !!code.querySelector("span[class]")))
+      .toEqual([true, true, true, false, true]);
+    const end = variant === "document" ? "\n" : "";
+    expect(blocks()[3]!.children.length).toBe(0);
+    expect(blocks()[3]!.textContent).toBe("plain text" + end);
+    const html = blocks()[4]!;
+    expect(html.querySelector("img")).toBeNull();
+    expect(html.textContent).toBe("<img src=x onerror=alert(1)>" + end);
+    const keyword = [...blocks()[0]!.querySelectorAll("span")].find(
+      (span) => span.textContent === "const",
+    )!;
+    const light = getComputedStyle(keyword).color;
+    document.documentElement.classList.add("dark");
+    expect(getComputedStyle(keyword).color).not.toBe(light);
+  },
+);
+
+test("streaming chat replaces highlighted text and clears stale tokens", async () => {
+  const view = await render(CodeMarkdownPreview, {
+    variant: "message",
+    text: "```ts\nconst a",
   });
-  const blocks = () => [...preview().querySelectorAll("pre > code")];
-  await expect
-    .poll(() => blocks().map((code) => !!code.querySelector("span[class]")))
-    .toEqual([true, true, true, false, true]);
-  expect(blocks()[3]!.children.length).toBe(0);
-  expect(blocks()[3]!.textContent).toBe("plain text\n");
-  const html = blocks()[4]!;
-  expect(html.querySelector("img")).toBeNull();
-  expect(html.textContent).toBe("<img src=x onerror=alert(1)>\n");
-  const keyword = [...blocks()[0]!.querySelectorAll("span")].find(
-    (span) => span.textContent === "const",
-  )!;
-  const light = getComputedStyle(keyword).color;
-  document.documentElement.classList.add("dark");
-  expect(getComputedStyle(keyword).color).not.toBe(light);
+  const code = () => document.querySelector(".markdown-message pre code")!;
+  await expect.poll(() => code().querySelector("span")).toBeTruthy();
+  await view.rerender({ text: "```ts\nconst a = 42;\n```" });
+  await expect.poll(() => code().querySelector("span")).toBeTruthy();
+  expect(code().textContent).toBe("const a = 42;");
+  await view.rerender({ text: "```\nplain\n```" });
+  expect(code().textContent).toBe("plain");
+  expect(code().children.length).toBe(0);
 });
 
 test("captured reading position restores at the same heading, also when mounted hidden", async () => {
