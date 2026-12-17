@@ -228,6 +228,14 @@
       search = location.search;
       if (pathChanged) focusRoute();
     };
+    const restored = (event: PageTransitionEvent) => {
+      if (
+        event.persisted &&
+        (path !== location.pathname || search !== location.search)
+      )
+        change();
+    };
+    window.addEventListener("pageshow", restored);
     const link = createAppLinkHandler({
       sessionId: () => sessionId,
       activateSession: (id) => Boolean(terminal?.activateSession(id)),
@@ -253,6 +261,7 @@
       drafts.clearAll();
       document.removeEventListener("click", link);
       window.removeEventListener("popstate", change);
+      window.removeEventListener("pageshow", restored);
       disconnectShortcut();
     };
   });
@@ -368,6 +377,10 @@
     <AppShell
       bind:this={shell}
       route={shellRoute}
+      onHiddenSession={(id) => {
+        // Eviction lets the route activation effect rebuild only the stale page.
+        if (id === sessionId) sessionCache.evict(id);
+      }}
       {drafts}
       reconnection={relayReconnecting()
         ? {

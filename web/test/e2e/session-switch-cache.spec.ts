@@ -1,4 +1,10 @@
-import { expect, expectConnected, openSessionSwitcher, test } from "./fixtures";
+import {
+  expect,
+  expectConnected,
+  expectTerminalLine,
+  openSessionSwitcher,
+  test,
+} from "./fixtures";
 
 test.describe("session switch LRU cache", () => {
   test.skip(({ isMobile }) => isMobile, "desktop session switch cache");
@@ -67,4 +73,53 @@ test.describe("session switch LRU cache", () => {
     expect(wsCountA).toBe(1);
     await expect(page).toHaveTitle(/CacheA/);
   });
+});
+
+test("restores the route session when all cached pages are hidden", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const create = async (name: string) => {
+    const response = await request.post("/api/sessions", {
+      data: {
+        name,
+        cwd: workDir,
+        cmd: ["/bin/sh", "-c", "echo " + name + "; sleep 600"],
+      },
+    });
+    expect(response.status()).toBe(201);
+    return (await response.json()).session.id as string;
+  };
+  const a = await create("Alpha");
+  const b = await create("Beta");
+  const active = page.locator('.terminal-page[role="main"]');
+  await page.goto("/s/" + a);
+  await expectTerminalLine(active, "Alpha");
+  await page.evaluate((id) => {
+    history.pushState(null, "", "/s/" + id);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, b);
+  await expectTerminalLine(active, "Beta");
+  const background = await page
+    .locator(".terminal-page[data-cache-hidden]")
+    .elementHandle();
+  // Recreate the observed cache state without removing the session from the server.
+  await active.evaluate((node) => {
+    node.setAttribute("data-cache-hidden", "true");
+    node.removeAttribute("role");
+    node.setAttribute("aria-hidden", "true");
+    node.setAttribute("inert", "");
+  });
+  await expect(active.locator(".session-toolbar")).toBeVisible();
+  await expectTerminalLine(active, "Beta");
+  expect(await background?.evaluate((node) => node.isConnected)).toBe(true);
+  await page.evaluate((id) => {
+    history.replaceState(null, "", "/s/" + id);
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+  }, a);
+  await expectTerminalLine(active, "Alpha");
+  await expect(page.locator(".terminal-page")).toHaveCount(2);
 });

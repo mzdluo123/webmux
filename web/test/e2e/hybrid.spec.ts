@@ -93,6 +93,11 @@ async function expectSide(page: Page, side: Side) {
   if (side === "chat") await expect(composer(page)).toBeEditable();
   else {
     await expect(page.locator("[data-chat-view]")).toHaveCount(0);
+    // The arrival screen can stay up for 10s waiting for the new run to
+    // draw. Give it its own deadline before checking the terminal surface.
+    await expect(
+      page.getByRole("heading", { name: "正在切换到终端…", exact: true }),
+    ).toBeHidden({ timeout: 15_000 });
     await expect(page.locator(".xterm")).toBeVisible();
   }
   await expectSessionInputSide(page, side);
