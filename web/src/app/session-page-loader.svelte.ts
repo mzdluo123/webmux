@@ -1,57 +1,39 @@
-import { untrack } from "svelte";
-import { m } from "$lib/paraglide/messages.js";
-
-/**
- * Lazily loads and caches a page module once needed, avoiding flashing a
- * pending branch on subsequent visits.
- */
+/** Share the immutable module, but scope load errors to the committed target. */
 export function createSessionPageLoader<T>(options: {
   load: () => Promise<T>;
   shouldLoad: () => boolean;
+  revision: () => number;
   pageLabel: () => string;
 }) {
-  let cached: T | undefined;
-  let loaded = $state.raw<T | undefined>(undefined);
+  let pending: Promise<T> | undefined;
+  let loaded = $state.raw<T>();
   let error = $state("");
-  let loading = false;
-
-  function fetchModule(): Promise<T> {
-    const pending = options.load();
-    void pending.then((mod) => {
-      cached = mod;
-    });
-    return pending;
+  let attempt = $state(0);
+  function fetchModule() {
+    return (pending ??= options.load().catch((reason: unknown) => {
+      pending = undefined;
+      throw reason;
+    }));
   }
-
-  function ensure() {
-    if (cached) {
-      loaded = cached;
-      return;
-    }
-    if (loading) return;
-    loading = true;
-    error = "";
-    void fetchModule()
-      .then((mod) => {
-        loaded = mod;
-      })
-      .catch((loadError: unknown) => {
-        error =
-          loadError instanceof Error
-            ? loadError.message
-            : m.s1_page_load_failed({ label: options.pageLabel() });
-      })
-      .finally(() => {
-        loading = false;
-      });
-  }
-
   $effect(() => {
-    if (options.shouldLoad() && !loaded) {
-      untrack(ensure);
-    }
+    void attempt;
+    const revision = options.revision();
+    error = "";
+    if (!options.shouldLoad() || loaded) return;
+    let live = true;
+    void fetchModule().then(
+      (mod) => {
+        if (live && revision === options.revision()) loaded = mod;
+      },
+      () => {
+        if (live && revision === options.revision())
+          error = options.pageLabel();
+      },
+    );
+    return () => {
+      live = false;
+    };
   });
-
   return {
     get module() {
       return loaded;
@@ -60,7 +42,10 @@ export function createSessionPageLoader<T>(options: {
       return error;
     },
     preload() {
-      if (!cached) void fetchModule().catch(() => undefined);
+      void fetchModule().catch(() => undefined);
+    },
+    retry() {
+      attempt++;
     },
   };
 }

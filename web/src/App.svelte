@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SessionHost from "./app/SessionHost.svelte";
   import AppShellSkeleton from "./components/shell/AppShellSkeleton.svelte";
   import BootSplash from "./components/shell/BootSplash.svelte";
   import ConnectionGate from "./components/shell/ConnectionGate.svelte";
@@ -54,13 +55,13 @@
     createAppLinkHandler,
     normalizeLegacyNewPath,
   } from "./app/app-link-navigation";
-  import { createSessionCache } from "./hooks/shared/session-cache.svelte";
+  import { createSessionManager } from "./hooks/shared/session-manager.svelte";
   import { resetTerminalFeaturesCache } from "./features/terminal";
   import { m } from "$lib/paraglide/messages.js";
 
   const focusRoute = useRouteFocus();
   const drafts = createTerminalDrafts({ storage: activeBrowserDraftStorage() });
-  const sessionCache = createSessionCache();
+  const manager = createSessionManager();
   let uploadNotice = $state("");
 
   let path = $state(normalizeLegacyNewPath(location.pathname));
@@ -105,7 +106,7 @@
     onClearUiForAuth: (relay) => {
       switcherOpen = false;
       if (relay) return;
-      sessionCache.clear();
+      manager.clear();
       drafts.clearAll();
       sessionUnread.clearAll();
       uploadNotice = "";
@@ -114,7 +115,7 @@
     },
     onHostSwitched: () => {
       switcherOpen = false;
-      sessionCache.clear();
+      manager.clear();
       drafts.clearAll();
       sessionUnread.clearAll();
       uploadNotice = "";
@@ -125,7 +126,7 @@
     onRebuilding: (value) => {
       if (value) {
         switcherOpen = false;
-        sessionCache.clear();
+        manager.clear();
         resetTerminalFeaturesCache();
       }
     },
@@ -188,7 +189,7 @@
       ? m.s1_page_chat()
       : m.s1_page_terminal(),
   );
-  $effect(() => {
+  $effect.pre(() => {
     if (
       !boot.ready ||
       boot.rebuildingFeatures ||
@@ -196,26 +197,21 @@
       !shellRoute
     )
       return;
-    void activeHostKey;
     const id = sessionId;
-    if (
-      id
-        ? sessionCache.activeId === id && sessionCache.has(id)
-        : sessionCache.activeId === ""
-    ) {
-      return;
-    }
-    untrack(() => sessionCache.activate(id));
+    const host = activeHostKey;
+    void manager.activeId;
+    untrack(() => manager.activate(host, id));
   });
   $effect(() => {
     const list = shell?.sessionSwitcherSource().sessions.sessions;
     if (!list) return;
-    untrack(() => sessionCache.syncSessions(list));
+    untrack(() => manager.syncSessions(list));
   });
   const sessionPageLoader = createSessionPageLoader({
     load: () => import("./pages/Terminal.svelte"),
     shouldLoad: () => Boolean(boot.ready && shellRoute && sessionId),
     pageLabel: () => pageLabel,
+    revision: () => manager.revision,
   });
 
   onMount(() => {
@@ -257,7 +253,7 @@
     return () => {
       stopBoot();
       disconnectPins();
-      sessionCache.dispose();
+      manager.dispose();
       drafts.clearAll();
       document.removeEventListener("click", link);
       window.removeEventListener("popstate", change);
@@ -377,10 +373,7 @@
     <AppShell
       bind:this={shell}
       route={shellRoute}
-      onHiddenSession={(id) => {
-        // Eviction lets the route activation effect rebuild only the stale page.
-        if (id === sessionId) sessionCache.evict(id);
-      }}
+      onHiddenSession={(id) => manager.recover(id)}
       {drafts}
       reconnection={relayReconnecting()
         ? {
@@ -402,27 +395,13 @@
             onlocal={() => selectHost(null)}
           />
         {:else}
-          {#if sessionPageLoader.module && sessionCache.mountedIds.length > 0}
-            {#each sessionCache.mountedIds as id (id)}
-              {@render cachedSession(sessionPageLoader.module, id)}
-            {/each}
-          {/if}
-          {#if sessionId && (!sessionPageLoader.module || !sessionCache.has(sessionId))}
-            <main
-              class="mx-auto max-w-xl p-6"
-              aria-busy={!sessionPageLoader.error}
-            >
-              {#if sessionPageLoader.error}
-                <InlineNotice tone="warning"
-                  >{sessionPageLoader.error}</InlineNotice
-                >
-              {:else}
-                <InlineNotice
-                  >{m.s1_loading_target({ label: pageLabel })}</InlineNotice
-                >
-              {/if}
-            </main>
-          {/if}
+          <SessionHost
+            {manager}
+            {sessionId}
+            {pageLabel}
+            loader={sessionPageLoader}
+            renderPage={cachedSession}
+          />
           {#if !sessionId}
             {#if route.name !== "sessions" || contributions.workspace}
               <FeaturePage {route} {search} />
@@ -455,20 +434,25 @@
   <FeatureLoadNotices errors={featureContributions.errors} />
 {/if}
 
-{#snippet cachedSession(page: typeof TerminalModule, id: string)}
+{#snippet cachedSession(
+  page: typeof TerminalModule,
+  id: string,
+  active: boolean,
+  tier: import("./domains/sessions/session-cache").SessionCacheTier,
+)}
   <page.default
     bind:this={terminals[id]}
     {id}
-    pageActive={sessionId === id}
-    cacheTier={sessionCache.tierOf(id)}
+    pageActive={active}
+    cacheTier={tier}
     openTarget={pendingSessionOpen === id ? pendingSessionOpen : ""}
     onOpenTargetHandled={() => {
       if (pendingSessionOpen === id) pendingSessionOpen = "";
     }}
     onJoinSession={(joinedId: string) => {
-      if (joinedId !== id) sessionCache.evict(joinedId);
+      if (joinedId !== id) manager.evict(joinedId);
     }}
-    onEvict={() => sessionCache.evict(id)}
+    onEvict={() => manager.evict(id)}
     {drafts}
     onUploadNotice={(message: string) => {
       if (boot.ready) uploadNotice = message;

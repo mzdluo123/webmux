@@ -1,10 +1,11 @@
 import { matchRoute } from "../hooks/shared/route";
-import { hostCatalog, syncHostFromPath } from "../hooks/shared/hosts.svelte";
+import { syncHostFromPath } from "../hooks/shared/hosts.svelte";
 import { shellUi } from "../hooks/shared/shell.svelte";
 import { workbenchLayout } from "../domains/workspace/workbench-layout.svelte";
 import { navigateRaw } from "../platform/api";
 import {
   hostRoutePath,
+  legacyHome,
   parseHostPath,
   stripHostPrefix,
 } from "../platform/host-path";
@@ -19,13 +20,11 @@ export interface AppLinkNavigationTarget {
 
 export function normalizeLegacyNewPath(rawPathname: string): string {
   const pathname = syncHostFromPath(rawPathname);
-  if (stripHostPrefix(pathname) !== "/new") return pathname;
+  const rootPath = legacyHome(pathname);
+  if (!rootPath) return pathname;
   workbenchLayout.value = "queue";
   workbenchLayout.attentionOnly = false;
   workbenchLayout.queueView = "composer";
-  const rootPath = hostCatalog.activeRemoteId
-    ? `/h/${hostCatalog.activeRemoteId}`
-    : "/";
   history.replaceState(null, "", rootPath);
   shellUi.requestQuickStartFocus("auto");
   return rootPath;
