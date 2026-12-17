@@ -16,6 +16,7 @@
   } from "../../hooks/shared/shell.svelte";
   import { dragWidth, keyWidth } from "../../hooks/shared/splitter";
   import { provideSidebarProjectAvatars } from "../../hooks/shared/sidebar-project-avatars";
+  import { watchSessionPages } from "../../hooks/shared/session-page-visibility";
   import { useActiveSessionRead } from "../../hooks/sessions/active-session-read.svelte";
   import { workbenchLayout } from "../../domains/workspace/workbench-layout.svelte";
   import { featureAvailable } from "../../platform/feature-host.svelte";
@@ -42,6 +43,7 @@
     route,
     drafts,
     reconnection,
+    onHiddenSession,
     children,
   }: {
     route: Extract<
@@ -50,6 +52,7 @@
     >;
     drafts: TerminalDrafts;
     reconnection?: RelayReconnection;
+    onHiddenSession?: (id: string) => void;
     children: Snippet;
   } = $props();
 
@@ -267,7 +270,14 @@
       onkeydown={resizeKey}
     ></div>
   </aside>
-  <div class="app-shell-main">
+  <div
+    class="app-shell-main"
+    {@attach (root) => {
+      const id = route.name === "terminal" ? route.id : "";
+      if (id && onHiddenSession)
+        return watchSessionPages(root, () => onHiddenSession?.(id));
+    }}
+  >
     {@render children()}
   </div>
   {#if reconnection}
