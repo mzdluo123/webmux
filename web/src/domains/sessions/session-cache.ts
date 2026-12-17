@@ -449,3 +449,21 @@ function findOldestBackgroundIndex(
   }
   return -1;
 }
+
+/** One projection for DOM identity, interactivity and transport policy. */
+export function sessionPages(
+  host: string,
+  state: SessionCacheState,
+  mounted: readonly string[],
+  refreshing: string,
+) {
+  return mounted.map((id) => {
+    const active = state.activeId === id;
+    const tier: SessionCacheTier = active
+      ? "active"
+      : refreshing === id
+        ? "warm"
+        : (state.entries.find((entry) => entry.id === id)?.tier ?? "cool");
+    return { id, key: host + "/" + id, active, tier };
+  });
+}

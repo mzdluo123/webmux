@@ -45,7 +45,7 @@
   const git = initial === "git" || initial === "unavailable";
   onMount(() => {
     setFeatureCapabilities({
-      version: 1,
+      version: 2,
       features: [
         { id: "workspace", enabled: true, status: "ready" },
         { id: "launch", enabled: true, status: "ready" },

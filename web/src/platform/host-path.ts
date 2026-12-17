@@ -99,3 +99,9 @@ export function forwardAuthAction(next: string): string {
   if (remote?.[1]) return `/hosts/${remote[1]}/forward/_auth`;
   return "/forward/_auth";
 }
+
+/** Resolve legacy deep links without adding an extra browser history entry. */
+export function legacyHome(path: string) {
+  const { hostId, innerPath } = parseHostPath(path);
+  return innerPath === "/new" ? hostRoutePath("/", hostId) : null;
+}

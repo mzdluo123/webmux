@@ -1,3 +1,4 @@
+import { updateAddress } from "../../platform/navigation";
 import {
   HostListResponseSchema,
   HostStreamEventSchema,
@@ -67,7 +68,7 @@ export function syncHostFromPath(pathname: string): string {
     setHostBaseUrl(null);
     setActiveHostId(null);
     currentId = null;
-    history.replaceState(history.state, "", normalized);
+    updateAddress(normalized);
     return parsed.innerPath;
   }
   if (parsed.hostId === "local" || parsed.hostId === localId) {
@@ -75,7 +76,7 @@ export function syncHostFromPath(pathname: string): string {
     setActiveHostId(null);
     currentId = null;
     const normalized = parsed.innerPath + location.search + location.hash;
-    history.replaceState(history.state, "", normalized);
+    updateAddress(normalized);
     return parsed.innerPath;
   }
   const { activeId, baseUrl } = resolveTarget(parsed.hostId);
@@ -87,7 +88,7 @@ export function syncHostFromPath(pathname: string): string {
 
 /** Switches the active aggregated host and navigates to a path on that host. */
 export function selectHostPath(hostId: string | null, innerPath = "/"): void {
-  const { activeId, baseUrl } = resolveTarget(hostId);
+  const { activeId } = resolveTarget(hostId);
   const normalizedInner = innerPath.startsWith("/")
     ? innerPath
     : `/${innerPath}`;
@@ -102,9 +103,6 @@ export function selectHostPath(hostId: string | null, innerPath = "/"): void {
   ) {
     return;
   }
-  setHostBaseUrl(baseUrl);
-  setActiveHostId(activeId, { inheritAuth: activeId !== null });
-  currentId = activeId;
   navigateRaw(targetPath);
 }
 

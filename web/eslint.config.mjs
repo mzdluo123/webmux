@@ -148,6 +148,12 @@ export default defineConfig([
   {
     files: ["src/**/*.svelte"],
     rules: {
+      // Public URLs include dynamic host prefixes and gateway paths. The
+      // platform adapter accepts complete URLs at the fixed root base.
+      "svelte/no-navigation-without-resolve": [
+        "error",
+        { ignoreLinks: true, ignoreGoto: true, ignoreReplaceState: true },
+      ],
       // Nested controller interfaces are consumed through an alias in templates.
       "svelte/no-unused-props": [
         "error",

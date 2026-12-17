@@ -45,6 +45,7 @@ const inputs = fingerprint(
   [
     "node_modules/**",
     "dist/**",
+    ".svelte-kit/**",
     "src/lib/paraglide/**",
     "project.inlang/cache/**",
     "test-results/**",

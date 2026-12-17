@@ -1,3 +1,4 @@
+import { updateAddress } from "./navigation";
 import {
   APITokenListResponseSchema,
   AuthLoginResponseSchema,
@@ -37,7 +38,7 @@ import {
 export function consumeAuthFragment(prefix: "#setup=" | "#code="): string {
   const hash = location.hash;
   if (!hash.startsWith(prefix)) return "";
-  history.replaceState(history.state, "", location.pathname + location.search);
+  updateAddress(location.pathname + location.search);
   try {
     return decodeURIComponent(hash.slice(prefix.length)).trim();
   } catch {

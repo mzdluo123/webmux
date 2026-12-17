@@ -66,11 +66,14 @@ for (const theme of ["light", "dark"] as const) {
     }, theme);
     const requested = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    await page.route("**/assets/NewSessionDialog-*.js", async (route) => {
-      requested.resolve();
-      await release.promise;
-      await route.continue();
-    });
+    await page.route(
+      "**/_app/immutable/chunks/NewSessionDialog-*.js",
+      async (route) => {
+        requested.resolve();
+        await release.promise;
+        await route.continue();
+      },
+    );
     await page.goto("/");
     await page
       .getByRole("main")
@@ -96,8 +99,9 @@ for (const theme of ["light", "dark"] as const) {
     }, theme);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.route("**/assets/NewSessionDialog-*.js", (route) =>
-      route.abort(),
+    await page.route(
+      "**/_app/immutable/chunks/NewSessionDialog-*.js",
+      (route) => route.abort(),
     );
     await page.goto("/");
     await page
@@ -125,7 +129,9 @@ test("a failed settings download reports an error without an unhandled rejection
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/assets/Settings-*.js", (route) => route.abort());
+  await page.route("**/_app/immutable/chunks/Settings-*.js", (route) =>
+    route.abort(),
+  );
   await page.goto("/settings");
   await expect(page.getByRole("alert")).toContainText("设置加载失败");
   expect(errors).toEqual([]);

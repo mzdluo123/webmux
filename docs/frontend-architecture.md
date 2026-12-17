@@ -38,7 +38,7 @@ pnpm --dir web check:arch    # 全部架构检查；make check 与 CI 也会运�
 
 ## 分层
 
-源码按「层 + 业务主题」组织，根目录只保留 `App.svelte`、`main.ts`、声明与全局样式。dependency-cruiser 同时检查运行时与 type-only 导入：
+源码按「层 + 业务主题」组织，根目录只保留 `App.svelte`、`app.html`、`hooks.ts`、声明与全局样式。dependency-cruiser 同时检查运行时与 type-only 导入：
 
 | 层             | 路径                     | 可以依赖                                                     |
 | -------------- | ------------------------ | ------------------------------------------------------------ |
@@ -58,7 +58,7 @@ pnpm --dir web check:arch    # 全部架构检查；make check 与 CI 也会运�
 
 领域主题只能引用配置中登记的其他主题，不允许循环。`settings`、`chat` 不依赖其他主题；`sessions` 依赖 `settings`；`workspace`、`terminal` 依赖 `settings` 与 `sessions`；`notifications` 依赖 `sessions`；`code` 依赖 `terminal`。
 
-新增领域边必须在 `.dependency-cruiser.cjs` 的 `DOMAIN_DEPENDENCIES` 中明确登记，并说明为何不应由 hooks 协调。导入直接指向拥有实现的模块。未来若增加 `src/app/` 编排模块，领域、hooks 与可复用组件均不得依赖它。
+新增领域边必须在 `.dependency-cruiser.cjs` 的 `DOMAIN_DEPENDENCIES` 中明确登记，并说明为何不应由 hooks 协调。导入直接指向拥有实现的模块。`src/app/` 与 `src/routes/` 负责应用编排。框架导航仅由路由入口导入，领域、hooks 和可复用组件使用平台接口。
 
 `bits-ui`、`vaul-svelte`、`paneforge` 等 headless 原语与 `tailwind-variants` 只在 `ui/` 中使用。基础设施、领域逻辑与 hooks 不得导入 `.svelte` 渲染组件，`.svelte.ts` 状态模块不属于渲染组件。模块间不允许循环依赖（shadcn-svelte 生成的 barrel 自引用除外），未被引用的模块应删除。
 
@@ -205,3 +205,12 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 治理过程与每批的决策记录见 OpenSpec 变更 `frontend-architecture-guard`。
 
 紧凑列表使用 `compact-row`，折叠头使用 `section-header`，来源槽位使用 `provenance-gutter`，可选择差异行使用 `diff-line`；焦点统一消费 ring。
+
+## 静态路由与会话生命周期
+
+- SvelteKit 根布局关闭 SSR。启动时先应用主题和语言，随后执行鉴权与能力发现。路由加载只声明目标，连接、恢复和输入由已授权的页面发起。
+- `src/hooks.ts` 验证原始路径并剥离主机前缀。文件路由返回类型化目标，`(shell)` 布局在首页、会话、交接、Git 间保持侧栏和会话实例。全页入口使用 `(standalone)`。
+- 框架接收完整的同源地址。应用链接先处理主机路径和分屏，程序化导航经 `platform/navigation.ts` 调用 `goto`。提交后通知定位与焦点处理器。浅替换保留框架状态，初始化阶段清理凭据片段时同步保留原历史状态。
+- SessionManager 按主机与会话锚点发布唯一前台、稳定挂载顺序和资源等级。切换主机、退出登录及能力重建清空作用域。全隐藏时只自动重建目标一次，再次失败由用户重试。模块下载失败后重试刷新当前地址，清除浏览器对失败导入的缓存。
+- `make web` 生成类型并构建静态站点。适配器生成 `200.html`，确认无冲突后改为 `dist/index.html`，注入版本并生成 `dist/embed.zip`。E2E 用 `WEBMUX_BUILD_DIR` 指定隔离输出。Go 为指纹资源设置长期缓存，入口每次重新获取。
+- 组件测试与 Storybook 使用独立 Svelte 编译入口。浏览器测试在测试环境注入内存页面导航适配器。生产使用 Kit 管理历史记录。

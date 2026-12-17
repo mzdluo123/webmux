@@ -194,7 +194,7 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	}
 	asset, err := staticBuild.get(name)
 	if err != nil {
-		if strings.HasPrefix(name, "assets/") || path.Ext(name) != "" {
+		if strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "_app/") || path.Ext(name) != "" {
 			http.NotFound(w, r)
 			return
 		}
@@ -216,7 +216,7 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", asset.contentType)
 	}
 	// Font filenames include a content hash, so they can be cached as immutable.
-	if strings.HasPrefix(name, "assets/") || path.Ext(name) == ".woff2" {
+	if strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "_app/immutable/") || path.Ext(name) == ".woff2" {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else if name == "index.html" {
 		w.Header().Set("Cache-Control", "no-store")

@@ -12,7 +12,7 @@
       {agent}
       startSide="chat"
       chat={true}
-      permissionMode="default"
+      permissionMode="ask"
       locked={false}
       probing={false}
       sending={false}

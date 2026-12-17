@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { updateAddress } from "../platform/navigation";
   import { onMount, tick } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import { Button } from "$lib/components/ui/button";
@@ -155,7 +156,7 @@
     userSelectedCategory = true;
     activeCategory = id as SettingsCategoryId;
     const nextUrl = `${location.pathname}${location.search}#${id}`;
-    history.replaceState(history.state, "", nextUrl);
+    updateAddress(nextUrl);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -217,10 +218,10 @@
     applyLocationHash();
     void loadPrimaryConfig();
     window.addEventListener("hashchange", applyLocationHash);
-    window.addEventListener("popstate", applyLocationHash);
+    window.addEventListener("webmux:navigated", applyLocationHash);
     return () => {
       window.removeEventListener("hashchange", applyLocationHash);
-      window.removeEventListener("popstate", applyLocationHash);
+      window.removeEventListener("webmux:navigated", applyLocationHash);
     };
   });
 </script>

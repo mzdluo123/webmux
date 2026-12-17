@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / "web" / "public" / "fonts"
 CSS_OUT = ROOT / "web" / "src" / "fonts.css"
 TERMINAL_CSS = ROOT / "web" / "src" / "fonts-terminal.css"
-INDEX = ROOT / "web" / "index.html"
+INDEX = ROOT / "web" / "src" / "app.html"
 CACHE = Path(os.environ.get("WEBMUX_FONT_CACHE", "/tmp/webmux-fonts"))
 MAPLE_TAG = "v7.9"
 INTER_VERSION = "5.2.8"
@@ -297,7 +297,7 @@ def write_preloads(filenames: list[str]) -> None:
         flags=re.S,
     )
     if count != 1:
-        raise SystemExit("index.html is missing font-preload markers")
+        raise SystemExit("app.html is missing font-preload markers")
     INDEX.write_text(html)
 
 
