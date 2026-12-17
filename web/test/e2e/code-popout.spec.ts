@@ -499,6 +499,9 @@ test("viewed marks survive switching between the code popup and the main app", a
   await frame.getByRole("tab", { name: "修改", exact: true }).click();
   await frame.getByRole("button", { name: "标记为已看：first.txt" }).click();
   await popup.close();
+  // The opener restores its dock asynchronously after the popup closes.
+  await expect(page.getByText("代码已在独立窗口中显示")).toHaveCount(0);
+  await expect(codeReader(page)).toBeVisible();
   await showFileTree(page);
   await files.getByRole("tab", { name: "修改", exact: true }).click();
   await expect(
