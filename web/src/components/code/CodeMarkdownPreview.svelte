@@ -20,13 +20,13 @@
     type MarkdownWorkspace,
   } from "../../domains/code/markdown-link";
   import { headingIdPrefix } from "../../domains/code/markdown-slug";
-  import { previewDiagram } from "../../domains/code/markdown-svg";
   import {
     measureMarkdownPosition,
     observeMarkdownPictures,
     placeMarkdownPosition,
     renderMarkdownDocument,
     renderMessageBlocks,
+    renderMessageCode,
     type MarkdownHeading,
     type MarkdownPicture,
   } from "../../domains/code/code-markdown";
@@ -75,7 +75,6 @@
   let notice = $state("");
   let retryable = $state(false);
   let retry: (() => void) | undefined;
-  let rendering = 0;
 
   // Renders, sanitizes and enhances the document: image placeholders,
   // heading anchors and (asynchronously) highlighted code blocks.
@@ -83,13 +82,7 @@
     const element = content;
     if (variant !== "document" || !element) return;
     void locale.current;
-    const generation = ++rendering;
-    const result = renderMarkdownDocument(
-      element,
-      text,
-      path,
-      () => generation === rendering,
-    );
+    const result = renderMarkdownDocument(element, text, path);
     untrack(() => {
       headings = result.outline;
       pictures = result.pictures;
@@ -300,9 +293,9 @@
         {@const source = part.code}
         {@const language = part.language}
         <div class="relative">
-          <pre {@attach (node) => previewDiagram(node, source, language)}><code
-              >{source}</code
-            ></pre>
+          <pre
+            {@attach (node) => renderMessageCode(node, source, language)}><code
+            ></code></pre>
           <Button
             variant="ghost"
             size="icon-xs"

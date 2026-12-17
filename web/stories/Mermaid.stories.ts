@@ -33,3 +33,29 @@ export const Sequence: StoryObj<typeof meta> = {
     ].join("\n"),
   },
 };
+
+export const Code: StoryObj<typeof meta> = {
+  args: {
+    variant: "message",
+    text: [
+      "### 普通页面",
+      "```ts",
+      "export const Default = {",
+      "  parameters: {",
+      "    inertia: {",
+      "      component: 'projects/index',",
+      "      url: '/projects',",
+      "      props: { projects: projectFixtures },",
+      "    },",
+      "  },",
+      "};",
+      "```",
+      "### 模拟提交成功",
+      "```js",
+      "// 创建后返回列表",
+      "const redirect = (id) => '/projects/' + id;",
+      "redirect(42);",
+      "```",
+    ].join("\n"),
+  },
+};
