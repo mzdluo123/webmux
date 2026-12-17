@@ -120,8 +120,11 @@ test("restores the route session when all cached pages are hidden", async ({
   await page.goto("/s/" + a);
   await expectTerminalLine(active, "Alpha");
   await page.evaluate((id) => {
-    history.pushState(null, "", "/s/" + id);
-    window.dispatchEvent(new PopStateEvent("popstate"));
+    const link = document.createElement("a");
+    link.href = "/s/" + id;
+    document.body.append(link);
+    link.click();
+    link.remove();
   }, b);
   await expectTerminalLine(active, "Beta");
   const background = await page
@@ -147,21 +150,51 @@ test("restores the route session when all cached pages are hidden", async ({
   await expect(page.locator(".terminal-page")).toHaveCount(2);
 });
 
-test("bounds automatic recovery and offers manual retry",async({page,request,workDir})=>{
- const res=await request.post("/api/sessions",{data:{cmd:["/bin/sh","-c","echo recovered; sleep 600"],cwd:workDir}});
- const id=(await res.json()).session.id;
- await page.goto("/s/"+id);
- const active=page.locator('.terminal-page[role="main"]');
- for(let i=0;i<2;i++){
-  await expectTerminalLine(active,"recovered");
-  await active.evaluate(node=>{
-    node.setAttribute("data-cache-hidden","true");
-    node.removeAttribute("role");
-    node.setAttribute("inert","");
+test("bounds automatic recovery and offers manual retry", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const res = await request.post("/api/sessions", {
+    data: { cmd: ["/bin/sh", "-c", "echo recovered; sleep 600"], cwd: workDir },
   });
- }
- const retry=page.getByRole("button",{name:"重试",exact:true});
- await expect(retry).toBeVisible();
- await retry.click();
- await expectTerminalLine(active,"recovered");
+  const id = (await res.json()).session.id;
+  await page.goto("/s/" + id);
+  const active = page.locator('.terminal-page[role="main"]');
+  for (let i = 0; i < 2; i++) {
+    await expectTerminalLine(active, "recovered");
+    await active.evaluate((node) => {
+      node.setAttribute("data-cache-hidden", "true");
+      node.removeAttribute("role");
+      node.setAttribute("inert", "");
+    });
+  }
+  const retry = page.getByRole("button", { name: "重试", exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expectTerminalLine(active, "recovered");
+});
+
+test("a failed session chunk stays retryable after another failure", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const res = await request.post("/api/sessions", {
+    data: { cmd: ["/bin/sh", "-c", "echo original; sleep 600"], cwd: workDir },
+  });
+  const id = (await res.json()).session.id;
+  const chunk = "**/_app/immutable/chunks/Terminal-*.js";
+  await page.route(chunk, (route) => route.abort());
+  await page.goto("/s/" + id);
+  const retry = page.getByRole("button", { name: "重试", exact: true });
+  await expect(retry).toBeVisible();
+  await Promise.all([page.waitForEvent("load"), retry.click()]);
+  await expect(retry).toBeVisible();
+  await page.unroute(chunk);
+  await retry.click();
+  await expectTerminalLine(
+    page.locator('.terminal-page[role="main"]'),
+    "original",
+  );
 });

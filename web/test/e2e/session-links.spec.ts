@@ -131,3 +131,80 @@ test("Home Screen session links keep authenticated navigation inside the app", a
     await server.close();
   }
 });
+
+test("Kit commits a link once and leaves browser-only links alone", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(page.getByRole("link", { name: "返回工作区" })).toBeVisible();
+  const initial = await page.evaluate(() => {
+    const events = { pops: 0, commits: 0 };
+    Object.assign(window, { navigationCounts: events });
+    window.addEventListener("popstate", () => events.pops++);
+    window.addEventListener("webmux:navigated", () => events.commits++);
+    const results: boolean[] = [];
+    function check(
+      href: string,
+      options: MouseEventInit = {},
+      attribute?: string,
+    ) {
+      const a = document.createElement("a");
+      a.href = href;
+      if (attribute) a.setAttribute(attribute, "_blank");
+      document.querySelector("#app")!.append(a);
+      window.addEventListener(
+        "click",
+        (e) => {
+          results.push(e.defaultPrevented);
+          e.preventDefault();
+        },
+        { once: true },
+      );
+      a.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          ...options,
+        }),
+      );
+      a.remove();
+    }
+    check("/", { ctrlKey: true });
+    check("/", { metaKey: true });
+    check("/", {}, "download");
+    check("/", {}, "target");
+    check("https://example.invalid/");
+    return { results, length: history.length };
+  });
+  expect(initial.results).toEqual([false, false, false, false, false]);
+  await page.getByRole("link", { name: "返回工作区" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const counts = () =>
+    page.evaluate(() => ({
+      ...(
+        window as Window & {
+          navigationCounts?: { pops: number; commits: number };
+        }
+      ).navigationCounts,
+      length: history.length,
+    }));
+  await expect
+    .poll(counts)
+    .toEqual({ pops: 0, commits: 1, length: initial.length + 1 });
+  await page.goBack();
+  await expect
+    .poll(counts)
+    .toEqual({ pops: 1, commits: 2, length: initial.length + 1 });
+});
+
+test("legacy remote settings retain source and fragment in one entry", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.goto("/h/wsl/settings?session=abcd2345#quick-commands");
+  await expect(page).toHaveURL(
+    /\/settings\?session=abcd2345&host=wsl#quick-commands$/,
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+});

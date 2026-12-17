@@ -5,23 +5,14 @@ export function createSessionPageLoader<T>(options: {
   revision: () => number;
   pageLabel: () => string;
 }) {
-  let pending: Promise<T> | undefined;
   let loaded = $state.raw<T>();
   let error = $state("");
-  let attempt = $state(0);
-  function fetchModule() {
-    return (pending ??= options.load().catch((reason: unknown) => {
-      pending = undefined;
-      throw reason;
-    }));
-  }
   $effect(() => {
-    void attempt;
     const revision = options.revision();
     error = "";
     if (!options.shouldLoad() || loaded) return;
     let live = true;
-    void fetchModule().then(
+    void options.load().then(
       (mod) => {
         if (live && revision === options.revision()) loaded = mod;
       },
@@ -42,10 +33,11 @@ export function createSessionPageLoader<T>(options: {
       return error;
     },
     preload() {
-      void fetchModule().catch(() => undefined);
+      void options.load().catch(() => undefined);
     },
     retry() {
-      attempt++;
+      // Browsers cache rejected dynamic imports for the lifetime of a document.
+      location.reload();
     },
   };
 }

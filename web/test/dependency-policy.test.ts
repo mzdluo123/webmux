@@ -47,7 +47,7 @@ function violations(
       "dir",
     );
     put(
-      "tsconfig.json",
+      "tsconfig.arch.json",
       JSON.stringify({ compilerOptions: { module: "esnext" } }),
     );
     // A Svelte-only fixture still needs one compiler-recognized input.

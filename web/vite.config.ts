@@ -1,11 +1,11 @@
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
-import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import Icons from "unplugin-icons/vite";
 import { FileSystemIconLoader } from "unplugin-icons/loaders";
 import { fileURLToPath, URL } from "node:url";
-import { embedAssets } from "./scripts/embed-assets.ts";
 
 const paraglidePlugins = (() => {
   let cached: ReturnType<typeof paraglideVitePlugin> | undefined;
@@ -18,6 +18,8 @@ const paraglidePlugins = (() => {
   };
 })();
 
+const componentBuild =
+  process.env.VITEST || process.argv.some((arg) => arg.includes("storybook"));
 export default defineConfig({
   fmt: {
     printWidth: 80,
@@ -34,6 +36,7 @@ export default defineConfig({
       "**/dist/**",
       "**/.vitest/**",
       "**/.svelte-check/**",
+      "**/.svelte-kit/**",
       "**/src/lib/paraglide/**",
       "**/project.inlang/cache/**",
       "**/test-results/**",
@@ -96,13 +99,14 @@ export default defineConfig({
       "test-results/",
       "playwright-report/",
       "storybook-static/",
+      ".svelte-kit/",
     ],
   },
   // Iconify icons compile to Svelte components at build time; only imported
   // icons are bundled and nothing is fetched from the Iconify API at runtime.
   plugins: lazyPlugins(() => [
     ...paraglidePlugins(),
-    svelte(),
+    componentBuild ? svelte() : sveltekit(),
     tailwindcss(),
     Icons({
       compiler: "svelte",
@@ -115,20 +119,28 @@ export default defineConfig({
         ),
       },
     }),
-    embedAssets(),
+    {
+      name: "webmux-chunk-names",
+      enforce: "post",
+      outputOptions(output) {
+        if (
+          typeof output.chunkFileNames === "string" &&
+          output.chunkFileNames.includes("immutable/chunks/")
+        )
+          output.chunkFileNames = "_app/immutable/chunks/[name]-[hash].js";
+      },
+    },
   ]),
+  resolve: componentBuild
+    ? { alias: { $lib: fileURLToPath(new URL("./src/lib", import.meta.url)) } }
+    : undefined,
   worker: {
     plugins: () =>
       paraglidePlugins().filter((plugin) =>
         plugin.name.startsWith("paraglide-virtual-"),
       ),
   },
-  resolve: {
-    alias: { $lib: fileURLToPath(new URL("./src/lib", import.meta.url)) },
-  },
   build: {
-    outDir: "dist",
-    emptyOutDir: true,
     // Preserve the browser baseline used before the Vite 8 upgrade.
     target: ["chrome107", "edge107", "firefox104", "safari16"],
     rolldownOptions: {

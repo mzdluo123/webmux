@@ -1,3 +1,4 @@
+import { updateAddress, visit } from "./navigation";
 import { z } from "zod";
 import { m } from "$lib/paraglide/messages.js";
 import {
@@ -54,7 +55,7 @@ const tokenFragment = "#token=";
 export function consumeTokenFragment(): boolean {
   const hash = location.hash;
   if (!hash.startsWith(tokenFragment)) return false;
-  history.replaceState(history.state, "", location.pathname + location.search);
+  updateAddress(location.pathname + location.search);
   let token: string;
   try {
     token = decodeURIComponent(hash.slice(tokenFragment.length));
@@ -294,17 +295,14 @@ export function fetchRepositoryRemotes(
   );
 }
 export function navigate(path: string) {
-  history.pushState(null, "", hostRoutePath(path));
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  visit(hostRoutePath(path));
 }
 /** Navigates directly to an exact path without applying the active host prefix. */
 export function navigateRaw(path: string) {
-  history.pushState(null, "", path);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  visit(path);
 }
 export function replacePath(path: string) {
-  history.replaceState(history.state, "", hostRoutePath(path));
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  visit(hostRoutePath(path), true);
 }
 // An agent-reported signal is more specific than the heuristic status label.
 export function sessionStatusText(

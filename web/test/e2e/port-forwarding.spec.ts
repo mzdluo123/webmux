@@ -139,11 +139,14 @@ test("opening port forwarding omits the loading notice while the dialog chunk lo
 }) => {
   const requested = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  await page.route("**/assets/ForwardDialog-*.js", async (route) => {
-    requested.resolve();
-    await release.promise;
-    await route.continue();
-  });
+  await page.route(
+    "**/_app/immutable/chunks/ForwardDialog-*.js",
+    async (route) => {
+      requested.resolve();
+      await release.promise;
+      await route.continue();
+    },
+  );
 
   await page.goto(`${server.baseURL}/#token=${encodeURIComponent(token)}`);
   await expect(page.getByRole("textbox", { name: "任务描述" })).toBeVisible();

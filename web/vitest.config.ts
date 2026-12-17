@@ -7,7 +7,6 @@ export const sharedCoverage = {
   include: ["src/**/*.{ts,svelte}"],
   exclude: [
     "src/**/*.d.ts",
-    "src/main.ts",
     "src/icons/**",
     "src/lib/components/ui/**",
     "src/lib/paraglide/**",

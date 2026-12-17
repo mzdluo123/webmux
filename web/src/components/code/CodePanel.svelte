@@ -169,7 +169,7 @@
   });
 
   // Navigating away remounts the page for another session. The router's
-  // `popstate` runs while this workspace is still laid out, so reading
+  // The navigation callback runs while this workspace is still laid out, so reading
   // positions are captured before teardown detaches its views.
   function keep() {
     if (workspace && !popout && !popping)
@@ -177,9 +177,9 @@
   }
   onMount(() => {
     mounted = true;
-    window.addEventListener("popstate", keep);
+    window.addEventListener("webmux:navigated", keep);
     return () => {
-      window.removeEventListener("popstate", keep);
+      window.removeEventListener("webmux:navigated", keep);
       mounted = false;
       popout?.dispose();
       fileInspector?.dispose();

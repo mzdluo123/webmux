@@ -259,6 +259,12 @@ test("normalizes /h/wsl/settings to /settings, edits while remote host is offlin
   // Back button returns directly to source remote host terminal.
   const backButton = page.getByRole("button", { name: "返回终端" });
   await expect.element(backButton).toBeVisible();
+  // This isolated page relies on the root layout to commit host changes.
+  window.addEventListener(
+    "webmux:navigated",
+    () => syncHostFromPath(location.pathname),
+    { once: true },
+  );
   await backButton.click();
   expect(location.pathname).toBe("/h/wsl/s/abcd2345");
   expect(activeHostId()).toBe("wsl");

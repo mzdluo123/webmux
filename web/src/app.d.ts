@@ -6,3 +6,16 @@ declare module "svelte/elements" {
     autocorrect?: "on" | "off";
   }
 }
+declare module "svelte/elements" {
+  interface SvelteWindowAttributes {
+    "onwebmux:navigated"?: () => void;
+  }
+}
+
+declare global {
+  namespace App {
+    interface PageData {
+      target?: import("./hooks/shared/route").Route;
+    }
+  }
+}

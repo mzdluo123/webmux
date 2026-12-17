@@ -67,7 +67,7 @@
                 title={m.s2_tunnel_card_title()}
                 description={m.s2_tunnel_card_desc()}
                 statusLabel={m.s2_tunnel_status_label()}
-                state="running"
+                state="ready"
                 href="/settings/tunnel"
                 manageLabel={m.s2_tunnel_manage()}
               >
@@ -84,7 +84,7 @@
                 title={m.s2_ts_card_title()}
                 description={m.s2_ts_card_desc()}
                 statusLabel={m.s2_ts_status_label()}
-                state="running"
+                state="ready"
                 href="/settings/tailscale"
                 manageLabel={m.s2_ts_manage()}
               >

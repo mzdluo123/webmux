@@ -124,20 +124,20 @@
       selected = { project };
     },
     open: async (path) => {
-      selected = { project: { ...projects[0], path } };
+      selected = { project: { ...projects[0]!, path } };
     },
     create: async (parent, name) => {
       selected = {
-        project: { ...projects[0], name, path: `${parent}/${name}` },
+        project: { ...projects[0]!, name, path: `${parent}/${name}` },
       };
     },
     clone: async (_url, path) => {
-      selected = { project: { ...projects[0], path } };
+      selected = { project: { ...projects[0]!, path } };
     },
     resume: async () => {},
     retryRegistration: async () => {
       operation = null;
-      selected = { project: projects[0] };
+      selected = { project: projects[0]! };
     },
     clearClone: () => {
       operation = null;
@@ -158,7 +158,7 @@
         : initial;
   onMount(() => {
     setFeatureCapabilities({
-      version: 1,
+      version: 2,
       features: [{ id: "workspace", enabled: true, status: "ready" }],
       capabilities: [
         { id: "workspace.projects", available: true },

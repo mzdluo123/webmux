@@ -355,5 +355,5 @@ else                                        → running
 - `pty.Read` 在子进程退出后返回 `EIO`，是正常的结束信号。
 - `coder/websocket` 的写入不是并发安全的，所有写操作都经由连接的单个 writer。
 - xterm.js 的 `write` 是异步的，回放完成后需在回调中滚动到底部。
-- SPA 回退对 `/assets/*` 返回 404，避免缺失资源被 `index.html` 替代。
+- SPA 回退对 `/_app/*` 和 `/assets/*` 返回 404，避免缺失资源被 `index.html` 替代。
 - 未构建前端时 `go test` 仍可运行，但 HTTP 页面返回 503。

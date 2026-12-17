@@ -28,6 +28,7 @@ export interface SessionManager {
   readonly pages: ReturnType<typeof sessionPages>;
   readonly activeId: string;
   readonly revision: number;
+  readonly scope: number;
   version(id: string): number;
   readonly failed: boolean;
   activate(host: string, id: string): void;
@@ -69,6 +70,7 @@ export function createSessionManager(options?: {
 
   let state = $state.raw<SessionCacheState>(emptySessionCache());
   let mountedIds = $state.raw<string[]>([]);
+  let scope = $state(0);
   let host = $state("");
   let revision = $state(0);
   let rebuilt = "";
@@ -158,6 +160,9 @@ export function createSessionManager(options?: {
     get activeId() {
       return state.activeId;
     },
+    get scope() {
+      return scope;
+    },
     get revision() {
       return revision;
     },
@@ -225,6 +230,7 @@ export function createSessionManager(options?: {
       untrack(() => {
         stopRefreshWindow();
         versions = {};
+        scope++;
         runningIds = undefined;
         rebuilt = "";
         failed = false;

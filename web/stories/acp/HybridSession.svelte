@@ -499,6 +499,7 @@
     />
   {/snippet}
   <TerminalNotices
+    leave={() => {}}
     features={{ chat: chatFeature, files: filesFeature }}
     terminal={noticeTerminal}
     uploads={{ progress: null, cancel() {} }}

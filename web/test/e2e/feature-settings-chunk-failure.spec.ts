@@ -27,7 +27,7 @@ test("renaming a launch config preserves feature options when their editors fail
   const chatEditor = Promise.withResolvers<void>();
   const attentionEditor = Promise.withResolvers<void>();
   await page.route(
-    /\/assets\/Launch(?:Chat|Attention)Fields-[^/]+\.js$/,
+    /\/_app\/immutable\/chunks\/Launch(?:Chat|Attention)Fields-[^/]+\.js$/,
     async (route) => {
       const isChat = route.request().url().includes("LaunchChatFields-");
       await route.abort("failed");

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { updateAddress } from "../../platform/navigation";
   import { m } from "$lib/paraglide/messages.js";
   import { tick } from "svelte";
   import { Button } from "$lib/components/ui/button";
@@ -80,7 +81,7 @@
       const url = new URL(window.location.href);
       url.searchParams.delete("message");
       url.searchParams.delete("messageSession");
-      history.replaceState(history.state, "", url);
+      updateAddress(url);
     });
     return () => {
       cancelled = true;
@@ -89,7 +90,7 @@
 </script>
 
 <svelte:window
-  onpopstate={() => {
+  onwebmux:navigated={() => {
     targetMessage = requestedMessage();
     if (!targetMessage) selectedMessage = null;
   }}

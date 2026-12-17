@@ -343,7 +343,7 @@
 </script>
 
 <svelte:window
-  onpopstate={() => {
+  onwebmux:navigated={() => {
     if (pageActive) void revealMessage();
   }}
 />

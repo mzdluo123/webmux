@@ -14,7 +14,7 @@ test("the saved dark theme is applied before the application module loads", asyn
   await page.addInitScript(() => {
     localStorage.setItem("webmux.theme", "dark");
   });
-  await page.route("**/assets/*.js", async (route) => {
+  await page.route("**/_app/immutable/entry/*.js", async (route) => {
     if (!delayed) {
       delayed = true;
       await moduleGate.promise;

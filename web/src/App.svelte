@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideRouteViews } from "./app/route-context";
   import SessionHost from "./app/SessionHost.svelte";
   import AppShellSkeleton from "./components/shell/AppShellSkeleton.svelte";
   import BootSplash from "./components/shell/BootSplash.svelte";
@@ -59,14 +60,28 @@
   import { resetTerminalFeaturesCache } from "./features/terminal";
   import { m } from "$lib/paraglide/messages.js";
 
+  let {
+    children,
+    committedTarget,
+  }: {
+    children?: import("svelte").Snippet;
+    committedTarget?: () => import("./hooks/shared/route").Route | undefined;
+  } = $props();
   const focusRoute = useRouteFocus();
   const drafts = createTerminalDrafts({ storage: activeBrowserDraftStorage() });
   const manager = createSessionManager();
+  provideRouteViews({
+    shell: shellView,
+    standalone: standaloneView,
+    leaveShell: () => manager.clear(),
+  });
   let uploadNotice = $state("");
 
   let path = $state(normalizeLegacyNewPath(location.pathname));
   let search = $state(location.search);
-  const route = $derived(matchRoute(path));
+  let route = $state.raw(
+    untrack(() => committedTarget?.() ?? matchRoute(path)),
+  );
   const activeHostKey = $derived(hostCatalog.activeId);
   const activeHostName = $derived(
     hostCatalog.activeHost?.name ??
@@ -199,7 +214,7 @@
       return;
     const id = sessionId;
     const host = activeHostKey;
-    void manager.activeId;
+    void manager.scope;
     untrack(() => manager.activate(host, id));
   });
   $effect(() => {
@@ -221,17 +236,10 @@
       if (pathChanged) switcherOpen = false;
       pendingSessionOpen = "";
       path = nextPath;
+      route = committedTarget?.() ?? matchRoute(nextPath);
       search = location.search;
       if (pathChanged) focusRoute();
     };
-    const restored = (event: PageTransitionEvent) => {
-      if (
-        event.persisted &&
-        (path !== location.pathname || search !== location.search)
-      )
-        change();
-    };
-    window.addEventListener("pageshow", restored);
     const link = createAppLinkHandler({
       sessionId: () => sessionId,
       activateSession: (id) => Boolean(terminal?.activateSession(id)),
@@ -243,7 +251,7 @@
       setPendingSessionOpen: (id) => (pendingSessionOpen = id),
     });
     document.addEventListener("click", link);
-    window.addEventListener("popstate", change);
+    window.addEventListener("webmux:navigated", change);
     const disconnectShortcut = watchSessionSwitcherShortcut(
       () => canSwitch && !switcherOpen,
       openSwitcher,
@@ -256,8 +264,8 @@
       manager.dispose();
       drafts.clearAll();
       document.removeEventListener("click", link);
-      window.removeEventListener("popstate", change);
-      window.removeEventListener("pageshow", restored);
+      window.removeEventListener("webmux:navigated", change);
+
       disconnectShortcut();
     };
   });
@@ -353,7 +361,17 @@
       >
       <Button href="/">{m.s1_back_to_sessions()}</Button>
     </main>
-  {:else if route.name === "settings"}
+  {:else if children}
+    {@render children()}
+  {:else if shellRoute}
+    {@render shellView()}
+  {:else}
+    {@render standaloneView()}
+  {/if}
+</div>
+
+{#snippet standaloneView()}
+  {#if route.name === "settings"}
     <LazyPage
       load={() => import("./pages/Settings.svelte")}
       label={m.s1_settings()}
@@ -369,7 +387,11 @@
     </LazyPage>
   {:else if !shellRoute}
     <FeaturePage {route} {search} />
-  {:else if shellRoute}
+  {/if}
+{/snippet}
+
+{#snippet shellView()}
+  {#if shellRoute}
     <AppShell
       bind:this={shell}
       route={shellRoute}
@@ -417,7 +439,7 @@
       {/key}
     </AppShell>
   {/if}
-</div>
+{/snippet}
 
 {#if boot.ready && (boot.discoveryError || boot.discoveryFailureCause)}
   <div class="fixed inset-x-2 bottom-2 z-50">

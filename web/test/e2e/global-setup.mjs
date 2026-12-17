@@ -29,8 +29,9 @@ async function executable(path) {
   return resolved;
 }
 
-async function build(command, args, cwd) {
+async function build(command, args, cwd, env = process.env) {
   const child = spawn(command, args, {
+    env,
     cwd,
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
@@ -119,11 +120,10 @@ export default async function globalSetup() {
         },
       );
     } else {
-      await build(
-        "pnpm",
-        ["exec", "vp", "build", "--outDir", join(root, "web/dist")],
-        webRoot,
-      );
+      await build("pnpm", ["exec", "vp", "build"], webRoot, {
+        ...process.env,
+        WEBMUX_BUILD_DIR: join(root, "web/dist"),
+      });
     }
     const frontendDone = performance.now();
     await build(

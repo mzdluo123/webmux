@@ -1,3 +1,4 @@
+import { updateAddress } from "../platform/navigation";
 import { matchRoute } from "../hooks/shared/route";
 import { syncHostFromPath } from "../hooks/shared/hosts.svelte";
 import { shellUi } from "../hooks/shared/shell.svelte";
@@ -25,7 +26,7 @@ export function normalizeLegacyNewPath(rawPathname: string): string {
   workbenchLayout.value = "queue";
   workbenchLayout.attentionOnly = false;
   workbenchLayout.queueView = "composer";
-  history.replaceState(null, "", rootPath);
+  updateAddress(rootPath);
   shellUi.requestQuickStartFocus("auto");
   return rootPath;
 }
