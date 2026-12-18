@@ -232,14 +232,6 @@
 {#snippet paneNotices()}
   {#if !noticesInTerminal}{@render sessionNotices()}{/if}
   {@render recovery()}
-  {#if features.chat && hybrid.view === "switching"}
-    <features.chat.SwitchProgress
-      target={hybrid.target}
-      steps={hybrid.steps}
-      awaitingChoice={hybrid.awaitingChoice}
-      onchoose={onChooseSwitch}
-    />
-  {/if}
 {/snippet}
 
 {#snippet sessionNotices()}
@@ -323,6 +315,18 @@
           {@render sessionNotices()}
         </div>
       {/if}
+      <!-- Keep the host measurable so a chat-first session can mount xterm
+           and draw its first frame while progress covers the pane. -->
+      {#if features.chat && hybrid.view === "switching"}
+        <div class="absolute inset-0 z-30 bg-background">
+          <features.chat.SwitchProgress
+            target={hybrid.target}
+            steps={hybrid.steps}
+            awaitingChoice={hybrid.awaitingChoice}
+            onchoose={onChooseSwitch}
+          />
+        </div>
+      {/if}
       <TerminalWorkspace
         draftOpen={draft.enabled && terminalShown}
         onfind={terminalShown ? showFind : undefined}
@@ -334,7 +338,11 @@
 </DockPanel>
 
 {#snippet terminalPane()}
-  <div class="h-full min-h-0" use:paneEnter={hybrid.known && terminalShown}>
+  <div
+    class="h-full min-h-0"
+    inert={hybrid.view === "switching"}
+    use:paneEnter={hybrid.known && terminalShown}
+  >
     <TerminalViewport
       bind:container
       {terminal}

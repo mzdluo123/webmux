@@ -468,6 +468,10 @@ test("a session moved by another device shows the chat view; switching back reat
     ["启动中", "完成"],
     ["连接终端", "进行中"],
   ]);
+  // A chat-first session mounts xterm only when its host has layout space.
+  expect(
+    document.querySelector(".terminal-host")?.clientHeight,
+  ).toBeGreaterThan(0);
   // A new run that has not drawn yet keeps the progress. Wait out the real
   // minimum display (400 ms) first: fake timers would also stop
   // expect.element's polling, so the clock cannot be advanced instead.
