@@ -84,18 +84,16 @@ func run(args []string) error {
 	return serve(ctx, c, os.Stdout)
 }
 
-// serve runs until ctx ends. c must come from loadConfig, which generates or
+// serve runs until parent ends. c must come from loadConfig, which generates or
 // vets the token. Access URLs go to out, never to slog, so tokens stay out of
 // structured logs.
-func serve(ctx context.Context, c serverRun, out io.Writer) error {
+func serve(parent context.Context, c serverRun, out io.Writer) error {
 	if err := c.Features.Validate(); err != nil {
 		return err
 	}
 	if c.Features.Has("mcp") && c.MCP.Enabled && c.Token == "" {
 		return errMCPOwnerToken
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	hostname, _ := os.Hostname()
 	rpName := "WebMux"
 	if hostname != "" {
@@ -188,6 +186,20 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 	features := &featureServices{agents: registry, authReady: authSvc.Ready}
 	var server *http.Server
 	var killSessions atomic.Bool
+	// Route signals through the same shutdown path as local stop. A direct
+	// child of parent would let WebSocket cleanup release control before
+	// MarkDetaching preserves the controller for restart.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
+	shutdownFn := func(kill bool) {
+		if kill {
+			killSessions.Store(true)
+		} else {
+			m.MarkDetaching()
+		}
+		cancel()
+	}
+	stopShutdown := context.AfterFunc(parent, func() { shutdownFn(false) })
+	defer stopShutdown()
 	defer func() {
 		// Preserve Sidecar sessions on default detach shutdown; kill all
 		// sessions only when explicitly requested via --kill-sessions.
@@ -279,14 +291,6 @@ func serve(ctx context.Context, c serverRun, out io.Writer) error {
 	}
 	bridge = api.NewBridge(deps)
 	relayControl.setOriginHandler(bridge.HTTPHandler)
-	shutdownFn := func(kill bool) {
-		if kill {
-			killSessions.Store(true)
-		} else {
-			m.MarkDetaching()
-		}
-		cancel()
-	}
 	rt.publish(ctx, c, listener.Addr(), deps, shutdownFn, features, features.accessProviders())
 	localAPI.Store(rt)
 	server = &http.Server{

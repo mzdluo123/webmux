@@ -2447,16 +2447,15 @@ test.describe("hybrid sessions with the fake agent", () => {
     const info = await (await request.get(`/api/sessions/${id}`)).json();
     const sid = info.agent.sessionId;
     expect((await request.delete(`/api/sessions/${id}`)).status()).toBe(204);
-    // DELETE initiates process shutdown; the hybrid actor publishes the
-    // archived record asynchronously. Resume must exercise the external
-    // owner check, not race the still-active record.
+    // Closing sessions already report "closed". The archive appears once
+    // the actor has finished shutting down and the session can be resumed.
     await expect
       .poll(async () => {
         const response = await request.get(`/api/sessions/${id}`);
         expect(response.status()).toBe(200);
-        return (await response.json()).state;
+        return response.json();
       })
-      .toBe("closed");
+      .toMatchObject({ state: "closed", archive: expect.any(Object) });
 
     const external = spawn(
       join(process.env.WEBMUX_E2E_AGENTS!, "claude"),
