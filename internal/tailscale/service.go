@@ -215,9 +215,6 @@ func (s *Service) detect(ctx context.Context, provider string) (Status, string, 
 		status.Provider = ProviderNone
 		status.BackendState = BackendUnavailable
 		status.Error = "Tailscale CLI not found"
-		if inWSL && windowsErr == nil && windows != "" {
-			status.Provider = ProviderWindows
-		}
 		return status, "", ServeStatus{}, ErrNotFound
 	}
 

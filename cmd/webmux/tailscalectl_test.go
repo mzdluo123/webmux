@@ -134,6 +134,56 @@ func TestStartAppliesServeAndCloseRemovesIt(t *testing.T) {
 	}
 }
 
+// A backend that is not running yet (WSL starting before Windows Tailscale)
+// fails visibly, then applies on retry without a new settings save.
+func TestApplyRetriesUntilBackendRuns(t *testing.T) {
+	minDelay, maxDelay := tailscaleRetryMin, tailscaleRetryMax
+	tailscaleRetryMin, tailscaleRetryMax = 10*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { tailscaleRetryMin, tailscaleRetryMax = minDelay, maxDelay })
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	target := fmt.Sprintf("http://127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)
+	cli, _ := fakeTailscale(t, `{"BackendState":"Stopped"}`, `{"Web":{},"AllowFunnel":{}}`)
+	after := filepath.Join(t.TempDir(), "after.json")
+	applied := `{"Web":{"node.tailnet.ts.net:8443":{"Handlers":{"/":{"Proxy":"` + target + `"}}}},"AllowFunnel":{}}`
+	if err := os.WriteFile(after, []byte(applied), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_AFTER", after)
+	ctl := testTailscaleController(t, cli, t.TempDir(), config.TailscaleConfig{Mode: "serve", Port: 8443, Provider: "auto"})
+	defer ctl.Close()
+	if err := ctl.Prepare(context.Background(), ln.Addr().String()); err != nil {
+		t.Fatal(err)
+	}
+	ctl.Start(context.Background(), target)
+	waitTailscaleState := func(want string) contract.TailscaleStatus {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			status := ctl.Status()
+			if status.State == want {
+				return status
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("state = %q (%s), want %q", status.State, status.Error, want)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	if status := waitTailscaleState("failed"); !strings.Contains(status.Error, "自动重试") {
+		t.Fatalf("stopped backend error = %q", status.Error)
+	}
+	if err := os.WriteFile(os.Getenv("FAKE_STATUS"), []byte(tailscaleRunning), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if status := waitTailscaleState("ready"); status.PublicURL != "https://node.tailnet.ts.net:8443" {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
 // statefulTailscale is a fake CLI whose serve status follows its own
 // serve/funnel/off commands, one entry at a time.
 func statefulTailscale(t *testing.T) (string, string) {

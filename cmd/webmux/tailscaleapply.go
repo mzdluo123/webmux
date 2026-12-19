@@ -16,6 +16,17 @@ import (
 // not cover IPv4 loopback.
 const listenLoopbackHint = "托管 Tailscale 需要监听 127.0.0.1 或 0.0.0.0；请把 listen 改为 127.0.0.1:<port> 或 0.0.0.0:<port>"
 
+// wslWindowsOption names the provider option that manages Windows-host
+// Tailscale from WSL; the web page and the tray use the same wording.
+const wslWindowsOption = "“WSL：Windows 主机 Tailscale”（provider = \"windows\"）"
+
+// Retry bounds for a backend that is not running yet. WebMux in WSL often
+// starts with the distribution, before the Windows Tailscale service answers.
+var (
+	tailscaleRetryMin = 2 * time.Second
+	tailscaleRetryMax = time.Minute
+)
+
 // Start records the bound listener and applies the configured entry. Web
 // updates later reuse the same listener facts.
 func (tc *tailscaleController) Start(ctx context.Context, local string) {
@@ -114,9 +125,26 @@ func (tc *tailscaleController) launchLocked() {
 		}
 		tc.mu.Unlock()
 		if storageErr == nil && blocked == "" {
-			tc.apply(ctx)
+			tc.applyWithRetry(ctx)
 		}
 	}()
+}
+
+// applyWithRetry repeats apply while the Tailscale backend is not running,
+// until ctx ends because the settings changed or the controller closed.
+func (tc *tailscaleController) applyWithRetry(ctx context.Context) {
+	delay := tailscaleRetryMin
+	for tc.apply(ctx) {
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		tc.svc.Refresh()
+		delay = min(delay*2, tailscaleRetryMax)
+	}
 }
 
 // resetStateLocked revokes the origin and reports the intent of cfg. Closing
@@ -159,7 +187,9 @@ func (tc *tailscaleController) reconcile(cfg config.TailscaleConfig) bool {
 	return true
 }
 
-func (tc *tailscaleController) apply(ctx context.Context) {
+// apply publishes tc.cfg once. It reports retry when the backend is not
+// running yet; every other failure waits for new settings or a restart.
+func (tc *tailscaleController) apply(ctx context.Context) (retry bool) {
 	status := tc.svc.Detect(ctx)
 	tc.mu.Lock()
 	tc.blocked = ""
@@ -177,19 +207,23 @@ func (tc *tailscaleController) apply(ctx context.Context) {
 		}
 	}
 	if tc.cfg.Provider == "auto" && tc.isWSL() && provider == tailscale.ProviderWindows {
-		tc.blockLocked(`检测到 Windows Tailscale；如需托管，请显式设置 tailscale.provider = "windows"（auto 永不代管 Windows）`)
+		tc.blockLocked("检测到 Windows 主机 Tailscale；自动模式不会代管 Windows 节点，如需托管请把 Provider 选为" + wslWindowsOption)
 		tc.mu.Unlock()
 		return
 	}
 	switch {
 	case provider == tailscale.ProviderNone:
-		tc.failLocked("未找到可用的 Tailscale CLI", false)
+		tc.failLocked(missingCLIReason(tc.cfg.Provider, status.WSL), false)
 		tc.mu.Unlock()
 		return
 	case status.BackendState != tailscale.BackendRunning:
-		tc.failLocked("Tailscale 后端状态为 "+status.BackendState+"，请先登录或启动 Tailscale", false)
+		reason := "Tailscale 后端状态为 " + status.BackendState
+		if status.Error != "" {
+			reason += "（" + status.Error + "）"
+		}
+		tc.failLocked(reason+"，请先登录或启动 Tailscale；WebMux 会自动重试", false)
 		tc.mu.Unlock()
-		return
+		return true
 	case status.DNSName == "":
 		tc.failLocked("Tailscale 未报告节点 DNS 名", false)
 		tc.mu.Unlock()
@@ -272,6 +306,20 @@ func (tc *tailscaleController) apply(ctx context.Context) {
 		return
 	}
 	tc.ready(ctx, status, port, target, true)
+	return
+}
+
+// missingCLIReason explains a missing CLI for the configured provider. In WSL
+// it points at the Windows-host option when only Windows Tailscale exists.
+func missingCLIReason(provider string, wsl *tailscale.WSLStatus) string {
+	switch {
+	case provider == "windows":
+		return "未找到 Windows 主机的 tailscale.exe；请在 Windows 安装 Tailscale，或在配置文件的 [tailscale] command 中填写其路径"
+	case wsl != nil && wsl.WindowsDetected:
+		return "WSL 内未安装 Tailscale；已检测到 Windows 主机 Tailscale，请把 Provider 选为" + wslWindowsOption
+	default:
+		return "未找到可用的 Tailscale CLI"
+	}
 }
 
 func (tc *tailscaleController) canReuse(info tailscale.HandlerInfo, target string, port int, dns, mode string) bool {
