@@ -132,7 +132,10 @@ WSL 中通常只在 Windows 主机运行 Tailscale。WebMux 会区分三种 prov
 - `windows`：Windows 主机上的 `tailscale.exe`。
 
 `provider = "auto"` 只检测并优先使用正在运行的 WSL 原生 Tailscale，**不会**
-代管 Windows Tailscale。要修改 Windows 的全局 Serve/Funnel 配置，必须显式
+代管 Windows Tailscale。“本机 Tailscale”（`linux`）只使用装在 WSL 内的
+Tailscale；WSL 内没有 Tailscale、只检测到 Windows 主机时，页面会提示改选 WSL
+选项。要修改 Windows 的全局 Serve/Funnel 配置，在网页 Provider 中选择
+“WSL：Windows 主机 Tailscale”（仅在 WSL 中显示），或在配置文件中显式
 设置：
 
 ```toml
@@ -154,6 +157,9 @@ provider = "windows"
   `tailscale set --operator=<Windows 用户>`；WebMux 不会 `sudo` 或自动提权。
 - Windows 的 `--bg` 入口跨 WSL 关闭/重启保留；重新启动后按状态文件对账，
   多个发行版共用端口冲突时失败关闭。
+- WebMux 随 WSL 启动时，Windows Tailscale 可能尚未运行或暂时无法读取状态。
+  后端未运行（含状态读取失败、未登录）时页面显示失败原因，WebMux 从 2 秒起
+  按指数退避（最长 1 分钟）自动重试，直到入口就绪或设置变更。
 
 ## 安全边界
 
