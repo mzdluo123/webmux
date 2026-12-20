@@ -213,13 +213,14 @@ func prepareNodeAttachment(resolve resolveNodeTerminal, dial dialNodeTerminal) m
 func relayNodeTerminal(ctx context.Context, upstream, worker nodeTerminalWire, run string, offset uint64, sendBudget time.Duration) error {
 	ioctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 2)
-	go func() { done <- pumpNodeInput(ioctx, upstream, worker, sendBudget) }()
-	go func() { done <- pumpNodeOutput(ioctx, worker, upstream, run, offset, sendBudget) }()
+	var pumps sync.WaitGroup
+	pumps.Go(func() { done <- pumpNodeInput(ioctx, upstream, worker, sendBudget) })
+	pumps.Go(func() { done <- pumpNodeOutput(ioctx, worker, upstream, run, offset, sendBudget) })
 	result := <-done
 	cancel()
 	_ = upstream.CloseNow()
 	_ = worker.CloseNow()
-	_ = <-done // Join the sibling without replacing the first result.
+	pumps.Wait() // Join teardown separately; preserve the first error.
 	return result
 }
 

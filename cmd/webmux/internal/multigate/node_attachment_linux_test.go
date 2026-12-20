@@ -233,3 +233,51 @@ func TestNodeRelaySlowReaderAndCancellationCloseBothPeers(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeRelayReturnsFirstErrorAndJoinsBothDirections(t *testing.T) {
+	for _, name := range []string{"input", "output"} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			first := errors.New("synthetic first relay failure")
+			started := make(chan struct{})
+			retired := make(chan struct{})
+			a := &fakeNodeWire{closed: make(chan struct{})}
+			b := &fakeNodeWire{closed: make(chan struct{})}
+			a.read = func(ctx context.Context) (websocket.MessageType, []byte, error) {
+				select {
+				case <-started:
+					return 0, nil, first
+				case <-ctx.Done():
+					return 0, nil, ctx.Err()
+				}
+			}
+			b.read = func(ctx context.Context) (websocket.MessageType, []byte, error) {
+				close(started)
+				<-ctx.Done()
+				close(retired)
+				return 0, nil, ctx.Err()
+			}
+			if name == "output" {
+				a, b = b, a
+			}
+			result := make(chan error, 1)
+			go func() { result <- relayNodeTerminal(ctx, a, b, "run", 0, 50*time.Millisecond) }()
+			select {
+			case err := <-result:
+				if !errors.Is(err, first) {
+					t.Fatal("teardown changed the first relay error", err)
+				}
+			case <-ctx.Done():
+				t.Fatal("relay did not join")
+			}
+			for _, stopped := range []<-chan struct{}{retired, a.closed, b.closed} {
+				select {
+				case <-stopped:
+				default:
+					t.Fatal("relay returned without retiring both peers and its second pump")
+				}
+			}
+		})
+	}
+}

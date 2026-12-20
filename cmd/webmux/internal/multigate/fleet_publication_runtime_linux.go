@@ -56,14 +56,15 @@ func (r *FleetPublicationRuntime) Run(parent context.Context, control *net.UnixC
 	service, cancel := context.WithCancel(parent)
 	defer cancel()
 	results := make(chan error, 2)
-	go func() { results <- fleetpubipc.ReceiveNodeHandoffs(service, control, brokerPID, r.admit) }()
-	go func() {
+	var owners sync.WaitGroup
+	owners.Go(func() { results <- fleetpubipc.ReceiveNodeHandoffs(service, control, brokerPID, r.admit) })
+	owners.Go(func() {
 		results <- r.node.control.RunDataWithSelection(service, r.node.dataURL, r.node.prepare, r.SelectExisting)
-	}()
+	})
 	result := <-results
 	cancel()
 	_ = control.Close()
-	_ = <-results // Wait for shutdown; the first result is authoritative.
+	owners.Wait() // Join teardown separately; the first result is authoritative.
 	return result
 }
 

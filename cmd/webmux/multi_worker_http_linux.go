@@ -110,18 +110,20 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
-	var fleetFinished <-chan error
+	var fleetFinished <-chan struct{}
 	if private != nil {
-		done := make(chan error, 1)
+		done := make(chan struct{})
 		fleetFinished = done
 		// The private listener has already been validated. Use this worker's
 		// existing manager and lifetime, never a new session or a public route.
 		go func() {
+			defer close(done)
+			// Only the lifetime is shared; report a generic failure on unexpected exit.
 			if publication == nil {
-				done <- multiregistry.ServePrivateWorker(ctx, private, gatewayUID, os.Getenv("USER"), m)
+				_ = multiregistry.ServePrivateWorker(ctx, private, gatewayUID, os.Getenv("USER"), m)
 				return
 			}
-			done <- multiregistry.ServePrivateWorkerWithSelection(ctx, private, gatewayUID, os.Getenv("USER"), m, publication)
+			_ = multiregistry.ServePrivateWorkerWithSelection(ctx, private, gatewayUID, os.Getenv("USER"), m, publication)
 		}()
 		defer func() { _ = server.Close() }()
 	}
@@ -134,7 +136,7 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 			return err
 		}
 		return nil
-	case _ = <-fleetFinished:
+	case <-fleetFinished:
 		if parent.Err() != nil {
 			return nil
 		}
