@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/rainchan/webmux/internal/webbase"
 )
 
 // TerminalRoutes is a restrictive initial surface for audited core and launch/settings
@@ -36,6 +38,9 @@ func TerminalRoutes(r *http.Request) bool {
 		}
 	}
 	seg := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	if read && webbase.ManagedBundlePath(p) {
+		return true
+	}
 	if len(seg) == 3 && seg[0] == "ws" && seg[1] == "s" && safeID(seg[2]) {
 		return m == "GET" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 	}

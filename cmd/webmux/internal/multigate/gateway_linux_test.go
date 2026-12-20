@@ -151,7 +151,8 @@ func TestUsersHaveSeparateWorkersAndLogoutDoesNotStop(t *testing.T) {
 	if w := request(g, "GET", "/local/v1/token", "", "", "198.51.100.1:1", a); w.Code != 404 {
 		t.Fatal("local token route escaped")
 	}
-	if w := request(g, "POST", mount+"/logout", "", fixtureOrigin, "198.51.100.1:1", a); w.Code != 303 {
+	aLogout := browserTestPath(t, g, a, mount+"/logout")
+	if w := request(g, "POST", aLogout, "", fixtureOrigin, "198.51.100.1:1", a); w.Code != 303 {
 		t.Fatal("logout did not complete")
 	}
 	if f.stops != 0 {

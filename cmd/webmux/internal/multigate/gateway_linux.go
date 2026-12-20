@@ -41,17 +41,20 @@ type Options struct {
 	MinUID         uint32
 	TrustedProxies []netip.Prefix
 	Permitted      func(*http.Request) bool
+	EmbeddedBundle http.HandlerFunc
 	// Tests can inject an unprivileged Unix fixture; production defaults to validating root binder.
 	WorkerDial func(context.Context, string) (net.Conn, error)
 }
 type clientSession struct {
-	user       User
-	generation string
-	expires    time.Time
-	cancel     context.CancelFunc
-	ctx        context.Context
-	conns      map[net.Conn]struct{}
-	active     int
+	user            User
+	browserScope    string
+	browserExpected string
+	generation      string
+	expires         time.Time
+	cancel          context.CancelFunc
+	ctx             context.Context
+	conns           map[net.Conn]struct{}
+	active          int
 }
 type attempt struct {
 	window time.Time
@@ -69,18 +72,20 @@ type validation struct {
 	err    error
 }
 type Gateway struct {
-	opt        Options
-	gateOrigin *url.URL
-	base       webbase.Prefix
-	mounted    http.Handler
-	mu         sync.Mutex
-	sessions   map[string]*clientSession
-	revoked    map[uint32]User
-	revoking   map[uint32]*User
-	active     map[uint32]int
-	checks     map[validationKey]*validation
-	limits     map[netip.Addr]attempt
-	pam        chan struct{}
+	opt             Options
+	gateOrigin      *url.URL
+	browserScopeKey [32]byte
+	base            webbase.Prefix
+	mounted         http.Handler
+	mu              sync.Mutex
+	sessions        map[string]*clientSession
+	revoked         map[uint32]User
+	revoking        map[uint32]*User
+	active          map[uint32]int
+	checks          map[validationKey]*validation
+	limits          map[netip.Addr]attempt
+	pam             chan struct{}
+	bundleSlots     chan struct{}
 }
 
 func New(o Options) (*Gateway, error) {
@@ -103,7 +108,11 @@ func New(o Options) (*Gateway, error) {
 	if o.WorkerDial == nil {
 		o.WorkerDial = func(ctx context.Context, p string) (net.Conn, error) { return unixDial(ctx, p, 0) }
 	}
-	g := &Gateway{opt: o, gateOrigin: u, base: base, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User), revoking: make(map[uint32]*User),
+	var browserScopeKey [32]byte
+	if _, err := rand.Read(browserScopeKey[:]); err != nil {
+		return nil, errors.New("browser storage scope unavailable")
+	}
+	g := &Gateway{browserScopeKey: browserScopeKey, bundleSlots: make(chan struct{}, maxDirectBundleResponses), opt: o, gateOrigin: u, base: base, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User), revoking: make(map[uint32]*User),
 		active: make(map[uint32]int), checks: make(map[validationKey]*validation), limits: make(map[netip.Addr]attempt), pam: make(chan struct{}, 16)}
 	g.mounted = base.Handler(http.HandlerFunc(g.serveHTTP))
 	return g, nil
@@ -173,15 +182,35 @@ func validSessionCookie(s string) bool {
 func (g *Gateway) erase(w http.ResponseWriter) {
 	http.SetCookie(w, g.base.Cookie(cookieName, "", -1))
 }
+func (g *Gateway) retireBrowserSession(token string, session *clientSession) {
+	if session == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.sessions[token] == session {
+		g.closeLocked(session)
+		delete(g.sessions, token)
+	}
+}
+
 func (g *Gateway) closeLocked(s *clientSession) {
 	s.cancel()
 	for c := range s.conns {
 		_ = c.Close()
 	}
 }
-func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string, now time.Time) bool {
+func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string, now time.Time, actor verifiedActor) bool {
+	scope, ok := g.browserScope(actor, u, generation)
+	if !ok {
+		return false
+	}
 	var b [32]byte
 	if _, e := rand.Read(b[:]); e != nil {
+		return false
+	}
+	var expected [32]byte
+	if _, err := rand.Read(expected[:]); err != nil {
 		return false
 	}
 	t := hex.EncodeToString(b[:])
@@ -210,7 +239,7 @@ func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string
 	}
 	expires := now.Add(12 * time.Hour)
 	ctx, cancel := context.WithDeadline(context.Background(), expires)
-	sess := &clientSession{u, generation, expires, cancel, ctx, make(map[net.Conn]struct{}), 0}
+	sess := &clientSession{user: u, browserScope: scope, browserExpected: encodeBrowserScope(expected[:]), generation: generation, expires: expires, cancel: cancel, ctx: ctx, conns: make(map[net.Conn]struct{})}
 	g.sessions[t] = sess
 	context.AfterFunc(ctx, func() {
 		g.mu.Lock()

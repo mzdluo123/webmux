@@ -200,6 +200,18 @@ func workerHandler(host, origin string, next http.Handler) http.Handler {
 			r.Header.Del(webbase.WorkerHeader)
 			r = webbase.WithPrefix(r, prefix)
 		}
-		next.ServeHTTP(w, r)
+		rawScope := r.Header.Values(webbase.BrowserScopeHeader)
+		scope := ""
+		if len(rawScope) == 1 && webbase.ValidBrowserScope(rawScope[0]) {
+			scope = rawScope[0]
+		}
+		r.Header.Del(webbase.BrowserScopeHeader)
+		rawExpected := r.Header.Values(webbase.BrowserExpectedHeader)
+		expected := ""
+		if len(rawExpected) == 1 && webbase.ValidBrowserScope(rawExpected[0]) {
+			expected = rawExpected[0]
+		}
+		r.Header.Del(webbase.BrowserExpectedHeader)
+		next.ServeHTTP(w, webbase.WithWorkerBrowserScope(r, scope, expected))
 	})
 }

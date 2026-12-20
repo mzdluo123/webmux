@@ -1,4 +1,4 @@
-import { deploymentBase, publicPath } from "./web-base";
+import { deploymentBase, expectedBrowserTarget, publicPath } from "./web-base";
 import { m } from "$lib/paraglide/messages.js";
 import { encodeBase64Url } from "./base64url";
 
@@ -130,7 +130,9 @@ export function createHttpTransport(
   };
   const apiUrl = (path: string) => {
     const base = resolveBase();
-    return base ? `${base.origin}/api${path}` : `/api${path}`;
+    return expectedBrowserTarget(
+      base ? `${base.origin}/api${path}` : `/api${path}`,
+    );
   };
   const streamUrl = (path: string) => {
     const base = resolveBase();
@@ -193,7 +195,7 @@ export function createHttpTransport(
     },
     openStream(path, options) {
       const target = withCompressionQuery(path, options.compress);
-      const url = streamUrl(target);
+      const url = expectedBrowserTarget(streamUrl(target));
       const socket = new WebSocket(url, protocols(options.token));
       socket.binaryType = "arraybuffer";
       return adaptWebSocket(socket, url.startsWith("wss:") ? "wss" : "ws");

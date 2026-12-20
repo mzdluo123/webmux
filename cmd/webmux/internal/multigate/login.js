@@ -1,4 +1,10 @@
 "use strict";
+// The server marks only the canonical unauthenticated login response.
+if (document.body.hasAttribute("data-webmux-signed-out") && typeof BroadcastChannel === "function") {
+ const channel = new BroadcastChannel("webmux:auth:" + (document.body.dataset.base || ""));
+ channel.postMessage("signed-out");
+ channel.close();
+}
 const form = document.getElementById("password-form");
 const send = document.getElementById("password-submit");
 const field = document.getElementById("password");

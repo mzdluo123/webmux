@@ -226,7 +226,9 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
-	if prefix := webbase.FromRequest(r); (name == "index.html" || name == "manifest.webmanifest") && prefix != "" {
+	prefix := webbase.FromRequest(r)
+	scope, expected, shared := webbase.WorkerBrowserScope(r)
+	if (name == "index.html" || name == "manifest.webmanifest") && (prefix != "" || (name == "index.html" && shared)) {
 		data := asset.data
 		if asset.compressed {
 			data, err = asset.identity()
@@ -237,7 +239,16 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		}
 		var body []byte
 		if name == "index.html" {
-			body = relocatedEntry(data, prefix)
+			body = data
+			if shared {
+				if body = scopedBrowserEntry(body, scope, expected, prefix); body == nil {
+					http.Error(w, "frontend unavailable", http.StatusServiceUnavailable)
+					return
+				}
+			}
+			if prefix != "" {
+				body = relocatedEntry(body, prefix)
+			}
 		} else {
 			body = relocatedManifest(data, prefix)
 		}
@@ -245,6 +256,26 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	asset.write(w, r)
+}
+
+func scopedBrowserEntry(contents []byte, scope, expected string, prefix webbase.Prefix) []byte {
+	if !webbase.ValidBrowserScope(scope) || !webbase.ValidBrowserScope(expected) {
+		return nil
+	}
+	checked, err := webbase.Parse(string(prefix))
+	root := []byte(`<html lang="zh-CN">`)
+	anchor := []byte(`<meta name="webmux-base-path" content=""`)
+	if err != nil || checked != prefix || bytes.Count(contents, root) != 1 || bytes.Count(contents, anchor) != 1 {
+		return nil
+	}
+	// The browser document element remains stable when SPA hydration replaces
+	// dynamic head entries. Legacy head metadata remains for the existing base
+	// relocation path and for the pre-hydration HTML.
+	attrs := []byte(`<html lang="zh-CN" data-webmux-base="` + string(prefix) +
+		`" data-webmux-browser-scope="` + scope + `" data-webmux-browser-expected="` + expected + `">`)
+	meta := []byte(`<meta name="webmux-browser-scope" content="` + scope + `" /><meta name="webmux-browser-expected" content="` + expected + `" />`)
+	data := bytes.Replace(contents, root, attrs, 1)
+	return bytes.Replace(data, anchor, append(meta, anchor...), 1)
 }
 
 // The embedded fallback alone contains SvelteKit startup metadata and rooted
