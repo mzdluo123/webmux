@@ -7,9 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rainchan/webmux/internal/pathutil"
 )
 
 // ErrNotFound means no usable Tailscale CLI was found.
@@ -278,7 +281,7 @@ func (s *Service) command() string {
 
 func (s *Service) locateNative(provider string) (string, error) {
 	if s.opts.Command != "" {
-		if isWindowsCommand(s.opts.Command) && provider != "windows" {
+		if runtime.GOOS != "windows" && isWindowsCommand(s.opts.Command) && provider != "windows" {
 			return "", ErrNotFound
 		}
 		return verifyExecutable(s.opts.Command)
@@ -315,8 +318,7 @@ func isWindowsCommand(path string) bool {
 }
 
 func verifyExecutable(path string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+	if !pathutil.IsExecutableBinary(path) {
 		return "", ErrNotFound
 	}
 	return path, nil

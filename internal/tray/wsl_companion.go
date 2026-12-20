@@ -3,6 +3,7 @@ package tray
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -95,8 +96,8 @@ func NewWSLCompanion(o WSLCompanionOptions) *WSLCompanion {
 }
 
 // Configure updates the companion's target and policy in place, preserving
-// startedHere when the WSL target did not change, shutting down a previously
-// tray-started distro when switching distros, and closing replaced handles.
+// startedHere when the WSL target did not change, retiring idle tray-managed
+// instances when switching distros, and closing replaced handles.
 func (c *WSLCompanion) Configure(o WSLCompanionOptions) {
 	o = normalizeCompanionOptions(o)
 	c.opMu.Lock()
@@ -128,7 +129,7 @@ func (c *WSLCompanion) Configure(o WSLCompanionOptions) {
 	if oldWSL != nil {
 		if wasStarted {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = oldWSL.Shutdown(ctx, false, true)
+			_, _ = stopIdleCompanion(ctx, oldWSL)
 			cancel()
 		}
 		oldWSL.Close()
@@ -438,31 +439,8 @@ func (c *WSLCompanion) reportPortCollision(ctx context.Context, o WSLCompanionOp
 	return snap
 }
 
-// Stop stops the WSL companion instance when force is true or when this
-// companion started it.
-func (c *WSLCompanion) Stop(ctx context.Context, force bool) error {
-	c.opMu.Lock()
-	defer c.opMu.Unlock()
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return nil
-	}
-	started := c.startedHere
-	o := c.o
-	c.mu.Unlock()
-	if o.WSL == nil || (!force && !started) {
-		return nil
-	}
-	err := o.WSL.Shutdown(ctx, false, true)
-	c.mu.Lock()
-	c.startedHere = false
-	c.mu.Unlock()
-	if err == nil {
-		c.setSnapshot(WSLCompanionSnapshot{State: CompanionStopped, Distro: o.Distro})
-	}
-	return err
-}
+// ErrCompanionSync distinguishes post-install failures from installer errors.
+var ErrCompanionSync = errors.New("WSL 中的 webmux 已安装，协同主机同步失败")
 
 // Install installs the release Linux server into WSL and syncs it.
 func (c *WSLCompanion) Install(ctx context.Context) error {
@@ -470,7 +448,7 @@ func (c *WSLCompanion) Install(ctx context.Context) error {
 	defer c.opMu.Unlock()
 	o, closed := c.options()
 	if closed {
-		return nil
+		return context.Canceled
 	}
 	if o.WSL == nil {
 		return ErrNoWSL
@@ -478,6 +456,12 @@ func (c *WSLCompanion) Install(ctx context.Context) error {
 	if err := o.WSL.Install(ctx); err != nil {
 		return err
 	}
-	c.syncLocked(ctx, true)
+	snap := c.syncLocked(ctx, true)
+	if !snap.Synced {
+		if snap.Reason == "" {
+			return ErrCompanionSync
+		}
+		return fmt.Errorf("%w：%s", ErrCompanionSync, snap.Reason)
+	}
 	return nil
 }
