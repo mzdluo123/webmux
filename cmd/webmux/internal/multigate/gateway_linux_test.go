@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -29,6 +30,7 @@ type launcherFixture struct {
 	mu                      sync.Mutex
 	dir                     string
 	logins, stops, statuses int
+	statusSources           []string
 	users                   map[string]User
 	generated               map[string]string
 }
@@ -46,6 +48,7 @@ func (f *launcherFixture) Call(_ context.Context, r LaunchRequest) (LaunchReply,
 		f.logins++
 	case "status":
 		f.statuses++
+		f.statusSources = append(f.statusSources, r.RemoteAddr)
 		if r.UID != u.UID || r.Generation != gen {
 			return LaunchReply{Error: "denied"}, nil
 		}
@@ -242,7 +245,7 @@ func TestWorkerStatusCachePerBindingAndTTL(t *testing.T) {
 		t.Fatalf("want 2 status checks, got %d", f.statuses)
 	}
 	g.mu.Lock()
-	g.checks[validationKey{1001, generationA}].until = time.Now().Add(-time.Millisecond)
+	g.checks[validationKey{1001, generationA, netip.MustParseAddr("198.51.100.1")}].until = time.Now().Add(-time.Millisecond)
 	g.mu.Unlock()
 	f.mu.Lock()
 	f.generated["alice"] = generationB
@@ -288,5 +291,162 @@ func TestHardRevokeClosesAlreadyHijackedStream(t *testing.T) {
 	_ = y.SetReadDeadline(time.Now().Add(time.Second))
 	if _, e := y.Read(make([]byte, 1)); !errors.Is(e, io.EOF) {
 		t.Fatalf("revoked client stream remained open: %v", e)
+	}
+}
+
+func TestRevocationRejectsMismatchedActiveAccount(t *testing.T) {
+	g, f := gatewayFixture(t, true)
+	alice := login(t, g, "alice", "198.51.100.1:1")
+	bob := login(t, g, "bob", "198.51.100.2:1")
+	if err := g.Revoke(context.Background(), User{UID: 1001, Name: "bob"}); err == nil {
+		t.Fatal("revoked a different account than the canonical session")
+	}
+	if f.stops != 0 {
+		t.Fatal("local identity mismatch reached the launcher")
+	}
+	for cookie, account := range map[*http.Cookie]string{alice: "alice", bob: "bob"} {
+		w := request(g, "GET", "/", "", "", "198.51.100.1:1", cookie)
+		if w.Code != http.StatusOK || w.Body.String() != account {
+			t.Fatalf("%s was affected by an invalid revoke: %d %s", account, w.Code, w.Body)
+		}
+	}
+}
+
+func TestRevocationOfUnknownIdlePairDoesNotPoisonUID(t *testing.T) {
+	g, f := gatewayFixture(t, true)
+	if err := g.Revoke(context.Background(), User{UID: 1001, Name: "bob"}); err == nil {
+		t.Fatal("launcher denied the idle pair but gateway reported success")
+	}
+	if f.stops != 1 {
+		t.Fatal("idle revocation did not reach the authoritative launcher")
+	}
+	_ = login(t, g, "alice", "198.51.100.1:1")
+}
+
+func TestConfirmedRevocationOfIdlePairBlocksLogin(t *testing.T) {
+	g, _ := gatewayFixture(t, true)
+	if err := g.Revoke(context.Background(), User{UID: 1001, Name: "alice"}); err != nil {
+		t.Fatalf("authoritative idle revoke: %v", err)
+	}
+	w := request(g, "POST", mount+"/password", "username=alice&password=fixture", fixtureOrigin, "198.51.100.1:1", nil)
+	if w.Code != http.StatusUnauthorized || len(w.Result().Cookies()) != 0 {
+		t.Fatal("confirmed idle revoke permitted a new browser session")
+	}
+}
+
+type stopUnavailableLauncher struct{ Launcher }
+
+func (l stopUnavailableLauncher) Call(ctx context.Context, r LaunchRequest) (LaunchReply, error) {
+	if r.Op == "stop" {
+		return LaunchReply{Error: "unavailable"}, nil
+	}
+	return l.Launcher.Call(ctx, r)
+}
+
+func TestVerifiedActiveRevocationStillCutsBrowserOnUnavailableStop(t *testing.T) {
+	g, f := gatewayFixture(t, true)
+	g.opt.Launcher = stopUnavailableLauncher{f}
+	alice := login(t, g, "alice", "198.51.100.1:1")
+	bob := login(t, g, "bob", "198.51.100.2:1")
+	if err := g.Revoke(context.Background(), User{UID: 1001, Name: "alice"}); err == nil {
+		t.Fatal("a failed worker stop was reported as successful")
+	}
+	if w := request(g, "GET", "/", "", "", "198.51.100.1:1", alice); w.Code != http.StatusSeeOther {
+		t.Fatal("verified active target retained access after stop failed")
+	}
+	if w := request(g, "GET", "/", "", "", "198.51.100.2:1", bob); w.Code != http.StatusOK {
+		t.Fatal("failed stop disrupted another valid user")
+	}
+}
+
+type pendingStopLauncher struct {
+	Launcher
+	started chan struct{}
+	release chan struct{}
+}
+
+func (l pendingStopLauncher) Call(ctx context.Context, r LaunchRequest) (LaunchReply, error) {
+	if r.Op == "stop" {
+		select {
+		case l.started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-l.release:
+		case <-ctx.Done():
+			return LaunchReply{}, ctx.Err()
+		}
+	}
+	return l.Launcher.Call(ctx, r)
+}
+
+func TestOverlappingRevokeCannotClearPendingOwner(t *testing.T) {
+	g, f := gatewayFixture(t, true)
+	pending := pendingStopLauncher{f, make(chan struct{}, 1), make(chan struct{})}
+	g.opt.Launcher = pending
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	target := User{UID: 1001, Name: "alice"}
+	go func() { result <- g.Revoke(ctx, target) }()
+	select {
+	case <-pending.started:
+	case <-ctx.Done():
+		t.Fatal("first revoke did not reach the launcher")
+	}
+	g.mu.Lock()
+	owner := g.revoking[target.UID]
+	g.mu.Unlock()
+	if owner == nil || g.Revoke(ctx, target) == nil {
+		t.Fatal("overlapping revoke should leave first request in progress")
+	}
+	g.mu.Lock()
+	stillOwner := g.revoking[target.UID]
+	g.mu.Unlock()
+	if stillOwner != owner {
+		t.Fatal("overlapping revoke replaced the first request's guard")
+	}
+	w := request(g, "POST", mount+"/password", "username=alice&password=fixture", fixtureOrigin, "198.51.100.1:1", nil)
+	if w.Code != http.StatusUnauthorized || len(w.Result().Cookies()) != 0 {
+		t.Fatal("new session issued while the confirmed target was pending")
+	}
+	_ = login(t, g, "bob", "198.51.100.2:1")
+	close(pending.release)
+	if err := <-result; err != nil {
+		t.Fatalf("first revoke failed: %v", err)
+	}
+	g.mu.Lock()
+	stillOwner = g.revoking[target.UID]
+	g.mu.Unlock()
+	if stillOwner != nil {
+		t.Fatal("completed owner did not remove its guard")
+	}
+}
+
+func TestAccountStatusSourceMatchesTrustedPeerAndCacheScope(t *testing.T) {
+	g, f := gatewayFixture(t, true)
+	g.opt.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	session := login(t, g, "alice", "198.51.100.1:1")
+	do := func(remote, forwarded string) {
+		t.Helper()
+		r := httptest.NewRequest("GET", fixtureOrigin+"/", nil)
+		r.RemoteAddr = remote
+		if forwarded != "" {
+			r.Header.Set("X-Forwarded-For", forwarded)
+		}
+		r.AddCookie(session)
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("worker request failed: %d", w.Code)
+		}
+	}
+	do("198.51.100.1:1", "203.0.113.15")          // untrusted forwarding ignored
+	do("[::ffff:198.51.100.1]:2", "203.0.113.20") // same normalized direct source
+	do("198.51.100.2:1", "")                      // same cookie, new real source
+	do("192.0.2.10:1", "203.0.113.40, 192.0.2.3") // trusted chain validates client
+	want := []string{"198.51.100.1", "198.51.100.2", "203.0.113.40"}
+	if strings.Join(f.statusSources, ",") != strings.Join(want, ",") {
+		t.Fatalf("account check sources = %q; want %q", f.statusSources, want)
 	}
 }

@@ -85,22 +85,22 @@ func newOpaque() (string, error) {
 func (o *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) {
 	state, e := newOpaque()
 	if e != nil {
-		http.Error(w, "temporarily unavailable", 503)
+		http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	browser, e := newOpaque()
 	if e != nil {
-		http.Error(w, "temporarily unavailable", 503)
+		http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	nonce, e := newOpaque()
 	if e != nil {
-		http.Error(w, "temporarily unavailable", 503)
+		http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	verifier, e := newOpaque()
 	if e != nil {
-		http.Error(w, "temporarily unavailable", 503)
+		http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	now := time.Now()
@@ -112,13 +112,13 @@ func (o *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(o.pending) >= 1024 {
 		o.mu.Unlock()
-		http.Error(w, "try again later", 429)
+		http.Error(w, "try again later", http.StatusTooManyRequests)
 		return
 	}
 	o.pending[state] = pendingLogin{now.Add(5 * time.Minute), browser, nonce, verifier}
 	o.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: browser, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 300})
-	http.Redirect(w, r, o.cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce)), 303)
+	http.Redirect(w, r, o.cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce)), http.StatusSeeOther)
 }
 func (o *OIDCClient) Finish(w http.ResponseWriter, r *http.Request) (User, error) {
 	var zero User

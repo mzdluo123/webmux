@@ -61,12 +61,12 @@ func OpenSSSDResolver(o SSSDOptions) (*SSSDResolver, error) {
 		return nil, e
 	}
 	if syscall.Flock(int(l.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		l.Close()
+		_ = l.Close()
 		return nil, errors.New("SSSD binding store is already in use")
 	}
 	r := &SSSDResolver{opts: o, lock: l, lookup: lookupSSSD}
 	if e = r.load(); e != nil {
-		l.Close()
+		_ = l.Close()
 		return nil, e
 	}
 	return r, nil
@@ -84,7 +84,7 @@ func openPrivate(path string, flags int) (*os.File, error) {
 	f := os.NewFile(uintptr(fd), path)
 	i, e := f.Stat()
 	if e != nil || !i.Mode().IsRegular() || i.Mode().Perm() != 0600 || !ownedBySelf(i) {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("invalid gateway identity state ownership")
 	}
 	return f, nil
@@ -97,7 +97,7 @@ func (r *SSSDResolver) load() error {
 	if e != nil {
 		return e
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, e := io.ReadAll(io.LimitReader(f, maxSubjectState+1))
 	if e != nil || len(b) > maxSubjectState || json.Unmarshal(b, &r.items) != nil || len(r.items) > maxSubjectBindings {
 		return errors.New("invalid gateway identity binding state")
@@ -227,13 +227,13 @@ func (r *SSSDResolver) persist(next []sssdEntry) error {
 		return e
 	}
 	tmp := f.Name()
-	defer os.Remove(tmp)
+	defer func() { _ = os.Remove(tmp) }()
 	if e = json.NewEncoder(f).Encode(next); e != nil {
-		f.Close()
+		_ = f.Close()
 		return e
 	}
 	if e = f.Sync(); e != nil {
-		f.Close()
+		_ = f.Close()
 		return e
 	}
 	if e = f.Close(); e != nil {
@@ -246,6 +246,6 @@ func (r *SSSDResolver) persist(next []sssdEntry) error {
 	if e != nil {
 		return e
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	return d.Sync()
 }

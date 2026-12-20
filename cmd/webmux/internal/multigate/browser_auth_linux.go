@@ -5,6 +5,7 @@ package multigate
 import (
 	"encoding/json"
 	"net/http"
+	"net/netip"
 	"path"
 	"strings"
 	"time"
@@ -23,7 +24,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	isWS := strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 	if (isWS || r.Method != "GET" && r.Method != "HEAD") && !g.passOrigin(r) {
-		http.Error(w, "forbidden", 403)
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	if r.Header.Get("Service-Worker") != "" || r.URL.Path == "/sw.js" {
@@ -31,10 +32,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "CONNECT" || r.Method == "TRACE" {
-		http.Error(w, "forbidden", 403)
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if !g.clientAddr(r).IsValid() {
+	source := g.clientAddr(r)
+	if !source.IsValid() {
 		http.Error(w, "invalid source address", 400)
 		return
 	}
@@ -50,7 +52,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		g.password(w, r)
+		g.password(w, r, source)
 		return
 	}
 	if r.URL.Path == mount+"/oidc" && r.Method == "GET" {
@@ -58,7 +60,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		if !g.allow(g.clientAddr(r), time.Now()) {
+		if !g.allow(source, time.Now()) {
 			w.Header().Set("Retry-After", "60")
 			g.page(w, 429, "尝试次数过多。请稍等一分钟再试。")
 			return
@@ -76,13 +78,13 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 			return
 		}
-		v, e := g.opt.Launcher.Call(r.Context(), LaunchRequest{Op: "login", Mode: "oidc", Username: expected.Name, ExpectedUID: expected.UID, ExpectedGID: expected.GID, RemoteAddr: g.clientAddr(r).String()})
+		v, e := g.opt.Launcher.Call(r.Context(), LaunchRequest{Op: "login", Mode: "oidc", Username: expected.Name, ExpectedUID: expected.UID, ExpectedGID: expected.GID, RemoteAddr: source.String()})
 		u, ok := g.replyUser(v)
 		if e != nil || !ok || u != expected || !g.createSession(w, u, v.Generation, time.Now()) {
 			g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 			return
 		}
-		http.Redirect(w, r, "/", 303)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 	t, s := g.session(r)
@@ -98,7 +100,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(204)
 			return
 		}
-		http.Redirect(w, r, mount+"/login", 303)
+		http.Redirect(w, r, mount+"/login", http.StatusSeeOther)
 		return
 	}
 	if r.URL.Path == mount || strings.HasPrefix(r.URL.Path, mount+"/") {
@@ -107,15 +109,15 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if s == nil {
 		if r.Method == "GET" && !isWS && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") {
-			http.Redirect(w, r, mount+"/login", 303)
+			http.Redirect(w, r, mount+"/login", http.StatusSeeOther)
 			return
 		}
-		http.Error(w, "authentication required", 401)
+		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return
 	}
 	if r.URL.Path == "/api/auth/status" && r.Method == "GET" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"state": "disabled", "multiUser": true, "rpIdValid": false, "hasPasskeyForRpId": false, "passkeyCount": 0, "sessionCount": 1, "recoveryCodesRemaining": 0})
+		_ = json.NewEncoder(w).Encode(map[string]any{"state": "disabled", "multiUser": true, "rpIdValid": false, "hasPasskeyForRpId": false, "passkeyCount": 0, "sessionCount": 1, "recoveryCodesRemaining": 0})
 		return
 	}
 	if r.URL.Path == "/local" || strings.HasPrefix(r.URL.Path, "/local/") || r.URL.Path == "/api/auth" || strings.HasPrefix(r.URL.Path, "/api/auth/") {
@@ -126,10 +128,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	g.proxy(w, r, s)
+	g.proxy(w, r, s, source)
 }
-func (g *Gateway) password(w http.ResponseWriter, r *http.Request) {
-	if !g.allow(g.clientAddr(r), time.Now()) {
+func (g *Gateway) password(w http.ResponseWriter, r *http.Request, source netip.Addr) {
+	if !g.allow(source, time.Now()) {
 		w.Header().Set("Retry-After", "60")
 		g.page(w, 429, "尝试次数过多。请稍等一分钟再试。")
 		return
@@ -151,11 +153,11 @@ func (g *Gateway) password(w http.ResponseWriter, r *http.Request) {
 		g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 		return
 	}
-	v, e := g.opt.Launcher.Call(r.Context(), LaunchRequest{Op: "login", Mode: "pam", Username: username, Password: password, RemoteAddr: g.clientAddr(r).String()})
+	v, e := g.opt.Launcher.Call(r.Context(), LaunchRequest{Op: "login", Mode: "pam", Username: username, Password: password, RemoteAddr: source.String()})
 	u, ok := g.replyUser(v)
 	if e != nil || !ok || !g.createSession(w, u, v.Generation, time.Now()) {
 		g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 		return
 	}
-	http.Redirect(w, r, "/", 303)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

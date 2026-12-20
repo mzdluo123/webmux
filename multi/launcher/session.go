@@ -91,8 +91,8 @@ func sessionChild() int {
 	if socket == nil || grp == nil {
 		return 1
 	}
-	defer socket.Close()
-	defer grp.Close()
+	defer func() { _ = socket.Close() }()
+	defer func() { _ = grp.Close() }()
 	stat, e := grp.Stat()
 	if e != nil || !stat.IsDir() {
 		return 1
@@ -122,8 +122,8 @@ func sessionChild() int {
 	if !markExternalFDs() || cmd.Start() != nil {
 		return 1
 	}
-	socket.Close()
-	grp.Close()
+	_ = socket.Close()
+	_ = grp.Close()
 	reply('Y')
 	_ = os.Stdout.Close()
 	if cmd.Wait() != nil {

@@ -77,7 +77,7 @@ func readConfiguration(p string) (config, error) {
 	if e != nil {
 		return c, errors.New("cannot open gateway configuration")
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	d := json.NewDecoder(io.LimitReader(f, 1<<20))
 	d.DisallowUnknownFields()
 	if d.Decode(&c) != nil {
@@ -149,7 +149,7 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 	if e != nil {
 		return nil, errors.New("cannot open configured OIDC credential")
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	cred, e := io.ReadAll(io.LimitReader(f, 4097))
 	if e != nil || len(cred) > 4096 || len(strings.TrimSpace(string(cred))) == 0 {
 		return nil, errors.New("invalid OIDC credential file")
@@ -185,7 +185,7 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 	a, e := multigate.NewOIDC(ctx, multigate.OIDCOptions{Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
 	if e != nil {
 		if automatic != nil {
-			automatic.Close()
+			_ = automatic.Close()
 		}
 		return nil, errors.New("OIDC discovery or configuration failed")
 	}
@@ -199,9 +199,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	p := flags.String("config", "/etc/webmux-multi/gateway.json", "explicit multi-user gateway configuration")
 	flags.Usage = func() {
-		fmt.Fprintln(stdout, "Usage: webmux multi-gateway [-config FILE]")
-		fmt.Fprintln(stdout, "Run the unprivileged multi-user gateway (Linux only).")
-		fmt.Fprintln(stdout, "Default config: /etc/webmux-multi/gateway.json")
+		_, _ = fmt.Fprintln(stdout, "Usage: webmux multi-gateway [-config FILE]")
+		_, _ = fmt.Fprintln(stdout, "Run the unprivileged multi-user gateway (Linux only).")
+		_, _ = fmt.Fprintln(stdout, "Default config: /etc/webmux-multi/gateway.json")
 	}
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return 0
@@ -209,15 +209,15 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if flags.NArg() != 0 {
-		fmt.Fprintln(stderr, "multi-gateway: unexpected arguments")
+		_, _ = fmt.Fprintln(stderr, "multi-gateway: unexpected arguments")
 		return 2
 	}
 	if os.Geteuid() == 0 {
-		fmt.Fprintln(stderr, "WebMux gateway must not run as root")
+		_, _ = fmt.Fprintln(stderr, "WebMux gateway must not run as root")
 		return 1
 	}
 	if err := run(*p); err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	return 0
@@ -246,7 +246,7 @@ func run(configPath string) error {
 	if e != nil {
 		return errors.New("cannot open private gateway administrator socket")
 	}
-	defer a.Close()
+	defer func() { _ = a.Close() }()
 	go serveAdmin(a, g)
 	s := &http.Server{Addr: c.Listen, Handler: g, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 64 << 10, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
 	exit := make(chan error, 1)
@@ -255,7 +255,7 @@ func run(configPath string) error {
 		if e != nil {
 			return errors.New("cannot open private nginx proxy socket")
 		}
-		defer listener.Close()
+		defer func() { _ = listener.Close() }()
 		s.ConnContext = func(ctx context.Context, _ net.Conn) context.Context { return multigate.WithVerifiedUnixProxy(ctx) }
 		go func() { exit <- s.Serve(&proxyListener{UnixListener: listener, uid: c.ProxyUID}) }()
 	} else {
@@ -265,7 +265,7 @@ func run(configPath string) error {
 	case <-ctx.Done():
 		// Hijacked WebSockets are not closed by Server.Shutdown.
 		g.Close()
-		a.Close()
+		_ = a.Close()
 		grace, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
 		_ = s.Shutdown(grace)
@@ -301,7 +301,7 @@ func openSocket(p string, dirMode, socketMode os.FileMode) (*net.UnixListener, e
 		}
 		c, de := net.DialTimeout("unix", p, 150*time.Millisecond)
 		if c != nil {
-			c.Close()
+			_ = c.Close()
 			return nil, e
 		}
 		if !errors.Is(de, syscall.ECONNREFUSED) || os.Remove(p) != nil {
@@ -313,7 +313,7 @@ func openSocket(p string, dirMode, socketMode os.FileMode) (*net.UnixListener, e
 		return nil, e
 	}
 	if os.Chmod(p, socketMode) != nil {
-		l.Close()
+		_ = l.Close()
 		return nil, errors.New("cannot protect admin socket")
 	}
 	return l, nil
@@ -333,7 +333,7 @@ func (p *proxyListener) Accept() (net.Conn, error) {
 		if isPeer(c, p.uid) {
 			return c, nil
 		}
-		c.Close()
+		_ = c.Close()
 	}
 }
 func isPeer(c *net.UnixConn, uid uint32) bool {
@@ -354,11 +354,11 @@ func serveAdmin(l *net.UnixListener, g *multigate.Gateway) {
 		}
 		// Local root only; accept one bounded, authenticated revoke transaction at a time.
 		if !isPeer(c, 0) {
-			c.Close()
+			_ = c.Close()
 			continue
 		}
 		func() {
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 			var r struct {
 				V        int    `json:"v"`
@@ -368,13 +368,13 @@ func serveAdmin(l *net.UnixListener, g *multigate.Gateway) {
 			}
 			line, e := bufio.NewReader(io.LimitReader(c, 4097)).ReadBytes('\n')
 			if e != nil || len(line) > 4096 || json.Unmarshal(line, &r) != nil || r.V != 1 || r.Op != "revoke" {
-				fmt.Fprintln(c, `{"ok":false}`)
+				_, _ = fmt.Fprintln(c, `{"ok":false}`)
 				return
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
 			e = g.Revoke(ctx, multigate.User{UID: r.UID, Name: r.Username})
-			fmt.Fprintf(c, "{\"ok\":%t}\n", e == nil)
+			_, _ = fmt.Fprintf(c, "{\"ok\":%t}\n", e == nil)
 		}()
 	}
 }

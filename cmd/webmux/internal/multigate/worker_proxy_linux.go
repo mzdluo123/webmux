@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -35,11 +36,11 @@ func (w *wrapped) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	}
 	return c, r, e
 }
-func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession) {
+func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession, source netip.Addr) {
 	g.mu.Lock()
 	if s.ctx.Err() != nil || g.active[s.user.UID] >= 64 || s.active >= 32 {
 		g.mu.Unlock()
-		http.Error(w, "session temporarily unavailable", 429)
+		http.Error(w, "session temporarily unavailable", http.StatusTooManyRequests)
 		return
 	}
 	s.active++
@@ -59,14 +60,14 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 	done := context.AfterFunc(s.ctx, cancel)
 	defer done()
 	if s.ctx.Err() != nil {
-		http.Error(w, "authentication required", 401)
+		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return
 	}
 	// Confirm canonical login identity and current worker each time before routing.
-	v, e := g.verifyWorker(ctx, s)
+	v, e := g.verifyWorker(ctx, s, source)
 	u, ok := g.replyUser(v)
 	if e != nil || !ok || u != s.user || v.Generation != s.generation || s.ctx.Err() != nil {
-		http.Error(w, "worker unavailable", 503)
+		http.Error(w, "worker unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	wh := &wrapped{ResponseWriter: w, g: g, s: s}
@@ -107,7 +108,9 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 			res.Header.Set("Cache-Control", "no-store")
 			return nil
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { http.Error(w, "worker unavailable", 503) },
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			http.Error(w, "worker unavailable", http.StatusServiceUnavailable)
+		},
 	}
 	p.ServeHTTP(wh, r.WithContext(ctx))
 }

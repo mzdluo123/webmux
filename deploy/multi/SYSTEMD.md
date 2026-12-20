@@ -50,6 +50,16 @@ NSS realm. Clear it for an approved unqualified-name deployment.
   Keep this persistent across gateway restart. The example SSSD state path is
   `/var/lib/webmux-gateway/oidc-subjects.json`.
 
+## Before starting
+
+Install the root-owned executable and configuration and create the service
+identity before starting either unit. Apply the optional NGINX sysusers and
+tmpfiles configuration only if that ingress is selected. Verify the host's
+NSS accounts and the dedicated `/etc/pam.d/webmux` stack. The launcher needs
+runtime libpam even in SSO-only mode, for PAM account and session checks.
+Check unit syntax with `systemd-analyze verify`. Start the launcher socket and
+gateway first in an isolated deployment; do not change the single-user unit.
+
 ## Choose one ingress
 
 Direct TLS uses a configured non-privileged TCP port and operator-provided
@@ -91,6 +101,24 @@ resumption. The candidate's gateway exposes revoke only, not safe admin rebind
 or resume. Do not erase the persistent binding/revocation stores, automatedly
 bind by matching email, or weaken socket authorization to work around this.
 Do not make this operation accessible from the browser or through NGINX.
+
+## Check task headroom
+
+A cgroup task limit counts threads as well as processes, including Go/cgo
+threads and the workers and their terminal jobs under the launcher. Check
+`TasksCurrent` and `TasksMax` with `systemctl show` for both services and the
+enclosing slice. Check `pids.current`, `pids.max` and `pids.events` in each
+service cgroup and constrained ancestors; the tightest ancestor can bind even
+when the leaf unit has headroom. A rising `max` event count during a thread
+creation failure identifies a cgroup task ceiling.
+
+In one isolated fixture, an inherited 38-task ceiling blocked thread creation
+with wider CPU affinity; the same one-core fixture passed. This illustrates
+why to measure with the target CPU allocation, not a recommended affinity or
+production capacity limit. Exercise concurrent PAM/SSO logins and representative
+PTY jobs, and leave measured headroom. If adjustment is needed, change the
+binding limit in a scoped drop-in and retest. `GOMAXPROCS` does not cap OS
+threads; do not remove task limits globally.
 
 ## First isolated validation
 

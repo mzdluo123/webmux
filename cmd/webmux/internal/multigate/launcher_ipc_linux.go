@@ -54,12 +54,12 @@ func unixDial(ctx context.Context, socket string, peerUID uint32) (net.Conn, err
 	}
 	uc, ok := c.(*net.UnixConn)
 	if !ok {
-		c.Close()
+		_ = c.Close()
 		return nil, errIPC
 	}
 	raw, err := uc.SyscallConn()
 	if err != nil {
-		c.Close()
+		_ = c.Close()
 		return nil, errIPC
 	}
 	var cred *syscall.Ucred
@@ -68,7 +68,7 @@ func unixDial(ctx context.Context, socket string, peerUID uint32) (net.Conn, err
 		cred, ctlErr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
 	})
 	if err != nil || ctlErr != nil || cred == nil || cred.Uid != peerUID {
-		c.Close()
+		_ = c.Close()
 		return nil, errIPC
 	}
 	return c, nil
@@ -80,11 +80,12 @@ func (l LocalLauncher) Call(ctx context.Context, q LaunchRequest) (LaunchReply, 
 	if err != nil {
 		return v, err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	duration := 8 * time.Second
-	if q.Op == "login" {
+	switch q.Op {
+	case "login":
 		duration = 40 * time.Second
-	} else if q.Op == "stop" {
+	case "stop":
 		duration = 15 * time.Second
 	}
 	end := time.Now().Add(duration)
@@ -94,7 +95,7 @@ func (l LocalLauncher) Call(ctx context.Context, q LaunchRequest) (LaunchReply, 
 	if c.SetDeadline(end) != nil {
 		return v, errIPC
 	}
-	stop := context.AfterFunc(ctx, func() { c.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
 	q.Version = 1
 	if json.NewEncoder(c).Encode(q) != nil {

@@ -57,6 +57,7 @@ type attempt struct {
 type validationKey struct {
 	uid        uint32
 	generation string
+	source     netip.Addr
 }
 type validation struct {
 	ready  chan struct{}
@@ -70,6 +71,7 @@ type Gateway struct {
 	mu         sync.Mutex
 	sessions   map[string]*clientSession
 	revoked    map[uint32]User
+	revoking   map[uint32]*User
 	active     map[uint32]int
 	checks     map[validationKey]*validation
 	limits     map[netip.Addr]attempt
@@ -95,7 +97,7 @@ func New(o Options) (*Gateway, error) {
 	if o.WorkerDial == nil {
 		o.WorkerDial = func(ctx context.Context, p string) (net.Conn, error) { return unixDial(ctx, p, 0) }
 	}
-	return &Gateway{opt: o, gateOrigin: u, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User),
+	return &Gateway{opt: o, gateOrigin: u, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User), revoking: make(map[uint32]*User),
 		active: make(map[uint32]int), checks: make(map[validationKey]*validation), limits: make(map[netip.Addr]attempt), pam: make(chan struct{}, 16)}, nil
 }
 func validUser(s string) bool {
@@ -103,7 +105,9 @@ func validUser(s string) bool {
 		return false
 	}
 	for _, c := range s {
-		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("_.@-", c)) {
+		letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+		digit := c >= '0' && c <= '9'
+		if !letter && !digit && !strings.ContainsRune("_.@-", c) {
 			return false
 		}
 	}
@@ -164,7 +168,7 @@ func erase(w http.ResponseWriter) {
 func (g *Gateway) closeLocked(s *clientSession) {
 	s.cancel()
 	for c := range s.conns {
-		c.Close()
+		_ = c.Close()
 	}
 }
 func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string, now time.Time) bool {
@@ -175,7 +179,8 @@ func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string
 	t := hex.EncodeToString(b[:])
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if _, stop := g.revoked[u.UID]; stop {
+	pending := g.revoking[u.UID]
+	if _, stop := g.revoked[u.UID]; stop || (pending != nil && pending.Name == u.Name) {
 		return false
 	}
 	count := 0
@@ -226,31 +231,71 @@ func (g *Gateway) session(r *http.Request) (string, *clientSession) {
 	return c.Value, s
 }
 
-// Revoke is intentionally not registered as an HTTP route. A local administrator
-// calls it only with a verified identity. On failed stop, web access remains denied.
+// Revoke is only called on the local root-authenticated administrator path.
+// A current browser session proves the canonical identity and may be cut at
+// once. Without one, a successful launcher reply must validate the target
+// before any permanent local deny can be recorded.
 func (g *Gateway) Revoke(ctx context.Context, u User) error {
 	if u.UID < g.opt.MinUID || !validUser(u.Name) {
 		return errors.New("invalid revoke identity")
 	}
 	g.mu.Lock()
+	if current, denied := g.revoked[u.UID]; denied && current.Name != u.Name {
+		g.mu.Unlock()
+		return errors.New("revoke identity does not match the canonical account")
+	}
+	active := false
+	for _, session := range g.sessions {
+		if session.user.UID != u.UID || session.ctx.Err() != nil {
+			continue
+		}
+		if session.user.Name != u.Name {
+			g.mu.Unlock()
+			return errors.New("revoke identity does not match the active account")
+		}
+		active = true
+	}
+	if _, pending := g.revoking[u.UID]; pending {
+		g.mu.Unlock()
+		return errors.New("worker revocation is already pending")
+	}
+	// Block a racing login only for this exact pair while the launcher checks it.
+	owner := &u
+	g.revoking[u.UID] = owner
+	if active {
+		g.revokeLocked(u)
+	}
+	g.mu.Unlock()
+
+	result, err := g.opt.Launcher.Call(ctx, LaunchRequest{Op: "stop", UID: u.UID, Username: u.Name})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.revoking[u.UID] == owner {
+		delete(g.revoking, u.UID)
+	}
+	if err != nil || !result.OK {
+		return errors.New("worker stop not confirmed")
+	}
+	g.revokeLocked(u)
+	return nil
+}
+
+// revokeLocked invalidates sessions of the confirmed account. The broker owns
+// the durable UID deny; remove current-generation cache entries so they cannot
+// outlive a revocation within this process.
+func (g *Gateway) revokeLocked(u User) {
 	g.revoked[u.UID] = u
 	for k := range g.checks {
 		if k.uid == u.UID {
 			delete(g.checks, k)
 		}
 	}
-	for t, s := range g.sessions {
-		if s.user.UID == u.UID {
-			g.closeLocked(s)
-			delete(g.sessions, t)
+	for token, session := range g.sessions {
+		if session.user.UID == u.UID && session.user.Name == u.Name {
+			g.closeLocked(session)
+			delete(g.sessions, token)
 		}
 	}
-	g.mu.Unlock()
-	r, e := g.opt.Launcher.Call(ctx, LaunchRequest{Op: "stop", UID: u.UID, Username: u.Name})
-	if e != nil || !r.OK {
-		return errors.New("worker stop not confirmed")
-	}
-	return nil
 }
 
 // Close shuts down in-memory browser sessions without stopping user workers.
@@ -265,10 +310,14 @@ func (g *Gateway) Close() {
 }
 
 // verifyWorker coalesces one short live account check per canonical uid and exact
-// worker generation. Static assets and parallel browser streams share it. A
+// worker generation and trusted client source. Static assets and parallel browser
+// streams from the same source share it. A
 // completed administrator revoke cancels all streams immediately, never by cache TTL.
-func (g *Gateway) verifyWorker(ctx context.Context, s *clientSession) (LaunchReply, error) {
-	k := validationKey{s.user.UID, s.generation}
+func (g *Gateway) verifyWorker(ctx context.Context, s *clientSession, source netip.Addr) (LaunchReply, error) {
+	if !source.IsValid() {
+		return LaunchReply{}, errIPC
+	}
+	k := validationKey{s.user.UID, s.generation, source}
 	now := time.Now()
 	g.mu.Lock()
 	current := g.checks[k]
@@ -295,7 +344,7 @@ func (g *Gateway) verifyWorker(ctx context.Context, s *clientSession) (LaunchRep
 	current = &validation{ready: make(chan struct{})}
 	g.checks[k] = current
 	g.mu.Unlock()
-	v, e := g.opt.Launcher.Call(ctx, LaunchRequest{Op: "status", UID: s.user.UID, Username: s.user.Name, Generation: s.generation})
+	v, e := g.opt.Launcher.Call(ctx, LaunchRequest{Op: "status", UID: s.user.UID, Username: s.user.Name, Generation: s.generation, RemoteAddr: source.String()})
 	g.mu.Lock()
 	current.result, current.err = v, e
 	current.until = time.Now().Add(3 * time.Second)

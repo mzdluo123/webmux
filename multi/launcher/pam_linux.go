@@ -184,24 +184,24 @@ func startPAM(user, ip, mode string, pass *string) (*pamSession, error) {
 	password := C.int(0)
 	if mode == "pam" {
 		if pass == nil {
-			return nil, denied
+			return nil, errDenied
 		}
 		cpass = C.CString(*pass)
 		defer C.forget(&cpass)
 		password = 1
 	} else if mode != "oidc" && mode != "account" {
-		return nil, denied
+		return nil, errDenied
 	}
 	h := C.wm_pam_start(u, a, cpass, password)
 	if h == nil {
-		return nil, denied
+		return nil, errDenied
 	}
 	return &pamSession{h: h}, nil
 }
 func (p *pamSession) username() string { return C.GoString(C.wm_pam_username(p.h)) }
 func (p *pamSession) open() error {
 	if C.wm_pam_open(p.h) != C.PAM_SUCCESS {
-		return denied
+		return errDenied
 	}
 	return nil
 }

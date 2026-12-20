@@ -33,7 +33,7 @@ const (
 	revokeRoot = "/var/lib/webmux-multi/revoked"
 )
 
-var denied = errors.New("denied")
+var errDenied = errors.New("denied")
 
 type principal struct {
 	UID, GID       uint32
@@ -74,37 +74,37 @@ type state struct {
 func number(s string) (uint32, error) {
 	n, e := strconv.ParseUint(s, 10, 32)
 	if n == 4294967295 {
-		return 0, denied
+		return 0, errDenied
 	}
 	return uint32(n), e
 }
 func lookup(name string, floor uint32) (principal, error) {
 	u, e := user.Lookup(name)
 	if e != nil || !validName(u.Username) {
-		return principal{}, denied
+		return principal{}, errDenied
 	}
 	uid, e := number(u.Uid)
 	if e != nil || uid < floor || uid == 0 {
-		return principal{}, denied
+		return principal{}, errDenied
 	}
 	gid, e := number(u.Gid)
 	if e != nil || gid == 0 || !filepath.IsAbs(u.HomeDir) {
-		return principal{}, denied
+		return principal{}, errDenied
 	}
 	reverse, e := user.LookupId(u.Uid)
 	if e != nil || reverse.Username != u.Username || reverse.Gid != u.Gid ||
 		reverse.HomeDir != u.HomeDir {
-		return principal{}, denied
+		return principal{}, errDenied
 	}
 	raw, e := u.GroupIds()
 	if e != nil || len(raw) > 4096 {
-		return principal{}, denied
+		return principal{}, errDenied
 	}
 	gs := make([]uint32, 0, len(raw))
 	for _, g := range raw {
 		v, e := number(g)
 		if e != nil {
-			return principal{}, denied
+			return principal{}, errDenied
 		}
 		gs = append(gs, v)
 	}
@@ -140,18 +140,18 @@ func oidcIdentity(name string, p principal, suffix string) bool {
 func verifiedIdentity(q request, c config) (principal, error) {
 	p, e := lookup(q.Username, c.MinUID)
 	if e != nil || p.UID == c.GatewayUID {
-		return principal{}, denied
+		return principal{}, errDenied
 	}
 	if q.Mode == "oidc" && (!c.OIDCEnabled || !oidcIdentity(q.Username, p, c.OIDCSuffix) ||
 		(q.ExpectedUID != nil && (*q.ExpectedUID != p.UID || q.ExpectedGID == nil || *q.ExpectedGID != p.GID))) {
-		return principal{}, denied
+		return principal{}, errDenied
 	}
 	return p, nil
 }
 
 func protected(path string, dir bool) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return denied
+		return errDenied
 	}
 	for p := path; ; p = filepath.Dir(p) {
 		fi, e := os.Lstat(p)
@@ -160,14 +160,14 @@ func protected(path string, dir bool) error {
 		}
 		info, ok := fi.Sys().(*syscall.Stat_t)
 		if !ok || info.Uid != 0 || fi.Mode().Perm()&0022 != 0 || fi.Mode()&os.ModeSymlink != 0 {
-			return denied
+			return errDenied
 		}
 		if (p != path || dir) && !fi.IsDir() {
-			return denied
+			return errDenied
 		}
 		if p == path && !dir && (!fi.Mode().IsRegular() || fi.Mode().Perm()&0100 == 0 ||
 			fi.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0) {
-			return denied
+			return errDenied
 		}
 		if p == "/" {
 			return nil
@@ -187,17 +187,17 @@ func peer(c *net.UnixConn) (uint32, error) {
 		return 0, e
 	}
 	if ge != nil || cred == nil {
-		return 0, denied
+		return 0, errDenied
 	}
 	return cred.Uid, nil
 }
 
 func activationListener(c config) (*net.UnixListener, error) {
 	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" {
-		return nil, denied
+		return nil, errDenied
 	}
 	if protected(filepath.Dir(socketPath), true) != nil {
-		return nil, denied
+		return nil, errDenied
 	}
 	fi, e := os.Lstat(socketPath)
 	if e != nil {
@@ -205,18 +205,18 @@ func activationListener(c config) (*net.UnixListener, error) {
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok || st.Uid != 0 || st.Gid != c.GatewayGID || fi.Mode()&os.ModeSocket == 0 || fi.Mode().Perm() != 0660 {
-		return nil, denied
+		return nil, errDenied
 	}
 	f := os.NewFile(3, "launcher.listener")
 	l, e := net.FileListener(f)
-	f.Close()
+	_ = f.Close()
 	if e != nil {
 		return nil, e
 	}
 	u, ok := l.(*net.UnixListener)
 	if !ok || u.Addr().String() != socketPath {
-		l.Close()
-		return nil, denied
+		_ = l.Close()
+		return nil, errDenied
 	}
 	u.SetUnlinkOnClose(false)
 	return u, nil
@@ -234,12 +234,12 @@ func delegatedRoot() (string, error) {
 				return "", e
 			}
 			if protected(base, true) != nil {
-				return "", denied
+				return "", errDenied
 			}
 			return base, nil
 		}
 	}
-	return "", denied
+	return "", errDenied
 }
 
 func revokedPath(uid uint32) string {
@@ -253,12 +253,12 @@ func markRevoked(uid uint32, name string) error {
 		if e == nil && string(b) == name+"\n" {
 			return nil
 		}
-		return denied
+		return errDenied
 	}
 	if e != nil {
 		return e
 	}
-	defer fd.Close()
+	defer func() { _ = fd.Close() }()
 	if _, e = io.WriteString(fd, name+"\n"); e == nil {
 		e = fd.Sync()
 	}
@@ -269,14 +269,14 @@ func markRevoked(uid uint32, name string) error {
 	if e != nil {
 		return e
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	return d.Sync()
 }
 func clearRevoked(uid uint32, name string) error {
 	p := revokedPath(uid)
 	b, e := os.ReadFile(p)
 	if e != nil || string(b) != name+"\n" {
-		return denied
+		return errDenied
 	}
 	if e = os.Remove(p); e != nil {
 		return e
@@ -285,7 +285,7 @@ func clearRevoked(uid uint32, name string) error {
 	if e != nil {
 		return e
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	return d.Sync()
 }
 
@@ -304,8 +304,10 @@ func openWorkerSocket(path string, gid uint32) (*net.UnixListener, error) {
 		e = os.Chmod(path, 0660)
 	}
 	if e != nil {
-		l.Close()
-		os.Remove(path)
+		_ = l.Close()
+		if cleanupErr := os.Remove(path); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+			return nil, errors.Join(e, cleanupErr)
+		}
 		return nil, e
 	}
 	return l, nil
@@ -352,7 +354,7 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 	payload := childRequest{Q: normalized(q), P: p, C: s.c}
 	self, e := os.Executable()
 	if e != nil || protected(self, false) != nil {
-		return nil, denied
+		return nil, errDenied
 	}
 	cmd := exec.Command(self, "multi-launcher", "--supervise")
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8"}
@@ -390,12 +392,12 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 		if e != nil {
 			return nil, e
 		}
-		defer cgf.Close()
+		defer func() { _ = cgf.Close() }()
 		n, e = openWorkerSocket(m.path, s.c.GatewayGID)
 		if e != nil {
 			return nil, e
 		}
-		defer n.Close()
+		defer func() { _ = n.Close() }()
 		defer func() {
 			if !adopted {
 				_ = os.Remove(m.path)
@@ -405,7 +407,7 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 		if e != nil {
 			return nil, e
 		}
-		defer sock.Close()
+		defer func() { _ = sock.Close() }()
 		payload.Cgroup = m.group
 		payload.StateDir = filepath.Join(stateRoot, fmt.Sprintf("%d-%s", p.UID, generation))
 		if e = os.Mkdir(payload.StateDir, 0700); e != nil {
@@ -432,7 +434,7 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 	if e != nil {
 		return nil, e
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	if e = cmd.Start(); e != nil {
 		return nil, e
 	}
@@ -444,7 +446,7 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 			if v == 'D' {
-				return nil, denied
+				return nil, errDenied
 			}
 			return nil, errors.New("session setup unavailable")
 		}
@@ -506,7 +508,7 @@ func (s *state) operate(q request) response {
 			return deny
 		}
 		if e = clearRevoked(uid, q.Username); e != nil {
-			if errors.Is(e, denied) {
+			if errors.Is(e, errDenied) {
 				return deny
 			}
 			return down
@@ -526,7 +528,7 @@ func (s *state) operate(q request) response {
 			return deny
 		}
 		if e = markRevoked(uid, q.Username); e != nil {
-			if errors.Is(e, denied) {
+			if errors.Is(e, errDenied) {
 				return deny
 			}
 			return down
@@ -566,7 +568,7 @@ func (s *state) operate(q request) response {
 	}
 	newWorker, e := s.supervise(q, p, m == nil && q.Op == "login")
 	if e != nil {
-		if errors.Is(e, denied) {
+		if errors.Is(e, errDenied) {
 			return deny
 		}
 		return down
@@ -594,7 +596,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "-help") {
 			fs.SetOutput(stdout)
 		}
-		fmt.Fprintln(fs.Output(), "Usage: webmux multi-launcher [options]")
+		_, _ = fmt.Fprintln(fs.Output(), "Usage: webmux multi-launcher [options]")
 		fs.PrintDefaults()
 	}
 	var cfg config
@@ -613,12 +615,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if fs.NArg() != 0 || os.Geteuid() != 0 || floor < 1 || uint64(floor) > 4294967294 || !pamAvailable() {
-		fmt.Fprintln(stderr, "launcher requires root, systemd activation, and an available Linux-PAM runtime in a PAM-enabled build")
+		_, _ = fmt.Fprintln(stderr, "launcher requires root, systemd activation, and an available Linux-PAM runtime in a PAM-enabled build")
 		return 1
 	}
 	o, originErr := url.Parse(cfg.Origin)
 	if originErr != nil || o.Scheme != "https" || o.Hostname() == "" || o.User != nil || o.Path != "" || o.RawQuery != "" || o.Fragment != "" || o.ForceQuery || o.String() != cfg.Origin || (!cfg.PasswordEnabled && !cfg.OIDCEnabled) {
-		fmt.Fprintln(stderr, "require a valid public HTTPS origin and an enabled login mode")
+		_, _ = fmt.Fprintln(stderr, "require a valid public HTTPS origin and an enabled login mode")
 		return 1
 	}
 	if cfg.OIDCSuffix != "" && (!strings.HasPrefix(cfg.OIDCSuffix, "@") || !validName("user"+cfg.OIDCSuffix)) {
@@ -647,13 +649,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	l, e := activationListener(cfg)
 	if e != nil {
-		fmt.Fprintln(stderr, "launcher socket activation rejected")
+		_, _ = fmt.Fprintln(stderr, "launcher socket activation rejected")
 		return 1
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	base, e := delegatedRoot()
 	if e != nil {
-		fmt.Fprintln(stderr, "cgroup v2 delegation required")
+		_, _ = fmt.Fprintln(stderr, "cgroup v2 delegation required")
 		return 1
 	}
 	// Ensure socket permissions are never broadly opened at birth.
@@ -675,13 +677,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		uid, e := peer(c)
 		if e != nil || uid != cfg.GatewayUID {
-			c.Close()
+			_ = c.Close()
 			continue
 		}
 		select {
 		case permit <- struct{}{}:
 			go func() {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				defer func() { <-permit }()
 				_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
 				q, e := readFrame(c)
@@ -695,7 +697,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		default:
 			_ = c.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
 			_ = json.NewEncoder(c).Encode(response{Error: "unavailable"})
-			c.Close()
+			_ = c.Close()
 		}
 	}
 }

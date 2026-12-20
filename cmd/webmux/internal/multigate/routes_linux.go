@@ -63,7 +63,9 @@ func safeID(x string) bool {
 		return false
 	}
 	for _, c := range x {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+		letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+		digit := c >= '0' && c <= '9'
+		if !letter && !digit && c != '_' && c != '-' {
 			return false
 		}
 	}

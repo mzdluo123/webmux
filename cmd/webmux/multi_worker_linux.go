@@ -40,7 +40,7 @@ func multiWorkerDispatch(args []string, stderr io.Writer) (int, bool) {
 		return 0, false
 	}
 	if err := runMultiWorker(args[1:], stderr); err != nil {
-		fmt.Fprintln(stderr, "webmux multi-worker:", err)
+		_, _ = fmt.Fprintln(stderr, "webmux multi-worker:", err)
 		return 1, true
 	}
 	return contract.ExitOK, true
@@ -77,7 +77,7 @@ func runMultiWorker(args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -176,14 +176,14 @@ func workerFileListener(fd int, gatewayUID uint32) (*workerPeerListener, error) 
 	if f == nil {
 		return nil, errors.New("invalid listener descriptor")
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	listener, err := net.FileListener(f)
 	if err != nil {
 		return nil, fmt.Errorf("open inherited listener: %w", err)
 	}
 	unix, ok := listener.(*net.UnixListener)
 	if !ok || !filepath.IsAbs(listener.Addr().String()) {
-		listener.Close()
+		_ = listener.Close()
 		return nil, errors.New("expected a named filesystem Unix listener")
 	}
 	unix.SetUnlinkOnClose(false)
@@ -293,7 +293,7 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 		}
 		return nil
 	case <-parent.Done():
-		defer server.Close()
+		defer func() { _ = server.Close() }()
 		drain, finish := context.WithTimeout(context.Background(), 5*time.Second)
 		defer finish()
 		_ = server.Shutdown(drain)

@@ -56,10 +56,17 @@ single-user execution and configuration are unchanged.
 - The gateway Go tests use fake-launcher fixtures on real unprivileged Unix
   sockets. They do not replace joined acceptance on a Linux host.
 
+## Build the opt-in executable
+
+On a native Linux build host, use the Go, Node and pnpm versions specified in
+`go.mod`, `.nvmrc` and `web/package.json`, plus a C compiler and Linux-PAM
+headers. `make build-multi` builds the frontend and one executable, `bin/webmux`.
+Use `make build-multi-binary` only if the embedded frontend has already been
+built from the same revision. Build against a C runtime compatible with the
+target host; the stock distribution build remains unchanged.
+
 ## Command and local reverse proxy
 
-On a Linux build host with Go, Node, pnpm, a C compiler and Linux-PAM development
-headers, run `make build-multi`. It produces one executable, `bin/webmux`.
 Use `webmux multi-gateway -config /etc/webmux-multi/gateway.json` under the
 dedicated non-root systemd account. See [SYSTEMD.md](SYSTEMD.md) and gateway.example.json,
 using placeholders only. Keep the gateway admin runtime directory mode 0700 (no NGINX
