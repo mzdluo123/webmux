@@ -116,7 +116,9 @@ export async function probeFrontendBuild(force = false): Promise<boolean> {
   if (!force && now - lastProbeAt < PROBE_COOLDOWN_MS) return false;
   lastProbeAt = now;
   try {
-    const response = await fetch(publicPath("/api/auth/status"), { cache: "no-store" });
+    const response = await fetch(publicPath("/api/auth/status"), {
+      cache: "no-store",
+    });
     return checkFrontendBuild(response.headers.get(BUILD_HEADER));
   } catch {
     return false;

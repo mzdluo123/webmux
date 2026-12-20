@@ -43,7 +43,8 @@ export function hasReturningSession(
   tokenFromFragment: boolean,
   connectedKey: string,
 ): boolean {
-  if (tokenFromFragment || isAuthFlowPath(appPathname(location.pathname))) return false;
+  if (tokenFromFragment || isAuthFlowPath(appPathname(location.pathname)))
+    return false;
   return readAuthKey(connectedKey) === "1" || readAuthKey("token") !== "";
 }
 

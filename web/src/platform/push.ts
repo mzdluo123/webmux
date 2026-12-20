@@ -83,7 +83,9 @@ export const savedSubscriptionId = () => stored(SUBSCRIPTION_KEY);
 // registers the service worker.
 export async function currentSubscription(): Promise<PushSubscription | null> {
   if (!("serviceWorker" in navigator)) return null;
-  const registration = await navigator.serviceWorker.getRegistration(publicPath("/"));
+  const registration = await navigator.serviceWorker.getRegistration(
+    publicPath("/"),
+  );
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
@@ -118,9 +120,12 @@ export async function requestPermission(): Promise<void> {
 // where the prompt is) is not asked again.
 export async function enable(publicKey: string): Promise<void> {
   if (Notification.permission !== "granted") await requestPermission();
-  const registration = await navigator.serviceWorker.register(publicPath(WORKER), {
-    scope: publicPath("/"),
-  });
+  const registration = await navigator.serviceWorker.register(
+    publicPath(WORKER),
+    {
+      scope: publicPath("/"),
+    },
+  );
   await navigator.serviceWorker.ready;
   let subscription = await registration.pushManager.getSubscription();
   if (

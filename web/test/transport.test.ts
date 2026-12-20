@@ -191,6 +191,34 @@ describe("ClientTransport & host base URL abstraction", () => {
     vi.unstubAllGlobals();
   });
 
+  it("applies the configured deployment base to same-origin HTTP and WebSocket URLs", async () => {
+    vi.stubGlobal("document", {
+      querySelector: (selector: string) =>
+        selector === 'meta[name="webmux-base-path"]'
+          ? { getAttribute: () => "/lab/terminal" }
+          : null,
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("WebSocket", MockWebSocket);
+
+    const transport = createHttpTransport();
+    expect(activeBasePath()).toBe("/lab/terminal");
+    await transport.fetch("/ping", {});
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:7681/lab/terminal/api/ping",
+      {},
+    );
+    const socket = transport.openStream("/ws/sessions", {
+      token: "",
+      compress: false,
+    });
+    expect(MockWebSocket.instances[0]?.url).toBe(
+      "ws://127.0.0.1:7681/lab/terminal/ws/sessions",
+    );
+    socket.close();
+  });
+
   it("formats compression query parameters cleanly", () => {
     expect(withCompressionQuery("/ws/sessions", false)).toBe("/ws/sessions");
     expect(withCompressionQuery("/ws/sessions", true)).toBe(

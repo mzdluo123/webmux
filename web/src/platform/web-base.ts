@@ -2,7 +2,11 @@
 // browser URL cannot opt an existing installation into a different namespace.
 export function deploymentBase(): string {
   if (typeof document === "undefined") return "";
-  return document.querySelector('meta[name="webmux-base-path"]')?.getAttribute("content") ?? "";
+  return (
+    document
+      .querySelector?.('meta[name="webmux-base-path"]')
+      ?.getAttribute("content") ?? ""
+  );
 }
 
 export function publicPath(value: string): string {
@@ -14,5 +18,7 @@ export function publicPath(value: string): string {
 
 export function appPathname(pathname: string): string {
   const base = deploymentBase();
-  return base && pathname.startsWith(base + "/") ? pathname.slice(base.length) : pathname;
+  return base && pathname.startsWith(base + "/")
+    ? pathname.slice(base.length)
+    : pathname;
 }

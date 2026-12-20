@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	WorkerFD = 5
-	WorkerDir = "/run/webmux-multi/node-workers"
+	WorkerFD    = 5
+	WorkerDir   = "/run/webmux-multi/node-workers"
 	OrdinaryDir = "/run/webmux-multi/workers"
 )
 

@@ -36,13 +36,13 @@ func (f *FleetCoordinator) StatusPage() http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			base := f.sessions.base
 			document := struct {
-				Authenticated      bool
+				Authenticated       bool
 				Base, Login, Logout string
-				Script             template.JS
-				Style              template.CSS
+				Script              template.JS
+				Style               template.CSS
 			}{
 				Authenticated: authenticated,
-				Base: base.URL(""), Login: base.URL(coordinatorMount + "/oidc"), Logout: base.URL(coordinatorMount + "/logout"),
+				Base:          base.URL(""), Login: base.URL(coordinatorMount + "/oidc"), Logout: base.URL(coordinatorMount + "/logout"),
 				Style: template.CSS(coordinatorFleetStyle),
 			}
 			scriptPolicy := "'none'"

@@ -253,13 +253,17 @@
                 <p class="font-medium">{m.s2_push_quick_tunnel_title()}</p>
                 <p>{m.s2_push_quick_tunnel_p1()}</p>
                 <p>{m.s2_push_quick_tunnel_p2()}</p>
-                <a class="underline underline-offset-2" href={publicPath("/settings/tunnel")}
+                <a
+                  class="underline underline-offset-2"
+                  href={publicPath("/settings/tunnel")}
                   >{m.s2_view_public_access_config()}</a
                 >
               {:else if advice === "unsupported_origin"}
                 <p class="font-medium">{m.s2_push_origin_title()}</p>
                 <p>{m.s2_push_origin_desc()}</p>
-                <a class="underline underline-offset-2" href={publicPath("/settings/tunnel")}
+                <a
+                  class="underline underline-offset-2"
+                  href={publicPath("/settings/tunnel")}
                   >{m.s2_view_public_access_config()}</a
                 >
               {:else if advice === "disabled"}

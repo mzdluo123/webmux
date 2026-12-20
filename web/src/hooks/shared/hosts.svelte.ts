@@ -100,7 +100,8 @@ export function selectHostPath(hostId: string | null, innerPath = "/"): void {
     : normalizedInner;
   if (
     activeId === activeHostId() &&
-    location.pathname + location.search + location.hash === publicPath(targetPath)
+    location.pathname + location.search + location.hash ===
+      publicPath(targetPath)
   ) {
     return;
   }

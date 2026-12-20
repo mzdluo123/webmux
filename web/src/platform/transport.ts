@@ -124,7 +124,9 @@ export function createHttpTransport(
   const resolveBase = () => {
     const local = deploymentBase();
     const primary = local ? parseBaseUrl(local) : null;
-    return options.ignoreConfiguredBase ? (fixed ?? primary) : (fixed ?? configuredBase ?? primary);
+    return options.ignoreConfiguredBase
+      ? (fixed ?? primary)
+      : (fixed ?? configuredBase ?? primary);
   };
   const apiUrl = (path: string) => {
     const base = resolveBase();

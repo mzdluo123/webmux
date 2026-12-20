@@ -58,7 +58,8 @@ export function createAppLinkHandler(target: AppLinkNavigationTarget) {
     if (!appRoute) return;
     const destination = hostRoutePath(pathname + url.search + url.hash);
     const destUrl = new URL(publicPath(destination), location.origin);
-    const sameHost = parseHostPath(appPathname(destUrl.pathname)).hostId === activeHostId();
+    const sameHost =
+      parseHostPath(appPathname(destUrl.pathname)).hostId === activeHostId();
     // References to an open split pane select it without replacing the
     // layout, including when its ID is the current route's anchor.
     if (

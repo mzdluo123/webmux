@@ -83,7 +83,12 @@ async function openNotification(notification) {
     type: "window",
     includeUncontrolled: true,
   });
-  const { client, navigate } = chooseClient(all, self.location.origin, path, scopePath);
+  const { client, navigate } = chooseClient(
+    all,
+    self.location.origin,
+    path,
+    scopePath,
+  );
   if (!client) {
     await self.clients.openWindow(path);
     return;

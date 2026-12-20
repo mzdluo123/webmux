@@ -88,9 +88,12 @@ export function hostNamespacePrefix(
   hostId: string | null = currentHostId,
 ): string {
   const base = deploymentBase();
-  const namespace = base ? `webmux.mount.${encodeURIComponent(base)}.` : "webmux.";
-  return hostId === null ? namespace : `${namespace}host.${validateHostId(hostId)}.`;
-
+  const namespace = base
+    ? `webmux.mount.${encodeURIComponent(base)}.`
+    : "webmux.";
+  return hostId === null
+    ? namespace
+    : `${namespace}host.${validateHostId(hostId)}.`;
 }
 
 /** Full localStorage key for an explicitly host-scoped logical key. */
