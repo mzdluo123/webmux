@@ -213,7 +213,7 @@ type fleetBrowserPosition struct {
 	Truncated bool   `json:"truncated"`
 }
 
-func relayFleetBrowser(ctx context.Context, browser, node nodeTerminalWire, generation string, offset uint64) {
+func relayFleetBrowser(ctx context.Context, browser fleetBrowserHeartbeatWire, node nodeTerminalWire, generation string, offset uint64) {
 	life, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var owners sync.WaitGroup
@@ -221,6 +221,10 @@ func relayFleetBrowser(ctx context.Context, browser, node nodeTerminalWire, gene
 	var once sync.Once
 	finished := func() { once.Do(func() { first <- struct{}{} }) }
 	var ready atomic.Bool
+	owners.Go(func() {
+		defer finished()
+		serveFleetBrowserHeartbeat(life, browser, fleetBrowserHeartbeatInterval)
+	})
 	owners.Go(func() {
 		defer finished()
 		for {

@@ -204,6 +204,7 @@ export function attachExistingTerminal(
     reset: (bytes, truncated) => render(() => sink.reset(bytes, truncated)),
   });
   let checkpointResume = cursor?.resume ?? "";
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
   let welcomed = false,
     stopped = false,
     count = 0,
@@ -220,17 +221,23 @@ export function attachExistingTerminal(
   const finish = () => {
     if (stopped) return;
     stopped = true;
+    clearTimeout(liveTimer);
     if (inRender) renderUnconfirmed = true;
     renderLifetime.abort();
     resolveReady(false);
     client.close();
     void queue.finally(resolveClosed);
   };
+  const refreshLiveness = () => {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(finish, 30_000);
+  };
   client.addEventListener("open", () => {
     if (stopped || client.protocol !== protocol) {
       finish();
       return;
     }
+    refreshLiveness();
     client.send(
       JSON.stringify({
         node: target.node,
@@ -245,6 +252,10 @@ export function attachExistingTerminal(
   client.addEventListener("message", (event) => {
     if (stopped) return;
     const value: unknown = event.data;
+    if (welcomed && value === '{"heartbeat":true}') {
+      refreshLiveness();
+      return;
+    }
     const n =
       typeof value === "string"
         ? value.length

@@ -133,6 +133,31 @@ describe("fleet terminal render lifecycle", () => {
     expect(session.checkpoint()).toEqual({ resume: proof, offset: 19n });
     expect(socket.sent).toHaveLength(1);
   });
+  it("closes a browser half-open socket without losing its confirmed cursor", async () => {
+    const append = vi.fn(async () => {});
+    const { session, socket } = attach(append, 15n);
+    expect(await session.ready).toBe(true);
+    socket.deliver(framed(1, "next").buffer);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(20_000);
+    socket.deliver('{"heartbeat":true}');
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(socket.readyState).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await session.closed;
+    expect(socket.readyState).toBe(3);
+    expect(session.checkpoint()).toEqual({ resume: proof, offset: 19n });
+    expect(append).toHaveBeenCalledOnce();
+    expect(socket.sent).toHaveLength(1);
+  });
+  it("rejects an unknown control message rather than treating it as liveness", async () => {
+    const { session, socket } = attach(async () => {});
+    expect(await session.ready).toBe(true);
+    socket.deliver('{"heartbeat":true,"offset":"99"}');
+    await session.closed;
+    expect(socket.readyState).toBe(3);
+    expect(session.checkpoint()).toEqual({ resume: proof, offset: 0n });
+  });
   it("advances a reset cursor only after all requested bytes render", async () => {
     const blocked = Promise.withResolvers<void>();
     const replay = fleetReplay(6n, {
