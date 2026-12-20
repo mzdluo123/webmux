@@ -4,6 +4,7 @@ package winui
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -123,7 +124,11 @@ func (a *App) installWSLCompanion() {
 		ctx, cancel := context.WithTimeout(context.Background(), tray.InstallTimeout)
 		defer cancel()
 		if err := comp.Install(ctx); err != nil {
-			a.fail("安装 WSL 中的 webmux 失败", err)
+			if errors.Is(err, tray.ErrCompanionSync) {
+				a.fail("WebMux", err)
+			} else if !errors.Is(err, context.Canceled) {
+				a.fail("安装 WSL 中的 webmux 失败", err)
+			}
 			return
 		}
 		a.notifier.Show("WebMux", "已安装并同步 WSL 中的 webmux")

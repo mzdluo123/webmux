@@ -239,3 +239,10 @@
 - 前端静态与架构守卫：`vp fmt --check`、`vp lint`、`svelte-check`（app / test 均 0 错误 0 警告）、`eslint src`、`depcruise src --ignore-known`（0 违规）、`jscpd`（0 克隆）、`knip`（0 项）与 `vp build` 通过；
 - 前端单测与浏览器测试：`test/project-clone-path.test.ts`（4/4）、`test/architecture.test.ts`、`test/dependency-policy.test.ts`（53/53）与 `test/browser/AddRepositoryDialog.test.ts`（10/10）通过；
 - 局限：本地在 Linux/WSL 环境执行，Windows `MoveFileEx` 与真实 Windows 进程运行在 GitHub Actions Windows runner 验证。
+
+## 2026-12-20 Windows 原生程序检测与 WSL 协同（US-O01、US-O03、US-P01、US-S20）
+
+- `go test -race -p 4 ./internal/tray/... ./internal/pathutil ./internal/tailscale` 通过。模拟切换发行版覆盖有会话、空闲、未知会话数、外部服务和状态读取失败，也验证了安装完成但同步失败的返回值。
+- `go test -race -p 4 ./cmd/webmux -run 'MCP|Tailscale|WSL'` 通过。
+- Linux 上分别设置 `GOOS=windows`、`GOARCH=amd64` 或 `GOARCH=arm64`，执行 `go build -p 4 ./cmd/webmux ./cmd/webmux-tray ./cmd/webmux-windows` 均通过。
+- Windows CI 增加本机 Tailscale 路径检测和 MCP 注入测试。上述本地验证使用模拟的 WSL 服务，真实发行版切换与托盘通知仍需在 Windows 上核对。

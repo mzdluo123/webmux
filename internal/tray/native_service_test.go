@@ -181,6 +181,8 @@ func TestWSLCompanionAutoStartsOnNonCollidingPortAndSyncsHost(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(contract.StatusV1{
 				V:               contract.V,
 				State:           contract.StateRunning,
+				Launcher:        contract.LauncherWindowsTray,
+				Sessions:        new(int),
 				Listen:          "127.0.0.1:7682",
 				TokenConfigured: true,
 				URLs:            contract.URLs{Local: "http://127.0.0.1:7682"},
