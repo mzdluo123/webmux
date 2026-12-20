@@ -123,7 +123,7 @@ func (f *FleetCoordinator) DeploymentHandler(browser FleetCoordinatorBrowser) ht
 			f.ServeNative(w, r)
 			return
 		case base.URL(coordinatorMount + "/oidc"), base.URL(coordinatorMount + "/callback"), base.URL(coordinatorMount + "/logout"):
-			f.Auth(w, r)
+			base.Handler(http.HandlerFunc(f.Auth)).ServeHTTP(w, r)
 			return
 		case base.URL(coordinatorSelectionRoute):
 			f.ServeSelection(w, r)

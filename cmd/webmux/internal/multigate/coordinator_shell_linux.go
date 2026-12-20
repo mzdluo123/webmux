@@ -59,7 +59,9 @@ func (f *FleetCoordinator) StatusPage() http.Handler {
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; "+formPolicy+"frame-ancestors 'none'; connect-src 'self'; script-src "+scriptPolicy+"; style-src "+cspSHA(coordinatorFleetStyle))
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("X-Frame-Options", "DENY")
-			w.Header().Set("Referrer-Policy", "no-referrer")
+			// Native forms need a non-opaque Origin on same-origin POSTs.
+			// Suppress cross-origin Referer; auth responses use no-referrer.
+			w.Header().Set("Referrer-Policy", "same-origin")
 			_ = coordinatorFleetPage.Execute(w, document)
 		})
 	}
