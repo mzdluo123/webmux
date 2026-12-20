@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/rainchan/webmux/cmd/webmux/internal/multigate"
+	"github.com/rainchan/webmux/internal/api"
 )
 
 type binding struct {
@@ -239,7 +240,7 @@ func run(configPath string) error {
 	if e != nil {
 		return e
 	}
-	g, e := multigate.New(multigate.Options{Origin: c.Origin, BasePath: c.BasePath, WorkerDir: c.WorkerDir, TrustedProxies: trusted, Launcher: multigate.LocalLauncher{Socket: c.LauncherSocket}, OIDC: o, Password: c.Password, MinUID: c.MinimumUID, Permitted: multigate.TerminalRoutes})
+	g, e := multigate.New(multigate.Options{Origin: c.Origin, BasePath: c.BasePath, WorkerDir: c.WorkerDir, TrustedProxies: trusted, Launcher: multigate.LocalLauncher{Socket: c.LauncherSocket}, OIDC: o, Password: c.Password, MinUID: c.MinimumUID, Permitted: multigate.TerminalRoutes, EmbeddedBundle: api.ServeManagedBrowserBundle})
 	if e != nil {
 		return e
 	}

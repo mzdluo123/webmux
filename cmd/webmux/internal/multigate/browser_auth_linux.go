@@ -9,6 +9,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/rainchan/webmux/internal/webbase"
 )
 
 func (g *Gateway) passOrigin(r *http.Request) bool {
@@ -52,7 +54,8 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == mount+"/login" && r.Method == "GET" {
-		g.page(w, 200, "")
+		_, active := g.session(r)
+		g.loginPage(w, 200, "", active == nil)
 		return
 	}
 	if r.URL.Path == mount+"/password" && r.Method == "POST" {
@@ -81,28 +84,33 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		expected, e := g.opt.OIDC.Finish(w, r)
+		expected, actor, e := finishBrowserActor(g.opt.OIDC, w, r)
 		if e != nil || expected.UID < g.opt.MinUID || !validUser(expected.Name) {
 			g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 			return
 		}
 		v, e := g.opt.Launcher.Call(r.Context(), LaunchRequest{Op: "login", Mode: "oidc", Username: expected.Name, ExpectedUID: expected.UID, ExpectedGID: expected.GID, RemoteAddr: source.String()})
 		u, ok := g.replyUser(v)
-		if e != nil || !ok || u != expected || !g.createSession(w, u, v.Generation, time.Now()) {
+		if e != nil || !ok || u != expected || !g.createSession(w, u, v.Generation, time.Now(), actor) {
 			g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 			return
 		}
+		g.retireBrowserSession(g.session(r))
 		http.Redirect(w, r, g.base.URL("/"), http.StatusSeeOther)
 		return
 	}
 	t, s := g.session(r)
-	if (r.URL.Path == mount+"/logout" || r.URL.Path == "/api/auth/logout") && r.Method == "POST" {
-		if s != nil {
-			g.mu.Lock()
-			g.closeLocked(s)
-			delete(g.sessions, t)
-			g.mu.Unlock()
+	directBundle := !isWS && (r.Method == http.MethodGet || r.Method == http.MethodHead) && webbase.ManagedBundlePath(r.URL.Path)
+	if s != nil && needsBrowserExpectation(r, isWS) {
+		var current bool
+		r, current = requireBrowserExpectation(r, s.browserExpected)
+		if !current {
+			http.Error(w, "browser session changed", http.StatusConflict)
+			return
 		}
+	}
+	if (r.URL.Path == mount+"/logout" || r.URL.Path == "/api/auth/logout") && r.Method == "POST" {
+		g.retireBrowserSession(t, s)
 		g.erase(w)
 		if r.URL.Path == "/api/auth/logout" {
 			w.WriteHeader(204)
@@ -116,7 +124,7 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s == nil {
-		if r.Method == "GET" && !isWS && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") {
+		if r.Method == "GET" && !isWS && !directBundle && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") {
 			http.Redirect(w, r, g.base.URL(mount+"/login"), http.StatusSeeOther)
 			return
 		}
@@ -134,6 +142,10 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !g.opt.Permitted(r) {
 		http.NotFound(w, r)
+		return
+	}
+	if directBundle {
+		g.serveSignedInBundle(w, r, s)
 		return
 	}
 	g.proxy(w, r, s, source)
@@ -163,9 +175,10 @@ func (g *Gateway) password(w http.ResponseWriter, r *http.Request, source netip.
 	}
 	v, e := g.opt.Launcher.Call(r.Context(), LaunchRequest{Op: "login", Mode: "pam", Username: username, Password: password, RemoteAddr: source.String()})
 	u, ok := g.replyUser(v)
-	if e != nil || !ok || !g.createSession(w, u, v.Generation, time.Now()) {
+	if e != nil || !ok || !g.createSession(w, u, v.Generation, time.Now(), verifiedActor{}) {
 		g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 		return
 	}
+	g.retireBrowserSession(g.session(r))
 	http.Redirect(w, r, g.base.URL("/"), http.StatusSeeOther)
 }

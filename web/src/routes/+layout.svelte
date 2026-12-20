@@ -1,7 +1,8 @@
 <script lang="ts">
   import { afterNavigate, goto, replaceState } from "$app/navigation";
   import { page } from "$app/state";
-  import { onDestroy, type Snippet } from "svelte";
+  import { onDestroy, onMount, type Snippet } from "svelte";
+  import { watchBrowserActor } from "../platform/browser-actor";
   import { initializeLocale } from "$lib/locale";
   import App from "../App.svelte";
   import { initializeTheme } from "../hooks/settings/theme";
@@ -15,6 +16,7 @@
   initializeTheme();
   trackInstallation();
   watchFrontendBuild();
+  onMount(watchBrowserActor);
   let started = false;
   const go = (path: string, replace: boolean) => {
     void goto(path, { replaceState: replace, keepFocus: true, noScroll: true });

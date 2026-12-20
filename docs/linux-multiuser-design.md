@@ -28,3 +28,32 @@
 - 用已有配置和已有会话验证单用户模式兼容性。
 
 实现与端到端测试仍在进行。本文记录设计边界，不表示上述验收已经通过。
+
+## Ordinary managed browser state
+
+The ordinary managed gateway partitions private browser state by an opaque
+authenticated actor scope. OIDC uses the verified identity and worker
+incarnation for the scope; PAM uses a new scope per gateway login. A gateway
+restart can discard the browser cache without affecting a running worker
+or its terminals. Legacy shared private cache entries are not adopted.
+Harmless device preferences are intentionally shared.
+
+The browser also carries a separate expected-session marker on managed API
+and WebSocket requests. It does not authenticate the request. The current
+cookie and the worker authorization are still required. An outdated tab
+cannot silently act as the account that most recently signed in. Successful
+sign-out retires matching tabs without stopping the account's worker. A
+failed sign-out does not clear the active view. Administrator revocation is
+separate and applies to the exact managed worker incarnation and its sessions.
+
+To avoid competing with terminal/API requests during startup, the ordinary
+gateway serves only exact, packaged app assets through a separate bounded
+lane after cookie authentication. It does not serve worker files, user
+content or the SPA document through that lane.
+
+These changes are not a boundary against malicious code running on the
+same browser origin. Use separate origins for mutually untrusted web
+content. Likewise, worker Unix sockets and operating-system credentials
+do not isolate the shared host network or localhost ports. When retiring
+an account, revoke its managed worker and review its files before
+reassigning the UID.

@@ -1,4 +1,6 @@
 import { updateAddress } from "./navigation";
+import { logoutBrowserActor } from "./browser-actor";
+import { browserExpectedContext } from "./web-base";
 import {
   APITokenListResponseSchema,
   AuthLoginResponseSchema,
@@ -299,6 +301,19 @@ export async function logoutCurrentSession(): Promise<void> {
     storeAuthKey("connected", null);
     window.dispatchEvent(new Event("webmux:auth"));
   }
+}
+
+// The ordinary managed gateway intentionally disables per-worker credential
+// administration. Sign-out is a distinct cookie-authenticated gateway action.
+export async function logoutManagedBrowserSession(): Promise<void> {
+  if (!browserExpectedContext())
+    throw new Error("Managed session is unavailable");
+  await authRequest("/auth/logout", VoidSchema, {
+    method: "POST",
+    authenticated: true,
+  });
+  clearCachedStepUp();
+  logoutBrowserActor();
 }
 
 export function listPasskeys() {

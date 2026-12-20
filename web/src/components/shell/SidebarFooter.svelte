@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import IconFolderPlus from "~icons/tabler/folder-plus";
   import IconMoon from "~icons/tabler/moon";
+  import IconLogout from "~icons/tabler/logout";
   import IconSettings from "~icons/tabler/settings";
   import IconSun from "~icons/tabler/sun";
   import { Button } from "$lib/components/ui/button";
@@ -16,6 +17,9 @@
   import { createHostHealth } from "../../hooks/shared/host-health.svelte";
   import { hostCatalog } from "../../hooks/shared/hosts.svelte";
   import { buildSettingsHref } from "../../platform/host-path";
+  import { browserExpectedContext } from "../../platform/web-base";
+  import { logoutManagedBrowserSession } from "../../platform/auth-api";
+  import { errorMessage } from "../../platform/error";
   import type { Connection } from "../../platform/ws-contracts";
   import type { RelayReconnection } from "../../platform/relay-auth.svelte";
   import AgentQuotaDetails from "../shared/AgentQuotaDetails.svelte";
@@ -70,6 +74,20 @@
   const agentQuotas = $derived(shell?.agentQuotas);
   let dark = $state(document.documentElement.classList.contains("dark"));
   let detailsOpen = $state(false);
+  const managedBrowser = browserExpectedContext() !== undefined;
+  let signingOut = $state(false);
+  let signOutError = $state("");
+  async function signOut() {
+    if (signingOut) return;
+    signingOut = true;
+    signOutError = "";
+    try {
+      await logoutManagedBrowserSession();
+    } catch (error) {
+      signOutError = errorMessage(error);
+      signingOut = false;
+    }
+  }
   const effectiveLatency = $derived(
     p2pState.mode === "p2p" && p2pState.p2pRttMs !== null
       ? p2pState.p2pRttMs
@@ -296,6 +314,29 @@
       aria-label={m.s1_settings()}
       title={m.s1_settings()}><IconSettings aria-hidden="true" /></Button
     >
+    {#if managedBrowser}
+      <div class="relative shrink-0">
+        <Button
+          variant="ghost"
+          size="icon-touch-sm"
+          data-testid="webmux-managed-sign-out"
+          aria-label={m.settings_session_logout()}
+          title={m.settings_session_logout()}
+          aria-busy={signingOut}
+          disabled={signingOut}
+          onclick={signOut}><IconLogout aria-hidden="true" /></Button
+        >
+        {#if signOutError}
+          <p
+            role="alert"
+            class="absolute bottom-full right-0 z-50 mb-2 w-48 max-w-[calc(100vw-2rem)] rounded-md border bg-popover p-2 text-xs text-destructive shadow-md"
+            data-testid="webmux-managed-sign-out-error"
+          >
+            {signOutError}
+          </p>
+        {/if}
+      </div>
+    {/if}
     <Button
       variant="ghost"
       size="icon-touch-sm"

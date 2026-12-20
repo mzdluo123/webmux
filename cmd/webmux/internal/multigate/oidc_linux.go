@@ -152,16 +152,25 @@ func (o *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) {
 type verifiedActor struct{ issuer, subject, username string }
 
 func (o *OIDCClient) Finish(w http.ResponseWriter, r *http.Request) (User, error) {
+	user, _, err := o.finishForBrowser(w, r)
+	return user, err
+}
+
+func (o *OIDCClient) finishForBrowser(w http.ResponseWriter, r *http.Request) (User, verifiedActor, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	actor, err := o.finishVerified(w, r.WithContext(ctx))
 	if err != nil {
-		return User{}, err
+		return User{}, verifiedActor{}, err
 	}
 	if o.opts.Resolver == nil || !validUser(actor.username) {
-		return User{}, errors.New("OIDC login denied")
+		return User{}, verifiedActor{}, errors.New("OIDC login denied")
 	}
-	return o.opts.Resolver.ResolveVerified(ctx, actor.issuer, actor.subject, actor.username)
+	user, err := o.opts.Resolver.ResolveVerified(ctx, actor.issuer, actor.subject, actor.username)
+	if err != nil {
+		return User{}, verifiedActor{}, err
+	}
+	return user, actor, nil
 }
 
 func (o *OIDCClient) finishVerified(w http.ResponseWriter, r *http.Request) (verifiedActor, error) {

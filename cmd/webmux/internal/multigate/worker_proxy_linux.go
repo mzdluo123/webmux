@@ -93,6 +93,8 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 					q.Out.Header.Del(k)
 				}
 			}
+			q.Out.Header.Set(webbase.BrowserScopeHeader, s.browserScope)
+			q.Out.Header.Set(webbase.BrowserExpectedHeader, s.browserExpected)
 			if g.base != "" {
 				q.Out.Header.Set(webbase.WorkerHeader, string(g.base))
 			}

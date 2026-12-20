@@ -1,4 +1,4 @@
-import { deploymentBase } from "./web-base";
+import { browserStateScope, deploymentBase } from "./web-base";
 import { TextSettingSchema } from "../contracts/schemas";
 
 const hostIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -29,6 +29,26 @@ export const deviceScopedKeys: ReadonlySet<string> = new Set([
   "push.subscriptionId",
   "unifiedWorkbenchTree",
   "unifiedCollapsedProjects",
+]);
+
+// Workspace selection, layouts and push device bindings may contain account
+// state despite being host/device preferences in the original single-user UI.
+const sharedVisualKeys: ReadonlySet<string> = new Set([
+  "locale",
+  "theme",
+  "shellMode",
+  "sidebarCollapsed",
+  "sidebarWidth",
+  "codePanelSize",
+  "wsCompression",
+  "toastNotifications",
+  "attentionSound",
+  "fontSize",
+  "codeFontSize",
+  "keyboardSizeHold",
+  "bottomToolbar",
+  "draftPersistence",
+  "voiceInput",
 ]);
 
 let currentHostId: string | null = null;
@@ -91,9 +111,13 @@ export function hostNamespacePrefix(
   const namespace = base
     ? `webmux.mount.${encodeURIComponent(base)}.`
     : "webmux.";
+  const scope = browserStateScope();
+  if (scope === null) throw new Error("Invalid authenticated browser scope");
+  const scopedPrefix =
+    scope === undefined ? namespace : `${namespace}actor.${scope}.`;
   return hostId === null
-    ? namespace
-    : `${namespace}host.${validateHostId(hostId)}.`;
+    ? scopedPrefix
+    : `${scopedPrefix}host.${validateHostId(hostId)}.`;
 }
 
 /** Full localStorage key for an explicitly host-scoped logical key. */
@@ -110,13 +134,17 @@ export function resolveStorageKey(
   hostId: string | null = currentHostId,
 ): string {
   if (key === "push.subscriptionId") return hostNamespacePrefix(null) + key;
-  return deviceScopedKeys.has(key)
+  return (browserStateScope() === undefined
+    ? deviceScopedKeys
+    : sharedVisualKeys
+  ).has(key)
     ? "webmux." + key
     : hostStorageKey(key, hostId);
 }
 
 /** Reads a local setting (host-scoped unless listed in `deviceScopedKeys`). */
 export const stored = (key: string, fallback = ""): string => {
+  if (key === "token" && browserStateScope() !== undefined) return fallback;
   try {
     return TextSettingSchema.parse(
       localStorage.getItem(resolveStorageKey(key)) ?? fallback,
@@ -128,6 +156,7 @@ export const stored = (key: string, fallback = ""): string => {
 
 /** Reads a setting from the root (primary entry) namespace regardless of activeHostId. */
 export const storedRoot = (key: string, fallback = ""): string => {
+  if (key === "token" && browserStateScope() !== undefined) return fallback;
   try {
     return TextSettingSchema.parse(
       localStorage.getItem(resolveStorageKey(key, null)) ?? fallback,
@@ -139,6 +168,7 @@ export const storedRoot = (key: string, fallback = ""): string => {
 
 /** Writes a setting to the root (primary entry) namespace regardless of activeHostId. */
 export function storeRoot(key: string, value: string | null): void {
+  if (key === "token" && browserStateScope() !== undefined) return;
   const storageKey = resolveStorageKey(key, null);
   try {
     if (value === null) localStorage.removeItem(storageKey);
@@ -150,6 +180,7 @@ export function storeRoot(key: string, value: string | null): void {
 
 /** Writes a local setting, or removes its key when the value is null. */
 export function store(key: string, value: string | null): void {
+  if (key === "token" && browserStateScope() !== undefined) return;
   const storageKey = resolveStorageKey(key);
   try {
     if (value === null) localStorage.removeItem(storageKey);
