@@ -32,6 +32,7 @@ var errConfig = errors.New("invalid protected coordinator configuration")
 
 type settings struct {
 	Enabled          bool     `json:"enabled"`
+	BrowserAttach    bool     `json:"browser_attach,omitempty"`
 	Listen           string   `json:"listen"`
 	Origin           string   `json:"origin"`
 	BasePath         string   `json:"base_path"`
@@ -96,6 +97,7 @@ func run(ctx context.Context, path string, browser browserFactory) error {
 	}
 	var config multigate.FleetCoordinatorConfig
 	config.Enabled = true
+	config.BrowserAttach = s.BrowserAttach
 	config.OIDC = multigate.CoordinatorOptions{Issuer: s.Issuer, ClientID: s.ClientID, Origin: s.Origin, BasePath: s.BasePath}
 	for _, ip := range s.TrustedProxies {
 		p, e := netip.ParsePrefix(ip)
@@ -152,6 +154,9 @@ func run(ctx context.Context, path string, browser browserFactory) error {
 	var routes multigate.FleetCoordinatorBrowser
 	if browser != nil {
 		routes = browser(f)
+	}
+	if s.BrowserAttach && (routes.Attach == nil || routes.Assignments == nil || routes.TerminalAssets == nil) {
+		return errors.New("coordinator browser attachments require the reviewed terminal UI bundle")
 	}
 	l, e := (&net.ListenConfig{}).Listen(ctx, "tcp", addr.String())
 	if e != nil {

@@ -88,3 +88,23 @@ guarantee for binaries built on other distributions.
 Job/PTY persistence remains independently owned by launcher; ordinary signout only
 invalidates that gateway session.
 
+## Fleet coordinator browser terminal
+
+The separate Linux `webmux fleet-coordinator --config /absolute/path.json`
+configuration defaults to a status page; neither stock single-user nor the
+standalone multi-user gateway serves the fleet terminal UI or assets. Set
+`browser_attach: true` only on a dedicated coordinator with the application
+bundle built and with explicitly enrolled `rules` that allow `attach`.
+
+The list shows only the signed-in identity's configured node and terminal
+assignments. Online status does not prove the terminal is running. A click
+checks the current node grant and running terminal generation before exposing
+any terminal bytes. If the rule permits `select`, that explicit operation may
+publish an existing run; it cannot create a new terminal. Browser reconnect
+rechecks the same run and never resends user input or republishes automatically.
+Disconnecting closes the browser stream, not the local terminal.
+
+Use the same configured `base_path` for coordinator, node, and the exact OIDC
+callback `<origin><base_path>/__webmux/coordinator/callback`. Keep TLS and the
+verified source address through any approved ingress. The xterm.js assets and
+licenses are bundled locally; there is no CDN or separate JS build at runtime.

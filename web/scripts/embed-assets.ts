@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants } from "node:zlib";
 import { zipSync, type Zippable } from "fflate";
+import { fleetTerminalAssets } from "./fleet-terminal-assets.ts";
 
 const brotli = promisify(brotliCompress);
 // Matching assets are stored once. The server derives gzip or identity on demand.
@@ -28,6 +29,7 @@ function injectBuildMeta(html: string, buildId: string): string {
 // archive, whose paths retain the existing fs.Sub(Assets, "dist") contract.
 export async function embedAssets(outDir: string, quality: number) {
   const files: Zippable = {};
+  const fleetAssets = await fleetTerminalAssets();
   const names = (await readdir(outDir, { recursive: true })).sort();
   const entries: {
     name: string;
@@ -54,6 +56,12 @@ export async function embedAssets(outDir: string, quality: number) {
     entries.push({ name, rel, path: filePath, data });
   }
   const buildId = digest.digest("hex").slice(0, 16);
+  // The stock SPA's build ID remains a function only of its own files.
+  // Coordinator options can use the ZIP entries outside dist via exact paths.
+  for (const [name, data] of fleetAssets) {
+    files[name] = [data, { level: 9, mtime: stored.mtime }];
+  }
+
   const pending: Promise<void>[] = [];
   for (const item of entries) {
     let data = item.data;

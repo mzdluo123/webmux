@@ -48,9 +48,18 @@ function bindFleet(port           , render                             ) {
   let selection                                                   = null;
   let failed = false;
   let unsubscribe             = () => {};
+  const sharePresence = () => {
+    if (!lifecycle.signal.aborted && document.querySelector("#fleet-terminal")) {
+      document.dispatchEvent(new CustomEvent("webmux-coordinator-presence",{detail:nodes}));
+    }
+  };
+  if (document.querySelector("#fleet-terminal")) {
+    document.addEventListener("webmux-coordinator-presence-request",sharePresence,{signal:lifecycle.signal});
+  }
   const paint = () => {
     if (!lifecycle.signal.aborted) {
       render({nodes, phase, selecting: selection?.id ?? null, failed});
+      sharePresence();
     }
   };
   const stopSelection = () => {

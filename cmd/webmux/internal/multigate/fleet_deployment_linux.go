@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/rainchan/webmux/cmd/webmux/internal/multiregistry"
 )
@@ -99,12 +100,22 @@ func NewConfiguredFleetCoordinator(service context.Context, c FleetCoordinatorCo
 		}
 		return append([]string(nil), nodes...), service, nil
 	}
-	return NewFleetCoordinator(service, c)
+	f, err := NewFleetCoordinator(service, c)
+	if err != nil {
+		return nil, err
+	}
+	if c.BrowserAttach {
+		f.assignments = fleetOwnAssignments(rows)
+		if len(f.assignments) == 0 {
+			return nil, multiregistry.ErrInvalid
+		}
+	}
+	return f, nil
 }
 
 // FleetCoordinatorBrowser contains only optional exact routes. Browser
 // handlers perform their own cookie/session and per-operation checks.
-type FleetCoordinatorBrowser struct{ Page, Presence, Attach http.Handler }
+type FleetCoordinatorBrowser struct{ Page, Presence, Attach, Assignments, TerminalAssets http.Handler }
 
 // DeploymentHandler is a dedicated coordinator TLS mux, not installed by
 // stock or standalone multi-user mode. It never binds a listening socket.
@@ -135,7 +146,11 @@ func (f *FleetCoordinator) DeploymentHandler(browser FleetCoordinatorBrowser) ht
 			h = browser.Page
 		case p == base.URL(coordinatorMount+"/presence") && r.Method == http.MethodPost:
 			h = browser.Presence
-		case p == base.URL(coordinatorMount+"/attach") && r.Method == http.MethodGet:
+		case strings.HasPrefix(p, base.URL(fleetTerminalAssetsRoute)) && r.Method == http.MethodGet:
+			h = browser.TerminalAssets
+		case p == base.URL(FleetAssignmentsRoute) && r.Method == http.MethodPost:
+			h = browser.Assignments
+		case p == base.URL(FleetAttachRoute) && r.Method == http.MethodGet:
 			h = browser.Attach
 		}
 		if h == nil {

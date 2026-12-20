@@ -12,25 +12,27 @@ import (
 )
 
 type FleetCoordinatorConfig struct {
-	Enabled     bool
-	OIDC        CoordinatorOptions
-	Enrollments []multiregistry.Enrollment
-	Binding     CoordinatorBindingPolicy
-	Visibility  CoordinatorPresencePolicy
-	Selection   CoordinatorBindingPolicy
+	Enabled       bool
+	OIDC          CoordinatorOptions
+	Enrollments   []multiregistry.Enrollment
+	Binding       CoordinatorBindingPolicy
+	Visibility    CoordinatorPresencePolicy
+	Selection     CoordinatorBindingPolicy
+	BrowserAttach bool
 }
 
 // FleetCoordinator has no launcher, worker credential, or terminal creation
 // interface. Startup supplies handlers only; it does not bind or mount routes.
 type FleetCoordinator struct {
-	service    context.Context
-	host       string
-	native     *multiregistry.PrivateFleet
-	sessions   *CoordinatorSessions
-	presence   *multiregistry.PresenceHub
-	binding    CoordinatorBindingPolicy
-	visibility CoordinatorPresencePolicy
-	selection  CoordinatorBindingPolicy
+	service     context.Context
+	host        string
+	native      *multiregistry.PrivateFleet
+	sessions    *CoordinatorSessions
+	presence    *multiregistry.PresenceHub
+	binding     CoordinatorBindingPolicy
+	visibility  CoordinatorPresencePolicy
+	selection   CoordinatorBindingPolicy
+	assignments map[[2]string][]fleetAssignment
 }
 
 func NewFleetCoordinator(service context.Context, c FleetCoordinatorConfig) (*FleetCoordinator, error) {

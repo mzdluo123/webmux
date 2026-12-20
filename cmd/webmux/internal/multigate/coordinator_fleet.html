@@ -1,12 +1,23 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WebMux · 节点状态</title><style>{{.Style}}</style></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WebMux · 节点状态</title><style>{{.Style}}</style>{{if .AttachEnabled}}<link rel="stylesheet" href="{{.TerminalStyles}}">{{end}}</head>
 <body>
 <main>
   <small>WEBMUX</small>
   {{if .Authenticated}}
   <h1>节点状态</h1><p>只显示当前账号获准访问的节点。</p>
   <section id="fleet" data-base="{{.Base}}"></section>
+  {{if .AttachEnabled}}
+  <section id="fleet-terminal" data-base="{{.Base}}" data-style-nonce="{{.TerminalStyleNonce}}">
+    <h2>已配置终端</h2>
+    <p>打开时核验当前运行的终端和权限，不会新建终端。</p>
+    <p role="status" data-terminal-status>正在读取…</p>
+    <ul data-assignments></ul>
+    <button type="button" data-terminal-reconnect disabled>重新连接</button>
+    <button type="button" data-terminal-disconnect disabled>断开浏览器连接</button>
+    <div hidden data-terminal-output class="fleet-terminal-output" aria-label="终端输出"></div>
+  </section>
+  {{end}}
   <form method="post" action="{{.Logout}}"><button type="submit">退出登录</button></form>
   {{else}}
   <h1>登录 WebMux</h1><p>使用组织账号登录以查看可用节点。</p>
@@ -14,5 +25,6 @@
   {{end}}
 </main>
 {{if .Authenticated}}<script>{{.Script}}</script>{{end}}
+{{if .AttachEnabled}}<script type="module" src="{{.TerminalModule}}"></script>{{end}}
 </body>
 </html>
