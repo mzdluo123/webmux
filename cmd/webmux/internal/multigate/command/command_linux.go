@@ -182,12 +182,12 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 		}
 		resolver = automatic
 	}
-	a, e := multigate.NewOIDC(ctx, multigate.OIDCOptions{Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
+	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
 	if e != nil {
 		if automatic != nil {
 			_ = automatic.Close()
 		}
-		return nil, errors.New("OIDC discovery or configuration failed")
+		return nil, errors.New("invalid OIDC configuration")
 	}
 	return a, nil
 }

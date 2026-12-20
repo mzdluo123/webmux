@@ -348,6 +348,10 @@ func (g *Gateway) verifyWorker(ctx context.Context, s *clientSession, source net
 	g.mu.Lock()
 	current.result, current.err = v, e
 	current.until = time.Now().Add(3 * time.Second)
+	if e != nil && ctx.Err() != nil && g.checks[k] == current {
+		// A disconnected caller must not cache its error for a reconnect.
+		delete(g.checks, k)
+	}
 	close(current.ready)
 	g.mu.Unlock()
 	return v, e

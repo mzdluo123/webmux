@@ -46,14 +46,21 @@ func secureURL(s string) bool {
 	u, e := url.Parse(s)
 	return e == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == ""
 }
-func NewOIDC(ctx context.Context, o OIDCOptions) (*OIDCClient, error) {
+func validateOIDCOptions(o OIDCOptions) error {
 	if o.Resolver == nil || !secureURL(o.Issuer) || !secureURL(o.PublicOrigin) || o.ClientID == "" || o.ClientSecret == "" ||
 		(o.UsernameClaim != "preferred_username" && o.UsernameClaim != "dsm_username") {
-		return nil, errors.New("invalid OIDC configuration")
+		return errors.New("invalid OIDC configuration")
 	}
 	u, _ := url.Parse(o.PublicOrigin)
 	if u.Path != "" || u.ForceQuery || u.RawQuery != "" {
-		return nil, errors.New("invalid origin")
+		return errors.New("invalid origin")
+	}
+	return nil
+}
+
+func NewOIDC(ctx context.Context, o OIDCOptions) (*OIDCClient, error) {
+	if err := validateOIDCOptions(o); err != nil {
+		return nil, err
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Do not route token requests through ambient environment proxies.
@@ -62,6 +69,7 @@ func NewOIDC(ctx context.Context, o OIDCOptions) (*OIDCClient, error) {
 	ctx = oidc.ClientContext(ctx, client)
 	p, err := oidc.NewProvider(ctx, o.Issuer)
 	if err != nil {
+		transport.CloseIdleConnections()
 		return nil, err
 	}
 	ep := p.Endpoint()
@@ -69,6 +77,7 @@ func NewOIDC(ctx context.Context, o OIDCOptions) (*OIDCClient, error) {
 		JWKSURI string `json:"jwks_uri"`
 	}
 	if p.Claims(&metadata) != nil || !secureURL(metadata.JWKSURI) || !secureURL(ep.AuthURL) || !secureURL(ep.TokenURL) {
+		transport.CloseIdleConnections()
 		return nil, errors.New("invalid OIDC HTTPS endpoint")
 	}
 	sc := []string{oidc.ScopeOpenID, "profile"}

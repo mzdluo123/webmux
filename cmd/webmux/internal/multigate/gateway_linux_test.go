@@ -450,3 +450,42 @@ func TestAccountStatusSourceMatchesTrustedPeerAndCacheScope(t *testing.T) {
 		t.Fatalf("account check sources = %q; want %q", f.statusSources, want)
 	}
 }
+
+type canceledStatusLauncher struct {
+	Launcher
+	first chan struct{}
+}
+
+func (l canceledStatusLauncher) Call(ctx context.Context, req LaunchRequest) (LaunchReply, error) {
+	if req.Op == "status" {
+		select {
+		case l.first <- struct{}{}:
+			<-ctx.Done()
+			return LaunchReply{}, ctx.Err()
+		default:
+		}
+	}
+	return l.Launcher.Call(ctx, req)
+}
+
+func TestCanceledStatusDoesNotPoisonSameSourceReconnect(t *testing.T) {
+	g, f := gatewayFixture(t, true)
+	// Do not drain the buffered marker; it reserves just the first check.
+	l := canceledStatusLauncher{Launcher: f, first: make(chan struct{}, 1)}
+	g.opt.Launcher = l
+	source := netip.MustParseAddr("198.51.100.1")
+	session := &clientSession{user: f.users["alice"], generation: generationA}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cancel()
+	if _, err := g.verifyWorker(ctx, session, source); !errors.Is(err, context.Canceled) {
+		t.Fatalf("disconnected caller got %v", err)
+	}
+	v, err := g.verifyWorker(context.Background(), session, source)
+	if err != nil || !v.OK {
+		t.Fatalf("reconnect reused aborted caller result: reply=%v err=%v", v.OK, err)
+	}
+	if f.statuses != 1 {
+		t.Fatalf("reconnect did not make a fresh launcher check: %d", f.statuses)
+	}
+}
