@@ -25,6 +25,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/rainchan/webmux/internal/fleetlocal"
+	"github.com/rainchan/webmux/internal/fleetpubipc"
 )
 
 const (
@@ -48,26 +51,31 @@ type config struct {
 	OIDCSuffix             string
 	PasswordEnabled        bool
 	OIDCEnabled            bool
+	FleetListeners         bool
 	Origin                 string
 }
 type childRequest struct {
-	Q        request
-	P        principal
-	C        config
-	Cgroup   string
-	StateDir string
+	Q           request
+	P           principal
+	C           config
+	Cgroup      string
+	StateDir    string
+	Publication bool `json:",omitempty"`
 }
 type managed struct {
 	p                       principal
 	generation, path, group string
+	fleetPath               string
+	publication             *fleetpubipc.Pair
 	cmd                     *exec.Cmd
 	done                    chan struct{}
 }
 type state struct {
-	c       config
-	base    string
-	mu      sync.Mutex
-	records map[uint32]*managed
+	c           config
+	base        string
+	publication PublicationHandoff
+	mu          sync.Mutex
+	records     map[uint32]*managed
 	// Per-UID interlocks serialize authorized starts, status and revocation.
 	locks [64]sync.Mutex
 }
@@ -432,6 +440,52 @@ func (s *state) supervise(ctx context.Context, q request, p principal, fresh boo
 		}
 		defer clear(b)
 		cmd.ExtraFiles = []*os.File{sock, cgf}
+		if s.c.FleetListeners {
+			if p.GID == s.c.GatewayGID || slices.Contains(p.Groups, s.c.GatewayGID) {
+				return nil, errDenied
+			}
+			m.fleetPath, e = fleetlocal.PairPath(m.path, p.UID)
+			if e != nil || protected(fleetlocal.WorkerDir, true) != nil || fleetlocal.CheckDirectory(s.c.GatewayGID) != nil {
+				return nil, errDenied
+			}
+			private, e := openWorkerSocket(m.fleetPath, s.c.GatewayGID)
+			if e != nil {
+				return nil, e
+			}
+			defer func() { _ = private.Close() }()
+			defer func() {
+				if !adopted {
+					_ = os.Remove(m.fleetPath)
+				}
+			}()
+			privateFile, e := private.File()
+			if e != nil {
+				return nil, e
+			}
+			defer func() { _ = privateFile.Close() }()
+			cmd.ExtraFiles = append(cmd.ExtraFiles, privateFile)
+		}
+		if s.publication != nil {
+			if !s.c.FleetListeners {
+				return nil, errDenied
+			}
+			m.publication, e = fleetpubipc.New(context.Background(), generation)
+			if e != nil {
+				return nil, e
+			}
+			defer func() {
+				if !adopted {
+					m.publication.Close()
+				}
+			}()
+			payload.Publication = true
+			clear(b)
+			b, e = json.Marshal(&payload)
+			if e != nil {
+				return nil, e
+			}
+			defer clear(b)
+		}
 	}
 	cmd.Stdin = bytes.NewReader(b)
 	r, e := cmd.StdoutPipe()
@@ -439,7 +493,11 @@ func (s *state) supervise(ctx context.Context, q request, p principal, fresh boo
 		return nil, e
 	}
 	defer func() { _ = r.Close() }()
-	if e = cmd.Start(); e != nil {
+	var publication *fleetpubipc.Pair
+	if m != nil {
+		publication = m.publication
+	}
+	if e = startPublicationSupervisor(publication, cmd); e != nil {
 		return nil, e
 	}
 	result := make(chan byte, 1)
@@ -455,7 +513,21 @@ func (s *state) supervise(ctx context.Context, q request, p principal, fresh boo
 	case <-time.After(30 * time.Second):
 		v = 'B'
 	}
+	if v == 'Y' && publication != nil {
+		e = publication.HandoffNode(func(life context.Context, gen string, fd *os.File) error {
+			if ctx.Err() != nil || gen != m.generation {
+				return errDenied
+			}
+			return s.publication(life, PublicationWorker{Name: p.Username, UID: p.UID, GID: p.GID, Generation: gen}, fd)
+		})
+		if e != nil || ctx.Err() != nil {
+			v = 'X'
+		}
+	}
 	if v != 'Y' {
+		if publication != nil {
+			publication.Close()
+		}
 		if m != nil {
 			_ = killGroup(m.group)
 		}
@@ -477,8 +549,14 @@ func (s *state) supervise(ctx context.Context, q request, p principal, fresh boo
 	s.add(m)
 	go func() {
 		_ = cmd.Wait()
+		if publication != nil {
+			publication.Close()
+		}
 		_ = killGroup(m.group)
 		_ = os.Remove(m.path)
+		if m.fleetPath != "" {
+			_ = os.Remove(m.fleetPath)
+		}
 		_ = os.Remove(m.group)
 		s.retire(m)
 		close(m.done)
@@ -588,6 +666,9 @@ func (s *state) operateContext(ctx context.Context, q request) response {
 		if m == nil {
 			return response{OK: true}
 		}
+		if m.publication != nil {
+			m.publication.Close()
+		}
 		if killGroup(m.group) != nil {
 			return down
 		}
@@ -615,6 +696,9 @@ func (s *state) operateContext(ctx context.Context, q request) response {
 		q.Mode = "account"
 	}
 	if m != nil && !samePrincipal(p, m.p) {
+		if m.publication != nil {
+			m.publication.Close()
+		}
 		_ = killGroup(m.group)
 		return deny
 	}
@@ -636,6 +720,20 @@ func (s *state) operateContext(ctx context.Context, q request) response {
 
 // Run invokes the Linux-only privileged launcher. Normal WebMux startup never calls it.
 func Run(args []string, stdout, stderr io.Writer) int {
+	return run(args, stdout, stderr, nil)
+}
+
+// RunWithPublication is an opt-in startup entry solely for the trusted internal
+// service assembly; the stock executable does not call it. No request or
+// command-line flag can supply the process-local handoff.
+func RunWithPublication(args []string, stdout, stderr io.Writer, handoff PublicationHandoff) int {
+	if handoff == nil {
+		return 2
+	}
+	return run(args, stdout, stderr, handoff)
+}
+
+func run(args []string, stdout, stderr io.Writer, publication PublicationHandoff) int {
 	if len(args) == 1 && args[0] == "--supervise" {
 		if os.Geteuid() != 0 || !pamAvailable() {
 			return 1
@@ -660,6 +758,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&cfg.PasswordEnabled, "password", true, "enable PAM password requests")
 	fs.BoolVar(&cfg.OIDCEnabled, "oidc", false, "accept trusted OIDC assertions from the gateway")
 	fs.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin (no path)")
+	fs.BoolVar(&cfg.FleetListeners, "fleet-worker-listeners", false, "bind additional private node worker sockets")
 	if e := fs.Parse(args); e != nil {
 		if errors.Is(e, flag.ErrHelp) {
 			return 0
@@ -699,6 +798,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if e != nil || protected(cfg.Worker, false) != nil || protected(workerDir, true) != nil || protected(stateRoot, true) != nil || protected(revokeRoot, true) != nil {
 		return 1
 	}
+	if publication != nil && !cfg.FleetListeners {
+		return 2
+	}
+	if cfg.FleetListeners && (protected(fleetlocal.WorkerDir, true) != nil || fleetlocal.CheckDirectory(cfg.GatewayGID) != nil) {
+		_, _ = fmt.Fprintln(stderr, "private worker socket directory rejected")
+		return 1
+	}
 	l, e := activationListener(cfg)
 	if e != nil {
 		_, _ = fmt.Fprintln(stderr, "launcher socket activation rejected")
@@ -713,7 +819,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// Ensure socket permissions are never broadly opened at birth.
 	syscall.Umask(0077)
 	// PAM and NSS latency is bounded at request intake independently of client rate limiting.
-	s := &state{c: cfg, base: base, records: make(map[uint32]*managed)}
+	s := &state{c: cfg, base: base, publication: publication, records: make(map[uint32]*managed)}
 	permit := make(chan struct{}, 8)
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)

@@ -1,3 +1,4 @@
+import { deploymentBase, publicPath } from "./web-base";
 import { m } from "$lib/paraglide/messages.js";
 import { encodeBase64Url } from "./base64url";
 
@@ -119,9 +120,12 @@ export function createHttpTransport(
   baseUrl: string | null = null,
   options: { ignoreConfiguredBase?: boolean } = {},
 ): ClientTransport {
-  const fixed = baseUrl === null ? null : parseBaseUrl(baseUrl);
-  const resolveBase = () =>
-    options.ignoreConfiguredBase ? fixed : (fixed ?? configuredBase);
+  const fixed = baseUrl === null ? null : parseBaseUrl(publicPath(baseUrl));
+  const resolveBase = () => {
+    const local = deploymentBase();
+    const primary = local ? parseBaseUrl(local) : null;
+    return options.ignoreConfiguredBase ? (fixed ?? primary) : (fixed ?? configuredBase ?? primary);
+  };
   const apiUrl = (path: string) => {
     const base = resolveBase();
     return base ? `${base.origin}/api${path}` : `/api${path}`;
@@ -293,12 +297,12 @@ export function setClientTransport(transport: ClientTransport | null): void {
 
 /** Configures the default HTTP/WebSocket transport's target host base URL (or null for same-origin). */
 export function setHostBaseUrl(baseUrl: string | null): void {
-  configuredBase = baseUrl === null ? null : parseBaseUrl(baseUrl);
+  configuredBase = baseUrl === null ? null : parseBaseUrl(publicPath(baseUrl));
 }
 
 /** Returns the configured host base path prefix (e.g. `"/hosts/wsl"`), or `""` for the primary host. */
 export function activeBasePath(): string {
-  return configuredBase?.basePath ?? "";
+  return configuredBase?.basePath ?? deploymentBase();
 }
 
 /** Returns the active host's origin URL for shareable host links. */

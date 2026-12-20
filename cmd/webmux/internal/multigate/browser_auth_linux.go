@@ -16,6 +16,14 @@ func (g *Gateway) passOrigin(r *http.Request) bool {
 	return len(x) == 1 && x[0] == g.opt.Origin
 }
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if g.base != "" && !strings.EqualFold(r.Host, g.gateOrigin.Host) {
+		http.NotFound(w, r)
+		return
+	}
+	g.mounted.ServeHTTP(w, r)
+}
+
+func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !strings.EqualFold(r.Host, g.gateOrigin.Host) || r.URL.RawPath != "" || path.Clean(r.URL.Path) != strings.TrimSuffix(r.URL.Path, "/") && r.URL.Path != "/" {
@@ -84,7 +92,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 			return
 		}
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, g.base.URL("/"), http.StatusSeeOther)
 		return
 	}
 	t, s := g.session(r)
@@ -95,12 +103,12 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			delete(g.sessions, t)
 			g.mu.Unlock()
 		}
-		erase(w)
+		g.erase(w)
 		if r.URL.Path == "/api/auth/logout" {
 			w.WriteHeader(204)
 			return
 		}
-		http.Redirect(w, r, mount+"/login", http.StatusSeeOther)
+		http.Redirect(w, r, g.base.URL(mount+"/login"), http.StatusSeeOther)
 		return
 	}
 	if r.URL.Path == mount || strings.HasPrefix(r.URL.Path, mount+"/") {
@@ -109,7 +117,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if s == nil {
 		if r.Method == "GET" && !isWS && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") {
-			http.Redirect(w, r, mount+"/login", http.StatusSeeOther)
+			http.Redirect(w, r, g.base.URL(mount+"/login"), http.StatusSeeOther)
 			return
 		}
 		http.Error(w, "authentication required", http.StatusUnauthorized)
@@ -159,5 +167,5 @@ func (g *Gateway) password(w http.ResponseWriter, r *http.Request, source netip.
 		g.page(w, 401, "登录失败。请检查输入或确认此账号有访问权限。")
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, g.base.URL("/"), http.StatusSeeOther)
 }

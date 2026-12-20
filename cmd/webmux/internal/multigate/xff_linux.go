@@ -38,13 +38,17 @@ func trusted(ip netip.Addr, nets []netip.Prefix) bool {
 	return false
 }
 func (g *Gateway) clientAddr(r *http.Request) netip.Addr {
+	return requestClientAddr(r, g.opt.TrustedProxies)
+}
+
+func requestClientAddr(r *http.Request, proxies []netip.Prefix) netip.Addr {
 	h, _, err := net.SplitHostPort(r.RemoteAddr)
 	var peer netip.Addr
 	if err == nil {
 		peer = parseIP(h)
 	}
 	unixTrusted, _ := r.Context().Value(authenticatedProxyKey{}).(bool)
-	if !unixTrusted && (!peer.IsValid() || peer.IsLoopback() || !trusted(peer, g.opt.TrustedProxies)) {
+	if !unixTrusted && (!peer.IsValid() || peer.IsLoopback() || !trusted(peer, proxies)) {
 		// Ignore spoofed forwarding fields on direct or untrusted connections.
 		return peer
 	}
@@ -67,7 +71,7 @@ func (g *Gateway) clientAddr(r *http.Request) netip.Addr {
 	// Trust only the chain appended by the directly verified right-most proxies.
 	// A prefix before the nearest untrusted hop is client-controlled and irrelevant.
 	for i := len(parsed) - 1; i >= 0; i-- {
-		if !trusted(parsed[i], g.opt.TrustedProxies) {
+		if !trusted(parsed[i], proxies) {
 			return parsed[i]
 		}
 	}

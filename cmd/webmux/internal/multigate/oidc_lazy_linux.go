@@ -34,6 +34,9 @@ type lazyOIDC struct {
 // ctx must be the service lifetime, not a request context: the provider
 // retains it for subsequent signing-key retrieval.
 func NewLazyOIDC(ctx context.Context, o OIDCOptions) (OIDC, error) {
+	if o.Resolver == nil {
+		return nil, errors.New("invalid OIDC configuration")
+	}
 	if err := validateOIDCOptions(o); err != nil {
 		return nil, err
 	}

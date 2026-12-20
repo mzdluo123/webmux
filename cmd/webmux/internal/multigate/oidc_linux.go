@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/rainchan/webmux/internal/webbase"
 	"golang.org/x/oauth2"
 )
 
@@ -27,6 +28,7 @@ type SubjectResolver interface {
 }
 type OIDCOptions struct {
 	Issuer, ClientID, ClientSecret, PublicOrigin, UsernameClaim string
+	BasePath                                                    string
 	Resolver                                                    SubjectResolver
 }
 type pendingLogin struct {
@@ -38,6 +40,8 @@ type OIDCClient struct {
 	verify     *oidc.IDTokenVerifier
 	opts       OIDCOptions
 	httpClient *http.Client
+	flowCookie string
+	base       webbase.Prefix
 	mu         sync.Mutex
 	pending    map[string]pendingLogin
 }
@@ -47,7 +51,7 @@ func secureURL(s string) bool {
 	return e == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == ""
 }
 func validateOIDCOptions(o OIDCOptions) error {
-	if o.Resolver == nil || !secureURL(o.Issuer) || !secureURL(o.PublicOrigin) || o.ClientID == "" || o.ClientSecret == "" ||
+	if !secureURL(o.Issuer) || !secureURL(o.PublicOrigin) || o.ClientID == "" || o.ClientSecret == "" ||
 		(o.UsernameClaim != "preferred_username" && o.UsernameClaim != "dsm_username") {
 		return errors.New("invalid OIDC configuration")
 	}
@@ -55,13 +59,21 @@ func validateOIDCOptions(o OIDCOptions) error {
 	if u.Path != "" || u.ForceQuery || u.RawQuery != "" {
 		return errors.New("invalid origin")
 	}
-	return nil
+	_, err := webbase.Parse(o.BasePath)
+	return err
 }
 
 func NewOIDC(ctx context.Context, o OIDCOptions) (*OIDCClient, error) {
+	if o.Resolver == nil {
+		return nil, errors.New("invalid OIDC configuration")
+	}
 	if err := validateOIDCOptions(o); err != nil {
 		return nil, err
 	}
+	base, _ := webbase.Parse(o.BasePath)
+	return newOIDCClient(ctx, o, base, base.URL(mount+"/callback"), oidcCookie)
+}
+func newOIDCClient(ctx context.Context, o OIDCOptions, base webbase.Prefix, callback, cookie string) (*OIDCClient, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Do not route token requests through ambient environment proxies.
 	transport.Proxy = nil
@@ -81,8 +93,8 @@ func NewOIDC(ctx context.Context, o OIDCOptions) (*OIDCClient, error) {
 		return nil, errors.New("invalid OIDC HTTPS endpoint")
 	}
 	sc := []string{oidc.ScopeOpenID, "profile"}
-	return &OIDCClient{cfg: oauth2.Config{ClientID: o.ClientID, ClientSecret: o.ClientSecret, Endpoint: ep, Scopes: sc, RedirectURL: o.PublicOrigin + mount + "/callback"},
-		verify: p.Verifier(&oidc.Config{ClientID: o.ClientID}), opts: o, httpClient: client, pending: make(map[string]pendingLogin)}, nil
+	return &OIDCClient{cfg: oauth2.Config{ClientID: o.ClientID, ClientSecret: o.ClientSecret, Endpoint: ep, Scopes: sc, RedirectURL: o.PublicOrigin + callback},
+		verify: p.Verifier(&oidc.Config{ClientID: o.ClientID}), opts: o, httpClient: client, base: base, pending: make(map[string]pendingLogin)}, nil
 }
 func newOpaque() (string, error) {
 	var bytes [32]byte
@@ -91,6 +103,13 @@ func newOpaque() (string, error) {
 	}
 	return base64.RawURLEncoding.EncodeToString(bytes[:]), nil
 }
+func (o *OIDCClient) cookie() string {
+	if o.flowCookie != "" {
+		return o.flowCookie
+	}
+	return oidcCookie
+}
+
 func (o *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) {
 	state, e := newOpaque()
 	if e != nil {
@@ -126,15 +145,31 @@ func (o *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) {
 	}
 	o.pending[state] = pendingLogin{now.Add(5 * time.Minute), browser, nonce, verifier}
 	o.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: browser, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 300})
+	http.SetCookie(w, o.base.Cookie(o.cookie(), browser, 300))
 	http.Redirect(w, r, o.cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce)), http.StatusSeeOther)
 }
+
+type verifiedActor struct{ issuer, subject, username string }
+
 func (o *OIDCClient) Finish(w http.ResponseWriter, r *http.Request) (User, error) {
-	var zero User
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	actor, err := o.finishVerified(w, r.WithContext(ctx))
+	if err != nil {
+		return User{}, err
+	}
+	if o.opts.Resolver == nil || !validUser(actor.username) {
+		return User{}, errors.New("OIDC login denied")
+	}
+	return o.opts.Resolver.ResolveVerified(ctx, actor.issuer, actor.subject, actor.username)
+}
+
+func (o *OIDCClient) finishVerified(w http.ResponseWriter, r *http.Request) (verifiedActor, error) {
+	var zero verifiedActor
 	denied := errors.New("OIDC login denied")
 	query := r.URL.Query()
 	codes, states := query["code"], query["state"]
-	cookie, e := r.Cookie(oidcCookie)
+	cookie, e := r.Cookie(o.base.Cookie(o.cookie(), "", 0).Name)
 	if e != nil || len(codes) != 1 || len(states) != 1 || len(codes[0]) == 0 || len(codes[0]) > 8192 || len(states[0]) != 43 || len(cookie.Value) != 43 {
 		return zero, denied
 	}
@@ -150,7 +185,7 @@ func (o *OIDCClient) Finish(w http.ResponseWriter, r *http.Request) (User, error
 	if !ok || !txn.expires.After(time.Now()) {
 		return zero, denied
 	}
-	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	http.SetCookie(w, o.base.Cookie(o.cookie(), "", -1))
 	ctx, cancel := context.WithTimeout(oidc.ClientContext(r.Context(), o.httpClient), 10*time.Second)
 	defer cancel()
 	tok, e := o.cfg.Exchange(ctx, codes[0], oauth2.VerifierOption(txn.verifier))
@@ -179,9 +214,9 @@ func (o *OIDCClient) Finish(w http.ResponseWriter, r *http.Request) (User, error
 	} else if len(id.Audience) > 1 {
 		return zero, denied
 	}
-	claim, ok := c[o.opts.UsernameClaim].(string)
-	if !ok || !validUser(claim) || strings.TrimSpace(id.Subject) != id.Subject {
+	claim, _ := c[o.opts.UsernameClaim].(string)
+	if strings.TrimSpace(id.Subject) != id.Subject {
 		return zero, denied
 	}
-	return o.opts.Resolver.ResolveVerified(ctx, id.Issuer, id.Subject, claim)
+	return verifiedActor{id.Issuer, id.Subject, claim}, nil
 }

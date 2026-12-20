@@ -8,13 +8,16 @@ import (
 	"math"
 	"net/http"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/andybalholm/brotli"
 
 	"github.com/rainchan/webmux/internal/auth"
+	"github.com/rainchan/webmux/internal/webbase"
 	assets "github.com/rainchan/webmux/web"
 )
 
@@ -223,7 +226,48 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	if prefix := webbase.FromRequest(r); (name == "index.html" || name == "manifest.webmanifest") && prefix != "" {
+		data := asset.data
+		if asset.compressed {
+			data, err = asset.identity()
+		}
+		if err != nil {
+			http.Error(w, "frontend unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		var body []byte
+		if name == "index.html" {
+			body = relocatedEntry(data, prefix)
+		} else {
+			body = relocatedManifest(data, prefix)
+		}
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
+		return
+	}
 	asset.write(w, r)
+}
+
+// The embedded fallback alone contains SvelteKit startup metadata and rooted
+// references to static assets; immutable bundles are not rewritten or recached.
+var rootedEntryURL = regexp.MustCompile(`(href|src)="(/[^/][^"]*)"`)
+var rootedEntryImport = regexp.MustCompile(`(import\(["'])(/[^/][^"']*)`)
+var rootedEntryBase = regexp.MustCompile(`(base:[ \t]*)(["'])["']`)
+
+func relocatedEntry(contents []byte, prefix webbase.Prefix) []byte {
+	html := string(contents)
+	html = strings.Replace(html, `<meta name="webmux-base-path" content=""`, `<meta name="webmux-base-path" content="`+string(prefix)+`"`, 1)
+	html = rootedEntryURL.ReplaceAllString(html, `$1="`+string(prefix)+`$2"`)
+	html = rootedEntryImport.ReplaceAllString(html, `${1}`+string(prefix)+`${2}`)
+	html = rootedEntryBase.ReplaceAllString(html, `${1}${2}`+string(prefix)+`${2}`)
+	return []byte(html)
+}
+
+// Rewrite only the anchored URLs in the shipped manifest. The stock root
+// manifest remains byte-for-byte identical.
+var rootedManifestURL = regexp.MustCompile(`("(?:id|start_url|scope|src)"[ \t]*:[ \t]*")(/[^"]*)"`)
+
+func relocatedManifest(contents []byte, prefix webbase.Prefix) []byte {
+	return rootedManifestURL.ReplaceAll(contents, []byte(`${1}`+string(prefix)+`${2}"`))
 }
 
 func (asset *staticAsset) write(w http.ResponseWriter, r *http.Request) {

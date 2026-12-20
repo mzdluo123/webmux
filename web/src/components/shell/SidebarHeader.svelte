@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicPath } from "../../platform/web-base";
   import IconLayoutSidebarLeftCollapse from "~icons/tabler/layout-sidebar-left-collapse";
   import IconX from "~icons/tabler/x";
   import { Button } from "$lib/components/ui/button";
@@ -43,7 +44,7 @@
   {/if}
   <a
     class="brand flex-1 rounded-md transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    href="/"
+    href={publicPath("/")}
     aria-label="WebMux"
     title={m.s1_back_to_workspace()}
     onclick={(event) => {

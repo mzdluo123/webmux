@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rainchan/webmux/internal/webbase"
 )
 
 const mount = "/__webmux"
@@ -31,6 +33,7 @@ type OIDC interface {
 }
 type Options struct {
 	Origin         string
+	BasePath       string
 	WorkerDir      string
 	Launcher       Launcher
 	OIDC           OIDC
@@ -68,6 +71,8 @@ type validation struct {
 type Gateway struct {
 	opt        Options
 	gateOrigin *url.URL
+	base       webbase.Prefix
+	mounted    http.Handler
 	mu         sync.Mutex
 	sessions   map[string]*clientSession
 	revoked    map[uint32]User
@@ -80,7 +85,8 @@ type Gateway struct {
 
 func New(o Options) (*Gateway, error) {
 	u, e := url.Parse(o.Origin)
-	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
+	base, pathErr := webbase.Parse(o.BasePath)
+	if e != nil || pathErr != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
 		o.Launcher == nil || o.Permitted == nil || (!o.Password && o.OIDC == nil) || !filepath.IsAbs(o.WorkerDir) || filepath.Clean(o.WorkerDir) != o.WorkerDir ||
 		o.WorkerDir == "/" {
 		return nil, errors.New("invalid multi-user gateway configuration")
@@ -97,8 +103,10 @@ func New(o Options) (*Gateway, error) {
 	if o.WorkerDial == nil {
 		o.WorkerDial = func(ctx context.Context, p string) (net.Conn, error) { return unixDial(ctx, p, 0) }
 	}
-	return &Gateway{opt: o, gateOrigin: u, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User), revoking: make(map[uint32]*User),
-		active: make(map[uint32]int), checks: make(map[validationKey]*validation), limits: make(map[netip.Addr]attempt), pam: make(chan struct{}, 16)}, nil
+	g := &Gateway{opt: o, gateOrigin: u, base: base, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User), revoking: make(map[uint32]*User),
+		active: make(map[uint32]int), checks: make(map[validationKey]*validation), limits: make(map[netip.Addr]attempt), pam: make(chan struct{}, 16)}
+	g.mounted = base.Handler(http.HandlerFunc(g.serveHTTP))
+	return g, nil
 }
 func validUser(s string) bool {
 	if len(s) == 0 || len(s) > 128 || strings.HasPrefix(s, "-") {
@@ -162,8 +170,8 @@ func validSessionCookie(s string) bool {
 	_, err := hex.DecodeString(s)
 	return err == nil
 }
-func erase(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+func (g *Gateway) erase(w http.ResponseWriter) {
+	http.SetCookie(w, g.base.Cookie(cookieName, "", -1))
 }
 func (g *Gateway) closeLocked(s *clientSession) {
 	s.cancel()
@@ -212,11 +220,11 @@ func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string
 			delete(g.sessions, t)
 		}
 	})
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: t, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 43200})
+	http.SetCookie(w, g.base.Cookie(cookieName, t, 43200))
 	return true
 }
 func (g *Gateway) session(r *http.Request) (string, *clientSession) {
-	c, e := r.Cookie(cookieName)
+	c, e := r.Cookie(g.base.Cookie(cookieName, "", 0).Name)
 	if e != nil || !validSessionCookie(c.Value) {
 		return "", nil
 	}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicPath } from "../../platform/web-base";
   import { m } from "$lib/paraglide/messages.js";
   import AccessSummaryCard from "./AccessSummaryCard.svelte";
   import { useMountedRead } from "../../hooks/shared/remote-request.svelte";
@@ -32,7 +33,7 @@
   state={status?.state}
   error={read.error}
   loadingText={m.s2_ts_loading()}
-  href="/settings/tailscale"
+  href={publicPath("/settings/tailscale")}
   manageLabel={m.s2_ts_manage()}
 >
   {#snippet summary()}

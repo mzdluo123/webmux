@@ -61,8 +61,11 @@ function clickPath(data) {
 
 // Picks the window to reuse: one already showing the target path, else any
 // same-origin window, else none (open a new one).
-function chooseClient(clients, origin, path) {
-  const same = clients.filter((c) => new URL(c.url).origin === origin);
+function chooseClient(clients, origin, path, scopePath = "/") {
+  const same = clients.filter((c) => {
+    const url = new URL(c.url);
+    return url.origin === origin && url.pathname.startsWith(scopePath);
+  });
   const exact = same.find((c) => new URL(c.url).pathname === path);
   if (exact) return { client: exact, navigate: false };
   if (same.length > 0) return { client: same[0], navigate: true };
@@ -74,12 +77,13 @@ function chooseClient(clients, origin, path) {
 // no requests) so that navigate() can reuse their window.
 async function openNotification(notification) {
   notification.close();
-  const path = clickPath(notification.data);
+  const scopePath = new URL(self.registration.scope).pathname;
+  const path = scopePath.slice(0, -1) + clickPath(notification.data);
   const all = await self.clients.matchAll({
     type: "window",
     includeUncontrolled: true,
   });
-  const { client, navigate } = chooseClient(all, self.location.origin, path);
+  const { client, navigate } = chooseClient(all, self.location.origin, path, scopePath);
   if (!client) {
     await self.clients.openWindow(path);
     return;
@@ -106,7 +110,7 @@ if (typeof ServiceWorkerGlobalScope !== "undefined") {
       self.registration.showNotification(data.title, {
         body: data.body,
         tag: data.tag,
-        icon: "/icon-192.png",
+        icon: new URL("icon-192.png", self.registration.scope).href,
         data,
       }),
     );

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPathname, publicPath } from "./platform/web-base";
   import { provideRouteViews } from "./app/route-context";
   import SessionHost from "./app/SessionHost.svelte";
   import AppShellSkeleton from "./components/shell/AppShellSkeleton.svelte";
@@ -77,7 +78,7 @@
   });
   let uploadNotice = $state("");
 
-  let path = $state(normalizeLegacyNewPath(location.pathname));
+  let path = $state(normalizeLegacyNewPath(appPathname(location.pathname)));
   let search = $state(location.search);
   let route = $state.raw(
     untrack(() => committedTarget?.() ?? matchRoute(path)),
@@ -116,7 +117,7 @@
       sessionPageLoader.preload();
     },
     onPathNormalized: () => {
-      path = normalizeLegacyNewPath(location.pathname);
+      path = normalizeLegacyNewPath(appPathname(location.pathname));
     },
     onClearUiForAuth: (relay) => {
       switcherOpen = false;
@@ -231,7 +232,7 @@
 
   onMount(() => {
     const change = () => {
-      const nextPath = normalizeLegacyNewPath(location.pathname);
+      const nextPath = normalizeLegacyNewPath(appPathname(location.pathname));
       const pathChanged = path !== nextPath;
       if (pathChanged) switcherOpen = false;
       pendingSessionOpen = "";
@@ -359,7 +360,7 @@
                 feature: String(requiredFeature ?? ""),
               })}</InlineNotice
       >
-      <Button href="/">{m.s1_back_to_sessions()}</Button>
+      <Button href={publicPath("/")}>{m.s1_back_to_sessions()}</Button>
     </main>
   {:else if children}
     {@render children()}

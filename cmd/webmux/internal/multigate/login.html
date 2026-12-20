@@ -5,8 +5,8 @@
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <meta name="color-scheme" content="light dark">
  <title>登录 WebMux</title>
- <link rel="stylesheet" href="/__webmux/login.css">
- <script defer src="/__webmux/login.js"></script>
+ <link rel="stylesheet" href="{{.Base}}/__webmux/login.css">
+ <script defer src="{{.Base}}/__webmux/login.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -25,7 +25,7 @@
   </header>
   {{if .Error}}<p class="error" role="alert" id="login-error" tabindex="-1">{{.Error}}</p>{{end}}
   {{if .Password}}
-  <form method="post" action="/__webmux/password" id="password-form"{{if .Error}} aria-describedby="login-error"{{end}}>
+  <form method="post" action="{{.Base}}/__webmux/password" id="password-form"{{if .Error}} aria-describedby="login-error"{{end}}>
    <div><label for="username">用户名</label>
    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="128"></div>
    <div><label for="password">密码</label>
@@ -36,7 +36,7 @@
   {{end}}
   {{if .SSO}}
     {{if .Password}}<div class="divider" aria-hidden="true"><span>或</span></div>{{end}}
-    <a class="action {{if .Password}}secondary{{else}}primary{{end}}" href="/__webmux/oidc" id="sso-link">使用统一身份登录</a>
+    <a class="action {{if .Password}}secondary{{else}}primary{{end}}" href="{{.Base}}/__webmux/oidc" id="sso-link">使用统一身份登录</a>
   {{end}}
   <p class="progress" id="login-progress" role="status" aria-live="polite"></p>
  </section>

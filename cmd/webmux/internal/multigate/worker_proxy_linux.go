@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"github.com/rainchan/webmux/internal/webbase"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -91,6 +92,9 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 				if low == "cookie" || low == "authorization" || low == "sec-websocket-protocol" || strings.HasPrefix(low, "x-webmux-") || strings.HasPrefix(low, "x-forwarded-") || strings.HasPrefix(low, "x-auth-") {
 					q.Out.Header.Del(k)
 				}
+			}
+			if g.base != "" {
+				q.Out.Header.Set(webbase.WorkerHeader, string(g.base))
 			}
 			if proto {
 				q.Out.Header.Set("Sec-WebSocket-Protocol", "webmux")

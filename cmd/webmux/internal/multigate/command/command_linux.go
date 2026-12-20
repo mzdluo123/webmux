@@ -46,6 +46,7 @@ type oidcConfig struct {
 }
 type config struct {
 	Origin            string      `json:"origin"`
+	BasePath          string      `json:"base_path,omitempty"`
 	TLSCert           string      `json:"tls_cert"`
 	TLSKey            string      `json:"tls_key"`
 	TrustedProxyCIDRs []string    `json:"trusted_proxy_cidrs,omitempty"`
@@ -182,7 +183,7 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 		}
 		resolver = automatic
 	}
-	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
+	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, BasePath: c.BasePath, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
 	if e != nil {
 		if automatic != nil {
 			_ = automatic.Close()
@@ -238,7 +239,7 @@ func run(configPath string) error {
 	if e != nil {
 		return e
 	}
-	g, e := multigate.New(multigate.Options{Origin: c.Origin, WorkerDir: c.WorkerDir, TrustedProxies: trusted, Launcher: multigate.LocalLauncher{Socket: c.LauncherSocket}, OIDC: o, Password: c.Password, MinUID: c.MinimumUID, Permitted: multigate.TerminalRoutes})
+	g, e := multigate.New(multigate.Options{Origin: c.Origin, BasePath: c.BasePath, WorkerDir: c.WorkerDir, TrustedProxies: trusted, Launcher: multigate.LocalLauncher{Socket: c.LauncherSocket}, OIDC: o, Password: c.Password, MinUID: c.MinimumUID, Permitted: multigate.TerminalRoutes})
 	if e != nil {
 		return e
 	}

@@ -1,3 +1,4 @@
+import { appPathname } from "../platform/web-base";
 import { consumeTokenFragment, navigate } from "../platform/api";
 import {
   clearCachedStepUp,
@@ -130,7 +131,7 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
 
       // Always inspect auth status first when not on optimistic fast path, or
       // when entering /onboarding or /pair directly.
-      if (!optimistic || isAuthFlowPath(location.pathname)) {
+      if (!optimistic || isAuthFlowPath(appPathname(location.pathname))) {
         const st = await probeAuthStatus(controller.signal);
         if (epoch !== bootstrapEpoch) return;
         const preGate = resolvePreAuthGate(
@@ -464,12 +465,12 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
     openPairPage() {
       clearErrors();
       gate = "pair";
-      if (location.pathname !== "/pair") navigate("/pair");
+      if (appPathname(location.pathname) !== "/pair") navigate("/pair");
     },
     backToLogin() {
       clearErrors();
       gate = "auth";
-      if (location.pathname === "/pair") navigate("/");
+      if (appPathname(location.pathname) === "/pair") navigate("/");
     },
     retryConnection() {
       clearErrors();

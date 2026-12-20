@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WebMux · 节点状态</title><style>{{.Style}}</style></head>
+<body>
+<main>
+  <small>WEBMUX</small>
+  {{if .Authenticated}}
+  <h1>节点状态</h1><p>只显示当前账号获准访问的节点。</p>
+  <section id="fleet" data-base="{{.Base}}"></section>
+  <form method="post" action="{{.Logout}}"><button type="submit">退出登录</button></form>
+  {{else}}
+  <h1>登录 WebMux</h1><p>使用组织账号登录以查看可用节点。</p>
+  <form method="post" action="{{.Login}}"><button type="submit">使用统一身份登录</button></form>
+  {{end}}
+</main>
+{{if .Authenticated}}<script>{{.Script}}</script>{{end}}
+</body>
+</html>

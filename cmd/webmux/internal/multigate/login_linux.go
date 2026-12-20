@@ -15,12 +15,19 @@ var loginTemplate = template.Must(template.ParseFS(loginFiles, "login.html"))
 func (g *Gateway) page(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	referrer := "no-referrer"
+	// An actual browser submitting from a no-referrer page can send Origin:null.
+	// Keep the exact Origin gate for the nested form without disclosing cross-site referrers.
+	if g.base != "" {
+		referrer = "same-origin"
+	}
+	w.Header().Set("Referrer-Policy", referrer)
 	w.WriteHeader(status)
 	_ = loginTemplate.Execute(w, struct {
 		Password, SSO bool
 		Error         string
-	}{g.opt.Password, g.opt.OIDC != nil, message})
+		Base          string
+	}{g.opt.Password, g.opt.OIDC != nil, message, string(g.base)})
 }
 func serveLoginAsset(w http.ResponseWriter, r *http.Request) bool {
 	var name, ctype string

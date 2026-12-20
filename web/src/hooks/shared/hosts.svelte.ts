@@ -1,3 +1,4 @@
+import { publicPath } from "../../platform/web-base";
 import { updateAddress } from "../../platform/navigation";
 import {
   HostListResponseSchema,
@@ -99,7 +100,7 @@ export function selectHostPath(hostId: string | null, innerPath = "/"): void {
     : normalizedInner;
   if (
     activeId === activeHostId() &&
-    location.pathname + location.search + location.hash === targetPath
+    location.pathname + location.search + location.hash === publicPath(targetPath)
   ) {
     return;
   }

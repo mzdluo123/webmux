@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/rainchan/webmux/cmd/internal/assemble"
+	"github.com/rainchan/webmux/cmd/webmux/internal/multiregistry"
 	"github.com/rainchan/webmux/internal/agentguide"
 	"github.com/rainchan/webmux/internal/agentprofile"
 	"github.com/rainchan/webmux/internal/agentprofile/agents"
@@ -30,10 +32,13 @@ import (
 	"github.com/rainchan/webmux/internal/clicmd"
 	"github.com/rainchan/webmux/internal/config"
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/fleetlocal"
+	"github.com/rainchan/webmux/internal/fleetpubipc"
 	"github.com/rainchan/webmux/internal/runtime"
 	"github.com/rainchan/webmux/internal/session"
 	"github.com/rainchan/webmux/internal/settings"
 	"github.com/rainchan/webmux/internal/transport"
+	"github.com/rainchan/webmux/internal/webbase"
 )
 
 const (
@@ -63,6 +68,9 @@ func runMultiWorker(args []string, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	fd := flags.Int("listen-fd", -1, "inherited Unix stream listener descriptor (3)")
 	readyFD := flags.Int("ready-fd", -1, "inherited private readiness pipe descriptor (4)")
+	publicationFD := flags.String("fleet-publication-fd", "", "private inherited broker publication capability (6)")
+	fleetFD := flags.Int("fleet-listen-fd", -1, "optional separately inherited node worker socket (5)")
+	fleetGID := flags.String("fleet-gateway-gid", "", "group of the opted-in root-bound node worker socket")
 	uid := flags.String("gateway-uid", "", "non-root gateway uid")
 	origin := flags.String("origin", "", "exact browser HTTPS origin")
 	stateDir := flags.String("state-dir", "", "absolute user-owned worker state directory")
@@ -97,15 +105,85 @@ func runMultiWorker(args []string, stderr io.Writer) error {
 	}
 	defer func() { _ = listener.Close() }()
 
+	var private *net.UnixListener
+	hasFleetFD, hasFleetGID, hasPublicationFD := false, false, false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "fleet-publication-fd":
+			hasPublicationFD = true
+		case "fleet-listen-fd":
+			hasFleetFD = true
+		case "fleet-gateway-gid":
+			hasFleetGID = true
+		}
+	})
+	if hasFleetFD || hasFleetGID {
+		gid, e := strconv.ParseUint(*fleetGID, 10, 32)
+		if !hasFleetFD || !hasFleetGID || *fleetFD != fleetlocal.WorkerFD || e != nil ||
+			gid == 0 || gid == uint64(^uint32(0)) || strconv.FormatUint(gid, 10) != *fleetGID {
+			return errors.New("invalid private worker listener configuration")
+		}
+		groups, e := os.Getgroups()
+		if e != nil || int(gid) == os.Getegid() || slices.Contains(groups, int(gid)) {
+			return errors.New("worker belongs to the private gateway group")
+		}
+		fleet, e := fleetlocal.PairPath(listener.Addr().String(), uint32(os.Geteuid()))
+		if e != nil || fleetlocal.ProtectListener(*fleetFD, fleet) != nil ||
+			fleetlocal.CheckDirectory(uint32(gid)) != nil || fleetlocal.CheckSocketPath(fleet, uint32(gid)) != nil {
+			return errors.New("invalid inherited node worker listener")
+		}
+		wrapped, e := workerFileListener(*fleetFD, uint32(parsedUID))
+		if e != nil {
+			return e
+		}
+		private = wrapped.UnixListener
+		defer func() { _ = private.Close() }()
+	}
+
+	var publication *fleetpubipc.Emitter
+	var publicationFile *os.File
+	if hasPublicationFD {
+		if private == nil || *publicationFD != strconv.Itoa(fleetpubipc.ChildFD) {
+			return errors.New("invalid inherited publication capability")
+		}
+		// Seal before configureWorkerShell executes getent; never expose this
+		// descriptor to PTYs regardless of whether node selection is used.
+		publicationFile, err = fleetpubipc.AdoptWorker()
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if publicationFile != nil {
+				_ = publicationFile.Close()
+			}
+		}()
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if publicationFile != nil {
+		name := filepath.Base(private.Addr().String())
+		prefix := strconv.FormatUint(uint64(os.Geteuid()), 10) + "-"
+		generation, first := strings.CutPrefix(name, prefix)
+		generation, last := strings.CutSuffix(generation, ".sock")
+		if !first || !last {
+			return errors.New("invalid publication generation")
+		}
+		adopted := publicationFile
+		publicationFile = nil // NewWorkerEmitter consumes it even on failure.
+		publication, err = fleetpubipc.NewWorkerEmitter(ctx, adopted, generation)
+		if err != nil {
+			return err
+		}
+		defer publication.Close()
+	}
 	if err := configureWorkerShell(ctx); err != nil {
 		if errors.Is(err, errWorkerHome) {
 			_ = ready.report('H')
 		}
 		return err
 	}
-	return serveMultiWorker(ctx, &workerReadyListener{Listener: listener, ready: ready}, publicURL, *stateDir)
+	return serveMultiWorker(ctx, &workerReadyListener{Listener: listener, ready: ready}, publicURL, *stateDir, private, uint32(parsedUID), publication)
 }
 
 // configureWorkerShell asks libc NSS through its system CLI after dropping
@@ -312,7 +390,7 @@ func (ln *workerPeerListener) Accept() (net.Conn, error) {
 	}
 }
 
-func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *url.URL, stateDir string) error {
+func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *url.URL, stateDir string, private *net.UnixListener, gatewayUID uint32, publication *fleetpubipc.Emitter) error {
 	// An absent path selects upstream defaults without loading user standalone
 	// settings, including any stored tunnel, relay or account configuration.
 	cfg, err := config.Load("", false)
@@ -391,6 +469,22 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
+	var fleetFinished <-chan error
+	if private != nil {
+		done := make(chan error, 1)
+		fleetFinished = done
+		// The private listener has already been validated. Use this worker's
+		// existing manager and lifetime, never a new session or a public route.
+		go func() {
+			if publication == nil {
+				done <- multiregistry.ServePrivateWorker(ctx, private, gatewayUID, os.Getenv("USER"), m)
+				return
+			}
+			done <- multiregistry.ServePrivateWorkerWithSelection(ctx, private, gatewayUID, os.Getenv("USER"), m, publication)
+		}()
+		defer func() { _ = server.Close() }()
+	}
+
 	finished := make(chan error, 1)
 	go func() { finished <- server.Serve(listener) }()
 	select {
@@ -399,6 +493,11 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 			return err
 		}
 		return nil
+	case <-fleetFinished:
+		if parent.Err() != nil {
+			return nil
+		}
+		return errors.New("private worker service stopped")
 	case <-parent.Done():
 		defer func() { _ = server.Close() }()
 		drain, finish := context.WithTimeout(context.Background(), 5*time.Second)
@@ -442,6 +541,21 @@ func workerHandler(host, origin string, next http.Handler) http.Handler {
 				http.NotFound(w, r)
 				return
 			}
+		}
+		// Only a private credential-checked Unix worker receives this header.
+		// The public gateway strips all client X-WebMux fields before inserting it.
+		if raw := r.Header.Values(webbase.WorkerHeader); len(raw) > 0 {
+			if len(raw) != 1 {
+				http.NotFound(w, r)
+				return
+			}
+			prefix, err := webbase.Parse(raw[0])
+			if err != nil || string(prefix) != raw[0] {
+				http.NotFound(w, r)
+				return
+			}
+			r.Header.Del(webbase.WorkerHeader)
+			r = webbase.WithPrefix(r, prefix)
 		}
 		next.ServeHTTP(w, r)
 	})

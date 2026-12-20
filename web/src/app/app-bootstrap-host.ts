@@ -1,3 +1,4 @@
+import { appPathname } from "../platform/web-base";
 import {
   CapabilitiesSchema,
   type Capabilities,
@@ -42,7 +43,7 @@ export function hasReturningSession(
   tokenFromFragment: boolean,
   connectedKey: string,
 ): boolean {
-  if (tokenFromFragment || isAuthFlowPath(location.pathname)) return false;
+  if (tokenFromFragment || isAuthFlowPath(appPathname(location.pathname))) return false;
   return readAuthKey(connectedKey) === "1" || readAuthKey("token") !== "";
 }
 
