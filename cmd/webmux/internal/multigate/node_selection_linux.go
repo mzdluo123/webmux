@@ -169,7 +169,7 @@ func nodeSelectionPost(gid uint32) func(context.Context, string, string, string,
 		if err != nil {
 			return multiregistry.ErrAttachment
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		if res.StatusCode != http.StatusNoContent {
 			return multiregistry.ErrAttachment
 		}

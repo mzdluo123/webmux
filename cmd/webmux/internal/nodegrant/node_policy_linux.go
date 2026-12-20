@@ -13,7 +13,7 @@ func (i *Inventory) ReloadNodeFile(path string, gatewayGID uint32) error {
 	data, err := fleetbootstrap.ReadNodePolicyFile(path, gatewayGID, maxBytes)
 	if err != nil {
 		i.replace(nil)
-		return invalid
+		return errInvalid
 	}
 	return i.replaceJSON(data)
 }

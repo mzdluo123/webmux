@@ -157,7 +157,7 @@ func run(ctx context.Context, path string, browser browserFactory) error {
 	if e != nil {
 		return errors.New("configured TLS listener unavailable")
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	return serveTLS(ctx, l, pair, f.DeploymentHandler(routes))
 }
 
@@ -192,7 +192,7 @@ func readProtected(path string, private bool) ([]byte, error) {
 		return nil, errConfig
 	}
 	file := os.NewFile(uintptr(fd), "coordinator-config")
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	var info syscall.Stat_t
 	mask := uint32(0022)
 	if private {

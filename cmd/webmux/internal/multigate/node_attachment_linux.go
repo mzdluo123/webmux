@@ -219,7 +219,7 @@ func relayNodeTerminal(ctx context.Context, upstream, worker nodeTerminalWire, r
 	cancel()
 	_ = upstream.CloseNow()
 	_ = worker.CloseNow()
-	<-done
+	_ = <-done // Join the sibling without replacing the first result.
 	return result
 }
 

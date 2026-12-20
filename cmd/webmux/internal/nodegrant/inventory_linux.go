@@ -19,8 +19,8 @@ import (
 	"unicode/utf8"
 )
 
-var denied = errors.New("node grant denied")
-var invalid = errors.New("invalid node grant inventory")
+var errDenied = errors.New("node grant denied")
+var errInvalid = errors.New("invalid node grant inventory")
 
 const maxBytes = 512 << 10
 const maxEntries = 1024
@@ -62,7 +62,7 @@ type CheckAccount func(context.Context, Account) (byName, byUID Account, err err
 
 func New(node string) (*Inventory, error) {
 	if !identifier(node) {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	return &Inventory{node: node}, nil
 }
@@ -75,7 +75,7 @@ func (i *Inventory) ReloadFile(path string) error {
 	data, err := protectedFile(path)
 	if err != nil {
 		i.replace(nil)
-		return invalid
+		return errInvalid
 	}
 	return i.replaceJSON(data)
 }
@@ -99,17 +99,17 @@ func (i *Inventory) Check(ctx context.Context, node, id string, lookup CheckAcco
 	r := i.byID[id]
 	i.mu.Unlock()
 	if node != i.node || r == nil || lookup == nil || ctx.Err() != nil {
-		return Ticket{}, Account{}, denied
+		return Ticket{}, Account{}, errDenied
 	}
 	want := r.def.account()
 	a, b, err := lookup(ctx, want)
 	if err != nil || ctx.Err() != nil || a != want || b != want {
-		return Ticket{}, Account{}, denied
+		return Ticket{}, Account{}, errDenied
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.byID[id] != r {
-		return Ticket{}, Account{}, denied
+		return Ticket{}, Account{}, errDenied
 	}
 	return Ticket{i, r}, want, nil
 }
@@ -121,7 +121,7 @@ func (i *Inventory) Register(ticket Ticket) (done <-chan struct{}, err error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if ticket.inventory != i || ticket.record == nil || i.byID[ticket.record.def.ID] != ticket.record {
-		return nil, denied
+		return nil, errDenied
 	}
 	return ticket.record.revoked, nil
 }
@@ -196,45 +196,45 @@ func accountName(s string) bool {
 func object(d *json.Decoder, setters map[string]any) error {
 	b, err := d.Token()
 	if err != nil || b != json.Delim('{') {
-		return invalid
+		return errInvalid
 	}
 	for d.More() {
 		k, err := d.Token()
 		if err != nil {
-			return invalid
+			return errInvalid
 		}
 		key, ok := k.(string)
 		if !ok {
-			return invalid
+			return errInvalid
 		}
 		dest, ok := setters[key]
 		if !ok {
-			return invalid
+			return errInvalid
 		}
 		delete(setters, key)
 		var raw json.RawMessage
 		if d.Decode(&raw) != nil || bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, dest) != nil {
-			return invalid
+			return errInvalid
 		}
 	}
 	end, err := d.Token()
 	if err != nil || end != json.Delim('}') || len(setters) != 0 {
-		return invalid
+		return errInvalid
 	}
 	if _, err = d.Token(); err != io.EOF {
-		return invalid
+		return errInvalid
 	}
 	return nil
 }
 
 func parse(data []byte, node string) ([]Definition, error) {
 	if len(data) > maxBytes || !utf8.Valid(data) {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	var name string
 	var items []json.RawMessage
 	if err := object(json.NewDecoder(bytes.NewReader(data)), map[string]any{"node": &name, "grants": &items}); err != nil || name != node || len(items) > maxEntries {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	ids := make(map[string]bool)
 	uids := make(map[uint32]bool)
@@ -248,7 +248,7 @@ func parse(data []byte, node string) ([]Definition, error) {
 			"name": &g.Name, "uid": &g.UID, "gid": &g.GID,
 		})
 		if err != nil || !identifier(g.Controller) || !identifier(g.ID) || !exactText(g.Issuer) || !exactText(g.Subject) || !accountName(g.Name) || g.UID == 0 || g.GID == 0 || ids[g.ID] || uids[g.UID] || names[g.Name] || identities[g.identity()] {
-			return nil, invalid
+			return nil, errInvalid
 		}
 		ids[g.ID] = true
 		uids[g.UID] = true
@@ -263,40 +263,40 @@ func closeFD(fd int) { _ = syscall.Close(fd) }
 
 func protectedFile(path string) ([]byte, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	parts := strings.Split(path[1:], "/")
 	dir, err := syscall.Open("/", syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	defer func() { closeFD(dir) }()
 	for _, part := range parts[:len(parts)-1] {
 		next, err := syscall.Openat(dir, part, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 		if err != nil {
-			return nil, invalid
+			return nil, errInvalid
 		}
 		closeFD(dir)
 		dir = next
 		var status syscall.Stat_t
 		if syscall.Fstat(dir, &status) != nil || status.Uid != 0 || status.Mode&022 != 0 {
-			return nil, invalid
+			return nil, errInvalid
 		}
 	}
 	last := parts[len(parts)-1]
 	fd, err := syscall.Openat(dir, last, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	f := os.NewFile(uintptr(fd), last)
 	defer func() { _ = f.Close() }()
 	var status syscall.Stat_t
 	if err = syscall.Fstat(fd, &status); err != nil || status.Uid != 0 || status.Mode&syscall.S_IFMT != syscall.S_IFREG || status.Mode&077 != 0 || status.Nlink != 1 || status.Size > maxBytes {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 	if err != nil || len(data) > maxBytes {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	return data, nil
 }

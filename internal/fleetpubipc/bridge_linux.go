@@ -136,7 +136,7 @@ func ReceiveNodeHandoffs(owner context.Context, control *net.UnixConn, brokerPID
 	if control == nil {
 		return ErrUnavailable
 	}
-	defer control.Close()
+	defer func() { _ = control.Close() }()
 	if owner == nil || brokerPID <= 0 || admit == nil {
 		return ErrUnavailable
 	}

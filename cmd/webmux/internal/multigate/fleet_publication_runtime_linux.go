@@ -63,7 +63,7 @@ func (r *FleetPublicationRuntime) Run(parent context.Context, control *net.UnixC
 	result := <-results
 	cancel()
 	_ = control.Close()
-	<-results
+	_ = <-results // Wait for shutdown; the first result is authoritative.
 	return result
 }
 

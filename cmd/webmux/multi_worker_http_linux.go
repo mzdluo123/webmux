@@ -134,7 +134,7 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 			return err
 		}
 		return nil
-	case <-fleetFinished:
+	case _ = <-fleetFinished:
 		if parent.Err() != nil {
 			return nil
 		}

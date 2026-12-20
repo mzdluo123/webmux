@@ -41,7 +41,7 @@ func serveFleetPresence(w http.ResponseWriter, r *http.Request, host string, sub
 		http.Error(w, "presence unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	defer wire.SetWriteDeadline(time.Time{})
+	defer func() { _ = wire.SetWriteDeadline(time.Time{}) }()
 
 	events, err := subscribe(r)
 	if err != nil || events == nil {

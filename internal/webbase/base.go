@@ -44,7 +44,7 @@ func Parse(s string) (Prefix, error) {
 			return "", errors.New("invalid WebMux base path")
 		}
 		for _, c := range segment {
-			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == '~') {
+			if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.' && c != '~' {
 				return "", errors.New("invalid WebMux base path")
 			}
 		}

@@ -160,7 +160,7 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer conn.CloseNow()
+	defer func() { _ = conn.CloseNow() }()
 	conn.SetReadLimit(messageLimit)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -371,7 +371,7 @@ func (w WorkerControl) onceRegistered(ctx context.Context, client *http.Client, 
 	if err != nil {
 		return err
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(messageLimit)
 	if err := send(ctx, c, wire{Version: 1, Kind: "register"}); err != nil {
 		return err

@@ -92,7 +92,7 @@ func TestConcurrentReloadAndNSSDenial(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, bad := range []CheckAccount{
-		func(context.Context, Account) (Account, Account, error) { return Account{}, Account{}, denied },
+		func(context.Context, Account) (Account, Account, error) { return Account{}, Account{}, errDenied },
 		func(_ context.Context, a Account) (Account, Account, error) {
 			b := a
 			b.Name = "ambiguous-alias"
