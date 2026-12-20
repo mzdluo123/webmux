@@ -1,0 +1,38 @@
+[Unit]
+Description=WebMux multi-user HTTPS gateway
+Requires=webmux-launcher.socket
+Wants=network-online.target
+After=network-online.target webmux-launcher.socket
+
+[Service]
+Type=simple
+User=webmux-gateway
+Group=webmux-gateway
+ExecStart=/usr/bin/webmux-multi -config /etc/webmux-multi/gateway.json
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=15s
+UMask=0077
+RuntimeDirectory=webmux-gateway
+RuntimeDirectoryMode=0700
+StateDirectory=webmux-gateway
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+# AF_NETLINK is needed by the gateway's local-interface detection.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Optional same-host reverse proxy runtime directory configured via tmpfiles.
+ReadWritePaths=-/run/webmux-gateway-proxy
+
+[Install]
+WantedBy=multi-user.target
