@@ -136,6 +136,34 @@ export function fleetReplay(initial: bigint, sink: TerminalSink) {
 /** Only an authenticated shell with an existing target calls this. There is no
  * auto-start, filesystem, worker URL, or automatic input resend. On a transient
  * failure wait for closed before opening its same target with the checkpoint. */
+const renderAckLimitMs = 5000;
+
+// Release protocol memory even if a renderer callback never runs. A timed-out
+// or interrupted render may have applied some bytes; never resume from it.
+function renderAck(
+  work: () => Promise<void>,
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) return Promise.reject(new Error("render interrupted"));
+  return new Promise((resolve, reject) => {
+    const settle = (ok: boolean) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      if (ok) resolve();
+      else reject(new Error("render not acknowledged"));
+    };
+    const abort = () => settle(false);
+    const timer = setTimeout(abort, renderAckLimitMs);
+    signal.addEventListener("abort", abort, { once: true });
+    void Promise.resolve()
+      .then(() => {
+        if (signal.aborted) return;
+        return work();
+      })
+      .then(() => settle(true), abort);
+  });
+}
+
 export function attachExistingTerminal(
   basePath: string,
   target: ExistingTerminal,
@@ -157,7 +185,24 @@ export function attachExistingTerminal(
     protocol,
   );
   client.binaryType = "arraybuffer";
-  const replay = fleetReplay(cursor?.offset ?? 0n, sink);
+  let inRender = false,
+    renderUnconfirmed = false;
+  const renderLifetime = new AbortController();
+  const render = async (work: () => Promise<void>) => {
+    inRender = true;
+    try {
+      await renderAck(work, renderLifetime.signal);
+    } catch (error) {
+      renderUnconfirmed = true;
+      throw error;
+    } finally {
+      inRender = false;
+    }
+  };
+  const replay = fleetReplay(cursor?.offset ?? 0n, {
+    append: (bytes) => render(() => sink.append(bytes)),
+    reset: (bytes, truncated) => render(() => sink.reset(bytes, truncated)),
+  });
   let checkpointResume = cursor?.resume ?? "";
   let welcomed = false,
     stopped = false,
@@ -175,6 +220,8 @@ export function attachExistingTerminal(
   const finish = () => {
     if (stopped) return;
     stopped = true;
+    if (inRender) renderUnconfirmed = true;
+    renderLifetime.abort();
     resolveReady(false);
     client.close();
     void queue.finally(resolveClosed);
@@ -266,8 +313,9 @@ export function attachExistingTerminal(
     close: finish,
     closed,
     ready,
+    renderUnconfirmed: () => renderUnconfirmed,
     checkpoint: (): Cursor | undefined =>
-      checkpointResume
+      !renderUnconfirmed && checkpointResume
         ? { resume: checkpointResume, offset: replay.offset() }
         : undefined,
   };

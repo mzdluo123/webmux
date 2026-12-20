@@ -1,5 +1,5 @@
-import { Terminal } from "./xterm.mjs";
-import { FitAddon } from "./fit.mjs";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
 import {
   attachExistingTerminal,
   type Cursor,
@@ -70,17 +70,8 @@ function coordinatorTerminal(root: HTMLElement): void {
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
-  const terminal = new Terminal({
-    documentOverride: scopedDocument,
-    allowProposedApi: false,
-    convertEol: false,
-    scrollback: 5000,
-  });
-  const fit = new FitAddon();
-  terminal.loadAddon(fit);
-  let opened = false,
-    displayed: Assignment | undefined,
-    resume: Cursor | undefined;
+  let pane: ReturnType<typeof createPane> | undefined;
+  let displayed: Assignment | undefined, resume: Cursor | undefined;
   let conn: ReturnType<typeof attachExistingTerminal> | undefined;
   let lastSize = "";
   let serial = 0,
@@ -96,19 +87,42 @@ function coordinatorTerminal(root: HTMLElement): void {
     if (fitFrame) cancelAnimationFrame(fitFrame);
     fitFrame = requestAnimationFrame(() => {
       fitFrame = 0;
-      if (!opened || output.hidden || page.signal.aborted) return;
-      fit.fit();
-      const size = terminal.cols + "x" + terminal.rows;
-      if (size !== lastSize && conn?.resize(terminal.cols, terminal.rows))
+      const current = pane;
+      if (!current || output.hidden || page.signal.aborted) return;
+      current.fit.fit();
+      const size = current.terminal.cols + "x" + current.terminal.rows;
+      if (
+        size !== lastSize &&
+        conn?.resize(current.terminal.cols, current.terminal.rows)
+      )
         lastSize = size;
     });
   };
   const watch = new ResizeObserver(sendSize);
   watch.observe(output);
-  const input = terminal.onData((data) => {
-    if (!conn?.sendInput(enc.encode(data)))
-      status.textContent = "当前无法发送输入。";
-  });
+  function createPane() {
+    const terminal = new Terminal({
+      documentOverride: scopedDocument,
+      allowProposedApi: false,
+      convertEol: false,
+      scrollback: 5000,
+    });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.open(output!);
+    const input = terminal.onData((data: string) => {
+      if (pane?.terminal === terminal && !conn?.sendInput(enc.encode(data)))
+        status!.textContent = "当前无法发送输入。";
+    });
+    return { terminal, fit, input };
+  }
+  function discardPane() {
+    const old = pane;
+    pane = undefined;
+    old?.input.dispose();
+    old?.terminal.dispose();
+    output!.replaceChildren();
+  }
   const refresh = () => {
     for (const { pick, row, state } of rows) {
       const known = nodeStatus.get(row.node);
@@ -159,13 +173,6 @@ function coordinatorTerminal(root: HTMLElement): void {
     refresh();
     return old;
   };
-  const write = (bytes: Uint8Array) =>
-    new Promise<void>((done) => {
-      terminal.write(bytes, () => {
-        done();
-        sendSize();
-      });
-    });
   async function connect(row: Assignment, reconnecting: boolean) {
     if (nodeStatus.get(row.node) !== "online" || page.signal.aborted) return;
     const prev = stop(),
@@ -205,11 +212,16 @@ function coordinatorTerminal(root: HTMLElement): void {
       if (id !== serial || pending.signal.aborted || page.signal.aborted)
         return;
       output.hidden = false;
-      if (!opened) {
-        terminal.open(output);
-        opened = true;
-      }
-      if (!oldResume) terminal.reset();
+      if (!oldResume) discardPane();
+      const current = (pane ??= createPane());
+      const terminal = current.terminal;
+      const write = (bytes: Uint8Array) =>
+        new Promise<void>((done) => {
+          terminal.write(bytes, () => {
+            done();
+            if (pane === current) sendSize();
+          });
+        });
       const client = attachExistingTerminal(
         base,
         row,
@@ -240,7 +252,9 @@ function coordinatorTerminal(root: HTMLElement): void {
         conn = undefined;
         status.textContent = resume
           ? "连接已结束，可以重新核验此会话。"
-          : "终端无法连接或没有权限。";
+          : client.renderUnconfirmed()
+            ? "终端输出未完整显示；请重新打开该终端。"
+            : "终端无法连接或没有权限。";
         refresh();
       });
     } catch {
@@ -279,10 +293,9 @@ function coordinatorTerminal(root: HTMLElement): void {
       const old = stop();
       page.abort();
       watch.disconnect();
-      input.dispose();
       if (fitFrame) cancelAnimationFrame(fitFrame);
-      if (old) void old.closed.then(() => terminal.dispose());
-      else terminal.dispose();
+      if (old) void old.closed.then(discardPane);
+      else discardPane();
     },
     { once: true, signal: page.signal },
   );

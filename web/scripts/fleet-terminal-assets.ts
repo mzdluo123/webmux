@@ -7,13 +7,29 @@ import { fileURLToPath } from "node:url";
 // opens dist; the opt-in coordinator may serve exact entries from this list.
 const prefix = "fleet-coordinator/";
 const modules = ["path", "transport", "ui"] as const;
+function localBrowserImports(source: string): string {
+  for (const [packageName, asset] of [
+    ["@xterm/xterm", "./xterm.mjs"],
+    ["@xterm/addon-fit", "./fit.mjs"],
+  ] as const) {
+    const imported = `from "${packageName}";`;
+    if (source.split(imported).length !== 2) {
+      throw new Error(
+        `Expected one static coordinator import for ${packageName}`,
+      );
+    }
+    source = source.replace(imported, `from "${asset}";`);
+  }
+  return source;
+}
 export async function fleetTerminalAssets(): Promise<
   ReadonlyMap<string, Buffer>
 > {
   const entries = new Map<string, Buffer>();
   for (const name of modules) {
     const input = new URL(`./fleet-terminal/${name}.ts`, import.meta.url);
-    const source = await readFile(input, "utf8");
+    const raw = await readFile(input, "utf8");
+    const source = name === "ui" ? localBrowserImports(raw) : raw;
     entries.set(
       `${prefix}${name}.js`,
       Buffer.from(stripTypeScriptTypes(source, { mode: "strip" }), "utf8"),
