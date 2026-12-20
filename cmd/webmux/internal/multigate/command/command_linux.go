@@ -1,6 +1,7 @@
 //go:build linux
 
-package main
+// Package command implements the explicitly selected WebMux gateway command.
+package command
 
 import (
 	"bufio"
@@ -11,7 +12,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rainchan/webmux/cmd/webmux-multi/internal/multigate"
+	"github.com/rainchan/webmux/cmd/webmux/internal/multigate"
 )
 
 type binding struct {
@@ -191,33 +191,60 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 	}
 	return a, nil
 }
-func main() {
-	if os.Geteuid() == 0 {
-		log.Fatal("WebMux gateway must not run as root")
+
+// Run launches the separate unprivileged gateway process in this executable.
+// It is not called by the default single-user command path.
+func Run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("webmux multi-gateway", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	p := flags.String("config", "/etc/webmux-multi/gateway.json", "explicit multi-user gateway configuration")
+	flags.Usage = func() {
+		fmt.Fprintln(stdout, "Usage: webmux multi-gateway [-config FILE]")
+		fmt.Fprintln(stdout, "Run the unprivileged multi-user gateway (Linux only).")
+		fmt.Fprintln(stdout, "Default config: /etc/webmux-multi/gateway.json")
 	}
-	p := flag.String("config", "/etc/webmux-multi/gateway.json", "explicit multi-user gateway configuration")
-	flag.Parse()
-	c, e := readConfiguration(*p)
+	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return 0
+	} else if err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		fmt.Fprintln(stderr, "multi-gateway: unexpected arguments")
+		return 2
+	}
+	if os.Geteuid() == 0 {
+		fmt.Fprintln(stderr, "WebMux gateway must not run as root")
+		return 1
+	}
+	if err := run(*p); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func run(configPath string) error {
+	c, e := readConfiguration(configPath)
 	if e != nil {
-		log.Fatal(e)
+		return e
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
 	o, e := loadOIDC(ctx, c)
 	if e != nil {
-		log.Fatal(e)
+		return e
 	}
 	trusted, e := trustedNetworks(c.TrustedProxyCIDRs)
 	if e != nil {
-		log.Fatal(e)
+		return e
 	}
 	g, e := multigate.New(multigate.Options{Origin: c.Origin, WorkerDir: c.WorkerDir, TrustedProxies: trusted, Launcher: multigate.LocalLauncher{Socket: c.LauncherSocket}, OIDC: o, Password: c.Password, MinUID: c.MinimumUID, Permitted: multigate.TerminalRoutes})
 	if e != nil {
-		log.Fatal(e)
+		return e
 	}
 	a, e := openAdmin(c.AdminSocket)
 	if e != nil {
-		log.Fatal("cannot open private gateway administrator socket")
+		return errors.New("cannot open private gateway administrator socket")
 	}
 	defer a.Close()
 	go serveAdmin(a, g)
@@ -226,7 +253,7 @@ func main() {
 	if c.ProxySocket != "" {
 		listener, e := openSocket(c.ProxySocket, 0750, 0660)
 		if e != nil {
-			log.Fatal("cannot open private nginx proxy socket")
+			return errors.New("cannot open private nginx proxy socket")
 		}
 		defer listener.Close()
 		s.ConnContext = func(ctx context.Context, _ net.Conn) context.Context { return multigate.WithVerifiedUnixProxy(ctx) }
@@ -245,10 +272,12 @@ func main() {
 	case err := <-exit:
 		g.Close()
 		if !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal("multi-user HTTPS listener failed")
+			return errors.New("multi-user HTTPS listener failed")
 		}
 	}
+	return nil
 }
+
 func openAdmin(p string) (*net.UnixListener, error) { return openSocket(p, 0700, 0600) }
 func openSocket(p string, dirMode, socketMode os.FileMode) (*net.UnixListener, error) {
 	parent, e := os.Lstat(filepath.Dir(p))

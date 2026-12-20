@@ -1,6 +1,6 @@
 //go:build linux && (!cgo || !webmux_pam)
 
-package main
+package launcher
 
 type pamSession struct{}
 

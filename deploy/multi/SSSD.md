@@ -30,7 +30,7 @@ The gateway does not connect to LDAP or have LDAP credentials.
 
 Pre-create the gateway-owned systemd StateDirectory (mode 0700 and not nginx
 accessible). Binding file is created atomically mode 0600 and exclusively locked
-by one gateway command. Existing identity records are never automatically
+by one `webmux multi-gateway` process. Existing identity records are never automatically
 rebound on rename, UID/GID change or a different issuer subject. Loss of this
 file requires explicit review before re-enabling automatic enrollment; preserve
 it for normal updates. An account recycled with a distinct subject stays denied

@@ -1,9 +1,8 @@
 # WebMux Linux gateway draft
 
-These files are isolated development source under package multigate. Place under
-the upstream repository's internal/multigate when integrating, and pin proven
-versions of github.com/coreos/go-oidc/v3/oidc and golang.org/x/oauth2 in upstream
-go.mod/go.sum. Do not change default single-user execution or its config.
+Multi-user mode is opt-in and Linux-only. It uses the same executable for the
+unprivileged gateway, socket-activated launcher and per-user workers. Default
+single-user execution and configuration are unchanged.
 
 ## Contract
 
@@ -17,8 +16,7 @@ go.mod/go.sum. Do not change default single-user execution or its config.
   /run/webmux-multi/workers/<uid>-<generation>.sock so stale sessions do not reach a
   later worker at a reused Unix address. For SSO expected_uid/expected_gid are
   assertions from server-side mapping, never sources of authority: backend resolves
-  NSS first, refuses mismatch before starting any process. Pending launcher
-  integration must confirm these fields and durable revoke policy.
+  NSS first, refuses mismatch before starting any process. Verify these fields and the durable revoke policy with the joined gateway and launcher.
 - OIDC uses a vetted library, HTTPS discovery, no ambient proxy or token-request
   redirect, single-use server state bound to a browser cookie, PKCE and nonce,
   verified issuer/audience/subject, and a service-supplied SubjectResolver. The
@@ -55,14 +53,15 @@ go.mod/go.sum. Do not change default single-user execution or its config.
   cookie/WS isolation, real upstream reconnect, denial after account disable,
   supervisor crash/restart, browser session/worker caps and denial of cross-user
   file, terminal replay, debug, update and relay surfaces.
-- gateway_linux_test.go contains fake-launcher fixtures using actual unprivileged
-  Unix sockets. The Go compiler is absent on the current research VM, so these
-  are staged tests, not measurements or passed acceptance.
+- The gateway Go tests use fake-launcher fixtures on real unprivileged Unix
+  sockets. They do not replace joined acceptance on a Linux host.
 
 ## Command and local reverse proxy
 
-Build the separate cmd/webmux-multi binary from the authorized fork. Launch via
-a dedicated non-root systemd account with its explicit -config file. See gateway.example.json,
+On a Linux build host with Go, Node, pnpm, a C compiler and Linux-PAM development
+headers, run `make build-multi`. It produces one executable, `bin/webmux`.
+Use `webmux multi-gateway -config /etc/webmux-multi/gateway.json` under the
+dedicated non-root systemd account. See [SYSTEMD.md](SYSTEMD.md) and gateway.example.json,
 using placeholders only. Keep the gateway admin runtime directory mode 0700 (no NGINX
 access); NGINX proxy runtime directory mode 0750, gateway-owned, with a dedicated group
 that grants NGINX traversal and connection to the 0660 socket. nginx_proxy_uid is the
@@ -73,6 +72,12 @@ Trusted external CIDRs are optional and must describe real isolated proxy peers;
 reverse proxies must use authenticated Unix transport. Do not include user-facing CIDRs.
 Before using an existing site origin, clear old PWA/service-worker state or use a dedicated
 new multi-user origin. Stock service-worker script requests are suppressed in this mode.
+Build on a distribution compatible with the target: the multi-user build uses
+cgo with the host's C runtime. Stock release archives, DEB/RPM packages and
+Windows/WSL artifacts retain their existing build and install paths. Do not
+assume this native build runs on Alpine or older glibc; verify the target first.
+The reference Linux opt-in build was checked against glibc 2.34; this is not a
+guarantee for binaries built on other distributions.
 Job/PTY persistence remains independently owned by launcher; ordinary signout only
 invalidates that gateway session.
 

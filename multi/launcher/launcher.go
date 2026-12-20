@@ -1,6 +1,6 @@
 //go:build linux
 
-package main
+package launcher
 
 import (
 	"bytes"
@@ -354,7 +354,7 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 	if e != nil || protected(self, false) != nil {
 		return nil, denied
 	}
-	cmd := exec.Command(self, "--session-child")
+	cmd := exec.Command(self, "multi-launcher", "--supervise")
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8"}
 	b, e := json.Marshal(&payload)
 	if e != nil {
@@ -580,60 +580,81 @@ func (s *state) operate(q request) response {
 	return response{OK: true, UID: p.UID, GID: p.GID, Username: p.Username, Socket: m.path, Generation: m.generation}
 }
 
-func main() {
-	if len(os.Args) == 2 && os.Args[1] == "--session-child" {
-		os.Exit(sessionChild())
+// Run invokes the Linux-only privileged launcher. Normal WebMux startup never calls it.
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == "--supervise" {
+		if os.Geteuid() != 0 || !pamAvailable() {
+			return 1
+		}
+		return sessionChild()
+	}
+	fs := flag.NewFlagSet("webmux multi-launcher", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "-help") {
+			fs.SetOutput(stdout)
+		}
+		fmt.Fprintln(fs.Output(), "Usage: webmux multi-launcher [options]")
+		fs.PrintDefaults()
 	}
 	var cfg config
-	var g, worker string
+	var g string
 	var floor uint
-	flag.StringVar(&g, "gateway", "webmux-gateway", "dedicated system account")
-	flag.StringVar(&worker, "worker", "/usr/local/bin/webmux", "root-owned WebMux binary")
-	flag.UintVar(&floor, "minimum-uid", 1000, "minimum user UID")
-	flag.StringVar(&cfg.OIDCSuffix, "oidc-nss-suffix", "", "configured NSS realm suffix (for example @lab.example)")
-	flag.BoolVar(&cfg.PasswordEnabled, "password", true, "enable PAM password requests")
-	flag.BoolVar(&cfg.OIDCEnabled, "oidc", false, "accept trusted OIDC assertions from the gateway")
-	flag.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin (no path)")
-	flag.Parse()
-	if flag.NArg() != 0 || os.Geteuid() != 0 || floor < 1 || uint64(floor) > 4294967294 || !pamAvailable() {
-		fmt.Fprintln(os.Stderr, "launcher needs root systemd activation and Linux-PAM build")
-		os.Exit(1)
+	fs.StringVar(&g, "gateway", "webmux-gateway", "dedicated system account")
+	fs.UintVar(&floor, "minimum-uid", 1000, "minimum user UID")
+	fs.StringVar(&cfg.OIDCSuffix, "oidc-nss-suffix", "", "configured NSS realm suffix (for example @lab.example)")
+	fs.BoolVar(&cfg.PasswordEnabled, "password", true, "enable PAM password requests")
+	fs.BoolVar(&cfg.OIDCEnabled, "oidc", false, "accept trusted OIDC assertions from the gateway")
+	fs.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin (no path)")
+	if e := fs.Parse(args); e != nil {
+		if errors.Is(e, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() != 0 || os.Geteuid() != 0 || floor < 1 || uint64(floor) > 4294967294 || !pamAvailable() {
+		fmt.Fprintln(stderr, "launcher requires root, systemd activation, and an available Linux-PAM runtime in a PAM-enabled build")
+		return 1
 	}
 	o, originErr := url.Parse(cfg.Origin)
 	if originErr != nil || o.Scheme != "https" || o.Hostname() == "" || o.User != nil || o.Path != "" || o.RawQuery != "" || o.Fragment != "" || o.ForceQuery || o.String() != cfg.Origin || (!cfg.PasswordEnabled && !cfg.OIDCEnabled) {
-		fmt.Fprintln(os.Stderr, "require a valid public HTTPS origin and an enabled login mode")
-		os.Exit(1)
+		fmt.Fprintln(stderr, "require a valid public HTTPS origin and an enabled login mode")
+		return 1
 	}
 	if cfg.OIDCSuffix != "" && (!strings.HasPrefix(cfg.OIDCSuffix, "@") || !validName("user"+cfg.OIDCSuffix)) {
-		os.Exit(1)
+		return 1
 	}
 	gw, e := user.Lookup(g)
 	if e != nil {
-		os.Exit(1)
+		return 1
 	}
 	cfg.GatewayUID, e = number(gw.Uid)
 	if e != nil || cfg.GatewayUID == 0 {
-		os.Exit(1)
+		return 1
 	}
 	cfg.GatewayGID, e = number(gw.Gid)
 	if e != nil || cfg.GatewayGID == 0 {
-		os.Exit(1)
+		return 1
 	}
 	cfg.MinUID = uint32(floor)
-	cfg.Worker, e = filepath.EvalSymlinks(worker)
+	binary, e := os.Executable()
+	if e != nil {
+		return 1
+	}
+	cfg.Worker, e = filepath.EvalSymlinks(binary)
 	if e != nil || protected(cfg.Worker, false) != nil || protected(workerDir, true) != nil || protected(stateRoot, true) != nil || protected(revokeRoot, true) != nil {
-		os.Exit(1)
+		return 1
 	}
 	l, e := activationListener(cfg)
 	if e != nil {
-		fmt.Fprintln(os.Stderr, "launcher socket activation rejected")
-		os.Exit(1)
+		fmt.Fprintln(stderr, "launcher socket activation rejected")
+		return 1
 	}
 	defer l.Close()
 	base, e := delegatedRoot()
 	if e != nil {
-		fmt.Fprintln(os.Stderr, "cgroup v2 delegation required")
-		os.Exit(1)
+		fmt.Fprintln(stderr, "cgroup v2 delegation required")
+		return 1
 	}
 	// Ensure socket permissions are never broadly opened at birth.
 	syscall.Umask(0077)
@@ -642,12 +663,13 @@ func main() {
 	permit := make(chan struct{}, 8)
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
+	defer signal.Stop(signals)
 	go func() { <-signals; _ = l.Close() }()
 	for {
 		c, e := l.AcceptUnix()
 		if e != nil {
 			if errors.Is(e, net.ErrClosed) {
-				return
+				return 0
 			}
 			continue
 		}

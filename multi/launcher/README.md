@@ -48,10 +48,10 @@ checks below exist.
 
 ## Identity and deployment
 
-Build a release with a supported Go toolchain (minimum go.mod 1.23; use upstream current
-toolchain), C compiler and Linux-PAM headers/library:
-`go build -tags webmux_pam -o webmux-launcher .`. Without the PAM build tag the broker
-fails startup, not authentication-open. Use standalone unit files shown here; create a
+Build with the upstream toolchain on Linux, a C compiler and Linux-PAM development
+headers: run `make build-multi` from the repository root. Install the single resulting
+`bin/webmux` executable as `/usr/bin/webmux`; use its `multi-launcher` subcommand.
+Do not enable the opt-in units with a stock build that lacks multi-user launcher support. Use standalone unit files shown here; create a
 dedicated non-login `webmux-gateway` service account and group through your packaging,
 and configure an audited host-specific `/etc/pam.d/webmux` before activation. Set the HTTPS origin in a root-owned `/etc/webmux-multi/launcher.env` as `WEBMUX_PUBLIC_ORIGIN=https://webmux.example.org`. Per-generation worker state is separate from legacy state below `/var/lib/webmux-multi/sessions`; each generation directory is 0700 for its user. Old generation directories are not reattached or deleted automatically. Set a reviewed data retention policy for long-running deployments.
 
@@ -66,8 +66,9 @@ native passwd/group NSS integration, not a pure Go `/etc/passwd` reader. Configu
 SSSD and, if used, fully qualified usernames/suffix; the OIDC resolver deliberately
 rejects any local `/etc/passwd` name/UID shadow. A SSO username mapping must be canonical and
 comes from the configured identity source; no client-supplied numeric identity is accepted.
-Set `--oidc=true` in a root-owned unit override to enable OIDC and also set `--password=false` for SSO-only **in addition to** disabling the gateway password
-endpoint. No fallback to local passwords if SSO is down. The detached PAM helper deadline is
+Set `WEBMUX_OIDC_ENABLED=true` in the root-owned launcher environment file to
+enable OIDC, and `WEBMUX_PASSWORD_ENABLED=false` for SSO-only **in addition to**
+disabling the gateway password endpoint. No fallback to local passwords if SSO is down. The detached PAM helper deadline is
 30 seconds to allow ordered NSS and backend authentication/account checks; caller budget
 must leave time for this plus worker readiness, and no retry may bypass failure.
 
@@ -86,7 +87,7 @@ or rate-limit accounts by username.
 
 ## Not verified / required before release
 
-* A nonprivileged C bridge syntax/link and conversation/FD fixture passed against official Linux-PAM headers and local libpam. The explicit hook-order mock passed password/account/session failures, OIDC skipping password authentication, and cleanup. Run these fixtures on a host with standard development dependencies using `sh testdata/check-pam-bridge.sh`. systemd syntax passed with ExecStart neutralized; no units were started. This workspace has no Go compiler. Actual Linux-PAM `pam_start_confdir` accepted the synthetic fixture, but even bare permit-only policies returned `PAM_SYSTEM_ERR` in the current sandbox; successful PAM login, NSS/SSSD, Go build, actual user drop and cgroups are not claimed.
+* A nonprivileged C bridge syntax/link and conversation/FD fixture passed against official Linux-PAM headers and local libpam. The explicit hook-order mock passed password/account/session failures, OIDC skipping password authentication, and cleanup. Run these fixtures on a host with standard development dependencies using `sh testdata/check-pam-bridge.sh` from the launcher source directory. This fixture tests the PAM bridge, not the linked `webmux` executable or live systemd units. Actual Linux-PAM `pam_start_confdir` accepted the synthetic fixture, but even bare permit-only policies returned `PAM_SYSTEM_ERR` in the current sandbox; successful PAM login, NSS/SSSD, Go build, actual user drop and cgroups are not claimed.
 * On isolated Linux VM, exercise PAM allowed/denied/expired/locked, OIDC managed name,
   mismatch and local shadow, denied gateway/root/system UID cases and no username lockout
   shared with sshd. Test identity including group sets and lookup failure.

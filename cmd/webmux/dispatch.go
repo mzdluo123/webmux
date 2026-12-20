@@ -20,6 +20,9 @@ const serverHelpFooter = "Without a command, webmux runs serve. Server options: 
 // dispatch routes by the first argument. No argument or a flag first keeps
 // the original server invocation used by existing service templates.
 func dispatch(args []string, stdout, stderr io.Writer) int {
+	if code, handled := multiServiceDispatch(args, stdout, stderr); handled {
+		return code
+	}
 	if code, handled := multiWorkerDispatch(args, stderr); handled {
 		return code
 	}

@@ -1,16 +1,63 @@
 //go:build linux && cgo && webmux_pam
 
-package main
+package launcher
 
 /*
-#cgo LDFLAGS: -lpam
+#cgo LDFLAGS: -ldl
 #define _DEFAULT_SOURCE
 #include <security/pam_appl.h>
+#include <dlfcn.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <linux/close_range.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+
+
+// No ELF dependency on libpam. Resolve the distro Linux-PAM ABI only when the
+// launcher is selected. The systemd packaged privileged service clears loader
+// override environment and runs solely a root-owned executable.
+static pthread_once_t wm_pam_once = PTHREAD_ONCE_INIT;
+static int wm_pam_loaded;
+static __typeof__(&pam_start) wm_pam_start_fn;
+static __typeof__(&pam_end) wm_pam_end_fn;
+static __typeof__(&pam_set_item) wm_pam_set_item_fn;
+static __typeof__(&pam_get_item) wm_pam_get_item_fn;
+static __typeof__(&pam_authenticate) wm_pam_authenticate_fn;
+static __typeof__(&pam_acct_mgmt) wm_pam_acct_mgmt_fn;
+static __typeof__(&pam_setcred) wm_pam_setcred_fn;
+static __typeof__(&pam_open_session) wm_pam_open_session_fn;
+static __typeof__(&pam_close_session) wm_pam_close_session_fn;
+static void wm_load_pam(void) {
+    void *lib = dlopen("libpam.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return;
+    wm_pam_start_fn = (__typeof__(&pam_start))dlsym(lib, "pam_start");
+    if (!wm_pam_start_fn) goto missing;
+    wm_pam_end_fn = (__typeof__(&pam_end))dlsym(lib, "pam_end");
+    if (!wm_pam_end_fn) goto missing;
+    wm_pam_set_item_fn = (__typeof__(&pam_set_item))dlsym(lib, "pam_set_item");
+    if (!wm_pam_set_item_fn) goto missing;
+    wm_pam_get_item_fn = (__typeof__(&pam_get_item))dlsym(lib, "pam_get_item");
+    if (!wm_pam_get_item_fn) goto missing;
+    wm_pam_authenticate_fn = (__typeof__(&pam_authenticate))dlsym(lib, "pam_authenticate");
+    if (!wm_pam_authenticate_fn) goto missing;
+    wm_pam_acct_mgmt_fn = (__typeof__(&pam_acct_mgmt))dlsym(lib, "pam_acct_mgmt");
+    if (!wm_pam_acct_mgmt_fn) goto missing;
+    wm_pam_setcred_fn = (__typeof__(&pam_setcred))dlsym(lib, "pam_setcred");
+    if (!wm_pam_setcred_fn) goto missing;
+    wm_pam_open_session_fn = (__typeof__(&pam_open_session))dlsym(lib, "pam_open_session");
+    if (!wm_pam_open_session_fn) goto missing;
+    wm_pam_close_session_fn = (__typeof__(&pam_close_session))dlsym(lib, "pam_close_session");
+    if (!wm_pam_close_session_fn) goto missing;
+    wm_pam_loaded = 1;
+    return;
+missing:
+    dlclose(lib);
+}
+static int wm_pam_available(void) {
+    return pthread_once(&wm_pam_once, wm_load_pam) == 0 && wm_pam_loaded;
+}
 
 static int wm_fd_cloexec(void) {
 #if defined(SYS_close_range) && defined(CLOSE_RANGE_CLOEXEC)
@@ -70,9 +117,9 @@ static void wm_pam_close(wm_pam *h) {
 	if (h == NULL) return;
 	forget(&h->secret);
 	if (h->pam != NULL) {
-		if (h->session) pam_close_session(h->pam, PAM_SILENT);
-		if (h->cred) pam_setcred(h->pam, PAM_DELETE_CRED | PAM_SILENT);
-		pam_end(h->pam,h->last);
+		if (h->session) wm_pam_close_session_fn(h->pam, PAM_SILENT);
+		if (h->cred) wm_pam_setcred_fn(h->pam, PAM_DELETE_CRED | PAM_SILENT);
+		wm_pam_end_fn(h->pam,h->last);
 	}
 	explicit_bzero(h,sizeof(*h));
 	free(h);
@@ -81,22 +128,23 @@ static void wm_pam_close(wm_pam *h) {
 static wm_pam *wm_pam_start(const char *name,const char *ip,const char *pass,int password) {
 	wm_pam *h=calloc(1,sizeof(*h));
 	if (h == NULL) return NULL;
+	if (!wm_pam_available()) { free(h); return NULL; }
 	if (password) {
 		if (pass == NULL || (h->secret=strdup(pass)) == NULL) goto reject;
 	}
 	struct pam_conv conv={.conv=converse,.appdata_ptr=h};
-	h->last=pam_start("webmux",name,&conv,&h->pam);
+	h->last=wm_pam_start_fn("webmux",name,&conv,&h->pam);
 	if (h->last != PAM_SUCCESS) { h->pam=NULL; goto reject; }
 	if (ip[0] != '\0') {
-		h->last=pam_set_item(h->pam, PAM_RHOST, ip);
+		h->last=wm_pam_set_item_fn(h->pam, PAM_RHOST, ip);
 		if (h->last != PAM_SUCCESS) goto reject;
 	}
 	if (password) {
-		h->last=pam_authenticate(h->pam, PAM_DISALLOW_NULL_AUTHTOK);
+		h->last=wm_pam_authenticate_fn(h->pam, PAM_DISALLOW_NULL_AUTHTOK);
 		forget(&h->secret);
 		if (h->last != PAM_SUCCESS) goto reject;
 	}
-	h->last=pam_acct_mgmt(h->pam, PAM_DISALLOW_NULL_AUTHTOK);
+	h->last=wm_pam_acct_mgmt_fn(h->pam, PAM_DISALLOW_NULL_AUTHTOK);
 	if (h->last != PAM_SUCCESS) goto reject;
 	return h;
 reject:
@@ -106,15 +154,15 @@ reject:
 
 static const char *wm_pam_username(wm_pam *h) {
 	const void *u=NULL;
-	if (pam_get_item(h->pam,PAM_USER,&u)!=PAM_SUCCESS) return NULL;
+	if (wm_pam_get_item_fn(h->pam,PAM_USER,&u)!=PAM_SUCCESS) return NULL;
 	return u;
 }
 
 static int wm_pam_open(wm_pam *h) {
-	h->last=pam_setcred(h->pam,PAM_ESTABLISH_CRED);
+	h->last=wm_pam_setcred_fn(h->pam,PAM_ESTABLISH_CRED);
 	if (h->last!=PAM_SUCCESS) return h->last;
 	h->cred=1;
-	h->last=pam_open_session(h->pam,0);
+	h->last=wm_pam_open_session_fn(h->pam,0);
 	if (h->last==PAM_SUCCESS) h->session=1;
 	return h->last;
 }
@@ -125,7 +173,7 @@ import "unsafe"
 
 type pamSession struct{ h *C.wm_pam }
 
-func pamAvailable() bool    { return true }
+func pamAvailable() bool    { return C.wm_pam_available() != 0 }
 func markExternalFDs() bool { return C.wm_fd_cloexec() == 0 }
 
 func startPAM(user, ip, mode string, pass *string) (*pamSession, error) {

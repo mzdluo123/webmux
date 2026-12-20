@@ -10,12 +10,26 @@ configuration, authentication, sockets, or state directories. The upstream
 Install `webmux-multi.service` together with the separately reviewed launcher
 service and socket; create the dedicated `webmux-gateway` system identity from
 `webmux-multi.sysusers.conf`. Package paths are distro-specific: this example
-expects the gateway binary at `/usr/bin/webmux-multi` and a root-owned,
+expects one Linux executable at `/usr/bin/webmux` and a root-owned,
 gateway-readable `/etc/webmux-multi/gateway.json`. The operator, not the
 browser, chooses the deployment source, public HTTPS origin and login modes.
-Both components must agree on that exact origin, minimum permitted UID, and
-whether PAM password login and/or OIDC are enabled. Do not activate both until
-the launcher unit carries matching mode settings.
+The gateway, launcher and worker run as separate processes of that executable,
+using `multi-gateway`, `multi-launcher`, and `multi-worker` respectively.
+Both services must agree on that exact origin, minimum permitted UID, and
+whether PAM password login and/or OIDC are enabled. Set the launcher values in
+the root-owned `/etc/webmux-multi/launcher.env`; do not duplicate `ExecStart=`
+in a drop-in just to change login modes. For the SSO-only `gateway.example.json`
+template, the corresponding launcher settings are:
+
+```ini
+WEBMUX_PUBLIC_ORIGIN=https://webmux.example.test
+WEBMUX_MINIMUM_UID=1000
+WEBMUX_PASSWORD_ENABLED=false
+WEBMUX_OIDC_ENABLED=true
+```
+
+Set `WEBMUX_OIDC_NSS_SUFFIX` only if the launcher must enforce a qualified
+NSS realm. Clear it for an approved unqualified-name deployment.
 
 - The gateway starts as the dedicated non-root user (do not use DynamicUser,
   PrivateUsers, or combine it with the NGINX identity). It has no supplementary

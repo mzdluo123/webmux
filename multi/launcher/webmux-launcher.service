@@ -8,8 +8,11 @@ Type=simple
 User=root
 Group=root
 UMask=0077
+Environment=WEBMUX_MINIMUM_UID=1000 WEBMUX_PASSWORD_ENABLED=true WEBMUX_OIDC_ENABLED=false WEBMUX_OIDC_NSS_SUFFIX=
 EnvironmentFile=/etc/webmux-multi/launcher.env
-ExecStart=/usr/local/libexec/webmux-launcher --gateway webmux-gateway --worker /usr/local/bin/webmux --origin ${WEBMUX_PUBLIC_ORIGIN}
+UnsetEnvironment=LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT LD_PROFILE LD_ORIGIN_PATH
+UnsetEnvironment=LD_DYNAMIC_WEAK LD_BIND_NOT LD_HWCAP_MASK GLIBC_TUNABLES GCONV_PATH
+ExecStart=/usr/bin/webmux multi-launcher --gateway webmux-gateway --origin=${WEBMUX_PUBLIC_ORIGIN} --minimum-uid=${WEBMUX_MINIMUM_UID} --password=${WEBMUX_PASSWORD_ENABLED} --oidc=${WEBMUX_OIDC_ENABLED} --oidc-nss-suffix=${WEBMUX_OIDC_NSS_SUFFIX}
 RuntimeDirectory=webmux-multi/workers
 RuntimeDirectoryMode=0711
 StateDirectory=webmux-multi/sessions webmux-multi/revoked

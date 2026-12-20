@@ -60,6 +60,17 @@ build: web
 build build-fast:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/webmux ./cmd/webmux
 
+# Multi-user mode needs native host NSS/PAM support. Keep the existing
+# stock build and release platform matrix unchanged.
+.PHONY: build-multi build-multi-binary
+build-multi: web
+	$(MAKE) build-multi-binary
+
+build-multi-binary:
+	@test "$$($(GO) env GOHOSTOS)/$$($(GO) env GOHOSTARCH)" = "linux/$$($(GO) env GOARCH)" && test "$$($(GO) env GOOS)" = linux || \
+		{ echo 'build-multi requires a native Linux Go toolchain'; exit 1; }
+	CGO_ENABLED=1 $(GO) build -tags webmux_pam -trimpath -ldflags "$(LDFLAGS)" -o bin/webmux ./cmd/webmux
+
 frpc-test:
 	platform=$$($(GO) env GOHOSTOS)-$$($(GO) env GOHOSTARCH) && \
 	$(FRPC_PREPARE) $$platform && \

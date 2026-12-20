@@ -28,6 +28,7 @@
   - [自动更新](deployment/updates.md)：后台定时检查新版本、设置页一键更新与回退策略。
   - [配置](deployment/configuration.md)：命令行参数、配置项与状态目录。
   - [服务管理与平台差异](deployment/services.md)：systemd / launchd、agent 的 PATH。
+  - [Linux 多用户模式（草案）](linux-multiuser-design.md)：认证、降权、systemd 与单用户兼容边界。
   - [远程访问与 HTTPS](deployment/remote-access.md)：手机访问、访问链接、HTTPS。
   - [安装为应用与手机推送](deployment/pwa-and-push.md)：PWA 与 Web Push。
   - [Windows（WSL）部署](deployment/windows-wsl.md)：托盘、控制台客户端与故障诊断。

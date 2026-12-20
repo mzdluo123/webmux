@@ -98,15 +98,23 @@ func configureWorkerShell(parent context.Context) error {
 	// session environment or credentials.
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
 	output, err := cmd.StdoutPipe()
-	if err != nil { return errors.New("cannot start NSS account lookup") }
-	if err := cmd.Start(); err != nil { return errors.New("cannot execute system getent") }
+	if err != nil {
+		return errors.New("cannot start NSS account lookup")
+	}
+	if err := cmd.Start(); err != nil {
+		return errors.New("cannot execute system getent")
+	}
 	data, readErr := io.ReadAll(io.LimitReader(output, 8193))
-	if len(data) > 8192 || readErr != nil { _ = cmd.Process.Kill() }
+	if len(data) > 8192 || readErr != nil {
+		_ = cmd.Process.Kill()
+	}
 	if cmd.Wait() != nil || readErr != nil || len(data) > 8192 {
 		return errors.New("cannot resolve worker identity through NSS")
 	}
 	shell, err := parseWorkerPasswd(string(data), os.Getenv("USER"), os.Getenv("HOME"), uid, uint32(os.Getegid()))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	if stat, err := os.Stat(shell); err != nil || !stat.Mode().IsRegular() || stat.Mode().Perm()&0111 == 0 {
 		return errors.New("configured login shell is unavailable")
 	}
@@ -271,16 +279,18 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 	// allowed onto this HTTP transport. No standalone bind, relay or update.
 	bridge = api.NewBridge(deps)
 	server := &http.Server{
-		Handler: workerHandler(publicURL.Host, publicURL.String(), bridge.HTTPHandler),
-		ReadHeaderTimeout: 10*time.Second, ReadTimeout: 30*time.Second,
-		IdleTimeout: 60*time.Second, MaxHeaderBytes: 64<<10,
+		Handler:           workerHandler(publicURL.Host, publicURL.String(), bridge.HTTPHandler),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	finished := make(chan error, 1)
 	go func() { finished <- server.Serve(listener) }()
 	select {
 	case err := <-finished:
-		if !errors.Is(err, http.ErrServerClosed) { return err }
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
 		return nil
 	case <-parent.Done():
 		defer server.Close()
