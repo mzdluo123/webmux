@@ -3,12 +3,17 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+
+	"github.com/rainchan/webmux/internal/config"
 )
 
 func TestWorkerRouteBoundary(t *testing.T) {
@@ -77,18 +82,18 @@ func TestWorkerAcceptChecksPeerUID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	wrapped := &workerPeerListener{UnixListener: ln, gatewayUID: uint32(os.Getuid())}
 	client, err := net.Dial("unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	conn, err := wrapped.Accept()
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn.Close()
+	_ = conn.Close()
 }
 
 func TestWorkerPasswdIdentity(t *testing.T) {
@@ -109,3 +114,121 @@ func TestWorkerPasswdIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestMultiWorkerAdvertisesOnlyAuditedTerminalSurface(t *testing.T) {
+	cfg := config.Config{Features: config.FeatureConfig{Enabled: []string{"launch"}}}
+	capabilities := multiWorkerCapabilities(&featureServices{}, cfg)
+	for _, feature := range capabilities.Features {
+		if feature.Enabled {
+			t.Fatalf("unrouted feature was advertised: %s", feature.ID)
+		}
+	}
+	available := 0
+	for _, capability := range capabilities.Capabilities {
+		if capability.Available {
+			if capability.ID != "terminal.pty" {
+				t.Fatalf("unrouted capability was advertised: %s", capability.ID)
+			}
+			available++
+		}
+	}
+	if available != 1 || !cfg.Features.Has("launch") {
+		t.Fatal("terminal capability or read-only launch catalog was lost")
+	}
+}
+
+func TestWorkerHomeRequiresUsableNSSDirectory(t *testing.T) {
+	d := t.TempDir()
+	if err := checkWorkerHome(d); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(d, "plain")
+	if err := os.WriteFile(f, []byte("not a home"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", "relative", "/", "/root", "/root/child", f, filepath.Join(d, "missing")} {
+		if err := checkWorkerHome(invalid); err == nil {
+			t.Fatalf("unexpected usable home %q", invalid)
+		}
+	}
+	if os.Geteuid() != 0 {
+		bad := filepath.Join(d, "not_searchable")
+		if err := os.Mkdir(bad, 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(bad, 0700) })
+		if err := checkWorkerHome(bad); err == nil {
+			t.Fatal("accepted non-searchable home")
+		}
+	}
+}
+
+func TestWorkerReadyPrivateDescriptor(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	defer func() { _ = w.Close() }()
+	if _, err := openWorkerReady(int(r.Fd())); err == nil {
+		t.Fatal("read end accepted")
+	}
+	if err := checkWorkerFDNumbers(3, 3); err == nil {
+		t.Fatal("listener alias accepted")
+	}
+	if err := checkWorkerFDNumbers(3, 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openWorkerReady(-1); err == nil {
+		t.Fatal("missing descriptor accepted")
+	}
+	for _, code := range []byte{'H', 'R', 'Y'} {
+		t.Run(string(code), func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = r.Close() }()
+			fd, err := syscall.Dup(int(w.Fd()))
+			_ = w.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready, err := openWorkerReady(fd)
+			if err != nil {
+				_ = syscall.Close(fd)
+				t.Fatal(err)
+			}
+			if code == 'Y' {
+				ln := &workerReadyListener{Listener: workerReadyTestListener{accept: func() (net.Conn, error) {
+					got, err := io.ReadAll(r)
+					if err != nil || string(got) != "Y" {
+						t.Fatalf("at first Accept: got %q, err %v", got, err)
+					}
+					return nil, net.ErrClosed
+				}}, ready: ready}
+				if _, err := ln.Accept(); !errors.Is(err, net.ErrClosed) {
+					t.Fatalf("underlying listener not called: %v", err)
+				}
+			} else {
+				if err := ready.report(code); err != nil {
+					t.Fatal(err)
+				}
+				if err := ready.report('Y'); err != nil {
+					t.Fatal(err)
+				}
+				got, err := io.ReadAll(r)
+				if err != nil || string(got) != string(code) {
+					t.Fatalf("readiness report = %q, %v", got, err)
+				}
+			}
+		})
+	}
+}
+
+type workerReadyTestListener struct {
+	net.Listener
+	accept func() (net.Conn, error)
+}
+
+func (ln workerReadyTestListener) Accept() (net.Conn, error) { return ln.accept() }

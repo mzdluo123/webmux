@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 )
 
 func reply(b byte) { _, _ = os.Stdout.Write([]byte{b}) }
@@ -75,6 +76,7 @@ func sessionChild() int {
 		gs[i] = int(n)
 	}
 	if syscall.Setgroups(gs) != nil || h.open() != nil {
+		reply('S')
 		return 1
 	}
 	if h.username() != p.Username {
@@ -108,26 +110,66 @@ func sessionChild() int {
 	if _, unix := addr.(*syscall.SockaddrUnix); !unix {
 		return 1
 	}
-	cmd := exec.Command(t.C.Worker, "multi-worker", "--listen-fd", "3",
+	readyReader, readyWriter, e := os.Pipe()
+	if e != nil {
+		reply('X')
+		return 1
+	}
+	defer func() { _ = readyReader.Close() }()
+	defer func() { _ = readyWriter.Close() }()
+	cmd := exec.Command(t.C.Worker, "multi-worker", "--listen-fd", "3", "--ready-fd", "4",
 		"--gateway-uid", strconv.FormatUint(uint64(t.C.GatewayUID), 10),
 		"--origin", t.C.Origin, "--state-dir", t.StateDir)
 	cmd.Dir = "/"
 	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + p.Home,
 		"USER=" + p.Username, "LOGNAME=" + p.Username}
-	cmd.ExtraFiles = []*os.File{socket}
+	cmd.ExtraFiles = []*os.File{socket, readyWriter}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: p.UID, Gid: p.GID, Groups: p.Groups},
 		UseCgroupFD: true, CgroupFD: int(grp.Fd()), Setsid: true}
 	// PAM/NSS native modules may have opened descriptors outside Go. Any non-stdio
-	// descriptor becomes close-on-exec; os/exec clears it for the one declared ExtraFile.
+	// descriptor becomes close-on-exec; os/exec keeps the listener and ready writer.
 	if !markExternalFDs() || cmd.Start() != nil {
+		reply('X')
 		return 1
 	}
 	_ = socket.Close()
 	_ = grp.Close()
+	_ = readyWriter.Close()
+	status := workerReadiness(readyReader, 8*time.Second)
+	if status != 'Y' {
+		// The broker also revokes this generation if it was not adopted.
+		if killGroup(t.Cgroup) != nil {
+			_ = cmd.Process.Kill()
+		}
+		reply(status)
+		_ = cmd.Wait()
+		return 1
+	}
 	reply('Y')
 	_ = os.Stdout.Close()
 	if cmd.Wait() != nil {
 		return 1
 	}
 	return 0
+}
+
+// workerReadiness accepts only the fixed categories of this private startup
+// protocol; the worker cannot authenticate users or return diagnostics here.
+func workerReadiness(r *os.File, wait time.Duration) byte {
+	if wait <= 0 || r.SetReadDeadline(time.Now().Add(wait)) != nil {
+		return 'X'
+	}
+	var result [1]byte
+	if _, err := io.ReadFull(r, result[:]); err != nil {
+		if os.IsTimeout(err) {
+			return 'T'
+		}
+		return 'X'
+	}
+	switch result[0] {
+	case 'Y', 'H', 'R':
+		return result[0]
+	default:
+		return 'X'
+	}
 }

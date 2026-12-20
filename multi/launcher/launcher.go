@@ -4,6 +4,7 @@ package launcher
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -350,7 +351,10 @@ func normalized(q request) request {
 	return q
 }
 
-func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) {
+func (s *state) supervise(ctx context.Context, q request, p principal, fresh bool) (*managed, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	payload := childRequest{Q: normalized(q), P: p, C: s.c}
 	self, e := os.Executable()
 	if e != nil || protected(self, false) != nil {
@@ -440,20 +444,28 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 	}
 	result := make(chan byte, 1)
 	go func() { var arr [1]byte; _, _ = io.ReadFull(r, arr[:]); result <- arr[0] }()
+	var v byte
 	select {
-	case v := <-result:
-		if v != 'Y' {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			if v == 'D' {
-				return nil, errDenied
-			}
-			return nil, errors.New("session setup unavailable")
+	case v = <-result:
+		if ctx.Err() != nil {
+			v = 'C'
 		}
+	case <-ctx.Done():
+		v = 'C'
 	case <-time.After(30 * time.Second):
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return nil, errors.New("session setup timed out")
+		v = 'B'
+	}
+	if v != 'Y' {
+		if m != nil {
+			_ = killGroup(m.group)
+		}
+		// Allow bounded time for PAM to close the session after a rejected launch.
+		waitRejectedChild(cmd)
+		if v == 'D' {
+			return nil, errDenied
+		}
+		_, _ = fmt.Fprintln(os.Stderr, "webmux launcher:", workerFailure(v))
+		return nil, errors.New("session setup unavailable")
 	}
 	if m == nil {
 		if err := cmd.Wait(); err != nil {
@@ -474,7 +486,47 @@ func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) 
 	return m, nil
 }
 
+func waitRejectedChild(cmd *exec.Cmd) {
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(750 * time.Millisecond):
+		_ = cmd.Process.Kill()
+		select {
+		case <-done:
+		case <-time.After(750 * time.Millisecond):
+		}
+	}
+}
+
+func workerFailure(v byte) string {
+	switch v {
+	case 'H':
+		return "worker_home_unavailable"
+	case 'R':
+		return "worker_route_unavailable"
+	case 'S':
+		return "pam_session_setup_failed"
+	case 'T':
+		return "worker_readiness_timeout"
+	case 'B':
+		return "session_setup_timeout"
+	case 'C':
+		return "session_setup_aborted"
+	default:
+		return "worker_startup_unavailable"
+	}
+}
+
 func (s *state) operate(q request) response {
+	return s.operateContext(context.Background(), q)
+}
+
+func (s *state) operateContext(ctx context.Context, q request) response {
 	deny := response{Error: "denied"}
 	down := response{Error: "unavailable"}
 	var p principal
@@ -566,7 +618,7 @@ func (s *state) operate(q request) response {
 		_ = killGroup(m.group)
 		return deny
 	}
-	newWorker, e := s.supervise(q, p, m == nil && q.Op == "login")
+	newWorker, e := s.supervise(ctx, q, p, m == nil && q.Op == "login")
 	if e != nil {
 		if errors.Is(e, errDenied) {
 			return deny
@@ -689,7 +741,21 @@ func Run(args []string, stdout, stderr io.Writer) int {
 				q, e := readFrame(c)
 				r := response{Error: "denied"}
 				if e == nil {
-					r = s.operate(q)
+					if q.Op == "login" {
+						// The gateway keeps the request socket open until a reply.
+						// Only login startup is canceled when the gateway disconnects.
+						ctx, cancel := context.WithCancel(context.Background())
+						defer cancel()
+						_ = c.SetReadDeadline(time.Time{})
+						go func() {
+							var extra [1]byte
+							_, _ = c.Read(extra[:])
+							cancel()
+						}()
+						r = s.operateContext(ctx, q)
+					} else {
+						r = s.operate(q)
+					}
 				}
 				_ = c.SetWriteDeadline(time.Now().Add(2 * time.Second))
 				_ = json.NewEncoder(c).Encode(r)

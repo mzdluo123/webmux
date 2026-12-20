@@ -141,6 +141,9 @@ func (m *Manager) CreateShell(in ShellInput, d Driver) (*Session, error) {
 	} else if _, err = m.Get(id); err == nil {
 		return nil, ErrExists
 	}
+	if err := m.ensureCreateCapacity(); err != nil {
+		return nil, err
+	}
 	options := m.startOptions(in.CreateInput)
 	s := newSession(id, cwd, in.Name, options)
 	s.shell = true

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -35,6 +36,13 @@ import (
 	"github.com/rainchan/webmux/internal/transport"
 )
 
+const (
+	multiWorkerTerminalLimit   = 16
+	multiWorkerScrollbackBytes = 2 * 1024 * 1024
+)
+
+var errWorkerHome = errors.New("NSS home directory is unavailable")
+
 func multiWorkerDispatch(args []string, stderr io.Writer) (int, bool) {
 	if len(args) == 0 || args[0] != "multi-worker" {
 		return 0, false
@@ -47,21 +55,31 @@ func multiWorkerDispatch(args []string, stderr io.Writer) (int, bool) {
 }
 
 func runMultiWorker(args []string, stderr io.Writer) error {
-	if os.Getuid() == 0 || os.Geteuid() == 0 || os.Getuid() != os.Geteuid() {
+	if os.Getuid() == 0 || os.Geteuid() == 0 || os.Getuid() != os.Geteuid() ||
+		os.Getgid() == 0 || os.Getgid() != os.Getegid() {
 		return errors.New("worker requires a fully dropped non-root identity")
 	}
 	flags := flag.NewFlagSet("webmux multi-worker", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	fd := flags.Int("listen-fd", -1, "inherited Unix stream listener descriptor (3)")
+	readyFD := flags.Int("ready-fd", -1, "inherited private readiness pipe descriptor (4)")
 	uid := flags.String("gateway-uid", "", "non-root gateway uid")
 	origin := flags.String("origin", "", "exact browser HTTPS origin")
 	stateDir := flags.String("state-dir", "", "absolute user-owned worker state directory")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	if err := checkWorkerFDNumbers(*fd, *readyFD); err != nil {
+		return err
+	}
+	ready, err := openWorkerReady(*readyFD)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ready.report('R') }()
 	parsedUID, err := strconv.ParseUint(*uid, 10, 32)
 	if err != nil || parsedUID == 0 || parsedUID == uint64(os.Geteuid()) ||
-		strconv.FormatUint(parsedUID, 10) != *uid || *fd != 3 || flags.NArg() != 0 {
+		strconv.FormatUint(parsedUID, 10) != *uid || flags.NArg() != 0 {
 		return errors.New("missing or invalid inherited listener/gateway identity")
 	}
 	publicURL, err := url.Parse(*origin)
@@ -82,9 +100,12 @@ func runMultiWorker(args []string, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := configureWorkerShell(ctx); err != nil {
+		if errors.Is(err, errWorkerHome) {
+			_ = ready.report('H')
+		}
 		return err
 	}
-	return serveMultiWorker(ctx, listener, publicURL, *stateDir)
+	return serveMultiWorker(ctx, &workerReadyListener{Listener: listener, ready: ready}, publicURL, *stateDir)
 }
 
 // configureWorkerShell asks libc NSS through its system CLI after dropping
@@ -111,8 +132,12 @@ func configureWorkerShell(parent context.Context) error {
 	if cmd.Wait() != nil || readErr != nil || len(data) > 8192 {
 		return errors.New("cannot resolve worker identity through NSS")
 	}
-	shell, err := parseWorkerPasswd(string(data), os.Getenv("USER"), os.Getenv("HOME"), uid, uint32(os.Getegid()))
+	home := os.Getenv("HOME")
+	shell, err := parseWorkerPasswd(string(data), os.Getenv("USER"), home, uid, uint32(os.Getegid()))
 	if err != nil {
+		return err
+	}
+	if err := checkWorkerHome(home); err != nil {
 		return err
 	}
 	if stat, err := os.Stat(shell); err != nil || !stat.Mode().IsRegular() || stat.Mode().Perm()&0111 == 0 {
@@ -137,6 +162,82 @@ func parseWorkerPasswd(output, name, home string, uid, gid uint32) (string, erro
 		return "", errors.New("account does not have a supported login shell")
 	}
 	return shell, nil
+}
+
+// PAM may create the NSS home during the login session, before this
+// process is started. Validate after privilege drop / NSS identity binding.
+// No temporary or root home is synthesized on failure.
+func checkWorkerFDNumbers(listener, ready int) error {
+	if listener != 3 || ready != 4 {
+		return errors.New("missing or invalid private listener/readiness descriptors")
+	}
+	return nil
+}
+
+type workerReadySignal struct {
+	fd   int
+	once sync.Once
+	err  error
+}
+
+func openWorkerReady(fd int) (*workerReadySignal, error) {
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil || st.Mode&syscall.S_IFMT != syscall.S_IFIFO {
+		return nil, errors.New("readiness descriptor is not a pipe")
+	}
+	// The supervisor inherited the write end only. Do not pass it to NSS,
+	// shells, or any children, even when initialization fails.
+	mode, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFL, 0)
+	if errno != 0 || mode&syscall.O_ACCMODE != syscall.O_WRONLY {
+		return nil, errors.New("readiness descriptor is not write-only")
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_SETFD, syscall.FD_CLOEXEC); errno != 0 {
+		return nil, errors.New("cannot protect readiness descriptor from inheritance")
+	}
+	if err := syscall.SetNonblock(fd, true); err != nil {
+		return nil, errors.New("cannot bound readiness notification")
+	}
+	return &workerReadySignal{fd: fd}, nil
+}
+
+func (ready *workerReadySignal) report(code byte) error {
+	ready.once.Do(func() {
+		n, err := syscall.Write(ready.fd, []byte{code})
+		if err == nil && n != 1 {
+			err = io.ErrShortWrite
+		}
+		ready.err = errors.Join(err, syscall.Close(ready.fd))
+	})
+	return ready.err
+}
+
+type workerReadyListener struct {
+	net.Listener
+	ready *workerReadySignal
+}
+
+func (ln *workerReadyListener) Accept() (net.Conn, error) {
+	// net/http has installed its handler and entered the accept loop.
+	// Close the supervisor pipe before accepting even the first request.
+	if err := ln.ready.report('Y'); err != nil {
+		return nil, fmt.Errorf("report worker readiness: %w", err)
+	}
+	return ln.Listener.Accept()
+}
+
+func checkWorkerHome(home string) error {
+	if !filepath.IsAbs(home) || filepath.Clean(home) != home || home == "/" ||
+		home == "/root" || strings.HasPrefix(home, "/root/") {
+		return errWorkerHome
+	}
+	st, err := os.Stat(home)
+	// Linux access(2) uses real UID/GID and the supplementary group list.
+	// runMultiWorker requires the real and effective IDs to match.
+	const readAndSearch = 4 | 1
+	if err != nil || !st.IsDir() || syscall.Access(home, readAndSearch) != nil {
+		return errWorkerHome
+	}
+	return nil
 }
 
 func checkWorkerStateDir(dir string, uid uint32) error {
@@ -221,7 +322,11 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 	cfg.StateDir = stateDir
 	cfg.Token = ""
 	cfg.AllowedOrigins = []string{publicURL.String()}
-	cfg.Features.Enabled = []string{"launch", "workspace", "code", "files", "chat", "quick-commands"}
+	// Preserve the read-only launch catalog API, but avoid composing other
+	// features whose routes the multi-user gateway does not expose yet.
+	cfg.Features.Enabled = []string{"launch"}
+	cfg.ScrollbackBytes = multiWorkerScrollbackBytes
+	cfg.AgentPretrust = false
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -241,6 +346,7 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 	registry := agents.Default()
 	opts := assemble.SessionOptions(cfg, registry)
 	opts.TerminalVersion = version
+	opts.MaxSessions = multiWorkerTerminalLimit
 	opts.Executable = serverExecutable()
 	m := session.NewManager(opts)
 	prefs := settings.Open(cfg.StateDir)
@@ -272,6 +378,7 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 		return err
 	}
 	deps := features.bind(cfg, m, prefs, public, guide, publicURL.String())
+	deps.Capabilities = func() contract.Capabilities { return multiWorkerCapabilities(features, cfg) }
 	deps.DefaultShell = agentprofile.DefaultShell(os.Getenv("SHELL"))
 	deps.LocalURL = publicURL.String()
 	deps.Guide = guide
@@ -299,6 +406,14 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 		_ = server.Shutdown(drain)
 		return nil
 	}
+}
+
+// Do not advertise launch management in the web UI while only its scoped
+// list and details are exposed. In particular, the stock launch UI probes
+// agent-tools as part of setup and offers writes that the gateway denies.
+func multiWorkerCapabilities(features *featureServices, cfg config.Config) contract.Capabilities {
+	cfg.Features.Enabled = []string{}
+	return features.capabilities(cfg)
 }
 
 func workerHandler(host, origin string, next http.Handler) http.Handler {
