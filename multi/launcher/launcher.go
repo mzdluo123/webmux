@@ -1,0 +1,679 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"os/user"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const (
+	socketPath = "/run/webmux-multi/launcher.sock"
+	workerDir  = "/run/webmux-multi/workers"
+	stateRoot  = "/var/lib/webmux-multi/sessions"
+	revokeRoot = "/var/lib/webmux-multi/revoked"
+)
+
+var denied = errors.New("denied")
+
+type principal struct {
+	UID, GID       uint32
+	Username, Home string
+	Groups         []uint32
+}
+type config struct {
+	GatewayUID, GatewayGID uint32
+	MinUID                 uint32
+	Worker                 string
+	OIDCSuffix             string
+	PasswordEnabled        bool
+	OIDCEnabled            bool
+	Origin                 string
+}
+type childRequest struct {
+	Q        request
+	P        principal
+	C        config
+	Cgroup   string
+	StateDir string
+}
+type managed struct {
+	p                       principal
+	generation, path, group string
+	cmd                     *exec.Cmd
+	done                    chan struct{}
+}
+type state struct {
+	c       config
+	base    string
+	mu      sync.Mutex
+	records map[uint32]*managed
+	// Per-UID interlocks serialize authorized starts, status and revocation.
+	locks [64]sync.Mutex
+}
+
+func number(s string) (uint32, error) {
+	n, e := strconv.ParseUint(s, 10, 32)
+	if n == 4294967295 {
+		return 0, denied
+	}
+	return uint32(n), e
+}
+func lookup(name string, floor uint32) (principal, error) {
+	u, e := user.Lookup(name)
+	if e != nil || !validName(u.Username) {
+		return principal{}, denied
+	}
+	uid, e := number(u.Uid)
+	if e != nil || uid < floor || uid == 0 {
+		return principal{}, denied
+	}
+	gid, e := number(u.Gid)
+	if e != nil || gid == 0 || !filepath.IsAbs(u.HomeDir) {
+		return principal{}, denied
+	}
+	reverse, e := user.LookupId(u.Uid)
+	if e != nil || reverse.Username != u.Username || reverse.Gid != u.Gid ||
+		reverse.HomeDir != u.HomeDir {
+		return principal{}, denied
+	}
+	raw, e := u.GroupIds()
+	if e != nil || len(raw) > 4096 {
+		return principal{}, denied
+	}
+	gs := make([]uint32, 0, len(raw))
+	for _, g := range raw {
+		v, e := number(g)
+		if e != nil {
+			return principal{}, denied
+		}
+		gs = append(gs, v)
+	}
+	slices.Sort(gs)
+	return principal{UID: uid, GID: gid, Username: u.Username, Home: u.HomeDir, Groups: slices.Compact(gs)}, nil
+}
+
+// OIDC is directory-backed only; a local files login cannot shadow the configured NSS identity.
+// The NSS result (not the OIDC claim) remains authoritative for every numerical ID.
+func oidcIdentity(name string, p principal, suffix string) bool {
+	if suffix != "" && !strings.HasSuffix(p.Username, suffix) {
+		return false
+	}
+	if name != p.Username {
+		return false
+	}
+	b, e := os.ReadFile("/etc/passwd")
+	if e != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) >= 3 {
+			uid, e := number(f[2])
+			if f[0] == name || f[0] == p.Username || (e == nil && uid == p.UID) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func verifiedIdentity(q request, c config) (principal, error) {
+	p, e := lookup(q.Username, c.MinUID)
+	if e != nil || p.UID == c.GatewayUID {
+		return principal{}, denied
+	}
+	if q.Mode == "oidc" && (!c.OIDCEnabled || !oidcIdentity(q.Username, p, c.OIDCSuffix) ||
+		(q.ExpectedUID != nil && (*q.ExpectedUID != p.UID || q.ExpectedGID == nil || *q.ExpectedGID != p.GID))) {
+		return principal{}, denied
+	}
+	return p, nil
+}
+
+func protected(path string, dir bool) error {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return denied
+	}
+	for p := path; ; p = filepath.Dir(p) {
+		fi, e := os.Lstat(p)
+		if e != nil {
+			return e
+		}
+		info, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || info.Uid != 0 || fi.Mode().Perm()&0022 != 0 || fi.Mode()&os.ModeSymlink != 0 {
+			return denied
+		}
+		if (p != path || dir) && !fi.IsDir() {
+			return denied
+		}
+		if p == path && !dir && (!fi.Mode().IsRegular() || fi.Mode().Perm()&0100 == 0 ||
+			fi.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0) {
+			return denied
+		}
+		if p == "/" {
+			return nil
+		}
+	}
+}
+
+func peer(c *net.UnixConn) (uint32, error) {
+	raw, e := c.SyscallConn()
+	if e != nil {
+		return 0, e
+	}
+	var cred *syscall.Ucred
+	var ge error
+	e = raw.Control(func(fd uintptr) { cred, ge = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED) })
+	if e != nil {
+		return 0, e
+	}
+	if ge != nil || cred == nil {
+		return 0, denied
+	}
+	return cred.Uid, nil
+}
+
+func activationListener(c config) (*net.UnixListener, error) {
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" {
+		return nil, denied
+	}
+	if protected(filepath.Dir(socketPath), true) != nil {
+		return nil, denied
+	}
+	fi, e := os.Lstat(socketPath)
+	if e != nil {
+		return nil, e
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || st.Uid != 0 || st.Gid != c.GatewayGID || fi.Mode()&os.ModeSocket == 0 || fi.Mode().Perm() != 0660 {
+		return nil, denied
+	}
+	f := os.NewFile(3, "launcher.listener")
+	l, e := net.FileListener(f)
+	f.Close()
+	if e != nil {
+		return nil, e
+	}
+	u, ok := l.(*net.UnixListener)
+	if !ok || u.Addr().String() != socketPath {
+		l.Close()
+		return nil, denied
+	}
+	u.SetUnlinkOnClose(false)
+	return u, nil
+}
+
+func delegatedRoot() (string, error) {
+	g, e := os.ReadFile("/proc/self/cgroup")
+	if e != nil {
+		return "", e
+	}
+	for _, line := range strings.Split(string(g), "\n") {
+		if raw, ok := strings.CutPrefix(line, "0::"); ok && raw != "/" && filepath.IsAbs(raw) && filepath.Clean(raw) == raw {
+			base := filepath.Join("/sys/fs/cgroup", raw, "workers")
+			if e = os.Mkdir(base, 0755); e != nil && !errors.Is(e, os.ErrExist) {
+				return "", e
+			}
+			if protected(base, true) != nil {
+				return "", denied
+			}
+			return base, nil
+		}
+	}
+	return "", denied
+}
+
+func revokedPath(uid uint32) string {
+	return filepath.Join(revokeRoot, strconv.FormatUint(uint64(uid), 10))
+}
+func markRevoked(uid uint32, name string) error {
+	path := revokedPath(uid)
+	fd, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(e, os.ErrExist) {
+		b, e := os.ReadFile(path)
+		if e == nil && string(b) == name+"\n" {
+			return nil
+		}
+		return denied
+	}
+	if e != nil {
+		return e
+	}
+	defer fd.Close()
+	if _, e = io.WriteString(fd, name+"\n"); e == nil {
+		e = fd.Sync()
+	}
+	if e != nil {
+		return e
+	} // A partial tombstone is deliberately fail-closed until inspected.
+	d, e := os.Open(revokeRoot)
+	if e != nil {
+		return e
+	}
+	defer d.Close()
+	return d.Sync()
+}
+func clearRevoked(uid uint32, name string) error {
+	p := revokedPath(uid)
+	b, e := os.ReadFile(p)
+	if e != nil || string(b) != name+"\n" {
+		return denied
+	}
+	if e = os.Remove(p); e != nil {
+		return e
+	}
+	d, e := os.Open(revokeRoot)
+	if e != nil {
+		return e
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+func killGroup(path string) error {
+	return os.WriteFile(filepath.Join(path, "cgroup.kill"), []byte("1"), 0)
+}
+
+func openWorkerSocket(path string, gid uint32) (*net.UnixListener, error) {
+	addr := &net.UnixAddr{Name: path, Net: "unix"}
+	l, e := net.ListenUnix("unix", addr)
+	if e != nil {
+		return nil, e
+	}
+	l.SetUnlinkOnClose(false)
+	if e = os.Chown(path, 0, int(gid)); e == nil {
+		e = os.Chmod(path, 0660)
+	}
+	if e != nil {
+		l.Close()
+		os.Remove(path)
+		return nil, e
+	}
+	return l, nil
+}
+
+func token() (string, error) {
+	var v [16]byte
+	if _, e := io.ReadFull(rand.Reader, v[:]); e != nil {
+		return "", e
+	}
+	return hex.EncodeToString(v[:]), nil
+}
+
+func samePrincipal(a, b principal) bool {
+	return a.UID == b.UID && a.GID == b.GID && a.Username == b.Username && a.Home == b.Home && slices.Equal(a.Groups, b.Groups)
+}
+
+func (s *state) current(uid uint32) *managed {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.records[uid]
+}
+func (s *state) add(m *managed) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.records[m.p.UID] = m
+}
+func (s *state) retire(m *managed) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.records[m.p.UID] == m {
+		delete(s.records, m.p.UID)
+	}
+}
+
+func normalized(q request) request {
+	// Internal reexec channel is allowlisted and contains no caller-supplied launch arguments.
+	q.Generation = ""
+	q.UID = nil
+	return q
+}
+
+func (s *state) supervise(q request, p principal, fresh bool) (*managed, error) {
+	payload := childRequest{Q: normalized(q), P: p, C: s.c}
+	self, e := os.Executable()
+	if e != nil || protected(self, false) != nil {
+		return nil, denied
+	}
+	cmd := exec.Command(self, "--session-child")
+	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8"}
+	b, e := json.Marshal(&payload)
+	if e != nil {
+		return nil, e
+	}
+	defer clear(b)
+	var m *managed
+	var n *net.UnixListener
+	var sock, cgf *os.File
+	adopted := false
+	if fresh {
+		generation, e := token()
+		if e != nil {
+			return nil, e
+		}
+		m = &managed{p: p, generation: generation,
+			path:  filepath.Join(workerDir, fmt.Sprintf("%d-%s.sock", p.UID, generation)),
+			group: filepath.Join(s.base, fmt.Sprintf("%d-%s", p.UID, generation)),
+			cmd:   cmd, done: make(chan struct{})}
+		if e = os.Mkdir(m.group, 0755); e != nil {
+			return nil, e
+		}
+		defer func() {
+			if !adopted {
+				_ = killGroup(m.group)
+				_ = os.Remove(m.group)
+			}
+		}()
+		if _, e = os.Stat(filepath.Join(m.group, "cgroup.kill")); e != nil {
+			return nil, e
+		}
+		cgf, e = os.Open(m.group)
+		if e != nil {
+			return nil, e
+		}
+		defer cgf.Close()
+		n, e = openWorkerSocket(m.path, s.c.GatewayGID)
+		if e != nil {
+			return nil, e
+		}
+		defer n.Close()
+		defer func() {
+			if !adopted {
+				_ = os.Remove(m.path)
+			}
+		}()
+		sock, e = n.File()
+		if e != nil {
+			return nil, e
+		}
+		defer sock.Close()
+		payload.Cgroup = m.group
+		payload.StateDir = filepath.Join(stateRoot, fmt.Sprintf("%d-%s", p.UID, generation))
+		if e = os.Mkdir(payload.StateDir, 0700); e != nil {
+			return nil, e
+		}
+		defer func() {
+			if !adopted {
+				_ = os.Remove(payload.StateDir)
+			}
+		}()
+		if e = os.Chown(payload.StateDir, int(p.UID), int(p.GID)); e != nil {
+			return nil, e
+		}
+		clear(b)
+		b, e = json.Marshal(&payload)
+		if e != nil {
+			return nil, e
+		}
+		defer clear(b)
+		cmd.ExtraFiles = []*os.File{sock, cgf}
+	}
+	cmd.Stdin = bytes.NewReader(b)
+	r, e := cmd.StdoutPipe()
+	if e != nil {
+		return nil, e
+	}
+	defer r.Close()
+	if e = cmd.Start(); e != nil {
+		return nil, e
+	}
+	result := make(chan byte, 1)
+	go func() { var arr [1]byte; _, _ = io.ReadFull(r, arr[:]); result <- arr[0] }()
+	select {
+	case v := <-result:
+		if v != 'Y' {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			if v == 'D' {
+				return nil, denied
+			}
+			return nil, errors.New("session setup unavailable")
+		}
+	case <-time.After(30 * time.Second):
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, errors.New("session setup timed out")
+	}
+	if m == nil {
+		if err := cmd.Wait(); err != nil {
+			return nil, errors.New("session setup unavailable")
+		}
+		return nil, nil
+	}
+	adopted = true
+	s.add(m)
+	go func() {
+		_ = cmd.Wait()
+		_ = killGroup(m.group)
+		_ = os.Remove(m.path)
+		_ = os.Remove(m.group)
+		s.retire(m)
+		close(m.done)
+	}()
+	return m, nil
+}
+
+func (s *state) operate(q request) response {
+	deny := response{Error: "denied"}
+	down := response{Error: "unavailable"}
+	var p principal
+	var e error
+	var uid uint32
+	if q.Op == "login" {
+		if (q.Mode == "pam" && !s.c.PasswordEnabled) || (q.Mode == "oidc" && !s.c.OIDCEnabled) {
+			return deny
+		}
+		p, e = verifiedIdentity(q, s.c)
+		if e != nil {
+			return deny
+		}
+		uid = p.UID
+	} else {
+		uid = *q.UID
+	}
+	if uid < s.c.MinUID || uid == s.c.GatewayUID {
+		return deny
+	}
+	l := &s.locks[uid%uint32(len(s.locks))]
+	l.Lock()
+	defer l.Unlock()
+	m := s.current(uid)
+	if q.Op == "resume" {
+		if m != nil {
+			return down
+		}
+		p, e := lookup(q.Username, s.c.MinUID)
+		if e != nil || p.UID != uid || p.Username != q.Username {
+			return deny
+		}
+		if e = clearRevoked(uid, q.Username); e != nil {
+			if errors.Is(e, denied) {
+				return deny
+			}
+			return down
+		}
+		return response{OK: true}
+	}
+	if q.Op == "stop" {
+		if m == nil {
+			if q.Generation != "" {
+				return deny
+			}
+			p, e := lookup(q.Username, s.c.MinUID)
+			if e != nil || p.UID != uid || p.Username != q.Username {
+				return deny
+			}
+		} else if m.p.Username != q.Username || (q.Generation != "" && m.generation != q.Generation) {
+			return deny
+		}
+		if e = markRevoked(uid, q.Username); e != nil {
+			if errors.Is(e, denied) {
+				return deny
+			}
+			return down
+		}
+		if m == nil {
+			return response{OK: true}
+		}
+		if killGroup(m.group) != nil {
+			return down
+		}
+		select {
+		case <-m.done:
+			return response{OK: true}
+		case <-time.After(4 * time.Second):
+			return down
+		}
+	}
+	if _, e = os.Lstat(revokedPath(uid)); !errors.Is(e, os.ErrNotExist) {
+		if e != nil {
+			return down
+		}
+		return deny
+	}
+	if q.Op != "login" {
+		if m == nil || m.p.Username != q.Username || (q.Generation != "" && m.generation != q.Generation) {
+			return deny
+		}
+		p, e = lookup(q.Username, s.c.MinUID)
+		if e != nil || p.UID != uid || p.GID != m.p.GID || p.Username != m.p.Username {
+			return deny
+		}
+		q.Mode = "account"
+	}
+	if m != nil && !samePrincipal(p, m.p) {
+		_ = killGroup(m.group)
+		return deny
+	}
+	newWorker, e := s.supervise(q, p, m == nil && q.Op == "login")
+	if e != nil {
+		if errors.Is(e, denied) {
+			return deny
+		}
+		return down
+	}
+	if newWorker != nil {
+		m = newWorker
+	}
+	if m == nil {
+		return down
+	}
+	return response{OK: true, UID: p.UID, GID: p.GID, Username: p.Username, Socket: m.path, Generation: m.generation}
+}
+
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--session-child" {
+		os.Exit(sessionChild())
+	}
+	var cfg config
+	var g, worker string
+	var floor uint
+	flag.StringVar(&g, "gateway", "webmux-gateway", "dedicated system account")
+	flag.StringVar(&worker, "worker", "/usr/local/bin/webmux", "root-owned WebMux binary")
+	flag.UintVar(&floor, "minimum-uid", 1000, "minimum user UID")
+	flag.StringVar(&cfg.OIDCSuffix, "oidc-nss-suffix", "", "configured NSS realm suffix (for example @lab.example)")
+	flag.BoolVar(&cfg.PasswordEnabled, "password", true, "enable PAM password requests")
+	flag.BoolVar(&cfg.OIDCEnabled, "oidc", false, "accept trusted OIDC assertions from the gateway")
+	flag.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin (no path)")
+	flag.Parse()
+	if flag.NArg() != 0 || os.Geteuid() != 0 || floor < 1 || uint64(floor) > 4294967294 || !pamAvailable() {
+		fmt.Fprintln(os.Stderr, "launcher needs root systemd activation and Linux-PAM build")
+		os.Exit(1)
+	}
+	o, originErr := url.Parse(cfg.Origin)
+	if originErr != nil || o.Scheme != "https" || o.Hostname() == "" || o.User != nil || o.Path != "" || o.RawQuery != "" || o.Fragment != "" || o.ForceQuery || o.String() != cfg.Origin || (!cfg.PasswordEnabled && !cfg.OIDCEnabled) {
+		fmt.Fprintln(os.Stderr, "require a valid public HTTPS origin and an enabled login mode")
+		os.Exit(1)
+	}
+	if cfg.OIDCSuffix != "" && (!strings.HasPrefix(cfg.OIDCSuffix, "@") || !validName("user"+cfg.OIDCSuffix)) {
+		os.Exit(1)
+	}
+	gw, e := user.Lookup(g)
+	if e != nil {
+		os.Exit(1)
+	}
+	cfg.GatewayUID, e = number(gw.Uid)
+	if e != nil || cfg.GatewayUID == 0 {
+		os.Exit(1)
+	}
+	cfg.GatewayGID, e = number(gw.Gid)
+	if e != nil || cfg.GatewayGID == 0 {
+		os.Exit(1)
+	}
+	cfg.MinUID = uint32(floor)
+	cfg.Worker, e = filepath.EvalSymlinks(worker)
+	if e != nil || protected(cfg.Worker, false) != nil || protected(workerDir, true) != nil || protected(stateRoot, true) != nil || protected(revokeRoot, true) != nil {
+		os.Exit(1)
+	}
+	l, e := activationListener(cfg)
+	if e != nil {
+		fmt.Fprintln(os.Stderr, "launcher socket activation rejected")
+		os.Exit(1)
+	}
+	defer l.Close()
+	base, e := delegatedRoot()
+	if e != nil {
+		fmt.Fprintln(os.Stderr, "cgroup v2 delegation required")
+		os.Exit(1)
+	}
+	// Ensure socket permissions are never broadly opened at birth.
+	syscall.Umask(0077)
+	// PAM and NSS latency is bounded at request intake independently of client rate limiting.
+	s := &state{c: cfg, base: base, records: make(map[uint32]*managed)}
+	permit := make(chan struct{}, 8)
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
+	go func() { <-signals; _ = l.Close() }()
+	for {
+		c, e := l.AcceptUnix()
+		if e != nil {
+			if errors.Is(e, net.ErrClosed) {
+				return
+			}
+			continue
+		}
+		uid, e := peer(c)
+		if e != nil || uid != cfg.GatewayUID {
+			c.Close()
+			continue
+		}
+		select {
+		case permit <- struct{}{}:
+			go func() {
+				defer c.Close()
+				defer func() { <-permit }()
+				_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+				q, e := readFrame(c)
+				r := response{Error: "denied"}
+				if e == nil {
+					r = s.operate(q)
+				}
+				_ = c.SetWriteDeadline(time.Now().Add(2 * time.Second))
+				_ = json.NewEncoder(c).Encode(r)
+			}()
+		default:
+			_ = c.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
+			_ = json.NewEncoder(c).Encode(response{Error: "unavailable"})
+			c.Close()
+		}
+	}
+}

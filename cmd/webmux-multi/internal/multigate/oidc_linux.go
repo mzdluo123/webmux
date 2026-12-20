@@ -1,0 +1,178 @@
+//go:build linux
+
+package multigate
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+)
+
+const oidcCookie = "__Host-webmux-oidc"
+
+type SubjectResolver interface {
+	// ResolveVerified receives verified credentials only. It must reject conflicting
+	// mappings and return the intended canonical Linux account. It does not grant root.
+	ResolveVerified(context.Context, string, string, string) (User, error)
+}
+type OIDCOptions struct {
+	Issuer, ClientID, ClientSecret, PublicOrigin, UsernameClaim string
+	Resolver                                                    SubjectResolver
+}
+type pendingLogin struct {
+	expires                  time.Time
+	browser, nonce, verifier string
+}
+type OIDCClient struct {
+	cfg        oauth2.Config
+	verify     *oidc.IDTokenVerifier
+	opts       OIDCOptions
+	httpClient *http.Client
+	mu         sync.Mutex
+	pending    map[string]pendingLogin
+}
+
+func secureURL(s string) bool {
+	u, e := url.Parse(s)
+	return e == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == ""
+}
+func NewOIDC(ctx context.Context, o OIDCOptions) (*OIDCClient, error) {
+	if o.Resolver == nil || !secureURL(o.Issuer) || !secureURL(o.PublicOrigin) || o.ClientID == "" || o.ClientSecret == "" ||
+		(o.UsernameClaim != "preferred_username" && o.UsernameClaim != "dsm_username") {
+		return nil, errors.New("invalid OIDC configuration")
+	}
+	u, _ := url.Parse(o.PublicOrigin)
+	if u.Path != "" || u.ForceQuery || u.RawQuery != "" {
+		return nil, errors.New("invalid origin")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// Do not route token requests through ambient environment proxies.
+	transport.Proxy = nil
+	client := &http.Client{Timeout: 8 * time.Second, Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	ctx = oidc.ClientContext(ctx, client)
+	p, err := oidc.NewProvider(ctx, o.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	ep := p.Endpoint()
+	var metadata struct {
+		JWKSURI string `json:"jwks_uri"`
+	}
+	if p.Claims(&metadata) != nil || !secureURL(metadata.JWKSURI) || !secureURL(ep.AuthURL) || !secureURL(ep.TokenURL) {
+		return nil, errors.New("invalid OIDC HTTPS endpoint")
+	}
+	sc := []string{oidc.ScopeOpenID, "profile"}
+	return &OIDCClient{cfg: oauth2.Config{ClientID: o.ClientID, ClientSecret: o.ClientSecret, Endpoint: ep, Scopes: sc, RedirectURL: o.PublicOrigin + mount + "/callback"},
+		verify: p.Verifier(&oidc.Config{ClientID: o.ClientID}), opts: o, httpClient: client, pending: make(map[string]pendingLogin)}, nil
+}
+func newOpaque() (string, error) {
+	var bytes [32]byte
+	if _, e := rand.Read(bytes[:]); e != nil {
+		return "", e
+	}
+	return base64.RawURLEncoding.EncodeToString(bytes[:]), nil
+}
+func (o *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) {
+	state, e := newOpaque()
+	if e != nil {
+		http.Error(w, "temporarily unavailable", 503)
+		return
+	}
+	browser, e := newOpaque()
+	if e != nil {
+		http.Error(w, "temporarily unavailable", 503)
+		return
+	}
+	nonce, e := newOpaque()
+	if e != nil {
+		http.Error(w, "temporarily unavailable", 503)
+		return
+	}
+	verifier, e := newOpaque()
+	if e != nil {
+		http.Error(w, "temporarily unavailable", 503)
+		return
+	}
+	now := time.Now()
+	o.mu.Lock()
+	for k, v := range o.pending {
+		if !v.expires.After(now) {
+			delete(o.pending, k)
+		}
+	}
+	if len(o.pending) >= 1024 {
+		o.mu.Unlock()
+		http.Error(w, "try again later", 429)
+		return
+	}
+	o.pending[state] = pendingLogin{now.Add(5 * time.Minute), browser, nonce, verifier}
+	o.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: browser, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 300})
+	http.Redirect(w, r, o.cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce)), 303)
+}
+func (o *OIDCClient) Finish(w http.ResponseWriter, r *http.Request) (User, error) {
+	var zero User
+	denied := errors.New("OIDC login denied")
+	query := r.URL.Query()
+	codes, states := query["code"], query["state"]
+	cookie, e := r.Cookie(oidcCookie)
+	if e != nil || len(codes) != 1 || len(states) != 1 || len(codes[0]) == 0 || len(codes[0]) > 8192 || len(states[0]) != 43 || len(cookie.Value) != 43 {
+		return zero, denied
+	}
+	state := states[0]
+	o.mu.Lock()
+	txn, ok := o.pending[state]
+	if ok && subtle.ConstantTimeCompare([]byte(txn.browser), []byte(cookie.Value)) == 1 {
+		delete(o.pending, state)
+	} else {
+		ok = false
+	}
+	o.mu.Unlock()
+	if !ok || !txn.expires.After(time.Now()) {
+		return zero, denied
+	}
+	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	ctx, cancel := context.WithTimeout(oidc.ClientContext(r.Context(), o.httpClient), 10*time.Second)
+	defer cancel()
+	tok, e := o.cfg.Exchange(ctx, codes[0], oauth2.VerifierOption(txn.verifier))
+	if e != nil {
+		return zero, denied
+	}
+	raw, ok := tok.Extra("id_token").(string)
+	if !ok || len(raw) == 0 || len(raw) > 32768 {
+		return zero, denied
+	}
+	id, e := o.verify.Verify(ctx, raw)
+	if e != nil || id.Issuer != o.opts.Issuer || id.Subject == "" || len(id.Subject) > 255 ||
+		subtle.ConstantTimeCompare([]byte(id.Nonce), []byte(txn.nonce)) != 1 {
+		return zero, denied
+	}
+	var c map[string]any
+	if id.Claims(&c) != nil {
+		return zero, denied
+	}
+	// Multiple audiences require an explicit confirmation of this authorized party.
+	if z, has := c["azp"]; has {
+		v, isString := z.(string)
+		if !isString || v != o.opts.ClientID {
+			return zero, denied
+		}
+	} else if len(id.Audience) > 1 {
+		return zero, denied
+	}
+	claim, ok := c[o.opts.UsernameClaim].(string)
+	if !ok || !validUser(claim) || strings.TrimSpace(id.Subject) != id.Subject {
+		return zero, denied
+	}
+	return o.opts.Resolver.ResolveVerified(ctx, id.Issuer, id.Subject, claim)
+}

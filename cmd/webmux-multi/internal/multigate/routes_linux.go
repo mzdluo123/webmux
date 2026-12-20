@@ -1,0 +1,71 @@
+//go:build linux
+
+package multigate
+
+import (
+	"net/http"
+	"path"
+	"strings"
+)
+
+// TerminalRoutes is a restrictive initial surface for audited core and launch/settings
+// operations. Do not enable file previews, port forwarding or user-supplied HTML here.
+func TerminalRoutes(r *http.Request) bool {
+	p, m := r.URL.Path, r.Method
+	read := m == "GET" || m == "HEAD"
+	switch p {
+	case "/", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest":
+		return read
+	case "/api/capabilities", "/api/config", "/api/health":
+		return read
+	case "/api/sessions":
+		return read || m == "POST"
+	case "/api/settings":
+		return read || m == "PATCH"
+	case "/api/terminal/theme":
+		return m == "POST"
+	case "/api/launch-configs":
+		return read
+	case "/ws/sessions", "/ws/settings":
+		return m == "GET" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
+	}
+	if read && strings.HasPrefix(p, "/assets/") && strings.Count(p, "/") == 2 {
+		switch path.Ext(p) {
+		case ".js", ".css", ".woff", ".woff2", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".wasm":
+			return true
+		}
+	}
+	seg := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	if len(seg) == 3 && seg[0] == "ws" && seg[1] == "s" && safeID(seg[2]) {
+		return m == "GET" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
+	}
+	if len(seg) == 3 && seg[0] == "api" && seg[1] == "launch-configs" && safeID(seg[2]) {
+		return read
+	}
+	if len(seg) >= 3 && seg[0] == "api" && seg[1] == "sessions" && safeID(seg[2]) {
+		if len(seg) == 3 {
+			return read || m == "PATCH" || m == "DELETE"
+		}
+		if len(seg) != 4 {
+			return false
+		}
+		switch seg[3] {
+		case "buffer", "output":
+			return read
+		case "input", "interrupt", "resize":
+			return m == "POST"
+		}
+	}
+	return false
+}
+func safeID(x string) bool {
+	if len(x) == 0 || len(x) > 128 {
+		return false
+	}
+	for _, c := range x {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}

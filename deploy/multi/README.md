@@ -1,0 +1,78 @@
+# WebMux Linux gateway draft
+
+These files are isolated development source under package multigate. Place under
+the upstream repository's internal/multigate when integrating, and pin proven
+versions of github.com/coreos/go-oidc/v3/oidc and golang.org/x/oauth2 in upstream
+go.mod/go.sum. Do not change default single-user execution or its config.
+
+## Contract
+
+- Network gateway runs as a dedicated unprivileged service account; HTTPS public
+  origin exact match. Password submissions go only to the launcher, via its
+  launcher-only Unix protocol. Launcher reader must be bounded (one versioned
+  JSON request/response per local connection). Unix client verifies root peer
+  before transmitting anything. Gateway never accepts UID from a browser.
+- Login returns canonical username/GID/UID and an opaque, independent 32-character
+  lowercase hex worker generation; gateway compares exact peer-verified path
+  /run/webmux-multi/workers/<uid>-<generation>.sock so stale sessions do not reach a
+  later worker at a reused Unix address. For SSO expected_uid/expected_gid are
+  assertions from server-side mapping, never sources of authority: backend resolves
+  NSS first, refuses mismatch before starting any process. Pending launcher
+  integration must confirm these fields and durable revoke policy.
+- OIDC uses a vetted library, HTTPS discovery, no ambient proxy or token-request
+  redirect, single-use server state bound to a browser cookie, PKCE and nonce,
+  verified issuer/audience/subject, and a service-supplied SubjectResolver. The
+  resolver must pin issuer+sub to one allowed Linux identity, avoid local/SSSD name
+  collisions, and delegate final identity and supplementary groups to launcher
+  NSS. UserInfo fallback not needed for current Task6 profile claims. No LDAP
+  access from this component. No production trust roots changed.
+- f1: browser handshake secure HttpOnly cookie; do not inject signed token in URL
+  or frontend. Native API /api/auth/status and /api/auth/logout are handled by
+  gateway, other /api/auth/* and /local/* categorically denied. Legacy WebSocket
+  token offers stripped, literal webmux can remain. Worker must require gateway
+  peer and curated browser-route allowlist independently; composed route policy
+  is mandatory, default not permissive. Do not expose direct worker addresses.
+- Only-SSO disables both PAM form and password API. Rate limiter uses derived client IP,
+  max 16 concurrent PAM attempts. Direct TCP ignores XFF unless its immediate peer is
+  an explicitly trusted external address/network. A local NGINX uses the isolated
+  Unix listener; the kernel peer UID is checked before XFF is accepted. One header,
+  max 16 strict IP literals, scan right-to-left until nearest untrusted hop; reject
+  missing, malformed, ambiguous or all-trusted chains. Never infer root/local identity
+  from any HTTP header. Raw headers are never passed to worker. No username lockouts.
+- Cookie-session storage is bounded, opaque, memory-only. Gateway restart means
+  browser logs in again and launcher reuses same enrolled user's worker. Closing
+  the browser or signing out cancels only that cookie session's streams. Hard
+  revoke cancels all matching gateway sessions, closes hijacked WebSockets and
+  asks launcher to stop the exact current worker scope. The command exposes one root-peer
+  only private administrative Unix socket for a bounded revoke operation. Preventing new
+  worker startup after administrative revoke across gateway restart requires durable
+  launcher-side deny/account enforcement. Never kill by user UID alone. External SSSD/IdP
+  policy changes still require the administration event to reach this revoke socket;
+  the gateway does not claim instantaneous changes from an unintegrated directory feed.
+- Host-level privilege release, persistence and PAM behavior are launcher/worker
+  acceptance, not proved by the gateway tests. Real acceptance on isolated host
+  needs two real UIDs, root alias rejection, SSSD groups/SSO conflict or rename,
+  cookie/WS isolation, real upstream reconnect, denial after account disable,
+  supervisor crash/restart, browser session/worker caps and denial of cross-user
+  file, terminal replay, debug, update and relay surfaces.
+- gateway_linux_test.go contains fake-launcher fixtures using actual unprivileged
+  Unix sockets. The Go compiler is absent on the current research VM, so these
+  are staged tests, not measurements or passed acceptance.
+
+## Command and local reverse proxy
+
+Build the separate cmd/webmux-multi binary from the authorized fork. Launch via
+a dedicated non-root systemd account with its explicit -config file. See gateway.example.json,
+using placeholders only. Keep the gateway admin runtime directory mode 0700 (no NGINX
+access); NGINX proxy runtime directory mode 0750, gateway-owned, with a dedicated group
+that grants NGINX traversal and connection to the 0660 socket. nginx_proxy_uid is the
+real worker effective UID, not the root master or gateway UID. Substitute matching
+real deployment UIDs and paths. Direct TLS deployments omit nginx_proxy_socket and
+nginx_proxy_uid and configure listen, tls_cert, and tls_key. The two modes cannot be mixed.
+Trusted external CIDRs are optional and must describe real isolated proxy peers; local
+reverse proxies must use authenticated Unix transport. Do not include user-facing CIDRs.
+Before using an existing site origin, clear old PWA/service-worker state or use a dedicated
+new multi-user origin. Stock service-worker script requests are suppressed in this mode.
+Job/PTY persistence remains independently owned by launcher; ordinary signout only
+invalidates that gateway session.
+

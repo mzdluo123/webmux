@@ -1,0 +1,21 @@
+[Unit]
+Description=WebMux local PAM and privilege-separation launcher
+Requires=webmux-launcher.socket
+After=webmux-launcher.socket
+
+[Service]
+Type=simple
+User=root
+Group=root
+UMask=0077
+EnvironmentFile=/etc/webmux-multi/launcher.env
+ExecStart=/usr/local/libexec/webmux-launcher --gateway webmux-gateway --worker /usr/local/bin/webmux --origin ${WEBMUX_PUBLIC_ORIGIN}
+RuntimeDirectory=webmux-multi/workers
+RuntimeDirectoryMode=0711
+StateDirectory=webmux-multi/sessions webmux-multi/revoked
+StateDirectoryMode=0711
+Delegate=yes
+KillMode=control-group
+TimeoutStopSec=20s
+# Deliberately do not propagate restricted filesystem capabilities or namespaces
+# to real user workloads. Isolation here is NSS credentials + the per-worker cgroup.

@@ -1,0 +1,323 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/rainchan/webmux/cmd/internal/assemble"
+	"github.com/rainchan/webmux/internal/agentguide"
+	"github.com/rainchan/webmux/internal/agentprofile"
+	"github.com/rainchan/webmux/internal/agentprofile/agents"
+	"github.com/rainchan/webmux/internal/api"
+	"github.com/rainchan/webmux/internal/clicmd"
+	"github.com/rainchan/webmux/internal/config"
+	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/runtime"
+	"github.com/rainchan/webmux/internal/session"
+	"github.com/rainchan/webmux/internal/settings"
+	"github.com/rainchan/webmux/internal/transport"
+)
+
+func multiWorkerDispatch(args []string, stderr io.Writer) (int, bool) {
+	if len(args) == 0 || args[0] != "multi-worker" {
+		return 0, false
+	}
+	if err := runMultiWorker(args[1:], stderr); err != nil {
+		fmt.Fprintln(stderr, "webmux multi-worker:", err)
+		return 1, true
+	}
+	return contract.ExitOK, true
+}
+
+func runMultiWorker(args []string, stderr io.Writer) error {
+	if os.Getuid() == 0 || os.Geteuid() == 0 || os.Getuid() != os.Geteuid() {
+		return errors.New("worker requires a fully dropped non-root identity")
+	}
+	flags := flag.NewFlagSet("webmux multi-worker", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	fd := flags.Int("listen-fd", -1, "inherited Unix stream listener descriptor (3)")
+	uid := flags.String("gateway-uid", "", "non-root gateway uid")
+	origin := flags.String("origin", "", "exact browser HTTPS origin")
+	stateDir := flags.String("state-dir", "", "absolute user-owned worker state directory")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	parsedUID, err := strconv.ParseUint(*uid, 10, 32)
+	if err != nil || parsedUID == 0 || parsedUID == uint64(os.Geteuid()) ||
+		strconv.FormatUint(parsedUID, 10) != *uid || *fd != 3 || flags.NArg() != 0 {
+		return errors.New("missing or invalid inherited listener/gateway identity")
+	}
+	publicURL, err := url.Parse(*origin)
+	if err != nil || publicURL.Scheme != "https" || publicURL.Hostname() == "" ||
+		publicURL.User != nil || publicURL.Path != "" || publicURL.RawPath != "" ||
+		strings.ContainsAny(*origin, "?#") || publicURL.String() != *origin {
+		return errors.New("an exact HTTPS origin is required")
+	}
+	if err := checkWorkerStateDir(*stateDir, uint32(os.Geteuid())); err != nil {
+		return err
+	}
+	listener, err := workerFileListener(*fd, uint32(parsedUID))
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := configureWorkerShell(ctx); err != nil {
+		return err
+	}
+	return serveMultiWorker(ctx, listener, publicURL, *stateDir)
+}
+
+// configureWorkerShell asks libc NSS through its system CLI after dropping
+// privileges. Never trust a caller SHELL or silently turn nologin into bash.
+func configureWorkerShell(parent context.Context) error {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	defer cancel()
+	uid := uint32(os.Geteuid())
+	cmd := exec.CommandContext(ctx, "/usr/bin/getent", "passwd", strconv.FormatUint(uint64(uid), 10))
+	// A fixed binary and environment: don't pass in frontend settings, agent
+	// session environment or credentials.
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	output, err := cmd.StdoutPipe()
+	if err != nil { return errors.New("cannot start NSS account lookup") }
+	if err := cmd.Start(); err != nil { return errors.New("cannot execute system getent") }
+	data, readErr := io.ReadAll(io.LimitReader(output, 8193))
+	if len(data) > 8192 || readErr != nil { _ = cmd.Process.Kill() }
+	if cmd.Wait() != nil || readErr != nil || len(data) > 8192 {
+		return errors.New("cannot resolve worker identity through NSS")
+	}
+	shell, err := parseWorkerPasswd(string(data), os.Getenv("USER"), os.Getenv("HOME"), uid, uint32(os.Getegid()))
+	if err != nil { return err }
+	if stat, err := os.Stat(shell); err != nil || !stat.Mode().IsRegular() || stat.Mode().Perm()&0111 == 0 {
+		return errors.New("configured login shell is unavailable")
+	}
+	return os.Setenv("SHELL", shell)
+}
+
+func parseWorkerPasswd(output, name, home string, uid, gid uint32) (string, error) {
+	line, ok := strings.CutSuffix(output, "\n")
+	if !ok || strings.ContainsAny(line, "\r\n\x00") || name == "" || home == "" {
+		return "", errors.New("invalid NSS passwd record")
+	}
+	p := strings.Split(line, ":")
+	if len(p) != 7 || p[0] != name || p[2] != strconv.FormatUint(uint64(uid), 10) ||
+		p[3] != strconv.FormatUint(uint64(gid), 10) || p[5] != home {
+		return "", errors.New("NSS identity does not match running worker")
+	}
+	shell := p[6]
+	base := filepath.Base(shell)
+	if !filepath.IsAbs(shell) || filepath.Clean(shell) != shell || base == "nologin" || base == "false" {
+		return "", errors.New("account does not have a supported login shell")
+	}
+	return shell, nil
+}
+
+func checkWorkerStateDir(dir string, uid uint32) error {
+	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || dir == "/" {
+		return errors.New("invalid worker state directory")
+	}
+	stat, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("worker state directory: %w", err)
+	}
+	owner, ok := stat.Sys().(*syscall.Stat_t)
+	if !ok || owner.Uid != uid || !stat.IsDir() || stat.Mode().Perm() != 0700 {
+		return errors.New("worker state directory must belong to worker and be mode 0700")
+	}
+	return nil
+}
+
+type workerPeerListener struct {
+	*net.UnixListener
+	gatewayUID uint32
+}
+
+func workerFileListener(fd int, gatewayUID uint32) (*workerPeerListener, error) {
+	domain, err := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_DOMAIN)
+	if err != nil || domain != syscall.AF_UNIX {
+		return nil, errors.New("inherited descriptor is not a Unix socket")
+	}
+	sockType, err := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_TYPE)
+	if err != nil || sockType != syscall.SOCK_STREAM {
+		return nil, errors.New("inherited descriptor is not a Unix stream")
+	}
+	accepting, err := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_ACCEPTCONN)
+	if err != nil || accepting != 1 {
+		return nil, errors.New("inherited descriptor is not listening")
+	}
+	f := os.NewFile(uintptr(fd), "webmux-worker-listener")
+	if f == nil {
+		return nil, errors.New("invalid listener descriptor")
+	}
+	defer f.Close()
+	listener, err := net.FileListener(f)
+	if err != nil {
+		return nil, fmt.Errorf("open inherited listener: %w", err)
+	}
+	unix, ok := listener.(*net.UnixListener)
+	if !ok || !filepath.IsAbs(listener.Addr().String()) {
+		listener.Close()
+		return nil, errors.New("expected a named filesystem Unix listener")
+	}
+	unix.SetUnlinkOnClose(false)
+	return &workerPeerListener{UnixListener: unix, gatewayUID: gatewayUID}, nil
+}
+
+func (ln *workerPeerListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := ln.AcceptUnix()
+		if err != nil {
+			return nil, err
+		}
+		raw, err := conn.SyscallConn()
+		if err == nil {
+			var peer *syscall.Ucred
+			var getErr error
+			err = raw.Control(func(fd uintptr) {
+				peer, getErr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+			})
+			if err == nil && getErr == nil && peer != nil && peer.Pid > 0 && peer.Uid == ln.gatewayUID {
+				return conn, nil
+			}
+		}
+		_ = conn.Close()
+	}
+}
+
+func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *url.URL, stateDir string) error {
+	// An absent path selects upstream defaults without loading user standalone
+	// settings, including any stored tunnel, relay or account configuration.
+	cfg, err := config.Load("", false)
+	if err != nil {
+		return err
+	}
+	cfg.StateDir = stateDir
+	cfg.Token = ""
+	cfg.AllowedOrigins = []string{publicURL.String()}
+	cfg.Features.Enabled = []string{"launch", "workspace", "code", "files", "chat", "quick-commands"}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	// No legacy local API is opened. Lock the dedicated state and only reattach
+	// matching ptyd records in this generation; a gateway restart doesn't stop us.
+	rt := &localRuntime{dir: runtime.Dir(cfg.StateDir)}
+	if err := runtime.EnsureDir(rt.dir); err != nil {
+		return err
+	}
+	rt.lock, err = runtime.AcquireLock(rt.dir)
+	if err != nil {
+		return err
+	}
+	rt.primary = true
+	defer rt.releaseLock()
+
+	registry := agents.Default()
+	opts := assemble.SessionOptions(cfg, registry)
+	opts.TerminalVersion = version
+	opts.Executable = serverExecutable()
+	m := session.NewManager(opts)
+	prefs := settings.Open(cfg.StateDir)
+	defer prefs.Close()
+
+	ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
+	defer cancel()
+	rt.reattached = m.ReattachAll(ctx)
+	features := &featureServices{agents: registry, authReady: func() bool { return true }}
+	defer func() {
+		shutdown, finish := context.WithTimeout(context.Background(), 10*time.Second)
+		defer finish()
+		m.MarkDetaching()
+		cancel()
+		m.DetachSidecars(shutdown)
+		features.stop()
+		m.ShutdownWithOptions(shutdown, session.ShutdownOptions{})
+		features.release()
+	}()
+
+	public := &transport.PublicOrigins{}
+	guide := &agentguide.Instance{
+		Guide: agentguide.New(clicmd.Directory(commandRegistry())), Version: version,
+		LocalURL: publicURL.String(), Bin: serverExecutable(),
+	}
+	var bridge transport.Bridge
+	if err := features.open(ctx, serverRun{Config: cfg}, m, prefs, public,
+		listener.Addr(), guide, rt, func() *localRuntime { return nil }, &bridge, io.Discard); err != nil {
+		return err
+	}
+	deps := features.bind(cfg, m, prefs, public, guide, publicURL.String())
+	deps.DefaultShell = agentprofile.DefaultShell(os.Getenv("SHELL"))
+	deps.LocalURL = publicURL.String()
+	deps.Guide = guide
+	// No legacy auth service and no token: only the validated gateway peer is
+	// allowed onto this HTTP transport. No standalone bind, relay or update.
+	bridge = api.NewBridge(deps)
+	server := &http.Server{
+		Handler: workerHandler(publicURL.Host, publicURL.String(), bridge.HTTPHandler),
+		ReadHeaderTimeout: 10*time.Second, ReadTimeout: 30*time.Second,
+		IdleTimeout: 60*time.Second, MaxHeaderBytes: 64<<10,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- server.Serve(listener) }()
+	select {
+	case err := <-finished:
+		if !errors.Is(err, http.ErrServerClosed) { return err }
+		return nil
+	case <-parent.Done():
+		defer server.Close()
+		drain, finish := context.WithTimeout(context.Background(), 5*time.Second)
+		defer finish()
+		_ = server.Shutdown(drain)
+		return nil
+	}
+}
+
+func workerHandler(host, origin string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.EqualFold(r.Host, host) {
+			http.Error(w, "host not allowed", http.StatusForbidden)
+			return
+		}
+		origins := r.Header.Values("Origin")
+		if len(origins) > 1 || (len(origins) == 1 && origins[0] != origin) {
+			http.Error(w, "origin not allowed", http.StatusForbidden)
+			return
+		}
+		p := r.URL.Path
+		lower := strings.ToLower(p)
+		raw := strings.ToLower(r.URL.RawPath)
+		if strings.ContainsAny(p, "\\") || strings.Contains(raw, "%2f") || strings.Contains(raw, "%5c") ||
+			path.Clean(p) != p || !strings.HasPrefix(p, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		for _, blocked := range []string{"/local", "/mcp", "/api/auth", "/api/relay", "/api/perf",
+			"/api/update", "/api/updates", "/api/tunnel", "/api/tailscale", "/api/p2p", "/api/hosts",
+			"/ws/hosts", "/ws/relay", "/forward", "/forward-auth", "/hosts", "/setup", "/__webmux"} {
+			if lower == blocked || strings.HasPrefix(lower, blocked+"/") {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
