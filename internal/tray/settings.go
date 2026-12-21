@@ -134,14 +134,11 @@ func (s Settings) ResolveBackend(hasNative bool) Backend {
 	}
 }
 
-// EffectiveWSLHost returns the normalized WSL companion policy.
+// EffectiveWSLHost returns the WSL companion policy. The tray runs exactly
+// one backend, so the companion is always off; a saved wslHost value is
+// still validated and preserved for tray.json compatibility.
 func (s Settings) EffectiveWSLHost() WSLHostMode {
-	switch s.WSLHost {
-	case WSLHostOn, WSLHostOff, WSLHostAuto:
-		return s.WSLHost
-	default:
-		return WSLHostAuto
-	}
+	return WSLHostOff
 }
 
 func DefaultSettings() Settings {

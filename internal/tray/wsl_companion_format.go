@@ -102,6 +102,13 @@ func portCollisionReason(primaryPort string, sessions *int) string {
 	return fmt.Sprintf("WSL WebMux 正在占用主服务端口 %s；请在托盘「运行后端」切换为 WSL，或停止/调整 WSL 端口后再使用 Windows 原生后端", primaryPort)
 }
 
+func retainedWSLReason(sessions *int) string {
+	if sessions != nil && *sessions > 0 {
+		return fmt.Sprintf("仍在运行（%d 个会话），未聚合；把运行后端切到 WSL 可继续使用", *sessions)
+	}
+	return "仍在运行，未聚合；把运行后端切到 WSL 可继续使用"
+}
+
 // WSLCompanionLine formats a concise status line for the tray menu.
 func WSLCompanionLine(s WSLCompanionSnapshot) string {
 	label := WSLHostDisplayName(s.Distro)
@@ -123,6 +130,9 @@ func WSLCompanionLine(s WSLCompanionSnapshot) string {
 	case CompanionNoWSL:
 		return "WSL：未检测到发行版（仅使用 Windows 原生）"
 	case CompanionDisabled:
+		if s.Reason != "" {
+			return label + "：" + s.Reason
+		}
 		return "WSL 协同：已关闭"
 	case CompanionError:
 		if s.Reason != "" {

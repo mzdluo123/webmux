@@ -234,6 +234,9 @@ func (c *WSLCompanion) syncLocked(ctx context.Context, startIfStopped bool) WSLC
 	}
 	if o.Mode == WSLHostOff || o.WSL == nil || o.Primary == nil {
 		snap := WSLCompanionSnapshot{State: CompanionDisabled, Distro: o.Distro}
+		if o.WSL != nil && o.Primary != nil && o.Primary.IsNative() {
+			snap.Reason = c.retireLocked(ctx, o)
+		}
 		if o.Primary != nil && o.Primary.IsNative() {
 			if changed, err := o.Primary.RemoveHost(ctx, o.HostID); err == nil && changed {
 				snap.RestartPending = true
@@ -416,6 +419,32 @@ func (c *WSLCompanion) syncLocked(ctx context.Context, startIfStopped bool) WSLC
 		o.OnConfigChanged()
 	}
 	return snap
+}
+
+// retireLocked stops an idle tray-launched WSL instance while the Windows
+// native backend runs: the tray runs one backend at a time. An instance with
+// sessions, or one whose session count is unknown, keeps running unaggregated
+// and the returned reason tells the user how to reach it.
+func (c *WSLCompanion) retireLocked(ctx context.Context, o WSLCompanionOptions) string {
+	status, err := o.WSL.Status(ctx)
+	// Without a WSL record or socket, status may come from the native server
+	// itself through mirrored localhost.
+	if err != nil || status.State != contract.StateRunning || status.Launcher != contract.LauncherWindowsTray ||
+		(!status.Record && !status.LocalAPI) {
+		return ""
+	}
+	if status.Sessions != nil && *status.Sessions == 0 {
+		err := o.WSL.Shutdown(ctx, false, false)
+		if err == nil {
+			c.mu.Lock()
+			c.startedHere = false
+			c.mu.Unlock()
+			o.Logf("wsl companion: stopped idle tray-launched WSL instance (single backend)")
+			return ""
+		}
+		o.Logf("wsl companion: stop idle WSL instance failed: %v", err)
+	}
+	return retainedWSLReason(status.Sessions)
 }
 
 func (c *WSLCompanion) reportPortCollision(ctx context.Context, o WSLCompanionOptions, status contract.StatusV1, primaryPort string) WSLCompanionSnapshot {
