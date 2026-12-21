@@ -72,7 +72,7 @@
         "code-link":
           "rounded-sm text-left font-mono text-xs break-all text-primary underline underline-offset-2 outline-none hover:opacity-80 focus-visible:ring-1 focus-visible:ring-ring",
         // Compact selectable rows and trailing action buttons inside the Git workbench.
-        "compact-row": compactRow,
+        "compact-row": `${compactRow} disabled:pointer-events-none disabled:opacity-50`,
         "section-header":
           "flex min-h-7 w-full touch-manipulation items-center gap-1 rounded-sm px-1.5 py-1 text-left text-xs font-semibold text-body outline-none select-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring max-sm:min-h-(--control-touch-compact)",
         // Compact gutter provenance button beside each blame source line.

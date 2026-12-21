@@ -12,9 +12,8 @@
         // A flat list row, separated from the one above by a hairline.
         divided:
           "rounded-none border-0 border-t first:border-t-0 hover:bg-hover",
-        // A list entry on its own card surface that highlights on hover. The
-        // border keeps the edge visible while hover marks the active row.
-        card: "border border-border bg-card hover:bg-hover [&_[data-slot=item-title]]:text-sm",
+        // Keep the link aligned with a flat row when a session becomes live.
+        card: "border-0 bg-card inset-ring inset-ring-border hover:bg-hover [&_[data-slot=item-title]]:text-sm",
       },
       size: {
         default: "gap-2.5 px-3 py-2.5",

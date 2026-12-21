@@ -1,14 +1,17 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
+  import IconCheck from "~icons/tabler/check";
   import IconCirclePlus from "~icons/tabler/circle-plus";
   import IconFolder from "~icons/tabler/folder";
   import IconGitBranch from "~icons/tabler/git-branch";
   import IconPencil from "~icons/tabler/pencil";
+  import IconPlus from "~icons/tabler/plus";
   import IconTrash from "~icons/tabler/trash";
   import { Button } from "$lib/components/ui/button";
   import * as Command from "$lib/components/ui/command";
   import { Label } from "$lib/components/ui/label";
+  import { ListButton } from "$lib/components/ui/list-button";
   import ChoiceDetails from "../shared/ChoiceDetails.svelte";
   import DirectoryInput from "../shared/DirectoryInput.svelte";
   import {
@@ -171,6 +174,34 @@
   }
 </script>
 
+{#snippet worktreeRow(repo: Repository, tree: Worktree)}
+  {@const active = repositoryId === repo.id && worktreeId === tree.id}
+  <ListButton
+    variant="compact-row"
+    aria-current={active}
+    disabled={disabled ||
+      repo.availability !== "available" ||
+      !selectableWorktree(tree)}
+    title={tree.path}
+    onclick={() => chooseTree(repo, tree)}
+  >
+    <IconGitBranch
+      class="size-4 shrink-0 text-muted-foreground"
+      aria-hidden="true"
+    />
+    <ChoiceDetails
+      primary={`${projectScoped ? "" : repo.name + " · "}${worktreeLabel(tree)}`}
+      secondary={tree.path}
+    />
+    {#if isWorktreePinned(worktreePins.value, repo.id, tree.id)}
+      <PinnedWorktreeMark srLabel />
+    {/if}
+    {#if active}
+      <IconCheck class="size-4 shrink-0 text-primary" aria-hidden="true" />
+    {/if}
+  </ListButton>
+{/snippet}
+
 {#snippet treeGroup(repo: Repository)}
   <Command.Group
     heading={projectScoped ? m.s8_loc_project_workspaces() : repo.name}
@@ -263,7 +294,7 @@
         value="new-worktree"
         disabled={disabled || !canChooseNewWorktree}
       >
-        <IconCirclePlus aria-hidden="true" />
+        <IconPlus aria-hidden="true" />
         {m.s8_loc_new_worktree()}
       </SegmentedControlItem>
     </SegmentedControl>
@@ -406,66 +437,47 @@
   {/if}
   {#if kind === "directory" && quickDirectories.length && canChooseDirectory}
     <div
-      class="grid min-w-0 gap-2 sm:grid-cols-3"
+      class="grid min-w-0 gap-1"
       role="group"
       aria-label={m.s8_loc_recent_dirs()}
     >
       {#each quickDirectories as dir (dir)}
-        <Button
-          type="button"
-          variant="outline"
-          wrap
-          class="min-w-0 justify-start"
+        <ListButton
+          variant="compact-row"
           {disabled}
-          aria-pressed={cwd === dir}
+          aria-current={cwd === dir}
           title={dir}
           onclick={() => void chooseDirectory(dir)}
         >
-          <IconFolder aria-hidden="true" />
+          <IconFolder
+            class="size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
           <ChoiceDetails primary={directoryName(dir)} secondary={dir} />
-        </Button>
+          {#if cwd === dir}<IconCheck
+              class="size-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />{/if}
+        </ListButton>
       {/each}
     </div>
   {:else if kind === "worktree"}
     <div
-      class="hidden min-w-0 gap-2 sm:grid"
+      class="hidden min-w-0 gap-1 sm:grid"
       role="group"
       aria-label={projectScoped
         ? m.s8_loc_project_workspaces()
         : m.s8_loc_select_worktree()}
     >
       {#each quickWorktrees as { repo, tree } (`${repo.id}:${tree.id}`)}
-        <Button
-          type="button"
-          variant="outline"
-          wrap
-          class="min-w-0 justify-start"
-          disabled={disabled ||
-            repo.availability !== "available" ||
-            !selectableWorktree(tree)}
-          aria-pressed={repositoryId === repo.id && worktreeId === tree.id}
-          title={tree.path}
-          onclick={() => chooseTree(repo, tree)}
-        >
-          <IconGitBranch aria-hidden="true" />
-          <ChoiceDetails
-            primary={`${projectScoped ? "" : repo.name + " · "}${worktreeLabel(tree)}`}
-            secondary={tree.path}
-          />
-          {#if isWorktreePinned(worktreePins.value, repo.id, tree.id)}<PinnedWorktreeMark
-              srLabel
-            />{/if}
-        </Button>
+        {@render worktreeRow(repo, tree)}
       {/each}
       {#if !worktree && repository}
         <p class="text-sm text-muted-foreground">
           {m.s8_loc_select_worktree()}
         </p>
-      {:else if worktree && !quickWorktrees.some(({ tree }) => tree.id === worktree?.id)}
-        <ChoiceDetails
-          primary={worktreeLabel(worktree)}
-          secondary={worktree.path}
-        />
+      {:else if repository && worktree && !quickWorktrees.some(({ repo, tree }) => repo.id === repositoryId && tree.id === worktreeId)}
+        {@render worktreeRow(repository, worktree)}
       {/if}
     </div>
   {/if}

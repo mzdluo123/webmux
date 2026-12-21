@@ -356,6 +356,8 @@
   {#if !deferred}
     <div class="flex flex-wrap items-center justify-between gap-2">
       <SegmentedControl
+        size="form"
+        wrap
         value={mode}
         onValueChange={handleModeChange}
         aria-label={m.s8_worktree_branch_aria()}

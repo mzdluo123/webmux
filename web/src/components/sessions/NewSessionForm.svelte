@@ -201,13 +201,13 @@
   <fieldset disabled={busy} class="min-w-0 space-y-4">
     <div
       class={[
-        "grid min-w-0 gap-4 border-y",
+        "grid min-w-0 gap-2 border-y",
         !treeOnly && "md:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)] md:gap-0",
       ]}
     >
       <div
         class={[
-          "min-w-0 space-y-3 pt-4",
+          "min-w-0 space-y-3 pt-3 md:pt-4",
           !treeOnly && "md:pr-4 lg:pr-6",
           treeOnly ? "pb-4" : "md:pb-4",
         ]}
@@ -323,7 +323,7 @@
       </div>
       {#if !treeOnly}
         <div
-          class="min-w-0 space-y-4 border-t py-4 md:border-t-0 md:border-l md:bg-rail md:px-4 lg:px-6"
+          class="min-w-0 space-y-3 border-t py-3 md:space-y-4 md:border-t-0 md:border-l md:bg-rail md:p-4 lg:px-6"
         >
           {#if providers.LaunchPicker}
             <providers.LaunchPicker

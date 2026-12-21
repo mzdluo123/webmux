@@ -1,8 +1,7 @@
 <script lang="ts" module>
   import { tv, type VariantProps } from "tailwind-variants";
 
-  // A single-choice radio group drawn like the line tabs: an underline marks
-  // the chosen segment instead of a filled one.
+  // Form choices share a track. Navigation keeps the line-tab treatment.
   const segmentedControlVariants = tv({
     base: "group/segmented-control inline-flex w-fit items-center justify-center gap-2 p-0 text-body",
     variants: {
@@ -10,13 +9,11 @@
         header:
           "relative isolate inline-grid w-max max-w-full shrink-0 auto-cols-fr grid-flow-col items-stretch gap-0 p-0",
         default: "h-8",
-        form: "h-[calc(var(--control-default)+6px)]",
+        form: "max-w-full items-stretch gap-1 rounded-lg bg-layer p-1",
         navigation:
           "min-h-8 w-full items-stretch max-sm:min-h-[calc(var(--control-touch)+8px)] any-pointer-coarse:min-h-[calc(var(--control-touch)+8px)]",
       },
-      // Segments flow onto more rows on narrow screens; each row keeps room
-      // for the underline below it.
-      wrap: { true: "h-auto max-w-full flex-wrap justify-start gap-y-2" },
+      wrap: { true: "h-auto max-w-full flex-wrap justify-start" },
     },
     defaultVariants: { size: "default" },
   });

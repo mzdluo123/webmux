@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { cn } from "$lib/utils.js";
   import IconSelector from "~icons/tabler/selector";
   import IconSearch from "~icons/tabler/search";
   import { Button } from "$lib/components/ui/button";
@@ -107,7 +108,10 @@
       {id}
       {disabled}
       aria-describedby="{id}-value"
-      class={triggerClass}>{@render face()}</Collapsible.Trigger
+      class={cn(
+        triggerClass,
+        searchLabel && "border-transparent bg-rail px-2 py-1",
+      )}>{@render face()}</Collapsible.Trigger
     >
     <Collapsible.Content>
       <div class="overflow-hidden rounded-lg border">{@render children()}</div>
