@@ -31,7 +31,7 @@ func (a creationAdapter) Check(ctx context.Context, in sessioncreate.Input, comm
 func creationInput(in sessioncreate.Input, command sessioncreate.Command, cwd string) CreateInput {
 	return CreateInput{
 		Cwd: cwd, Name: in.Name, ConfigID: command.ConfigID, Cmd: command.Cmd, Env: command.Env,
-		StartSide: Side(in.Side), TernChat: command.TernChat, TernActive: command.TernActive,
+		StartSide: Side(in.Side), TernChat: command.TernChat,
 		Cols: in.Cols, Rows: in.Rows, Attention: command.Attention,
 	}
 }

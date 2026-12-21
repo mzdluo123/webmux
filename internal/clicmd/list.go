@@ -238,9 +238,9 @@ func viewLabel(s contract.SessionInfo) string {
 	switch {
 	case s.Transition != nil:
 		return "切换中"
-	case s.TernChat && s.View == contract.ViewChat:
+	case s.Mode().UsesSurface():
 		return "增强聊天"
-	case s.View == contract.ViewChat:
+	case s.Mode().UsesACP():
 		return "聊天"
 	default:
 		return "终端"

@@ -90,7 +90,7 @@ func (a *actor) ready() error {
 		return fmt.Errorf("%w: 会话已结束", ErrConflict)
 	case a.switching != nil:
 		return ErrSwitching
-	case a.side != SideACP:
+	case !a.mode.UsesACP():
 		return ErrWrongSide
 	}
 	return nil

@@ -110,7 +110,7 @@ var viewCommand = &Command{
 				_, _ = fmt.Fprintf(e.Stderr, "webmux: session %s has no chat view (no_chat_view); only a launch config with the chat view starts one\n", id)
 				return contract.ExitError
 			}
-			if *agentSession != "" && to != contract.ViewChat && !info.TernChat {
+			if *agentSession != "" && to != contract.ViewChat && info.ChatMode().UsesACP() {
 				return e.Usagef("--agent-session works only when moving to chat or leaving enhanced chat")
 			}
 			if info.View == to && info.Transition == nil {

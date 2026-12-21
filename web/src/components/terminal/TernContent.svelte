@@ -7,6 +7,8 @@
     type TernNode,
   } from "../../hooks/terminal/tern-document.svelte";
   import CodeMarkdownPreview from "../code/CodeMarkdownPreview.svelte";
+  import { textClasses, imageLabel } from "./omp-presentation";
+  import TranscriptRule from "../shared/TranscriptRule.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernAnsi from "./TernAnsi.svelte";
   import TernElapsed from "./TernElapsed.svelte";
@@ -99,16 +101,13 @@
     class="inline-flex items-center gap-2 rounded-lg border bg-muted p-3 text-primary"
   >
     <TernIcon name={label(p.builtin) || "image"} />
-    {#if p.role !== "omp.welcome.logo"}{label(p.alt ?? p.builtin)}{/if}
+    {label(imageLabel(node))}
   </span>
 {:else if k === "icon"}
   <TernIcon name={label(p.name)} />
 {:else if k === "rule"}
-  <div class="flex items-center gap-2 text-xs text-muted-foreground">
-    <hr class="grow" />
-    {#if body}<TernText value={body} />
-      <hr class="grow" />{/if}
-  </div>
+  {#if body}<TranscriptRule><TernText value={body} /></TranscriptRule>{:else}<hr
+    />{/if}
 {:else if k === "spacer"}
   <div
     class={p.size === "lg" ? "size-4" : p.size === "sm" ? "size-1" : "size-2"}
@@ -180,13 +179,7 @@
       tone(p.tone),
       k === "shimmer" && active && "motion-safe:animate-pulse",
       k === "seg" && "inline-flex items-center gap-1 text-xs",
-      p.role === "omp.welcome.wordmark" &&
-        "text-2xl font-semibold tracking-tight",
-      p.role === "omp.picker.title" && "text-base font-semibold",
-      (p.role === "omp.welcome.tip-text" || p.role === "omp.welcome.version") &&
-        "text-muted-foreground",
-      (p.role === "omp.approval.shell" || p.role === "omp.approval.ps1") &&
-        "font-mono",
+      textClasses(p.role),
     ]}
     >{#if p.icon}<TernIcon name={label(p.icon)} />{/if}<TernText
       value={body}

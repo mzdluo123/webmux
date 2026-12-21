@@ -5,8 +5,9 @@ import "github.com/rainchan/webmux/internal/contract"
 // Metadata is the chat feature's immutable session-list projection. The feature
 // owns provider identity and view transitions; the process host sees neither.
 type Metadata struct {
-	Side, To, Phase, State       string
-	TernChat, TernActive         bool
+	Mode, To                     contract.RuntimeMode
+	Phase, State                 string
+	TernChat                     bool
 	Agent, AgentTitle, AgentIcon string
 	AgentSessionID               *string
 	Work                         string
@@ -35,44 +36,22 @@ func (s *Service) Metadata(id string) *Metadata {
 	return s.metadata[id].clone()
 }
 
-func viewOf(side Side) contract.SessionView {
-	if side == SideACP {
-		return contract.ViewChat
-	}
-	return contract.ViewTerminal
-}
-
-// logicalSide maps the enhanced terminal run to the chat view for routing.
-// Process ownership and ACP command admission always use a.side instead.
-func (a *actor) logicalSide() Side {
-	if a.ternActive {
-		return SideACP
-	}
-	return a.side
-}
-
 func (a *actor) publishMetadata() {
-	side, to := a.side, Side("")
-	if a.side == SideSwitching && a.switching != nil {
-		side, to = a.switching.from, a.switching.to
-		if a.ternChat {
-			side = SideTUI
-		}
-	}
+	mode, to := a.modes()
 	state := a.state
 	if a.isClosing() {
 		state = StateClosed
 	}
 	m := &Metadata{
-		TernChat: a.ternChat, TernActive: a.ternActive,
-		Side: string(side), To: string(to), Phase: string(a.chat.Phase), State: string(state),
+		TernChat: a.chatMode.UsesSurface(), Mode: mode, To: to,
+		Phase: string(a.chat.Phase), State: string(state),
 		Agent: a.cmd.Profile.Name, AgentTitle: a.cmd.Profile.Title, AgentIcon: a.cmd.Profile.Icon,
 	}
 	if a.agentSessionID != "" {
 		id := a.agentSessionID
 		m.AgentSessionID = &id
 	}
-	if a.side == SideACP && state == StateActive && a.turn != nil {
+	if a.mode.UsesACP() && state == StateActive && a.turn != nil {
 		m.Work = a.workLine
 	}
 	if state == StateActive && a.chat.PromptCache != nil {

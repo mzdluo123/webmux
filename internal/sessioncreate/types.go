@@ -96,13 +96,13 @@ func (e *Error) Error() string { return e.Err.Error() }
 func (e *Error) Unwrap() error { return e.Err }
 
 type Command struct {
-	Cmd        []string
-	Env        map[string]string
-	ConfigID   string
-	Chat       bool
-	TernChat   bool // Saved preference; both views run in a PTY.
-	TernActive bool // This creation selected enhanced chat rather than ANSI.
-	Attention  *session.AttentionPolicy
+	Cmd       []string
+	Env       map[string]string
+	ConfigID  string
+	Chat      bool
+	TernChat  bool   // Saved preference; both views run in a PTY.
+	Agent     string // Resolved agent label for launch-specific validation messages.
+	Attention *session.AttentionPolicy
 }
 type Commands interface {
 	Resolve(context.Context, string) (Command, error)

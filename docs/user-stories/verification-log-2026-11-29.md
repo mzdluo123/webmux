@@ -252,3 +252,11 @@
 - `go test -race ./internal/session -run TestTern` 使用临时 overlay 回放四组真实 omp PTY 字节流，另有脱敏的输入、工具审批及增量 Markdown 样本。握手、分片、回放、事件与控制权检查通过。
 - `pnpm --dir web exec playwright test test/e2e/launch-configs.spec.ts test/e2e/tern-chat.spec.ts` 通过 10 项，覆盖保存配置、浏览器重载、双向切换和服务重启恢复。
 - 隔离 HOME 和工作目录下运行 omp 19.8.6，本地流式模型服务返回固定工具调用。通过浏览器操作单次 Bash 审批、问答、模型和设置面板；刷新及切换终端再回聊天后，原生会话 ID 一致。未连接外部模型服务。
+
+## 2026-12-21 聊天运行模式与模型比较（US-L05、US-L06、US-Q07）
+
+- `go test -race` 按运行模式、切换、恢复、Tern 与输入控制用例筛选，覆盖 `internal/contract`、`hybrid`、`session`、`sessioncreate`、`featurewire`、`clicmd`、`mcpcontrol`、`handoff`、`launch` 与 `archtest`，均通过。
+- 前端打包完成后 `go test -race ./internal/api -run 'TestWireSnapshots|TestTern|TestHybridView'` 通过。
+- `pnpm --dir web exec vp test run --config vitest.config.ts` 指定运行模式、终端协议、聊天与图表等 7 个测试文件，55 项通过。浏览器配置 `vitest.browser.config.ts` 下，终端、Tern、时间线、会话恢复等 15 个文件通过 186 项；QuickStart、AppShell、TerminalDraft 与 TerminalViewport 通过 78 项。
+- `pnpm --dir web exec playwright test` 在 `tern-chat.spec.ts`、`hybrid.spec.ts` 中选取重连、切换、首选输入视图与重启恢复场景，10 项通过、2 项按项目条件跳过。
+- 隔离 HOME 中以 `omp 19.8.6 --offline` 运行内置目录，通过 Chromium 打开模型栏、切换供应商、点选图表、修改思考档位、重载、搜索 `sonnet` 与 `@`，在 320 × 568 窗口确认切换后输入区显示 `medium` 和 `Haiku 5.5`。另核对 `Alt+P` 和 `/model` 两个入口。未向外部模型发起推理请求，价格与评分为目录数据。

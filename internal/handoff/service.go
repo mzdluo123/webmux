@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/rainchan/webmux/internal/contract"
 	"maps"
 	"slices"
 	"sync"
@@ -168,7 +169,7 @@ func (s *Service) Preview(ctx context.Context, source string, in Request) (Previ
 		if err != nil {
 			return empty, err
 		}
-		if target.State != hybrid.StateActive || target.Side != hybrid.SideACP {
+		if target.State != hybrid.StateActive || !target.Mode().UsesACP() {
 			return empty, hybrid.ErrWrongSide
 		}
 		if in.ConfigID != "" && in.ConfigID != target.ConfigID {
@@ -181,7 +182,7 @@ func (s *Service) Preview(ctx context.Context, source string, in Request) (Previ
 	if err != nil {
 		return empty, err
 	}
-	if in.TargetSessionID == "" && config.TernChat {
+	if in.TargetSessionID == "" && !contract.ChatMode(config.TernChat).UsesACP() {
 		return empty, hybrid.ErrWrongSide
 	}
 	if !config.Hybrid || !config.HybridSupport.Supported {

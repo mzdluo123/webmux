@@ -18,6 +18,7 @@ interface SessionTerminalDraftOptions {
   terminal: () => TerminalController;
   isMounted: () => boolean;
   isChatView: () => boolean;
+  canWrite: () => boolean;
   editComposerKey: (input: string) => void;
   restoreInputFocus: () => void;
   setError: (message: string) => void;
@@ -40,7 +41,8 @@ export function createSessionTerminalDraft(
     text: string,
     operation = drafts.begin(draft),
   ): TextInsertion {
-    if (!options.isMounted()) return "failed";
+    if (!options.isMounted() || (!options.isChatView() && !options.canWrite()))
+      return "failed";
     return drafts.insert(draft, text, operation, (value) =>
       options.terminal().paste(value),
     );

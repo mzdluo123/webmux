@@ -37,11 +37,6 @@ func hasChatView(s contract.SessionInfo) bool {
 	return slices.Contains(s.Views, contract.ViewChat)
 }
 
-// onChat reports whether s can receive ACP commands.
-func onChat(s contract.SessionInfo) bool {
-	return !s.TernChat && s.View == contract.ViewChat && s.Transition == nil
-}
-
 // chatSession reads session arg and checks that it has a chat view, and
 // is on it when chat is set.
 func (e Env) chatSession(ctx context.Context, client *localclient.Client, arg string, chat bool) (contract.SessionInfo, int, bool) {
@@ -57,11 +52,11 @@ func (e Env) chatSession(ctx context.Context, client *localclient.Client, arg st
 		_, _ = fmt.Fprintf(e.Stderr, "webmux: session %s has no chat view (no_chat_view); only a launch config with the chat view starts one\n", id)
 		return info, contract.ExitError, false
 	}
-	if info.TernChat {
+	if !info.ChatMode().UsesACP() {
 		_, _ = fmt.Fprintf(e.Stderr, "webmux: session %s uses enhanced chat; ACP commands are unavailable (wrong_view)\n", id)
 		return info, contract.ExitError, false
 	}
-	if chat && !onChat(info) {
+	if chat && !info.AcceptsACP() {
 		_, _ = fmt.Fprintf(e.Stderr, "webmux: session %s is not on its chat view; run webmux view %s chat first\n", id, id)
 		return info, contract.ExitError, false
 	}

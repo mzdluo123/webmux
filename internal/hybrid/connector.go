@@ -298,7 +298,7 @@ func (a *actor) setConnector(err error) {
 		a.connector.timer = time.AfterFunc(a.svc.timing.connectorRecheck, func() {
 			a.post(func() {
 				a.connector.timer = nil
-				if a.connector.result == connectorMissing && a.side == SideTUI {
+				if a.connector.result == connectorMissing && a.mode.UsesPTY() {
 					a.checkConnector()
 				}
 			})

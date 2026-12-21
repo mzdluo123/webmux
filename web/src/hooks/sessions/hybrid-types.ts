@@ -1,5 +1,6 @@
 import { m } from "$lib/paraglide/messages.js";
 import type { ChatActions } from "../../platform/chat-api";
+import type { SessionRuntime } from "../../domains/sessions/session-runtime";
 import type {
   HybridAmbiguous,
   HybridConfirm,
@@ -46,6 +47,8 @@ export interface HybridSession {
   /** The session is (or was) a hybrid session. */
   readonly known: boolean;
   readonly view: HybridView;
+  readonly runtime: SessionRuntime;
+  readonly connection: Connection;
   readonly chat: ChatSocket;
   readonly actions: ChatActions;
   /** Session info for the header: the terminal's, or read on the chat view. */

@@ -323,7 +323,7 @@ func (e Env) run(ctx context.Context, o runOptions, argv []string) int {
 		if request.View == contract.ViewChat && !summary.Chat {
 			return e.Usagef("--view chat needs a launch config with the chat view; %q has none", summary.Name)
 		}
-		if summary.TernChat && request.View != contract.ViewTerminal {
+		if contract.InitialMode(request.View, summary.TernChat).UsesSurface() {
 			if o.attachMode || o.follow {
 				return e.Usagef("enhanced chat needs the WebMux browser; select --view terminal to attach or follow")
 			}

@@ -1,10 +1,6 @@
 import { createTerminalSubmissions } from "./terminal-submissions";
 import type { Terminal } from "@xterm/xterm";
-import type {
-  ControlState,
-  SessionInfo,
-  StreamPosition,
-} from "../../contracts/schemas";
+import type { ControlState, SessionInfo } from "../../contracts/schemas";
 import {
   clientIdentity,
   createHoverCoalescer,
@@ -12,25 +8,16 @@ import {
   encodeTerminalSize,
   formatTerminalSocketPath,
   newSubmissionId,
-  resolveAppendOverlap,
-  trimOverlapChunk,
 } from "../../domains/terminal/terminal-protocol";
 import { connect } from "../../platform/ws";
 import { wsCompression } from "../../platform/ws-compression";
 import type { Connection, SocketConnection } from "../../platform/ws-contracts";
-import { createOutputBudget } from "../../domains/terminal/terminal-output";
+import { TerminalReplay } from "./terminal-replay.svelte";
 import {
   resetBrowserChrome,
   setBrowserChrome,
 } from "../../platform/browser-chrome";
-import {
-  attachTerminalGraphics,
-  type TerminalGraphics,
-} from "./terminal-graphics";
-import {
-  registerTerminalProtocolHandlers,
-  restoreTerminalSnapshot,
-} from "./terminal-sync";
+import { registerTerminalProtocolHandlers } from "./terminal-sync";
 import {
   decodeTerminalFrame,
   parseTerminalJsonFrame,
@@ -49,23 +36,17 @@ export function createTerminalSocket(
 ) {
   let info = $state<SessionInfo>();
   let connection = $state<Connection>(initialConnection);
-  let restoring = $state(initialConnection === "connecting");
+  const replay = new TerminalReplay(initialConnection === "connecting");
   let exitCode = $state<number | null>(null);
   const inputError = createTerminalInputError();
   let error = $state(inputError.capture(""));
-  let historyTruncated = $state(false);
   let control = $state<ControlState>();
-  let drawn = $state<string>();
   let terminal: Terminal | undefined;
   let socket: SocketConnection | undefined;
   let cacheTier: SessionCacheTier = "active";
-  let replaying = false;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const identity = clientIdentity();
-  let generation = $state<string>();
-  let offset = 0;
-  let synced = $state(false);
   const controlling = () =>
     !!control && control.controller?.clientId === identity.id;
   const tern = createTernTransport({
@@ -76,17 +57,17 @@ export function createTerminalSocket(
   });
   const accepting = () =>
     connection === "connected" &&
-    !restoring &&
+    !replay.restoring &&
     exitCode === null &&
-    (generation === undefined || synced) &&
+    (replay.generation === undefined || replay.synced) &&
     (!tern.enhanced || tern.transport.writable);
   const submission = () => {
-    const run = generation ?? info?.generation;
+    const run = replay.generation ?? info?.generation;
     if (!terminal || !socket || !run || !accepting()) return undefined;
     return { term: terminal, ws: socket, run };
   };
   const hover = createHoverCoalescer((report) => {
-    if (!replaying && accepting() && controlling())
+    if (!replay.replaying && accepting() && controlling())
       socket?.send(6, encoder.encode(report));
   });
 
@@ -101,51 +82,17 @@ export function createTerminalSocket(
     view: TerminalSocketView,
   ): TerminalSocketAttachment {
     let disposed = false;
-    let stale = false;
     let exited = false;
-    let restoreFrame = 0;
-    let restoreVersion = 0;
     terminal = term;
-    replaying = false;
-    let graphics: TerminalGraphics | undefined;
-    const writeOutput = (data: Uint8Array, parsed: () => void) => {
-      if (graphics) graphics.write(data, parsed);
-      else term.write(data, parsed);
-    };
-    const output = createOutputBudget(
-      (data, parsed) => writeOutput(data, parsed),
-      () => {
+    const stream = replay.attach(term, view, {
+      currentRun: () => info?.generation,
+      reply: (text) => socket?.send(6, encoder.encode(text)),
+      requestReset() {
         // A scheduled reconnect already brings a fresh snapshot.
-        if (connection !== "connected") return;
-        if (!ws.send(2, new Uint8Array())) ws.reconnect();
+        if (connection === "connected" && !ws.send(2, new Uint8Array()))
+          ws.reconnect();
       },
-    );
-    const restore = (payload: Uint8Array, run: string | undefined) => {
-      output.replay();
-      const releaseGraphics = graphics?.reset();
-      const version = ++restoreVersion;
-      cancelAnimationFrame(restoreFrame);
-      restoreTerminalSnapshot(
-        {
-          term,
-          graphics,
-          writeOutput,
-          resetFind: () => view.resetFind(),
-          scrollToBottom: () => view.scrollToBottom(),
-          isDisposed: () => disposed,
-          isCurrent: (v) => v === restoreVersion,
-          setReplaying: (v) => (replaying = v),
-          setRestoring: (v) => (restoring = v),
-          setDrawn: (v) => (drawn = v),
-          isRecovering: () => output.recovering,
-        },
-        payload,
-        run,
-        version,
-        releaseGraphics,
-        (id) => (restoreFrame = id),
-      );
-    };
+    });
     let sentSize = "";
     const sendSize = () => {
       tern.resize(term.cols, term.rows);
@@ -168,99 +115,33 @@ export function createTerminalSocket(
       const dark = root.classList.contains("dark");
       term.input(`\x1b[?997;${dark ? 1 : 2}n`, false);
     };
-    let resetPosition: StreamPosition | undefined;
-    let appending = false;
-    let skipOverlap = 0;
     let schemeReports = false;
     const ws = connect(
       () =>
         formatTerminalSocketPath(
           id,
           identity,
-          synced,
-          generation,
-          offset,
+          replay.synced,
+          replay.generation,
+          replay.offset,
           wsCompression(),
         ),
       (data) => {
         if (typeof data === "string") return;
-        const decoded = decodeTerminalFrame(data);
-        const code = decoded.code;
-        let payload = decoded.payload;
-        if (code === 0) {
-          const trimmed = trimOverlapChunk(payload, skipOverlap);
-          skipOverlap = trimmed.remainingSkip;
-          if (!trimmed.slice) return;
-          payload = trimmed.slice;
-          const viewportY =
-            appending && view.preserveViewport()
-              ? term.buffer.active.viewportY
-              : undefined;
-          if (stale) return;
-          if (output.write(payload)) {
-            offset += payload.length;
-            const run = generation ?? info?.generation;
-            if (run && drawn !== run) drawn = run;
-            if (appending) {
-              appending = false;
-              term.write("", () => {
-                if (disposed) return;
-                if (viewportY !== undefined) term.scrollToLine(viewportY);
-                else if (!view.preserveViewport()) view.scrollToBottom();
-              });
-            }
-          } else {
-            stale = true;
-            restoring = true;
-          }
-        } else if (code === 1) {
-          const position = resetPosition;
-          resetPosition = undefined;
-          if (document.hidden) stale = true;
-          else {
-            stale = false;
-            restore(payload, position?.generation ?? info?.generation);
-            synced = !!position;
-            generation = position?.generation;
-            offset = position?.end ?? 0;
-          }
-        } else {
+        const { code, payload } = decodeTerminalFrame(data);
+        if (code === 0) stream.write(payload);
+        else if (code === 1) stream.reset(payload);
+        else {
           const parsed = parseTerminalJsonFrame(code, payload, decoder);
           if (!parsed) return;
           if (parsed.kind === "position") {
-            const position = parsed.value;
-            tern.position(position.generation);
-            historyTruncated = position.truncated;
-            resetPosition = undefined;
-            appending = false;
-            skipOverlap = 0;
-            if (position.mode === "reset") resetPosition = position;
-            else {
-              const decision = resolveAppendOverlap(
-                synced,
-                generation,
-                offset,
-                position,
-              );
-              if (decision.accept) {
-                skipOverlap = decision.skipBytes;
-                output.replay();
-                stale = false;
-                restoring = false;
-                appending = decision.hasTail;
-                if (!appending && !view.preserveViewport())
-                  view.scrollToBottom();
-              } else {
-                synced = false;
-                restoring = true;
-                ws.send(2, new Uint8Array());
-              }
-            }
+            tern.position(parsed.value.generation);
+            stream.position(parsed.value);
           } else if (parsed.kind === "surface") {
             const frame = parsed.value;
             tern.receive(frame);
-            if (frame.generation === generation && frame.messages.length)
-              drawn = frame.generation;
+            if (frame.generation === replay.generation && frame.messages.length)
+              replay.drawn = frame.generation;
           } else if (parsed.kind === "submission") {
             submissions.update(parsed.value.id, parsed.value.state);
           } else if (parsed.kind === "control") {
@@ -288,7 +169,7 @@ export function createTerminalSocket(
             exited = true;
             exitCode = parsed.exitCode;
             tern.pause();
-            if (stale && !document.hidden) restoreExited();
+            if (stream.stale && !document.hidden) restoreExited();
           }
         }
       },
@@ -311,55 +192,48 @@ export function createTerminalSocket(
         if (state === "connecting" || state === "reconnecting") {
           // The ring may have wrapped since the last position was received.
           // Exited recovery must obtain the server's final safe reset, not raw HTTP bytes.
-          if (exited && stale) {
-            synced = false;
-            stale = false;
+          if (exited && stream.stale) {
+            stream.invalidate();
             exited = false;
           }
           // A synced terminal stays visible and is extended in place; the view
           // still shows a non-blocking reconnect hint from the connection state.
-          if (!synced) restoring = true;
+          if (!replay.synced) replay.restoring = true;
           schemeReports = false;
           submissions.disconnected();
         }
-        if (state === "missing") restoring = false;
+        if (state === "missing") replay.restoring = false;
       },
       (message) => {
         error = inputError.capture(message);
       },
       {
         resume(send) {
-          return !stale && send(4, encodeIdsQuery([newSubmissionId()]));
+          return !stream.stale && send(4, encodeIdsQuery([newSubmissionId()]));
         },
         canHandoff(position) {
-          return (
-            position.mode === "reset" ||
-            resolveAppendOverlap(synced, generation, offset, position).accept
-          );
+          return position.mode === "reset" || replay.overlap(position).accept;
         },
       },
     );
     socket = ws;
     if (cacheTier === "cool") ws.suspend();
-    graphics = attachTerminalGraphics(term, (text) => {
-      if (!replaying) ws.send(6, encoder.encode(text));
-    });
     const resize = term.onResize(sendSize);
     const disposeProtocol = registerTerminalProtocolHandlers(
       term,
-      () => replaying,
+      () => replay.replaying,
       (text) => view.copy(text),
       reportScheme,
     );
     function restoreExited() {
       if (disposed) return;
       // Force a reset even if this terminal used to have a valid resume point.
-      synced = false;
+      replay.synced = false;
       ws.reconnect();
     }
     const visible = () => {
       // Live sessions reattach automatically; exited ones need explicit recovery.
-      if (!document.hidden && stale && exited) {
+      if (!document.hidden && stream.stale && exited) {
         restoreExited();
       }
     };
@@ -369,18 +243,15 @@ export function createTerminalSocket(
       dispose() {
         disposed = true;
         hover.cancel();
-        cancelAnimationFrame(restoreFrame);
         document.removeEventListener("visibilitychange", visible);
-        graphics?.dispose();
+        stream.dispose();
         resize.dispose();
         disposeProtocol();
-        output.dispose();
         tern.position();
         ws.close();
         if (manageChrome) resetBrowserChrome();
         terminal = undefined;
         socket = undefined;
-        synced = false;
       },
     };
   }
@@ -392,7 +263,7 @@ export function createTerminalSocket(
   // Reattaches after a hybrid 4409 switch from a fresh snapshot.
   const reconnect = () => {
     dismissError();
-    synced = false;
+    replay.synced = false;
     socket?.reconnect();
   };
 
@@ -421,10 +292,10 @@ export function createTerminalSocket(
       return connection;
     },
     get restoring() {
-      return restoring;
+      return replay.restoring;
     },
     get drawn() {
-      return drawn;
+      return replay.drawn;
     },
     get exitCode() {
       return exitCode;
@@ -433,7 +304,7 @@ export function createTerminalSocket(
       return inputError.render(error);
     },
     get historyTruncated() {
-      return historyTruncated;
+      return replay.historyTruncated;
     },
     get control() {
       return control;
@@ -465,10 +336,11 @@ export function createTerminalSocket(
       return sent;
     },
     sendReply(reply: string) {
-      if (!replaying) socket?.send(6, encoder.encode(reply));
+      if (!replay.replaying) socket?.send(6, encoder.encode(reply));
     },
     sendHover(report: string) {
-      if (!replaying && accepting() && controlling()) hover.schedule(report);
+      if (!replay.replaying && accepting() && controlling())
+        hover.schedule(report);
     },
     claim() {
       if (control && !controlling()) socket?.send(5, new Uint8Array());

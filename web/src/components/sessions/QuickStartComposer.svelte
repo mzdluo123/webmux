@@ -10,6 +10,7 @@
     Worktree,
   } from "../../contracts/schemas";
   import { visibleLaunchConfigs } from "../../domains/settings/launch-configs";
+  import { sessionProfile } from "../../domains/sessions/session-runtime";
   import {
     usesArtifactDir,
     usesWebmuxBrief,
@@ -88,8 +89,7 @@
     ["tui", "terminal"].includes(stored(sideKey)) ? "terminal" : "chat",
   );
   const chat = $derived(startSide === "chat");
-  const acp = $derived(chat && !agent?.ternChat);
-
+  const acp = $derived(sessionProfile(agent, startSide).transport === "acp");
   let text = $state(initialDraft.text);
   let attachments = $state<ChatAttachment[]>(initialDraft.attachments ?? []);
   let permissionMode = $state<PermissionMode>(
@@ -138,7 +138,8 @@
   });
 
   const agentOptions = useQuickStartAgentOptions(
-    () => (agent?.ternChat ? undefined : agent),
+    () =>
+      sessionProfile(agent, "chat").mode === "acp-chat" ? agent : undefined,
     () => repository,
     () => edits,
     () => direct,

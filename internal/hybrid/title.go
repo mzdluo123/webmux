@@ -55,7 +55,7 @@ func (a *actor) adoptProbeTitle(sid string, ans probeAnswer) {
 	if sid == "" {
 		return
 	}
-	if a.side == SideTUI && a.shell != nil {
+	if a.mode.UsesPTY() && a.shell != nil {
 		id := a.shell.Identity()
 		if a.agentSessionID != "" {
 			a.observeTerminalTitle(id.Title, id.TitleSeq)
@@ -84,7 +84,7 @@ func (a *actor) adoptProbeTitle(sid string, ans probeAnswer) {
 // needsListedTitle reports whether an unnamed terminal session for sid is still
 // showing its cwd placeholder title without any live OSC 0/2 or listed title.
 func (a *actor) needsListedTitle(sid string) bool {
-	if sid == "" || a.side != SideTUI || a.shell == nil || a.termTitle != "" {
+	if sid == "" || !a.mode.UsesPTY() || a.shell == nil || a.termTitle != "" {
 		return false
 	}
 	if a.title != "" && a.titleSession == sid {

@@ -32,6 +32,7 @@
     type Props,
     type TernNode,
   } from "../../hooks/terminal/tern-document.svelte";
+  import { shellContext } from "./omp-work";
   import TernAnsi from "./TernAnsi.svelte";
   import { shortDuration } from "./TernElapsed.svelte";
 
@@ -39,29 +40,17 @@
   const p = $derived(node.props);
   const presentation = $derived(fields(p.presentation));
   const layers = $derived(fields(fields(presentation.preferences).layers));
-  const approval = $derived(node.parent?.props.role === "omp.approval.cmd");
+  const context = $derived(shellContext(node));
+  const approval = $derived(context.approval);
   const rows = $derived(entries(presentation.rows));
   const compact = $derived(
     node.parent?.parent?.kind === "tool" && node.parent.parent.collapsed,
   );
   const preview = $derived(fields(p.preview).lines);
   const elapsed = $derived(fields(presentation.timeline).elapsedNs);
-  // omp.run also supplies a separate ANSI output node and a live run clock.
-  const siblings = $derived(node.parent?.children);
-  const output = $derived(
-    siblings?.some((s) => s.props.role === "omp.tool.bash.output")
-      ? ""
-      : label(presentation.output),
-  );
+  const output = $derived(context.output ? "" : label(presentation.output));
   const showTime = $derived(
-    !approval &&
-      typeof elapsed === "number" &&
-      elapsed > 0 &&
-      !siblings?.some(
-        (s) =>
-          s.props.role === "omp.run.foot" &&
-          s.children.some((child) => child.kind === "elapsed"),
-      ),
+    !approval && typeof elapsed === "number" && elapsed > 0 && !context.time,
   );
 
   function status(state: unknown) {

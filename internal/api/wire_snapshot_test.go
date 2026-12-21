@@ -746,9 +746,9 @@ func (f *wireFixture) chatMetadata(id string) *hybrid.Metadata {
 func (f *wireFixture) terminal(id string) (bool, string) {
 	if metadata := f.chatMetadata(id); metadata != nil {
 		if metadata.To != "" {
-			return false, string(featurewire.View(metadata.To))
+			return false, string(metadata.To.View())
 		}
-		return metadata.Side == string(hybrid.SideTUI), string(featurewire.View(metadata.Side))
+		return metadata.Mode.UsesPTY(), string(metadata.Mode.View())
 	}
 	return f.projection.Terminal(id)
 }
@@ -1639,13 +1639,13 @@ func wireHybrid(f *wireFixture) {
 		f.t.Fatal(err)
 	}
 	id := item.Info().ID
-	f.setChatMetadata(id, hybrid.Metadata{Side: "tui", State: "active", Agent: "omp", AgentTitle: "omp", AgentIcon: "pi"})
+	f.setChatMetadata(id, hybrid.Metadata{Mode: contract.RuntimeTerminal, State: "active", Agent: "omp", AgentTitle: "omp", AgentIcon: "pi"})
 	f.call("session-get-hybrid", "GET", "/api/sessions/"+id, nil, 200)
 
 	terminal := f.dial("/ws/s/" + id + "?client=wire-client-1&label=Wire")
 	f.frame(terminal, "ws-terminal-state-hybrid", 2, nil)
 	agentSessionID := "ses_wire"
-	f.setChatMetadata(id, hybrid.Metadata{Side: "acp", Phase: "loading", State: "active", Agent: "omp", AgentTitle: "omp", AgentIcon: "pi", AgentSessionID: &agentSessionID, Work: "读取 internal/wire/wire.go"})
+	f.setChatMetadata(id, hybrid.Metadata{Mode: contract.RuntimeACPChat, Phase: "loading", State: "active", Agent: "omp", AgentTitle: "omp", AgentIcon: "pi", AgentSessionID: &agentSessionID, Work: "读取 internal/wire/wire.go"})
 	item.SetOverlay(&session.Overlay{Destination: "chat"})
 	f.call("session-get-hybrid-work", "GET", "/api/sessions/"+id, nil, 200)
 	if err := item.EndRun(f.ctx); err != nil {

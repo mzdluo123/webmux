@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/rainchan/webmux/internal/contract"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -146,6 +147,7 @@ func (s *Service) Create(ctx context.Context, in Input) (Result, error) {
 }
 
 type plan struct {
+	mode                     contract.RuntimeMode
 	command                  Command
 	location                 LocationPlan
 	text, instruction, title string
@@ -343,10 +345,10 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	}
 	var initial func(string) (string, error)
 	hasPrompt := p.text != "" || p.instruction != ""
-	if in.Side != "acp" && hasPrompt {
+	if p.mode.UsesPTY() && hasPrompt {
 		initial = prompt
 	}
-	if in.Name == "" && in.Side != "acp" {
+	if in.Name == "" && p.mode.UsesPTY() {
 		in.Name = p.title
 	}
 	var item *session.Session
@@ -372,7 +374,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	}
 	id := item.Info().ID
 	warnings := []string{}
-	if in.Side == "acp" && (len(in.AgentConfig) > 0 || in.PermissionMode != "") {
+	if p.mode.UsesACP() && (len(in.AgentConfig) > 0 || in.PermissionMode != "") {
 		warnings, err = s.options.Chat.Configure(ctx, id, in)
 		if err != nil {
 			return fail(StepConfig, id, err)
@@ -381,7 +383,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	var receipt *session.InputResult
 	if hasPrompt && !sent {
 		attachments := p.attachments
-		if in.Side == "acp" && len(attachments) > 0 {
+		if p.mode.UsesACP() && len(attachments) > 0 {
 			attachments, err = s.options.Files.Adopt(id, attachments)
 			if err != nil {
 				return fail(StepPrompt, id, err)
@@ -391,7 +393,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 		if err != nil {
 			return fail(StepPrompt, id, err)
 		}
-		if in.Side == "acp" {
+		if p.mode.UsesACP() {
 			request := in.ClientRequestID
 			if request == "" {
 				request = "first-" + id
@@ -424,7 +426,7 @@ func (s *Service) compose(id string, in Input, p plan) (string, error) {
 	user := p.text
 	var err error
 	var paths []string
-	if in.Side != "acp" && len(p.attachments) > 0 {
+	if p.mode.UsesPTY() && len(p.attachments) > 0 {
 		paths, err = s.options.Files.Adopt(id, p.attachments)
 		if err != nil {
 			return "", err

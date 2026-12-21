@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
+  import { groupSteps } from "./omp-work";
   import IconChevronRight from "~icons/tabler/chevron-right";
   import {
     label,
@@ -9,54 +10,7 @@
 
   let { node, tree }: { node: TernNode; tree: Snippet<[TernNode]> } = $props();
 
-  type Group = { first: TernNode; steps: TernNode[]; answered: boolean };
-
-  // Only group adjacent work. A reply, approval, error or any other transcript
-  // content ends the run; never tuck an outstanding decision into a disclosure.
-  function step(child: TernNode) {
-    if (child.kind === "tool")
-      return (
-        child.props.status !== "ask" &&
-        child.props.status !== "error" &&
-        child.props.status !== "failed"
-      );
-    if (child.props.role === "omp.tool.read" && child.kind === "col")
-      return true;
-    return (
-      child.props.role === "omp.assistant" &&
-      !child.props.interrupted &&
-      child.children.length > 0 &&
-      child.children.every(
-        (part) =>
-          part.props.role === "omp.thinking" ||
-          part.props.role === "omp.thinking.live",
-      )
-    );
-  }
-
-  const groups = $derived.by(() => {
-    const result: Group[] = [];
-    let run: Group | undefined;
-    for (const child of node.children) {
-      if (child.props.hidden || child.props.folded) continue;
-      const assistant =
-        child.props.role === "omp.assistant" && !child.props.interrupted;
-      if (assistant && !child.children.length) continue;
-      if (!step(child)) {
-        if (run)
-          run.answered =
-            assistant && child.children.some((part) => part.kind === "md");
-        run = undefined;
-        result.push({ first: child, steps: [], answered: false });
-      } else if (run) {
-        run.steps.push(child);
-      } else {
-        run = { first: child, steps: [child], answered: false };
-        result.push(run);
-      }
-    }
-    return result;
-  });
+  const groups = $derived(groupSteps(node));
 </script>
 
 {#each groups as group (group.first)}

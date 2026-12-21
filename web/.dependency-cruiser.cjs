@@ -29,6 +29,60 @@ const DOMAIN_DEPENDENCIES = {
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
+    {
+      name: "transcript-presentation-only",
+      severity: "error",
+      comment:
+        "Shared transcript components receive display values, not session controllers, protocol documents or events.",
+      from: {
+        path: "^src/components/shared/(TranscriptRule|UserMessage)\\.svelte$",
+      },
+      to: {
+        path: "^src/(hooks|platform|contracts|domains|components/(terminal|chat))/",
+      },
+    },
+    {
+      name: "independent-chat-transports",
+      severity: "error",
+      comment:
+        "Only session coordination selects between ACP and the terminal stream.",
+      from: { path: "^src/(hooks|components)/chat/" },
+      to: {
+        path: "^src/(hooks/terminal/(tern-|terminal-socket)|components/terminal/(Tern|picker/|charts/))",
+      },
+    },
+    {
+      name: "terminal-stream-is-not-acp",
+      severity: "error",
+      comment: "Tern, replay and terminal control do not depend on ACP.",
+      from: {
+        path: "^src/(hooks/terminal/|components/terminal/(Tern|picker/|charts/))",
+      },
+      to: { path: "^src/((components|hooks|domains)/chat/|platform/chat-api)" },
+    },
+    {
+      name: "tern-renderers-use-view",
+      severity: "error",
+      comment:
+        "Leaf views emit intents. The surface controller owns subscriptions, revision checks and acknowledgements.",
+      from: {
+        path: "^src/components/terminal/(Tern|tern-|picker/|charts/)",
+        pathNot: "^src/components/terminal/TernSurface\\.svelte$",
+      },
+      to: {
+        path: "^src/(hooks/(sessions/|terminal/(tern-(surface|transport)|terminal-socket))|platform/(api|ws))",
+      },
+    },
+    {
+      name: "replay-independent-of-surface",
+      severity: "error",
+      comment:
+        "PTY replay consumes bytes and positions, independent of the structured overlay and socket lifetime.",
+      from: { path: "^src/hooks/terminal/terminal-replay\\." },
+      to: {
+        path: "^src/(hooks/terminal/(tern-|terminal-socket\\.svelte)|platform/ws)",
+      },
+    },
     ...Object.entries(DOMAIN_DEPENDENCIES).map(([topic, dependencies]) => ({
       name: `${topic}-dependency-boundary`,
       severity: /** @type {const} */ ("error"),
@@ -169,7 +223,7 @@ module.exports = {
         path: "^src/(App\\.svelte|pages/(SessionList|Terminal)\\.svelte|components/shell/(AppShell|AppSidebar|SidebarFooter|SessionSwitcher)\\.svelte|hooks/sessions/session-list\\.svelte\\.ts)$",
       },
       to: {
-        path: "^src/(pages/(Handoff|GitWorkbench|WorkspaceSessionList|CodePopout|TailscaleSettingsPage|TunnelSettingsPage|ForwardAuth)\\.svelte|components/(chat|code|workspace|notifications)/|hooks/(workspace|chat)/|domains/(chat|notifications)/)",
+        path: "^src/(pages/(Handoff|GitWorkbench|WorkspaceSessionList|CodePopout|TailscaleSettingsPage|TunnelSettingsPage|ForwardAuth)\\.svelte|components/(chat|code|workspace|notifications)/|components/terminal/(Tern|picker/|charts/)|hooks/(workspace|chat)/|domains/(chat|notifications)/)",
         dependencyTypesNot: ["type-only"],
       },
     },

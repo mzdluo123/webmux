@@ -33,6 +33,9 @@ func (s *Service) ProbeAgentOptions(ctx context.Context, in CreateInput) ([]Conf
 			s.starting.Done()
 		}
 	}()
+	if in.TernChat {
+		return nil, ErrWrongSide
+	}
 	in.StartSide = SideACP
 	cmd, _, cwd, err := s.admit(in)
 	if err != nil {
@@ -180,7 +183,7 @@ func (a *actor) sessions(ctx context.Context, cwd, until string) ([]acp.SessionI
 	}
 	// Enhanced switches require even the read-only probe to have exited
 	// before replacing the PTY; failure must leave the current run intact.
-	if a.ternChat {
+	if a.chatMode.UsesPTY() {
 		stopSync = false
 		if err := link.stop(); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrAgent, err)

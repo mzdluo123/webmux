@@ -68,7 +68,7 @@ func TestTernLaunchReloadAndRestore(t *testing.T) {
 	s.Close()
 
 	s = open(t, dir)
-	if cmd, err := s.Resolve(t.Context(), id); err != nil || !cmd.Chat || !cmd.TernChat || cmd.TernActive {
+	if cmd, err := s.Resolve(t.Context(), id); err != nil || !cmd.Chat || !cmd.TernChat {
 		t.Fatalf("resolved command: %+v %v", cmd, err)
 	}
 	preset.TernChat = false
