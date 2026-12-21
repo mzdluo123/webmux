@@ -1,4 +1,5 @@
 import { SvelteMap } from "svelte/reactivity";
+import { mergePickerCatalog } from "../../domains/terminal/tern-picker";
 import type { TernFrame } from "./tern-transport.svelte";
 
 export type Props = Record<string, unknown>;
@@ -34,6 +35,7 @@ const kinds = new Set([
   "overlay",
   "toast",
   "picker",
+  "chart",
   "tool",
   "checklist",
   "agent",
@@ -92,6 +94,10 @@ export class TernNode {
   constructor(id: string, kind: string, props: Props, parent?: TernNode) {
     this.id = id;
     this.kind = kind;
+    if (kind === "picker" && (props.itemsAdd || props.itemsDel)) {
+      props = { ...props };
+      mergePickerCatalog(props);
+    }
     this.props = props;
     this.parent = parent;
   }
@@ -107,6 +113,7 @@ export class TernNode {
     )
       this.ageBase = performance.now();
     if (Object.hasOwn(props, "collapsed")) this.folded = undefined;
+    if (this.kind === "picker") mergePickerCatalog(next);
     this.props = next;
   }
 

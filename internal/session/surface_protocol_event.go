@@ -90,7 +90,10 @@ func (n *surfaceNode) interactive() bool {
 		return false
 	}
 	for p := n; p != nil; p = p.parent {
-		if p.Props["hidden"] == true || p.Props["folded"] == true || p.Props["disabled"] == true || p.Props["readonly"] == true {
+		if p != n && p.Kind == "picker" && p.Props["preview"] == "none" {
+			return false
+		}
+		if !surfaceEnabled(p.Props) || p.Props["folded"] == true || p.Props["readonly"] == true {
 			return false
 		}
 	}
@@ -157,11 +160,15 @@ func surfaceObject(v any) map[string]any {
 	return obj
 }
 
+func surfaceEnabled(obj map[string]any) bool {
+	return obj["hidden"] != true && obj["disabled"] != true && surfaceString(obj["disabled"]) == ""
+}
+
 func surfaceOption(options any, field, id string) bool {
 	rows, _ := options.([]any)
 	for _, row := range rows {
 		obj := surfaceObject(row)
-		if obj[field] == id && obj["disabled"] != true && obj["hidden"] != true {
+		if obj[field] == id && surfaceEnabled(obj) {
 			return true
 		}
 	}
@@ -173,10 +180,30 @@ func (d *surfaceDocument) selectable(n *surfaceNode, item, ev string) bool {
 	case "tabs":
 		return ev == "select" && surfaceOption(n.Props["items"], "id", item)
 	case "picker":
+		i, found := n.itemIndex[item]
+		if !found {
+			return false
+		}
 		if order, ok := n.Props["order"].([]any); ok && !slices.Contains(order, any(item)) {
 			return false
 		}
-		return surfaceOption(n.Props["items"], "id", item)
+		row := surfaceObject(n.Props["items"].([]any)[i])
+		// Disabled rows may still be inspected, never activated.
+		return row["hidden"] != true && (ev == "select" || surfaceEnabled(row))
+	case "chart":
+		if ev != "select" || n.Props["kind"] != "scatter" {
+			return false
+		}
+		points, _ := n.Props["points"].([]any)
+		for _, point := range points {
+			p := surfaceObject(point)
+			if p["id"] == item && surfaceEnabled(p) {
+				x, xok := p["x"].(float64)
+				_, yok := p["y"].(float64)
+				return xok && yok && (n.Props["xLog"] != true || x > 0)
+			}
+		}
+		return false
 	case "list":
 		child := d.index[item]
 		if !child.interactive() || child.Kind != "item" || child.parent != n {
@@ -206,6 +233,12 @@ func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
 	if n.Kind == "tool" && (act == "allow" || act == "always" || act == "deny") {
 		return n.approval(act, value)
 	}
+	if n.Kind == "chart" {
+		return false
+	}
+	if n.Kind == "picker" {
+		return n.pickerAction(act, value)
+	}
 	actions := surfaceObject(n.Props["actions"])
 	if n.Kind == "card" && value == "" && surfaceOption(actions["hold"], "id", act) {
 		return true
@@ -229,22 +262,6 @@ func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
 			return surfaceOption(n.Props["pages"], "id", value)
 		default:
 			return n.preference(e, value)
-		}
-	case "picker":
-		if value == "" {
-			confirm := surfaceObject(n.Props["confirm"])
-			if confirm != nil && (act == "cancel" || confirm["act"] == act || (confirm["act"] == nil && act == "confirm")) {
-				return true
-			}
-			return act == "close" || surfaceOption(n.Props["actions"], "id", act) || surfaceOption(n.Props["headActions"], "id", act)
-		}
-		switch act {
-		case "tab", "scope":
-			return surfaceOption(n.Props[act+"s"], "id", value)
-		case "strip":
-			return surfaceOption(n.Props["strip"], "id", value)
-		case "level":
-			return surfaceOption(surfaceObject(n.Props["level"])["steps"], "id", value)
 		}
 	}
 	return false

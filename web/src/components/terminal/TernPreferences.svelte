@@ -32,8 +32,9 @@
     {#each entries(section.rows) as row (row)}
       {@const control = fields(row.control)}
       {@const title = label(row.label ?? row.id)}
-      {@const disabled = !view.writable || !!row.disabled}
-      {#if !row.hidden}
+      {@const disabled =
+        !view.writable || !!p.disabled || !!row.disabled || !!control.disabled}
+      {#if !row.hidden && !control.hidden}
         <div
           class={[
             "flex min-w-0 flex-wrap items-center gap-2 py-3",

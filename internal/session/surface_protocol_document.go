@@ -18,9 +18,10 @@ type surfaceNode struct {
 	Props    map[string]any `json:"p,omitempty"`
 	Children []*surfaceNode `json:"c,omitempty"`
 
-	parent *surfaceNode
-	stream *strings.Builder
-	size   int // This node's encoded fields, excluding descendants.
+	parent    *surfaceNode
+	stream    *strings.Builder
+	size      int            // This node's encoded fields, excluding descendants.
+	itemIndex map[string]int // Picker catalog id to position in Props["items"].
 }
 
 type surfaceCredit struct {
@@ -214,11 +215,25 @@ func surfacePropSize(key string, v any) int {
 
 func (h *surfaceHost) setProps(d *surfaceDocument, n *surfaceNode, patch map[string]any) string {
 	delta := 0
+	var catalog *surfaceCatalogPatch
+	if n.Kind == "picker" {
+		var ok bool
+		catalog, ok = n.prepareCatalog(patch)
+		if !ok {
+			return "invalid picker catalog"
+		}
+		if catalog != nil {
+			delta = catalog.delta
+		}
+	}
 	for key, v := range patch {
 		delta += surfacePropSize(key, v) - surfacePropSize(key, n.Props[key])
 	}
 	if !h.fits(delta, 0) {
 		return "document limit"
+	}
+	if catalog != nil {
+		catalog.apply(n)
 	}
 	for key, v := range patch {
 		if key == "text" {
@@ -388,7 +403,20 @@ func (d *surfaceDocument) stage(value any, parent *surfaceNode, depth int, stage
 			delete(props, key)
 		}
 	}
-	n := &surfaceNode{ID: id, Kind: kind, Props: props, parent: parent}
+	n := &surfaceNode{ID: id, Kind: kind, parent: parent}
+	if kind == "picker" {
+		// The initial tree can already include changes to omp's base catalog.
+		catalog, valid := n.prepareCatalog(props)
+		if !valid {
+			return nil
+		}
+		n.Props = props
+		if catalog != nil {
+			catalog.apply(n)
+		}
+	} else {
+		n.Props = props
+	}
 	// Include id/k, props and the child array delimiters, allowing both
 	// collections to grow later without walking the unchanged subtree.
 	n.size = len(contract.SurfaceBody(n)) + len(`,"c":[]`) + 1
