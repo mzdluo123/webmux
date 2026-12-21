@@ -43,7 +43,7 @@
     >
   {/if}
   <a
-    class="brand flex-1 rounded-md transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    class="brand flex-1 rounded-md transition-opacity hover:opacity-80 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
     href={publicPath("/")}
     aria-label="WebMux"
     title={m.s1_back_to_workspace()}
