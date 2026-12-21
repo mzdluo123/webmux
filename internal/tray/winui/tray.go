@@ -49,8 +49,6 @@ type Options struct {
 	Runner tray.Runner
 	// NewService builds the active primary service (Windows native or WSL).
 	NewService func(tray.Settings) tray.ManagedService
-	// NewWSLService builds the optional WSL companion service when running Windows native.
-	NewWSLService func(tray.Settings) *tray.WSLService
 	// NativeAvailable reports whether webmux.exe was found alongside the tray.
 	NativeAvailable bool
 	Reach           tray.Reacher
@@ -101,17 +99,14 @@ type App struct {
 	clip     *Clipboard
 	relays   *relays
 
-	hwnd               windows.HWND
-	prevProc           atomic.Uintptr
-	pendingHostRestart atomic.Bool
+	hwnd     windows.HWND
+	prevProc atomic.Uintptr
 
 	applyMu    sync.Mutex // serializes settings changes and their dialogs
 	firewallMu sync.Mutex // serializes firewall dialogs and UAC elevation
 
 	mu           sync.Mutex
 	sup          *tray.Supervisor
-	companion    *tray.WSLCompanion
-	compSnap     tray.WSLCompanionSnapshot
 	closing      bool
 	settings     tray.Settings
 	settingsWarn string
@@ -125,9 +120,8 @@ type App struct {
 	bound        bindings
 	journal      string
 
-	lastIcon   []byte
-	lastTip    string
-	lastNative bool
+	lastIcon []byte
+	lastTip  string
 
 	kick     chan struct{}
 	done     chan struct{}
@@ -156,8 +150,7 @@ func Run(o Options) {
 	}
 	a.settings = settings
 	a.svc = tray.NewManagedTargetService(o.NewService, settings)
-	a.lastNative = a.svc.Current().IsNative()
-	a.log.Printf("webmux-tray %s starting (native=%v)", o.Version, a.lastNative)
+	a.log.Printf("webmux-tray %s starting (native=%v)", o.Version, a.svc.Current().IsNative())
 	installed := o.Installed
 	a.log.Printf("tray copy: installed %v, release build %v", installed, update.IsRelease())
 	a.updater = tray.NewSelfUpdater(tray.SelfUpdateOptions{
@@ -268,13 +261,8 @@ func (a *App) onReady() {
 		a.attachSupervisor()
 	}
 	a.wslBoot = tray.NewWSLBoot(tray.WSLBootOptions{
-		Runner: a.o.Runner,
-		Publish: func(st tray.WSLStatus) {
-			if st.State == tray.WSLUnavailable && a.svc.Current().IsNative() {
-				a.markCompanionNoWSL()
-			}
-			a.kickUI()
-		},
+		Runner:  a.o.Runner,
+		Publish: func(tray.WSLStatus) { a.kickUI() },
 		OnReady: a.onWSLReady,
 		Logf:    a.log.Printf,
 	})
@@ -390,23 +378,13 @@ func (a *App) update() {
 		distros:      a.distros,
 		detection:    a.detection,
 		detected:     a.detected,
-		companion:    a.compSnap,
 	}
 	netMode := a.netMode
 	a.mu.Unlock()
 	snap := a.snapshotFor(sup, v.settings)
-	if sup != nil && v.native && a.pendingHostRestart.Load() && (snap.Actions().Restart || (snap.State == tray.StateFailed && snap.Actions().Start)) {
-		a.applyPendingHostRestart(sup, snap)
-	}
 	if sup != nil && idle(snap) && a.svc.Settle() {
 		v.native = a.svc.Current().IsNative()
 		go sup.Refresh()
-	}
-	if v.native != a.lastNative {
-		a.lastNative = v.native
-		if v.native {
-			a.syncWSLCompanion(false)
-		}
 	}
 	if !v.native && !v.noWSL && netMode != "" {
 		v.plan = tray.PlanForward(netMode, snap, a.windowsInterfaces(snap.LANEnabled()))

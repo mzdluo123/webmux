@@ -16,8 +16,8 @@
 - **US-O02 启动方式与恢复**：作为 Windows 使用者，我希望托盘在 Windows 原生与 WSL 之间只运行一个后端并负责其启动和故障恢复，以便无 WSL 时可独立使用原生服务端，两个后端也不会同时运行。
   验收要点：
   - 支持 `backend`（`auto`、`windows`、`wsl`）：`auto` 在安装目录存在原生 `webmux.exe` 时以 Windows 原生为主入口（无需 WSL 即可立即运行），便携版缺少 `webmux.exe` 时自动回落到 WSL；
-  - 同一时间只运行一个后端：Windows 原生主入口下托盘不启动、不聚合 WSL 实例，`tray.json` 中的 `wslHost`、`wslHostListen` 保留但不生效；
-  - Windows 原生主入口下，托盘停止由它启动且确认会话数为零的 WSL 实例，并移除原生 `[[hosts]]` 中的 `wsl` 条目；WSL 实例有会话或会话数未知时继续运行、不聚合，状态行提示切到“仅 WSL”后继续使用；
+  - 同一时间只运行一个后端：Windows 原生主入口下托盘不启动、不聚合 WSL 实例，菜单不再提供“WSL 协同主机”；
+  - 托盘启动原生服务前执行 `webmux config host remove --id wsl`，移除旧版协同写入的 `[[hosts]]` 条目，失败只记日志并继续启动；旧 `tray.json` 中的 `wslHost`、`wslHostListen` 读取时忽略，下次保存时删除；
   - Windows 原生本机 `AF_UNIX` 套接字尚未创建（含父目录缺失返回 `WSAENETDOWN`）时按未运行回退状态检查，检测到无运行时记录且健康异常的端口占用实例时立即报告冲突并允许重试启动；
   - WSL 模式下可选 `auto`、`tray`、`systemd`，`auto` 优先已有可用用户服务，否则托盘托管并按方式保持 WSL 存活；
   - 托盘托管意外退出后退避重启，10 分钟内最多 5 次；systemd 重启策略交给单元。
@@ -41,7 +41,7 @@
   - 无需以管理员启动托盘。
 - **US-O05 选择运行后端、发行版与编辑设置**：作为 Windows 使用者，我希望在托盘中选择 Windows 原生或 WSL 运行后端与发行版路径，以便按本机环境灵活切换。
   验收要点：
-  - 设置写入 `%APPDATA%\WebMux\tray.json`（含 `backend`、`nativeWebmux`、`nativeConfig`、`nativeLogFile`、`wslHost`、`wslHostListen`、`distro`、`mode` 等字段），保存后自动重载；
+  - 设置写入 `%APPDATA%\WebMux\tray.json`（含 `backend`、`nativeWebmux`、`nativeConfig`、`nativeLogFile`、`distro`、`mode` 等字段），保存后自动重载；
   - 无效文件提示并使用默认值，不覆盖文件；
   - 提供“运行后端”子菜单，Windows 原生模式下直接以记事本打开本地配置与日志，WSL 模式下经 `\\wsl.localhost` 或 `journalctl` 打开；
   - 配置缺失才提供初始化，已有配置不被自动改写。

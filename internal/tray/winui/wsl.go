@@ -39,8 +39,8 @@ func (a *App) attachSupervisor() {
 	a.kickUI()
 }
 
-// onWSLReady attaches the supervisor in WSL primary mode, or discovers and
-// syncs the optional WSL companion when Windows native is primary.
+// onWSLReady attaches the supervisor in WSL primary mode. A Windows native
+// primary only records the distributions for the backend menu.
 func (a *App) onWSLReady(distros []wslclient.Distro) {
 	a.mu.Lock()
 	if a.closing {
@@ -52,7 +52,6 @@ func (a *App) onWSLReady(distros []wslclient.Distro) {
 	a.mu.Unlock()
 
 	if native {
-		a.syncWSLCompanion(false)
 		a.kickUI()
 		return
 	}
