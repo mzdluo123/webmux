@@ -1,5 +1,12 @@
 import { m } from "$lib/paraglide/messages.js";
-import { api, APIError, hostApi, parseArgs, store } from "../../platform/api";
+import {
+  api,
+  APIError,
+  hostApi,
+  parseArgs,
+  store,
+  stored,
+} from "../../platform/api";
 import {
   visibleLaunchConfigs,
   type LaunchConfigsState,
@@ -208,7 +215,13 @@ export function ternStartSideKey(id: string) {
 
 // The view a config starts on, as stored; values before the view names
 // were "acp" and "tui".
-export function storedView(value: string): SessionView {
+export function initialSessionView(
+  configId: string,
+  ternChat = false,
+): SessionView {
+  const value = ternChat
+    ? stored(ternStartSideKey(configId)) || "chat"
+    : stored("hybridStartSide:" + configId) || stored("hybridStartSide");
   return value === "chat" || value === "acp" ? "chat" : "terminal";
 }
 

@@ -21,6 +21,7 @@ export type SessionBuildFields = {
   hasInstruction: boolean;
   useInstruction: boolean;
   chosenConfig: ChosenLaunchConfig | undefined;
+  configArgs?: string[];
   name: string;
   startSide: "terminal" | "chat";
 };
@@ -71,6 +72,7 @@ export function buildCreateSessionRequest(
     ? {
         ...target,
         configId: input.chosenConfig.id,
+        ...(input.configArgs?.length ? { configArgs: input.configArgs } : {}),
         name: input.name,
         ...(input.chosenConfig.chat ? { view: input.startSide } : {}),
         ...first,

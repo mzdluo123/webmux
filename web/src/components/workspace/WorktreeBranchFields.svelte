@@ -1,6 +1,7 @@
 <script lang="ts">
   import IconGitBranch from "~icons/tabler/git-branch";
   import IconRefresh from "~icons/tabler/refresh";
+  import IconDice5 from "~icons/tabler/dice-5";
   import { m } from "$lib/paraglide/messages.js";
   import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
@@ -78,9 +79,9 @@
 </script>
 
 {#if mode === "new"}
-  <div class="grid gap-3 sm:grid-cols-2">
-    <div class="min-w-0 space-y-2">
-      <div class="flex items-center justify-between gap-2">
+  <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:gap-0">
+    <div class="min-w-0 flex-1 space-y-2 sm:pt-6">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <Label for="worktree-start-branch">{m.s8_start_branch_label()}</Label>
         <Button
           type="button"
@@ -143,19 +144,37 @@
         {refreshWarning}
       />
     </div>
-    <div class="min-w-0 space-y-2">
-      <div class="flex items-center justify-between gap-2">
+
+    <svg
+      class="mt-12 hidden size-12 shrink-0 text-primary sm:block"
+      viewBox="0 0 48 48"
+      aria-hidden="true"
+    >
+      <path class="stroke-border stroke-2" d="M0 34H48" />
+      <path
+        class="fill-none stroke-current stroke-2"
+        d="M0 34H10C26 34 20 10 38 10H48"
+      />
+      <circle class="fill-card stroke-current stroke-2" cx="10" cy="34" r="3" />
+      <circle class="fill-current" cx="39" cy="10" r="3" />
+    </svg>
+
+    <div class="min-w-0 flex-1 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <Label for="worktree-branch">{m.s8_new_branch_name_label()}</Label>
         <Button
           type="button"
-          variant="outline"
-          size="sm"
+          variant="quiet"
+          size="icon-sm"
+          title={m.s8_suggest_another()}
+          aria-label={m.s8_suggest_another()}
           disabled={disabled || !hasData || loading}
-          onclick={onsuggestbranch}>{m.s8_suggest_another()}</Button
+          onclick={onsuggestbranch}><IconDice5 aria-hidden="true" /></Button
         >
       </div>
       <Input
         id="worktree-branch"
+        mono
         disabled={disabled || loading || !hasData}
         bind:value={branch}
         oninput={onbranchedited}

@@ -17,6 +17,10 @@
   } from "../../features/context";
   import { PickerField } from "$lib/components/ui/picker-field";
   import {
+    SegmentedControl,
+    SegmentedControlItem,
+  } from "$lib/components/ui/segmented-control";
+  import {
     directoryName,
     selectableWorktree,
     worktreeLabel,
@@ -97,6 +101,23 @@
           : Boolean(repository),
   );
 
+  const quickWorktrees = $derived.by(() => {
+    const choices: { repo: Repository; tree: Worktree }[] = [];
+    for (const repo of ordered) {
+      for (const tree of scopedTrees(repo)) {
+        choices.push({ repo, tree });
+        if (choices.length === 4) return choices;
+      }
+    }
+    return choices;
+  });
+  const quickDirectories = $derived(recent.slice(0, 3));
+  const canChooseDirectory = $derived(!scope && !projectScoped);
+  const canChooseWorktree = $derived(quickWorktrees.length > 0);
+  const canChooseNewWorktree = $derived(
+    ordered.some((repo) => repo.availability === "available"),
+  );
+
   async function closeSelection() {
     setOpen(false);
     await tick();
@@ -126,6 +147,27 @@
     kind = "new-worktree";
     repositoryId = repo.id;
     void closeSelection();
+  }
+
+  function chooseMode(value: string) {
+    if (value === "directory") {
+      if (!canChooseDirectory) return;
+      void typeDirectory();
+      return;
+    }
+    if (value === "worktree") {
+      if (!canChooseWorktree) return;
+      kind = "worktree";
+      setOpen(false);
+      return;
+    }
+    if (value === "new-worktree") {
+      if (!canChooseNewWorktree) return;
+      const repo =
+        (repository?.availability === "available" && repository) ||
+        ordered.find((item) => item.availability === "available");
+      if (repo) chooseNewWorktree(repo);
+    }
   }
 </script>
 
@@ -191,116 +233,167 @@
 {/snippet}
 
 <div class="space-y-2">
-  <Label for="session-location"
-    >{projectScoped
-      ? m.s8_loc_work_location_label()
-      : m.s8_loc_location_label()}</Label
-  >
-  <PickerField id="session-location" bind:open={() => open, setOpen} {disabled}>
-    {#snippet trigger()}
-      <span
-        class={[
-          "flex min-h-10 min-w-0 flex-1 gap-2 [&>svg]:self-center",
-          hasSecondary ? "items-start" : "items-center",
-        ]}
+  <div class="flex min-w-0 flex-wrap items-center justify-between gap-1">
+    <Label for="session-location" class="sr-only"
+      >{projectScoped
+        ? m.s8_loc_work_location_label()
+        : m.s8_loc_location_label()}</Label
+    >
+    <SegmentedControl
+      value={kind}
+      size="form"
+      wrap
+      aria-label={m.s8_loc_location_label()}
+      onValueChange={chooseMode}
+    >
+      {#if canChooseDirectory}
+        <SegmentedControlItem value="directory" {disabled}>
+          <IconFolder aria-hidden="true" />
+          {m.s3_qs_direct_directory()}
+        </SegmentedControlItem>
+      {/if}
+      <SegmentedControlItem
+        value="worktree"
+        disabled={disabled || !canChooseWorktree}
       >
-        {#if kind === "directory"}
-          <IconFolder
-            class="size-4 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <ChoiceDetails
-            primary={m.s8_loc_direct_dir()}
-            secondary={projectScoped ? cwd : ""}
-          />
-        {:else if kind === "new-worktree"}
-          <IconCirclePlus
-            class="size-4 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <ChoiceDetails
-            primary={repository && !projectScoped
-              ? m.s8_loc_new_worktree_in_repo({ name: repository.name })
-              : m.s8_loc_new_worktree()}
-            secondary={newWorktreeSummary}
-          />
-        {:else}
-          <IconGitBranch
-            class="size-4 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-          {#if worktree}
-            <ChoiceDetails
-              primary={`${projectScoped ? "" : (repository?.name ?? "") + " · "}${worktreeLabel(worktree)}`}
-              secondary={worktree.path}
-            />
-          {:else}
-            <span class="grid min-w-0 flex-1 gap-0.5">
-              <span class="text-sm text-muted-foreground"
-                >{m.s8_loc_select_worktree()}</span
-              >
-              {#if repository}<span
-                  class="truncate text-xs text-muted-foreground"
-                  >{m.s8_loc_no_available_worktrees({
-                    name: repository.name,
-                  })}</span
-                >{/if}
-            </span>
-          {/if}
-        {/if}
-      </span>
-    {/snippet}
-    <Command.Root label={m.s8_loc_location_label()} class="h-auto min-w-0">
-      <Command.Input
-        bind:value={search}
-        placeholder={m.s8_loc_search_placeholder()}
-        aria-label={m.s8_loc_search_aria()}
-        autocomplete="off"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck={false}
-      />
-      <Command.List
-        aria-label={m.s8_loc_list_aria()}
-        class="max-h-[min(20rem,50dvh)] p-1"
+        <IconGitBranch aria-hidden="true" />
+        {m.s3_qs_existing_worktree_tab()}
+      </SegmentedControlItem>
+      <SegmentedControlItem
+        value="new-worktree"
+        disabled={disabled || !canChooseNewWorktree}
       >
-        <Command.Empty>{m.s8_loc_empty()}</Command.Empty>
-        {#if ordered[0]?.id === preferredRepositoryId}
-          {@render treeGroup(ordered[0])}
-        {/if}
-        {#if recent.length && !scope && !projectScoped}
-          <Command.Group heading={m.s8_loc_recent_dirs()} value="recent">
-            {#each recent as dir (dir)}
-              <Command.Item
-                value="dir:{dir}"
-                keywords={[dir]}
-                data-checked={kind === "directory" && cwd === dir}
-                onSelect={() => chooseDirectory(dir)}
-              >
-                <IconFolder class="text-muted-foreground" aria-hidden="true" />
-                <ChoiceDetails primary={directoryName(dir)} secondary={dir} />
-              </Command.Item>
+        <IconCirclePlus aria-hidden="true" />
+        {m.s8_loc_new_worktree()}
+      </SegmentedControlItem>
+    </SegmentedControl>
+    <div class="w-full min-w-0 sm:w-auto">
+      <PickerField
+        id="session-location"
+        searchLabel={m.s8_loc_search_aria()}
+        bind:open={() => open, setOpen}
+        {disabled}
+      >
+        {#snippet trigger()}
+          <span
+            class={[
+              "flex min-h-10 min-w-0 flex-1 gap-2 [&>svg]:self-center",
+              hasSecondary ? "items-start" : "items-center",
+            ]}
+          >
+            {#if kind === "directory"}
+              <IconFolder
+                class="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <ChoiceDetails
+                primary={m.s8_loc_direct_dir()}
+                secondary={projectScoped ? cwd : ""}
+              />
+            {:else if kind === "new-worktree"}
+              <IconCirclePlus
+                class="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <ChoiceDetails
+                primary={repository && !projectScoped
+                  ? m.s8_loc_new_worktree_in_repo({ name: repository.name })
+                  : m.s8_loc_new_worktree()}
+                secondary={newWorktreeSummary}
+              />
+            {:else}
+              <IconGitBranch
+                class="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              {#if worktree}
+                <ChoiceDetails
+                  primary={`${projectScoped ? "" : (repository?.name ?? "") + " · "}${worktreeLabel(worktree)}`}
+                  secondary={worktree.path}
+                />
+              {:else}
+                <span class="grid min-w-0 flex-1 gap-0.5">
+                  <span class="text-sm text-muted-foreground"
+                    >{m.s8_loc_select_worktree()}</span
+                  >
+                  {#if repository}<span
+                      class="truncate text-xs text-muted-foreground"
+                      >{m.s8_loc_no_available_worktrees({
+                        name: repository.name,
+                      })}</span
+                    >{/if}
+                </span>
+              {/if}
+            {/if}
+          </span>
+        {/snippet}
+        <Command.Root label={m.s8_loc_location_label()} class="h-auto min-w-0">
+          <Command.Input
+            bind:value={search}
+            placeholder={m.s8_loc_search_placeholder()}
+            aria-label={m.s8_loc_search_aria()}
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck={false}
+          />
+          <Command.List
+            aria-label={m.s8_loc_list_aria()}
+            class="max-h-[min(20rem,50dvh)] p-1"
+          >
+            <Command.Empty>{m.s8_loc_empty()}</Command.Empty>
+            {#if ordered[0]?.id === preferredRepositoryId}
+              {@render treeGroup(ordered[0])}
+            {/if}
+            {#if recent.length && !scope && !projectScoped}
+              <Command.Group heading={m.s8_loc_recent_dirs()} value="recent">
+                {#each recent as dir (dir)}
+                  <Command.Item
+                    value="dir:{dir}"
+                    keywords={[dir]}
+                    data-checked={kind === "directory" && cwd === dir}
+                    onSelect={() => chooseDirectory(dir)}
+                  >
+                    <IconFolder
+                      class="text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <ChoiceDetails
+                      primary={directoryName(dir)}
+                      secondary={dir}
+                    />
+                  </Command.Item>
+                {/each}
+              </Command.Group>
+            {/if}
+            {#each ordered.filter((repo) => repo.id !== preferredRepositoryId) as repo (repo.id)}
+              {@render treeGroup(repo)}
             {/each}
-          </Command.Group>
-        {/if}
-        {#each ordered.filter((repo) => repo.id !== preferredRepositoryId) as repo (repo.id)}
-          {@render treeGroup(repo)}
-        {/each}
-        {#if !scope && !projectScoped}
-          <Command.Group heading={m.s8_loc_other()} value="other">
-            <Command.Item
-              value="action:directory"
-              keywords={[m.s8_loc_dir_keyword(), "directory"]}
-              onSelect={typeDirectory}
-            >
-              <IconPencil class="text-muted-foreground" aria-hidden="true" />
-              <span class="text-sm">{m.s8_loc_enter_or_browse_dir()}</span>
-            </Command.Item>
-          </Command.Group>
-        {/if}
-      </Command.List>
-    </Command.Root>
-  </PickerField>
+            {#if !scope && !projectScoped}
+              <Command.Group heading={m.s8_loc_other()} value="other">
+                <Command.Item
+                  value="action:directory"
+                  keywords={[m.s8_loc_dir_keyword(), "directory"]}
+                  onSelect={typeDirectory}
+                >
+                  <IconPencil
+                    class="text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span class="text-sm">{m.s8_loc_enter_or_browse_dir()}</span>
+                </Command.Item>
+              </Command.Group>
+            {/if}
+          </Command.List>
+        </Command.Root>
+      </PickerField>
+    </div>
+  </div>
+  {#if kind === "new-worktree" && repository && !projectScoped}
+    <p class="truncate text-sm font-medium" title={repository.anchorPath}>
+      {repository.name}
+    </p>
+  {/if}
   {#if kind === "directory" && !projectScoped}
     <DirectoryInput
       bind:ref={cwdInput}
@@ -310,5 +403,70 @@
         ? providers.DirectoryPicker
         : undefined}
     />
+  {/if}
+  {#if kind === "directory" && quickDirectories.length && canChooseDirectory}
+    <div
+      class="grid min-w-0 gap-2 sm:grid-cols-3"
+      role="group"
+      aria-label={m.s8_loc_recent_dirs()}
+    >
+      {#each quickDirectories as dir (dir)}
+        <Button
+          type="button"
+          variant="outline"
+          wrap
+          class="min-w-0 justify-start"
+          {disabled}
+          aria-pressed={cwd === dir}
+          title={dir}
+          onclick={() => void chooseDirectory(dir)}
+        >
+          <IconFolder aria-hidden="true" />
+          <ChoiceDetails primary={directoryName(dir)} secondary={dir} />
+        </Button>
+      {/each}
+    </div>
+  {:else if kind === "worktree"}
+    <div
+      class="grid min-w-0 gap-2"
+      role="group"
+      aria-label={projectScoped
+        ? m.s8_loc_project_workspaces()
+        : m.s8_loc_select_worktree()}
+    >
+      {#each quickWorktrees as { repo, tree } (`${repo.id}:${tree.id}`)}
+        <Button
+          type="button"
+          variant="outline"
+          wrap
+          class="min-w-0 justify-start"
+          disabled={disabled ||
+            repo.availability !== "available" ||
+            !selectableWorktree(tree)}
+          aria-pressed={repositoryId === repo.id && worktreeId === tree.id}
+          title={tree.path}
+          onclick={() => chooseTree(repo, tree)}
+        >
+          <IconGitBranch aria-hidden="true" />
+          <ChoiceDetails
+            primary={`${projectScoped ? "" : repo.name + " · "}${worktreeLabel(tree)}`}
+            secondary={tree.path}
+          />
+          {#if isWorktreePinned(worktreePins.value, repo.id, tree.id)}<PinnedWorktreeMark
+              srLabel
+            />{/if}
+        </Button>
+      {/each}
+      {#if !worktree && repository}
+        <p class="text-sm text-muted-foreground">
+          {m.s8_loc_select_worktree()}
+        </p>
+      {:else if worktree && !quickWorktrees.some(({ tree }) => tree.id === worktree?.id)}
+        <ChoiceDetails
+          primary={worktreeLabel(worktree)}
+          secondary={worktree.path}
+        />
+      {/if}
+    </div>
   {/if}
 </div>

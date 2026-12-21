@@ -27,6 +27,7 @@
     type Repository,
   } from "../../contracts/schemas";
   import WorktreeAdvancedFields from "./WorktreeAdvancedFields.svelte";
+  import { InfoHint } from "$lib/components/ui/info-hint";
   import WorktreeBranchFields from "./WorktreeBranchFields.svelte";
   import {
     SegmentedControl,
@@ -351,20 +352,25 @@
   export const isReady = () => ready;
 </script>
 
-<div class="space-y-3 rounded-lg border p-3">
+<div class="space-y-3 rounded-lg border bg-muted/30 p-3">
   {#if !deferred}
-    <SegmentedControl
-      value={mode}
-      onValueChange={handleModeChange}
-      aria-label={m.s8_worktree_branch_aria()}
-    >
-      <SegmentedControlItem value="new"
-        >{m.s8_create_new_branch()}</SegmentedControlItem
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <SegmentedControl
+        value={mode}
+        onValueChange={handleModeChange}
+        aria-label={m.s8_worktree_branch_aria()}
       >
-      <SegmentedControlItem value="existing"
-        >{m.s8_use_existing_branch()}</SegmentedControlItem
-      >
-    </SegmentedControl>
+        <SegmentedControlItem value="new"
+          >{m.s8_create_new_branch()}</SegmentedControlItem
+        >
+        <SegmentedControlItem value="existing"
+          >{m.s8_use_existing_branch()}</SegmentedControlItem
+        >
+      </SegmentedControl>
+      <InfoHint ariaLabel={m.s8_worktree_creation_help_label()}>
+        {m.s8_worktree_creation_help()}
+      </InfoHint>
+    </div>
   {/if}
   {#if loading}<p role="status" class="text-sm">
       {m.s8_reading_local_branches()}
@@ -396,26 +402,28 @@
     canUseExisting={!deferred}
     onuseexisting={useExistingBranch}
   />
-  <WorktreeAdvancedFields
-    {mode}
-    {deferred}
-    bind:path
-    bind:base={() => selectedBase, (value) => (base = value)}
-    {disabled}
-    {loading}
-    hasData={!!data}
-    {commitRows}
-    {selectedCommit}
-    commitsCount={commits.length}
-    {commitsLoading}
-    {commitsError}
-    onpathedited={() => (pathEdited = true)}
-    onbaseedited={() => {
-      baseEditVersion += 1;
-      baseSource = "";
-      baseSubject = "";
-      upstream = "";
-      lastRefreshedAt = null;
-    }}
-  />
+  <div class="border-t pt-2">
+    <WorktreeAdvancedFields
+      {mode}
+      {deferred}
+      bind:path
+      bind:base={() => selectedBase, (value) => (base = value)}
+      {disabled}
+      {loading}
+      hasData={!!data}
+      {commitRows}
+      {selectedCommit}
+      commitsCount={commits.length}
+      {commitsLoading}
+      {commitsError}
+      onpathedited={() => (pathEdited = true)}
+      onbaseedited={() => {
+        baseEditVersion += 1;
+        baseSource = "";
+        baseSubject = "";
+        upstream = "";
+        lastRefreshedAt = null;
+      }}
+    />
+  </div>
 </div>

@@ -160,7 +160,9 @@ type CreateSessionRequest struct {
 	Cmd             []string            `json:"cmd,omitempty"`
 	Env             map[string]string   `json:"env,omitempty"`
 	ConfigID        *string             `json:"configId,omitempty"`
-	Name            string              `json:"name,omitempty"`
+	// ConfigArgs appends argv entries to a saved agent for this launch only.
+	ConfigArgs []string `json:"configArgs,omitempty"`
+	Name       string   `json:"name,omitempty"`
 	// Labels are set on the new session; invalid labels reject the request
 	// before anything starts.
 	Labels map[string]string `json:"labels,omitempty"`

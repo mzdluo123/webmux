@@ -445,6 +445,9 @@ export const CreateSessionRequestSchema = z
     cmd: z.array(z.string()).optional(),
     env: z.record(z.string(), z.string()).optional(),
     configId: z.string().optional(),
+    configArgs: z
+      .array(z.string().refine((arg) => !arg.includes("\0")))
+      .optional(),
     name: z.string().optional(),
     // Labels set on the new session.
     labels: z.record(z.string(), z.string()).optional(),
@@ -477,6 +480,9 @@ export const CreateSessionRequestSchema = z
       (!body.cmd?.length && Object.keys(body.env ?? {}).length === 0),
     { error: () => m.s1_schema_config_id_conflicts_cmd_env() },
   )
+  .refine((body) => !body.configArgs?.length || !!body.configId, {
+    error: () => m.s3_args_require_agent(),
+  })
   .refine(
     (body) =>
       !body.useInitInstruction || !!body.workspace || !!body.newWorktree,
