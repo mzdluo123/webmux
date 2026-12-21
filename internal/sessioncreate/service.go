@@ -196,6 +196,19 @@ func (s *Service) prepare(ctx context.Context, in *Input) (plan, error) {
 	} else if len(in.Cmd) == 0 || in.Cmd[0] == "" {
 		return p, invalid("command requires an executable")
 	}
+	if len(in.ConfigArgs) > 0 {
+		if in.ConfigID == nil || p.command.Agent == "" {
+			return p, invalid("configArgs requires a saved agent command")
+		}
+		for _, arg := range in.ConfigArgs {
+			if strings.IndexByte(arg, 0) >= 0 {
+				return p, invalid("configArgs cannot contain NUL")
+			}
+		}
+		// The resolver may share the saved command across launches. Validate
+		// chat support and prepare the worktree only after building this argv.
+		p.command.Cmd = slices.Concat(p.command.Cmd, in.ConfigArgs)
+	}
 	if err := session.ValidateEnv(p.command.Env); err != nil {
 		return p, invalid("%v", err)
 	}

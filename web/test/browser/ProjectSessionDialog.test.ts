@@ -187,9 +187,6 @@ test("project changes retain common draft and Escape returns to selection", asyn
   await page
     .getByRole("textbox", { name: "自定义启动命令", exact: true })
     .fill("/bin/sh -i");
-  await page
-    .getByRole("button", { name: "高级：会话名称", exact: true })
-    .click();
   await page.getByRole("textbox", { name: /会话名称/ }).fill("draft name");
   await userEvent.keyboard("{Escape}");
   await expect
@@ -243,7 +240,6 @@ test("a short drawer restores each step's scroll and the focused draft field", a
     const command = page.getByRole("textbox", { name: "自定义启动命令" });
     await expect.element(command).toHaveFocus();
     await command.fill("/bin/sh -i");
-    await page.getByRole("button", { name: "高级：会话名称" }).click();
     const name = page.getByRole("textbox", { name: /会话名称/ });
     await expect.element(name).toBeVisible();
     await expect

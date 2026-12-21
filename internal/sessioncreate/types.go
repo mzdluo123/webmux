@@ -59,6 +59,7 @@ type Input struct {
 	Cmd                              []string
 	Env                              map[string]string
 	ConfigID                         *string
+	ConfigArgs                       []string
 	Name, Side                       string
 	RequireACP                       bool // Internal callers that must deliver to a live ACP session.
 	Prompt                           string

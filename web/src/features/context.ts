@@ -55,12 +55,15 @@ export interface CreationContributions {
       source: LaunchSource;
       configId: string;
       command: string;
+      args: string;
+      invalidArgs: boolean;
+      lastLaunch: string;
       startSide: SessionView;
       disabled?: boolean;
       onchoose: () => void;
     },
     {},
-    "source" | "configId" | "command" | "startSide"
+    "source" | "configId" | "command" | "args" | "startSide"
   >;
   LocationPicker?: Component<
     CreationLocationProps,

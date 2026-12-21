@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Checkbox } from "$lib/components/ui/checkbox";
+  import { InfoHint } from "$lib/components/ui/info-hint";
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
   import { m } from "$lib/paraglide/messages.js";
@@ -51,19 +52,24 @@
     </div>
   {/if}
   <div class="space-y-2">
-    <Label for="session-prompt"
-      >{m.s3_user_instruction()}
-      <span class="text-muted-foreground">{m.s3_optional_tag()}</span></Label
-    >
+    <div class="flex items-center gap-1">
+      <Label for="session-prompt"
+        >{m.s3_user_instruction()}
+        <span class="text-muted-foreground">{m.s3_optional_tag()}</span></Label
+      >
+      <InfoHint ariaLabel={m.s3_first_message_details()}>
+        {chat ? m.s3_first_msg_help_chat() : m.s3_first_msg_help_terminal()}
+      </InfoHint>
+    </div>
     <Textarea
       id="session-prompt"
-      rows={3}
+      rows={2}
       bind:value={prompt}
       {disabled}
       aria-describedby="session-prompt-help"
       placeholder={m.s3_user_instruction_placeholder()}
     />
-    <p id="session-prompt-help" class="text-xs text-muted-foreground">
+    <p id="session-prompt-help" class="sr-only">
       {chat ? m.s3_first_msg_help_chat() : m.s3_first_msg_help_terminal()}
     </p>
   </div>

@@ -7,6 +7,8 @@
       variant: {
         default:
           "rounded-md border border-input bg-card dark:bg-input/30 has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50 has-[[data-slot][aria-invalid=true]]:ring-destructive/20 has-[[data-slot][aria-invalid=true]]:border-destructive dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40 has-disabled:bg-input/50 dark:has-disabled:bg-input/80 in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-disabled:opacity-50 has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot][aria-invalid=true]]:ring-1 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
+        command:
+          "h-12 rounded-lg border border-transparent bg-foreground text-background dark:border-input dark:bg-background dark:text-foreground focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50 has-[[aria-invalid=true]]:border-destructive has-disabled:opacity-50 *:data-[slot=input-group-addon]:text-inherit [&_input]:placeholder:text-current/65",
         "list-search":
           "max-sm:h-(--control-touch) any-pointer-coarse:h-(--control-touch) shrink-0 border-b border-border focus-within:border-ring focus-within:inset-shadow-[0_-1px_0_var(--ring)] forced-colors:focus-within:border-b-2 has-[>input[aria-invalid=true]]:border-destructive has-[>[data-align=inline-start]]:[&>input]:pl-2 *:data-[slot=input-group-addon]:pl-3",
       },

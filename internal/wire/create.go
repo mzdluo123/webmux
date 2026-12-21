@@ -7,7 +7,12 @@ import (
 )
 
 func CreateInput(r contract.CreateSessionRequest) sessioncreate.Input {
-	in := sessioncreate.Input{ClientRequestID: r.ClientRequestID, Cwd: r.Cwd, Cmd: r.Cmd, Name: r.Name, Env: r.Env, ConfigID: r.ConfigID, Prompt: r.Prompt, UseInitInstruction: r.UseInitInstruction, ExpandPrompt: r.ExpandPrompt, AgentConfig: r.AgentConfig, PermissionMode: string(r.PermissionMode), Cols: r.Cols, Rows: r.Rows}
+	in := sessioncreate.Input{
+		ClientRequestID: r.ClientRequestID, Cwd: r.Cwd, Name: r.Name,
+		Cmd: r.Cmd, Env: r.Env, ConfigID: r.ConfigID, ConfigArgs: r.ConfigArgs,
+		Prompt: r.Prompt, UseInitInstruction: r.UseInitInstruction, ExpandPrompt: r.ExpandPrompt,
+		AgentConfig: r.AgentConfig, PermissionMode: string(r.PermissionMode), Cols: r.Cols, Rows: r.Rows,
+	}
 	switch r.View {
 	case contract.ViewChat:
 		in.Side = "acp"

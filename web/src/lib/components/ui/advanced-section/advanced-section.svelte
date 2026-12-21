@@ -10,11 +10,14 @@
   let {
     title,
     summary = "",
+    preview,
     open = $bindable(false),
     children,
   }: {
     title: string;
     summary?: string;
+    /** A compact visual summary instead of the title when collapsed. */
+    preview?: Snippet;
     open?: boolean;
     children: Snippet;
   } = $props();
@@ -81,17 +84,25 @@
     bind:ref={trigger}
     class="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground any-pointer-coarse:min-h-11"
   >
-    <IconChevronRight
-      class={open
-        ? "size-3.5 shrink-0 rotate-90 motion-safe:transition-transform"
-        : "size-3.5 shrink-0 motion-safe:transition-transform"}
-      aria-hidden="true"
-    />
-    <span class={summary ? "shrink-0" : "min-w-0 wrap-anywhere"}>{title}</span>
-    {#if summary}<span
-        class="min-w-0 truncate font-mono text-xs"
-        aria-hidden="true">{summary}</span
-      >{/if}
+    {#if preview && !open}
+      <span class="sr-only">{title}</span>
+      <span class="flex min-w-0 flex-1 items-center gap-2" aria-hidden="true">
+        {@render preview()}
+      </span>
+    {:else}
+      <IconChevronRight
+        class={open
+          ? "size-3.5 shrink-0 rotate-90 motion-safe:transition-transform"
+          : "size-3.5 shrink-0 motion-safe:transition-transform"}
+        aria-hidden="true"
+      />
+      <span class={summary ? "shrink-0" : "min-w-0 wrap-anywhere"}>{title}</span
+      >
+      {#if summary}<span
+          class="min-w-0 truncate font-mono text-xs"
+          aria-hidden="true">{summary}</span
+        >{/if}
+    {/if}
   </Collapsible.Trigger>
   <div bind:this={panel} inert={!open} class:overflow-clip={moving}>
     <Collapsible.Content forceMount={moving} class="space-y-3 pt-3">

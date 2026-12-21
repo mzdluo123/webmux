@@ -9,6 +9,8 @@
   import { Label } from "$lib/components/ui/label";
   import * as Select from "$lib/components/ui/select";
   import { AdvancedSection } from "$lib/components/ui/advanced-section";
+  import IconFolder from "~icons/tabler/folder";
+  import IconPencil from "~icons/tabler/pencil";
 
   let {
     mode,
@@ -67,7 +69,19 @@
   >
     {m.s8_adv_no_commits_help()}
   </p>{/if}
+{#snippet pathPreview()}
+  <IconFolder class="size-4 shrink-0" />
+  <span class="min-w-0 flex-1 truncate font-mono text-xs" title={path}
+    >{path}</span
+  >
+  {#if mode === "new" && selectedCommit}
+    <span class="shrink-0 font-mono text-xs">{selectedCommit.shortHash}</span>
+  {/if}
+  <IconPencil class="size-4 shrink-0" />
+{/snippet}
+
 <AdvancedSection
+  preview={path && !deferred ? pathPreview : undefined}
   title={deferred
     ? m.s8_adv_title_start_commit()
     : mode === "new"

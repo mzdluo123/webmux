@@ -536,6 +536,45 @@ func waitExit(t *testing.T, item *session.Session) string {
 	return string(item.Buffer())
 }
 
+func TestSessionAgentArgs(t *testing.T) {
+	h := newLaunchHarness(t, openLaunchStore(t))
+	agent := filepath.Join(t.TempDir(), "omp")
+	if err := os.WriteFile(agent, []byte("#!/bin/sh\nprintf '<%s>' \"$PROFILE_NAME\" \"$#\" \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"name": "agent", "cmd": []string{agent}, "env": map[string]string{"PROFILE_NAME": "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := h.create(string(body))
+	shell := h.create(`{"name":"shell","cmd":["/bin/sh"]}`)
+	for _, bad := range []string{
+		`{"configArgs":["--resume"]}`,
+		`{"cmd":["/bin/sh"],"configArgs":["-l"]}`,
+		`{"configId":"` + shell.ID + `","configArgs":["--resume"]}`,
+		`{"configId":"` + cfg.ID + `","configArgs":["\u0000"]}`,
+	} {
+		h.expect("POST", "/api/sessions", bad, 400)
+	}
+	for _, tc := range []struct{ extra, want string }{
+		{`,"configArgs":["--model","two words","","$HOME"]`, "<demo><4><--model><two words><><$HOME>"},
+		{"", "<demo><0>"},
+	} {
+		raw := h.expect("POST", "/api/sessions", `{"configId":"`+cfg.ID+`"`+tc.extra+`}`, 201)
+		var info contract.SessionInfo
+		if err := json.Unmarshal(sessionOf(t, raw), &info); err != nil {
+			t.Fatal(err)
+		}
+		item, err := h.manager.Get(info.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := waitExit(t, item); !strings.Contains(got, tc.want) {
+			t.Fatalf("PTY output %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestSessionFromLaunchConfig(t *testing.T) {
 	h := newLaunchHarness(t, openLaunchStore(t))
 	script := `printf '<%s><%s><%s><%s>' "$FOO" "$#" "$1" "$2"`

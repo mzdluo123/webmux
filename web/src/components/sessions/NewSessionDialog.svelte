@@ -11,6 +11,8 @@
   import { m } from "$lib/paraglide/messages.js";
   import { untrack } from "svelte";
   import { navigate, recentDirs, stored } from "../../platform/api";
+  import { launchArguments } from "../../hooks/sessions/launch-arguments.svelte";
+  import SessionNameField from "./SessionNameField.svelte";
   import { openHostSession } from "../../hooks/shared/shell.svelte";
   import type { NewSessionDialogProps } from "./new-session-dialog-props";
   import {
@@ -26,9 +28,8 @@
     resolveInitialLaunch,
     resolveInitialTarget,
     resolveInstructionRepository,
-    storedView,
+    initialSessionView,
     submitNewSessionRequest,
-    ternStartSideKey,
     validateNewSessionSubmit,
     type LaunchSource,
   } from "../../domains/sessions/new-session-defaults";
@@ -171,15 +172,8 @@
   const chosenConfig = $derived(
     source === "config" ? configs.find((c) => c.id === configId) : undefined,
   );
-  const ternKey = $derived(
-    chosenConfig?.ternChat ? ternStartSideKey(chosenConfig.id) : "",
-  );
   let startSide = $derived<SessionView>(
-    ternKey
-      ? storedView(stored(ternKey) || "chat")
-      : storedView(
-          stored("hybridStartSide:" + configId) || stored("hybridStartSide"),
-        ),
+    initialSessionView(configId, chosenConfig?.ternChat),
   );
   $effect(() => {
     if (!launchResolved && !launchTouched) {
@@ -250,7 +244,14 @@
   );
   let instructionChoice = $state<boolean | undefined>();
   const useInstruction = $derived(instructionChoice ?? startsOnChat);
-  const commandReady = $derived(isCommandReady(source, chosenConfig, command));
+  const extra = launchArguments(() =>
+    chosenConfig?.chatSupport.agent ? configId : undefined,
+  );
+  const commandReady = $derived(
+    extra.argv !== null && isCommandReady(source, chosenConfig, command),
+  );
+  const desktop =
+    typeof window !== "undefined" && matchMedia("(min-width: 640px)").matches;
 
   let newPath = $state("");
   let branchMode = $state<"new" | "existing">("new");
@@ -306,9 +307,9 @@
     onchange();
   }
 
-  async function create(makeDirectory = false) {
-    if (busy) return;
-    const onlyTree = treeOnly;
+  let creatingTreeOnly = $state(false);
+  async function create(makeDirectory = false, onlyTree = treeOnly) {
+    if (busy || !targetReady) return;
     const validationError = validateNewSessionSubmit(
       onlyTree,
       kind,
@@ -319,6 +320,7 @@
       return;
     }
     busy = true;
+    creatingTreeOnly = onlyTree;
     error = "";
     missingConnector = undefined;
     try {
@@ -337,6 +339,7 @@
         hasInstruction,
         useInstruction,
         chosenConfig,
+        configArgs: extra.argv ?? undefined,
         name,
         startSide: chatEnabled ? startSide : "terminal",
         source,
@@ -373,14 +376,21 @@
   }
 </script>
 
+{#snippet nameField()}
+  <SessionNameField bind:name disabled={busy} />
+{/snippet}
+
 <ResponsiveDialog
   title={treeOnly ? m.s3_new_worktree_title() : m.s3_new_session_title()}
   description={treeOnly
     ? m.s3_new_worktree_desc()
-    : projectEnabled
+    : choosingProject
       ? m.s3_new_session_project_desc()
       : m.s3_new_session_default_desc()}
-  class="p-5 sm:max-w-3xl"
+  class={treeOnly || choosingProject
+    ? "sm:max-w-2xl"
+    : "sm:max-w-[min(56rem,calc(100%-2rem))]"}
+  actions={desktop && !choosingProject && !treeOnly ? nameField : undefined}
   drawerFullScreen={projectEnabled && !projectRestricted}
   pinDrawerHeader
   {busy}
@@ -440,6 +450,8 @@
       bind:source
       bind:configId
       bind:command
+      bind:args={extra.text}
+      invalidArgs={extra.argv === null}
       bind:startSide
       onlaunchchoose={() => (launchTouched = true)}
       {lastLaunch}
@@ -452,12 +464,13 @@
       {startsOnChat}
       {split}
       bind:direction
-      bind:name
+      nameField={desktop ? undefined : nameField}
+      {creatingTreeOnly}
       {error}
       {missingConnector}
       {targetReady}
       {commandReady}
-      oncreate={() => void create()}
+      oncreate={(onlyTree) => void create(false, onlyTree)}
       onterminalcreate={() => {
         startSide = "terminal";
         void create();

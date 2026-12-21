@@ -2,6 +2,8 @@
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import IconSelector from "~icons/tabler/selector";
+  import IconSearch from "~icons/tabler/search";
+  import { Button } from "$lib/components/ui/button";
   import * as Collapsible from "$lib/components/ui/collapsible";
   import * as Popover from "$lib/components/ui/popover";
 
@@ -12,12 +14,15 @@
     id,
     open = $bindable(false),
     disabled = false,
+    searchLabel,
     trigger,
     children,
   }: {
     id: string;
     open?: boolean;
     disabled?: boolean;
+    /** A compact desktop search action when choices are already visible. */
+    searchLabel?: string;
     trigger: Snippet;
     children: Snippet;
   } = $props();
@@ -53,12 +58,29 @@
 
 {#if desktop.current}
   <Popover.Root bind:open>
-    <Popover.Trigger
-      {id}
-      {disabled}
-      aria-describedby="{id}-value"
-      class={triggerClass}>{@render face()}</Popover.Trigger
-    >
+    {#if searchLabel}
+      <Popover.Trigger {id} {disabled} aria-describedby="{id}-value">
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            type="button"
+            size="icon-sm"
+            variant="quiet"
+            title={searchLabel}
+          >
+            <IconSearch aria-hidden="true" />
+            <span class="sr-only">{@render face()}</span>
+          </Button>
+        {/snippet}
+      </Popover.Trigger>
+    {:else}
+      <Popover.Trigger
+        {id}
+        {disabled}
+        aria-describedby="{id}-value"
+        class={triggerClass}>{@render face()}</Popover.Trigger
+      >
+    {/if}
     <Popover.Content
       forceMount={warm}
       align="start"
