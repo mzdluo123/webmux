@@ -25,12 +25,22 @@ func (a creationAdapter) Check(ctx context.Context, in sessioncreate.Input, comm
 	if !command.Chat {
 		return ErrNoChatView
 	}
-	return a.service.CheckCreate(ctx, CreateInput{Cwd: cwd, ConfigID: command.ConfigID, Cmd: command.Cmd, Env: command.Env, StartSide: Side(in.Side), Cols: in.Cols, Rows: in.Rows, Attention: command.Attention})
+	return a.service.CheckCreate(ctx, creationInput(in, command, cwd))
+}
+
+func creationInput(in sessioncreate.Input, command sessioncreate.Command, cwd string) CreateInput {
+	return CreateInput{
+		Cwd: cwd, Name: in.Name, ConfigID: command.ConfigID, Cmd: command.Cmd, Env: command.Env,
+		StartSide: Side(in.Side), TernChat: command.TernChat,
+		Cols: in.Cols, Rows: in.Rows, Attention: command.Attention,
+	}
 }
 
 func (a creationAdapter) Create(ctx context.Context, in sessioncreate.Input, command sessioncreate.Command, cwd string, initial func(string) (string, error), prepare func(*session.Session) func()) (*session.Session, bool, error) {
 	sent := false
-	item, err := a.service.Create(ctx, CreateInput{Cwd: cwd, Name: in.Name, ConfigID: command.ConfigID, Cmd: command.Cmd, Env: command.Env, StartSide: Side(in.Side), Cols: in.Cols, Rows: in.Rows, Attention: command.Attention, InitialPrompt: initial, InitialPromptSent: &sent, Prepare: prepare})
+	input := creationInput(in, command, cwd)
+	input.InitialPrompt, input.InitialPromptSent, input.Prepare = initial, &sent, prepare
+	item, err := a.service.Create(ctx, input)
 	return item, sent, err
 }
 

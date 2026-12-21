@@ -76,7 +76,9 @@ var launchConfigListCommand = &Command{
 			_, _ = fmt.Fprintln(w, "NAME\tICON\tCHAT\tENV\tCOMMAND")
 			for _, c := range list {
 				chat, env, icon := "-", "-", c.Icon
-				if c.Chat {
+				if c.TernChat {
+					chat = "Tern"
+				} else if c.Chat {
 					chat = "yes"
 				}
 				if len(c.EnvNames) > 0 {
@@ -135,7 +137,9 @@ var launchConfigShowCommand = &Command{
 				preview = fmt.Sprintf("%d lines, skip %d", config.Preview.Lines, config.Preview.Skip)
 			}
 			chat := "no"
-			if config.Chat {
+			if config.TernChat {
+				chat = "Tern"
+			} else if config.Chat {
 				chat = "yes"
 			}
 			if config.ChatSupport.Supported {
@@ -290,6 +294,9 @@ var launchConfigEditCommand = &Command{
 			if f.chat || *noChat {
 				input.Chat = &f.chat
 			}
+			if *noChat && config.TernChat {
+				input.TernChat = &f.chat
+			}
 			if code, ok := e.applyPreview(&input, f); !ok {
 				return code
 			}
@@ -378,7 +385,9 @@ var launchConfigPresetsCommand = &Command{
 			_, _ = fmt.Fprintln(w, "NAME\tCHAT\tCOMMAND")
 			for _, p := range presets {
 				chat := "-"
-				if p.Chat {
+				if p.TernChat {
+					chat = "Tern"
+				} else if p.Chat {
 					chat = "yes"
 				}
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", p.Name, chat, strings.Join(p.Cmd, " "))

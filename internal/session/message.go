@@ -1,11 +1,12 @@
 package session
 
-// Valid reports whether the message has exactly one payload. Raw frames carry
-// only output (0) or snapshot (1); their prefix is required even when empty.
+import "github.com/rainchan/webmux/internal/contract"
+
+// Valid reports whether the message has exactly one payload.
 func (m Message) Valid() bool {
 	count := 0
 	if m.Frame != nil {
-		if len(m.Frame) == 0 || m.Frame[0] > 1 {
+		if len(m.Frame) == 0 || (m.Frame[0] > 1 && (m.Frame[0] != contract.FrameSurface || len(m.Frame) == 1)) {
 			return false
 		}
 		count++

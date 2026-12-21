@@ -59,6 +59,7 @@ test("a signed-in tab trades a ticket through a top-level form POST", async () =
   });
   // The code never enters this page's address.
   expect(location.href).not.toContain("one-time-code");
+  expect(JSON.stringify(history.state)).not.toContain("one-time-code");
   // Under the app's no-referrer policy the POST would carry `Origin: null`.
   expect(
     document.querySelector('meta[name="referrer"]')?.getAttribute("content"),

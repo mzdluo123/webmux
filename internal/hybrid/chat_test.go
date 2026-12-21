@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rainchan/webmux/internal/contract"
 	"os"
 	"path/filepath"
 	"strings"
@@ -240,7 +241,7 @@ func TestChatTitleKeepsCreationName(t *testing.T) {
 
 func TestOverlayTitleBelongsToAgentSession(t *testing.T) {
 	a := &actor{
-		side: SideACP, state: StateActive,
+		mode: contract.RuntimeACPChat, state: StateActive,
 		cmd:   agentprofile.Command{Profile: &agentprofile.Profile{}},
 		title: "old title", titleSession: "sid-a", agentSessionID: "sid-b",
 	}
@@ -251,11 +252,11 @@ func TestOverlayTitleBelongsToAgentSession(t *testing.T) {
 	if got := a.overlay().Title; got != "old title" {
 		t.Fatalf("title of the shown agent session %q", got)
 	}
-	a.side = SideSwitching
+	a.mode = ""
 	if got := a.overlay().Title; got != "old title" {
 		t.Fatalf("title while switching %q", got)
 	}
-	a.side = SideTUI
+	a.mode = contract.RuntimeTerminal
 	if got := a.overlay().Title; got != "old title" {
 		t.Fatalf("fallback title on the terminal side %q", got)
 	}

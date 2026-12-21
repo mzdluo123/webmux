@@ -589,12 +589,66 @@ test("the hybrid checkbox follows the server's verdict for the edited command", 
   await page.getByLabelText("启动命令").fill("omp --model haiku");
   await expect.element(hybrid).toBeEnabled();
   expect(asked).toEqual([{ cmd: ["omp", "--model", "haiku"] }]);
+  const enhanced = page.getByRole("checkbox", { name: "增强聊天（Tern）" });
+  expect(enhanced.elements()).toHaveLength(0);
   await hybrid.click();
+  await enhanced.click();
+  await hybrid.click();
+  expect(enhanced.elements()).toHaveLength(0);
+  await hybrid.click();
+  await expect.element(enhanced).not.toBeChecked();
+  await enhanced.click();
   await save().click();
   await vi.waitFor(() => expect(onsaved).toHaveBeenCalledOnce());
   expect(savedRequest(requests)).toMatchObject({
     method: "PUT",
-    body: { cmd: ["omp", "--model", "haiku"], chat: true },
+    body: { cmd: ["omp", "--model", "haiku"], chat: true, ternChat: true },
+  });
+});
+
+test("keeps enhanced chat during a probe and clears it after a different agent is confirmed", async () => {
+  const onsaved = vi.fn();
+  const chatSupport = { supported: true, supportedAgents: [], agent: "omp" };
+  const config = {
+    ...saved,
+    cmd: ["omp"],
+    chat: true,
+    ternChat: true,
+    chatSupport,
+  };
+  const requests = serve({
+    "/api/launch-configs/abcdefg2": (method, body) =>
+      Response.json(
+        method === "GET" ? config : { ...config, ...(body as object) },
+      ),
+    "/api/launch-configs/chat-support": (_method, body) => {
+      const { cmd } = body as { cmd: string[] };
+      return Response.json({
+        ...chatSupport,
+        agent: cmd[0],
+        supportedAgents: ["Claude Code", "omp"],
+      });
+    },
+  });
+  render(LaunchConfigDialog, { open: true, configId: saved.id, onsaved });
+  const enhanced = page.getByRole("checkbox", { name: "增强聊天（Tern）" });
+  const command = page.getByLabelText("启动命令");
+  await expect.element(enhanced).toBeChecked();
+  await command.fill("omp --model haiku");
+  await expect.element(enhanced).toBeChecked();
+  await command.fill("claude");
+  await vi.waitFor(() =>
+    expect(requests.at(-1)?.body).toEqual({ cmd: ["claude"] }),
+  );
+  await expect.element(page.getByText(/适用于 Claude Code/)).toBeVisible();
+  expect(enhanced.elements()).toHaveLength(0);
+  await command.fill("omp");
+  await expect.element(enhanced).not.toBeChecked();
+  await save().click();
+  await vi.waitFor(() => expect(onsaved).toHaveBeenCalledOnce());
+  expect(savedRequest(requests)?.body).toMatchObject({
+    chat: true,
+    ternChat: false,
   });
 });
 

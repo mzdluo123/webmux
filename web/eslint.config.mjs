@@ -148,6 +148,12 @@ export default defineConfig([
   {
     files: ["src/**/*.svelte"],
     rules: {
+      // Public URLs include dynamic host prefixes and gateway paths. The
+      // platform adapter accepts complete URLs at the fixed root base.
+      "svelte/no-navigation-without-resolve": [
+        "error",
+        { ignoreLinks: true, ignoreGoto: true, ignoreReplaceState: true },
+      ],
       // Nested controller interfaces are consumed through an alias in templates.
       "svelte/no-unused-props": [
         "error",
@@ -159,6 +165,27 @@ export default defineConfig([
           elements: [element],
           message: rawMessage(element),
         })),
+      ],
+    },
+  },
+  {
+    files: [
+      "src/components/terminal/**/*.{ts,svelte}",
+      "src/components/chat/HandoffForm.svelte",
+      "src/hooks/terminal/**/*.ts",
+      "src/hooks/sessions/hybrid*.ts",
+      "src/features/shell-controller.svelte.ts",
+      "src/pages/Terminal.svelte",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ':matches(MemberExpression[property.name="ternChat"], MemberExpression[property.value="ternChat"], ObjectPattern > Property[key.name="ternChat"])',
+          message:
+            "Use domains/sessions/session-runtime.ts to distinguish the active mode from the saved chat preference.",
+        },
       ],
     },
   },

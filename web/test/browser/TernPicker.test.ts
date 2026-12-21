@@ -1,0 +1,243 @@
+import { afterEach, expect, test } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+import { mount } from "./tern-fixture";
+
+const sf = "model-switch";
+const first = { id: "p/a", label: "Atlas", facts: { int: "42", speed: "~93" } };
+const second = {
+  id: "q/b",
+  label: "Boreal",
+  facts: { int: "54", speed: "107" },
+};
+const group = { group: "recent", label: "Recent", count: 1 };
+const picker = {
+  id: "picker",
+  k: "picker",
+  p: {
+    noun: "models",
+    search: "list",
+    preview: "aside",
+    layout: "rows",
+    placeholder: "Search, @ for roles…",
+    query: "",
+    cursor: 0,
+    scopeStyle: "rail",
+    scope: "all",
+    scopes: [
+      { id: "provider:p", label: "Pine", mark: { text: "Pi" } },
+      { id: "provider:q", label: "Quartz", mark: { text: "Qu" } },
+    ],
+    columns: [
+      { id: "int", head: "Int", format: "num", priority: 4 },
+      { id: "speed", head: "t/s", format: "num", priority: 3 },
+    ],
+    items: [first, second],
+    order: [group, first.id, second.id],
+    selected: first.id,
+    current: [first.id],
+    level: {
+      label: "Thinking",
+      value: "low",
+      steps: [
+        { id: "low", label: "Low" },
+        { id: "medium", label: "Med" },
+      ],
+    },
+  },
+  c: [
+    {
+      id: "heading",
+      k: "text",
+      p: { role: "omp.picker.title", text: "Frontier" },
+    },
+    {
+      id: "plot",
+      k: "chart",
+      p: {
+        kind: "scatter",
+        frontier: "up-left",
+        xLog: true,
+        xUnit: "$",
+        xLabel: "$/M",
+        yLabel: "Int",
+        selected: "a",
+        points: [
+          {
+            id: "a",
+            label: "Atlas",
+            x: 1,
+            y: 42,
+            size: 93,
+            group: "Assigned",
+            title: "Atlas · $1/M",
+          },
+          {
+            id: "b",
+            label: "Boreal",
+            x: 4,
+            y: 54,
+            size: 107,
+            group: "Quartz",
+            title: "Boreal · $4/M",
+          },
+        ],
+      },
+    },
+  ],
+};
+
+async function show(writable = true, width = 1280) {
+  await page.viewport(width, width < 400 ? 568 : 900);
+  const { update, sent, focusTerminal } = mount(writable);
+  let s = 1;
+  await update(
+    { verb: "o", body: { id: sf, mode: "inline" } },
+    {
+      verb: "f",
+      body: {
+        sf,
+        s,
+        ops: [
+          ["add", "layer", sf, null, { id: "layer", k: "col", c: [picker] }],
+        ],
+      },
+    },
+  );
+  const patch = (...ops: unknown[][]) =>
+    update({ verb: "f", body: { sf, s: ++s, ops } });
+  return { patch, sent, focusTerminal };
+}
+
+afterEach(async () => {
+  await page.viewport(1024, 900);
+});
+
+test("the chart sends a logical model ID, not a route or an activation", async () => {
+  const { patch, sent } = await show();
+  await patch([
+    "set",
+    "picker",
+    { itemsAdd: [{ ...second, label: "Boreal on Quartz" }] },
+  ]);
+  const point = page.getByRole("button", { name: "Boreal", exact: true });
+  await point.click();
+  const choices = () =>
+    sent.filter(({ ev }) => ev === "select" || ev === "activate");
+  expect(choices()).toEqual([{ sf, ev: "select", id: "plot", item: "b" }]);
+  // Only the program can resolve the selected logical model to a route.
+  await patch(
+    ["set", "picker", { selected: second.id }],
+    ["set", "plot", { selected: "b" }],
+  );
+  const row = page.getByRole("button", { name: /Boreal on Quartz/ });
+  await expect.element(row).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .element(page.getByRole("button", { name: "Atlas", exact: true }).first())
+    .toHaveAttribute("aria-current", "true");
+  await row.dblClick();
+  expect(choices().filter(({ ev }) => ev === "activate")).toEqual([
+    { sf, ev: "activate", id: "picker", item: second.id },
+  ]);
+});
+
+test("incremental catalogue edits preserve other rows, use the latest route and drop deleted choices", async () => {
+  const { patch, sent } = await show();
+  await expect.element(page.getByText("~93", { exact: true })).toBeVisible();
+  const newest = { id: "q/c", label: "Cirrus" };
+  await patch([
+    "set",
+    "picker",
+    {
+      itemsAdd: [{ ...first, label: "Atlas Pro" }, newest],
+      itemsDel: [second.id],
+      order: [group, first.id, newest.id],
+    },
+  ]);
+  const row = page.getByRole("button", { name: /Cirrus/ });
+  await row.click();
+  expect(sent).toContainEqual({
+    sf,
+    ev: "select",
+    id: "picker",
+    item: newest.id,
+  });
+  await patch([
+    "set",
+    "picker",
+    { selected: newest.id, itemsAdd: [{ ...newest, label: "Cirrus Plus" }] },
+  ]);
+  await expect
+    .element(page.getByRole("button", { name: /Atlas Pro/ }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: /Cirrus Plus/ }))
+    .toBeVisible();
+  await patch([
+    "set",
+    "picker",
+    { order: [second.id], selected: null, empty: "No matching models" },
+  ]);
+  await expect.element(page.getByText("No matching models")).toBeVisible();
+  expect(sent.some((event) => event.ev === "activate")).toBe(false);
+});
+
+test("choosing a reasoning level sends its protocol id, without activating the candidate", async () => {
+  const { sent } = await show();
+  await page.getByRole("radio", { name: "Med", exact: true }).click();
+  expect(
+    sent.filter((event) => event.ev === "action" || event.ev === "activate"),
+  ).toEqual([
+    { sf, ev: "action", id: "picker", act: "level", value: "medium" },
+  ]);
+});
+
+test("the implicit all-providers action restores the catalogue, not the active model", async () => {
+  const { patch, sent } = await show();
+  await page.getByRole("radio", { name: "Pine", exact: true }).click();
+  await patch(["set", "picker", { scope: "provider:p", order: [first.id] }]);
+  await page.getByRole("radio", { name: "全部", exact: true }).click();
+  expect(sent.filter(({ ev }) => ev === "action" || ev === "activate")).toEqual(
+    [
+      { sf, ev: "action", id: "picker", act: "scope", value: "provider:p" },
+      { sf, ev: "action", id: "picker", act: "scope", value: "all" },
+    ],
+  );
+});
+
+test("phone preview keeps the chosen route through tab changes and requires explicit activation", async () => {
+  const { patch, sent } = await show(true, 320);
+  await page.getByRole("radio", { name: "预览", exact: true }).click();
+  await page.getByRole("button", { name: "Boreal", exact: true }).click();
+  await patch(
+    ["set", "picker", { selected: second.id }],
+    ["set", "plot", { selected: "b" }],
+  );
+  expect(sent.some(({ ev }) => ev === "activate")).toBe(false);
+  await page.getByRole("radio", { name: "列表", exact: true }).click();
+  const apply = page.getByRole("button", { name: "使用模型", exact: true });
+  await apply.click();
+  expect(sent.filter(({ ev }) => ev === "activate")).toEqual([
+    { sf, id: "picker", ev: "activate", item: second.id },
+  ]);
+  await patch([
+    "set",
+    "picker",
+    { itemsAdd: [{ ...second, disabled: "Offline" }] },
+  ]);
+  await expect.element(apply).toBeDisabled();
+});
+
+test("observers can read the catalogue but cannot change model or effort", async () => {
+  const { sent, focusTerminal } = await show(false);
+  await expect
+    .element(page.getByRole("radio", { name: "Med", exact: true }))
+    .toBeDisabled();
+  await expect
+    .element(page.getByRole("button", { name: /Atlas/ }).first())
+    .toBeDisabled();
+  await expect
+    .element(page.getByRole("button", { name: "Boreal", exact: true }).last())
+    .toHaveAttribute("aria-disabled", "true");
+  expect(focusTerminal).not.toHaveBeenCalled();
+  expect(sent).toEqual([]);
+});

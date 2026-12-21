@@ -343,3 +343,24 @@ test("picking an existing worktree starts the chat directly in it without creati
   const session = await (await request.get(`/api/sessions/${id}`)).json();
   expect(session.workspace.worktreeId).toBe(listed.worktrees[0].id);
 });
+
+test("legacy new replaces the entry and preserves back navigation", async ({
+  page,
+  request,
+  workDir,
+  isMobile,
+}) => {
+  await repository(request, join(workDir, "legacy"));
+  await hybridConfig(request, "Claude Code");
+  await page.goto("/settings");
+  await page.goto("/new");
+  await expect(page).toHaveURL(/\/$/);
+  const input = page.getByRole("textbox", { name: "任务描述" });
+  await expect(input).toBeVisible();
+  if (isMobile) await expect(input).not.toBeFocused();
+  else await expect(input).toBeFocused();
+  await page.reload();
+  await expect(input).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+});

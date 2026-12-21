@@ -219,7 +219,7 @@ func TestCreateStartsEitherSide(t *testing.T) {
 				s := h.create(in)
 				info := s.Info()
 				metadata := h.svc.Metadata(info.ID)
-				if metadata == nil || metadata.Side != string(side) || metadata.State != string(StateActive) || metadata.Agent != profile ||
+				if metadata == nil || processSide(metadata.Mode) != side || metadata.State != string(StateActive) || metadata.Agent != profile ||
 					metadata.AgentTitle != p.Title || metadata.AgentIcon != p.Icon {
 					t.Fatalf("hybrid info %+v", metadata)
 				}

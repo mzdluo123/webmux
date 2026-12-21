@@ -146,6 +146,12 @@ var (
 // still needs the attached terminal. Never derive replies from replay.
 func (s *Session) queueInitialPrimaryAttrsLocked() {
 	if s.run != nil && s.run.backend == nil && !s.run.attached {
+		// Reserve one DA1 fence after a surface hello, even when earlier
+		// probes have filled all regular reply slots.
+		if n := len(s.replies); n >= maxPendingReplies && n <= maxPendingReplies+1 && surfaceHello(s.replies[n-1]) {
+			s.replies = append(s.replies, primaryAttrsReply)
+			return
+		}
 		s.queueReplyLocked(primaryAttrsReply)
 	}
 }
@@ -204,10 +210,25 @@ func (s *Session) flushRepliesGated(ctx context.Context, r *run) error {
 		}
 		if n == 0 {
 			s.mu.Lock()
+			if s.run != r {
+				s.mu.Unlock()
+				return err
+			}
 			s.replies = append(replies[i:len(replies):len(replies)], s.replies...)
-			// Replies queued meanwhile must not push the queue past its bound.
+			// Preserve the handshake and its fence if device replies raced
+			// the cancelled write. Keep at most two extra slots.
 			if len(s.replies) > maxPendingReplies {
+				tail := s.replies[maxPendingReplies:]
 				s.replies = s.replies[:maxPendingReplies]
+				for _, next := range tail {
+					n := len(s.replies)
+					if n == maxPendingReplies+2 {
+						break
+					}
+					if surfaceHello(next) || (surfaceHello(s.replies[n-1]) && string(next) == string(primaryAttrsReply)) {
+						s.replies = append(s.replies, next)
+					}
+				}
 			}
 			s.hasReplies.Store(len(s.replies) > 0)
 			s.mu.Unlock()

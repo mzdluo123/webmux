@@ -51,6 +51,7 @@
     keyboard,
     findOpen = false,
     findBar,
+    surface,
     uploadProgress,
   }: {
     container?: HTMLDivElement;
@@ -73,6 +74,7 @@
     keyboard: () => void;
     findOpen?: boolean;
     findBar?: Snippet;
+    surface?: Snippet;
     uploadProgress?: Snippet;
   } = $props();
 
@@ -86,7 +88,7 @@
 <div class="terminal-column">
   <div class="terminal-area">
     <div
-      class="terminal-host"
+      class="terminal-host isolate"
       class:size-locked={sizeLocked}
       class:restoring={(t.restoring && t.connection !== "missing") || checking}
       bind:this={container}
@@ -152,6 +154,7 @@
         {/if}
       </div>
     {/if}
+    {@render surface?.()}
     {#if (t.restoring && t.connection !== "missing") || checking}<div
         class="restore-overlay"
         role="status"

@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 )
@@ -19,16 +20,70 @@ const (
 	FrameSubmission byte = 5 // SubmissionStatus
 	FrameControl    byte = 6 // ControlState
 	FrameDeflate    byte = 7 // raw DEFLATE of one complete server frame, type byte included; only sent to clients that asked with zreplay=1
+	FrameSurface    byte = 8 // SurfaceFrame; negotiated with tsp=1
 
 	// Client to server.
-	FrameInput  byte = 0 // raw user input
-	FrameResize byte = 1 // TerminalResize
-	FrameReplay byte = 2 // empty: request a full replay
-	FrameSubmit byte = 3 // SubmissionHeader line, then body and submit bytes
-	FrameQuery  byte = 4 // SubmissionQuery
-	FrameClaim  byte = 5 // empty: take control
-	FrameReply  byte = 6 // raw automatic terminal replies
+	FrameInput        byte = 0 // raw user input
+	FrameResize       byte = 1 // TerminalResize
+	FrameReplay       byte = 2 // empty: request a full replay
+	FrameSubmit       byte = 3 // SubmissionHeader line, then body and submit bytes
+	FrameQuery        byte = 4 // SubmissionQuery
+	FrameClaim        byte = 5 // empty: take control
+	FrameReply        byte = 6 // raw automatic terminal replies
+	FrameSurfaceEvent byte = 8 // SurfaceEvent
 )
+
+// SurfaceMessage carries a validated surface operation, without PTY framing.
+type SurfaceMessage struct {
+	Verb string          `json:"verb"`
+	Body json.RawMessage `json:"body"`
+}
+
+// SurfaceFrame is ordered with terminal output but has its own revision.
+type SurfaceFrame struct {
+	Generation string           `json:"generation"`
+	Revision   uint64           `json:"revision"`
+	Kind       string           `json:"kind"`
+	Messages   []SurfaceMessage `json:"messages"`
+}
+
+// Binary encodes a complete frame once for all terminal subscribers.
+func (f SurfaceFrame) Binary() ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteByte(FrameSurface)
+	if f.Messages == nil {
+		f.Messages = []SurfaceMessage{}
+	}
+	return encodeSurface(&buf, f)
+}
+
+// SurfaceBody encodes a TSP message or fragment. Keep code and Markdown
+// literal: HTML escaping would inflate both document accounting and replay.
+func SurfaceBody(value any) json.RawMessage {
+	var buf bytes.Buffer
+	p, err := encodeSurface(&buf, value)
+	if err != nil {
+		// Only JSON-decoded values and protocol structs enter the codec.
+		panic(err)
+	}
+	return p
+}
+
+func encodeSurface(buf *bytes.Buffer, value any) ([]byte, error) {
+	enc := json.NewEncoder(buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(value); err != nil {
+		return nil, err
+	}
+	return buf.Bytes()[:buf.Len()-1], nil
+}
+
+// SurfaceEvent targets the document the controller actually rendered.
+type SurfaceEvent struct {
+	Generation string          `json:"generation"`
+	Revision   uint64          `json:"revision"`
+	Event      json.RawMessage `json:"event"`
+}
 
 // Frame prefixes a payload with its type byte.
 func Frame(kind byte, payload []byte) []byte {

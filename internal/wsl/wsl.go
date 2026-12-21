@@ -11,18 +11,24 @@ import (
 	"time"
 )
 
-const (
-	interopMarker = "/proc/sys/fs/binfmt_misc/WSLInterop"
-	releasePath   = "/proc/sys/kernel/osrelease"
-)
+const releasePath = "/proc/sys/kernel/osrelease"
+
+// interopMarkers are the binfmt entries WSL registers; distributions running
+// systemd get the "-late" name.
+var interopMarkers = [...]string{
+	"/proc/sys/fs/binfmt_misc/WSLInterop",
+	"/proc/sys/fs/binfmt_misc/WSLInterop-late",
+}
 
 // Detected reports whether this process runs inside WSL.
 func Detected() bool {
 	if os.Getenv("WSL_INTEROP") != "" || os.Getenv("WSL_DISTRO_NAME") != "" {
 		return true
 	}
-	if _, err := os.Stat(interopMarker); err == nil {
-		return true
+	for _, marker := range interopMarkers {
+		if _, err := os.Stat(marker); err == nil {
+			return true
+		}
 	}
 	release, err := os.ReadFile(releasePath)
 	return err == nil && strings.Contains(strings.ToLower(string(release)), "microsoft")

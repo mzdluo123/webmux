@@ -123,6 +123,8 @@ export const SessionInfoSchema = z.object({
   state: SessionStateSchema,
   // ["terminal"], or ["terminal", "chat"] for a session with a chat view.
   views: z.array(SessionViewSchema).min(1),
+  // Enhanced chat uses the terminal transport even in the logical chat view.
+  ternChat: z.boolean().optional(),
   // The last settled view; during a transition still the one it leaves.
   view: SessionViewSchema,
   transition: SessionTransitionSchema.nullable(),

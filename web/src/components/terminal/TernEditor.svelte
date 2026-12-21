@@ -1,0 +1,84 @@
+<script lang="ts">
+  import {
+    label,
+    type TernNode,
+  } from "../../hooks/terminal/tern-document.svelte";
+  import type { TernView } from "./tern-view";
+  import TernText from "./TernText.svelte";
+  import { ListButton } from "$lib/components/ui/list-button";
+  import IconSearch from "~icons/tabler/search";
+
+  let { node, view }: { node: TernNode; view: TernView } = $props();
+  const p = $derived(node.props);
+  const picker = $derived(node.kind === "picker");
+  const focused = $derived(picker || view.focus === node.id);
+  const disabled = $derived(!view.writable || !!p.readonly || !!p.disabled);
+  const text = $derived(label(picker ? p.query : p.text));
+  const cursor = $derived(
+    typeof p.cursor === "number"
+      ? Math.max(0, Math.min(text.length, p.cursor))
+      : text.length,
+  );
+  const anchor = $derived(
+    typeof p.anchor === "number"
+      ? Math.max(0, Math.min(text.length, p.anchor))
+      : cursor,
+  );
+  const start = $derived(Math.min(cursor, anchor));
+  const end = $derived(Math.max(cursor, anchor));
+  let caret = $state<HTMLSpanElement>();
+  $effect(() => {
+    if (!caret || !focused || !view.active) return;
+    void cursor;
+    void text;
+    caret.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
+  // This is only a projection. The single xterm textarea still owns composition,
+  // paste and keyboard input, including Return and shortcuts while a picker is up.
+  function focus() {
+    if (!focused) view.send(node, { ev: "focus" });
+    view.focusTerminal();
+  }
+</script>
+
+{#snippet marker()}
+  {#if focused && !disabled}<span
+      bind:this={caret}
+      class="border-l-2 border-primary"
+    ></span>{/if}
+{/snippet}
+
+<ListButton
+  variant="content"
+  class="relative flex w-full min-w-0"
+  {disabled}
+  aria-label={label(p.aria ?? p.placeholder ?? p.title) || node.kind}
+  onclick={focus}
+>
+  {#if picker}
+    <IconSearch
+      class="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+      aria-hidden="true"
+    />
+  {/if}
+  <span
+    class={[
+      "block max-h-48 min-w-0 flex-1 cursor-text overflow-auto overscroll-contain text-base leading-6 wrap-anywhere whitespace-pre-wrap sm:text-sm",
+      node.kind === "editor"
+        ? "min-h-12"
+        : picker
+          ? "rounded-md border bg-background py-2 pr-3 pl-9"
+          : "rounded-md border bg-background px-3 py-2",
+    ]}
+    >{text.slice(
+      0,
+      start,
+    )}{#if cursor === start}{@render marker()}{/if}{#if start !== end}<span
+        class="bg-primary/20">{text.slice(start, end)}</span
+      >{/if}{#if cursor === end && start !== end}{@render marker()}{/if}{#if p.ghost || (!text && p.placeholder)}<span
+        class="text-muted-foreground"
+        ><TernText value={p.ghost ?? p.placeholder} /></span
+      >{/if}{text.slice(end)}</span
+  >
+</ListButton>

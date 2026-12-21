@@ -410,3 +410,20 @@ func TestStaticIndexNoStoreAndBuildHeader(t *testing.T) {
 		t.Fatalf("middleware %s=%q, want %q", frontendBuildHeader, got, wantBuild)
 	}
 }
+
+func TestStaticKitRoutes(t *testing.T) {
+	for _, path := range []string{"/s/abcdefgh", "/h/wsl/s/abcdefgh", "/settings", "/git/repo/worktrees/tree", "/new"} {
+		w := httptest.NewRecorder()
+		(&Server{}).static(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || parseFrontendBuildMeta(w.Body.String()) == "" {
+			t.Errorf("deep link %s: status %d, headers %v", path, w.Code, w.Header())
+		}
+	}
+	for _, path := range []string{"/_app/missing", "/_app/immutable/missing.js", "/assets/stale.js"} {
+		w := httptest.NewRecorder()
+		(&Server{}).static(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("missing asset %s: status %d", path, w.Code)
+		}
+	}
+}

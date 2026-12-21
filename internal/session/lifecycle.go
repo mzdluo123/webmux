@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sync"
 	"time"
@@ -206,6 +207,20 @@ func validID(id string) bool {
 // reset. A run that exited by itself is replaced, together with the
 // subscribers that already received its exit.
 func (s *Session) StartRun(argv []string) error {
+	return s.startShellRun(argv, "", nil)
+}
+
+// StartSurfaceRun negotiates TSP for the app selected by the driver.
+func (s *Session) StartSurfaceRun(argv []string, app string) error {
+	return s.startShellRun(argv, app, nil)
+}
+
+// StartANSIRun applies terminal-only overrides for one run.
+func (s *Session) StartANSIRun(argv []string, overrides map[string]string) error {
+	return s.startShellRun(argv, "", overrides)
+}
+
+func (s *Session) startShellRun(argv []string, app string, overrides map[string]string) error {
 	if len(argv) == 0 || argv[0] == "" {
 		return fmt.Errorf("%w: command requires an executable", ErrInvalid)
 	}
@@ -225,9 +240,18 @@ func (s *Session) StartRun(argv []string) error {
 		return ErrRunning
 	}
 	// Only this method installs runs and startMu is held: previous stays.
-	r, generation, err := launchRun(s.info.ID, s.info.Cwd, argv, cols, rows, s.options)
+	options := s.options
+	if len(overrides) != 0 {
+		options.env = make(map[string]string, len(s.options.env)+len(overrides))
+		maps.Copy(options.env, s.options.env)
+		maps.Copy(options.env, overrides)
+	}
+	r, generation, err := launchRun(s.info.ID, s.info.Cwd, argv, cols, rows, options)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	if app != "" {
+		r.surface = newSurfaceHost(cols, app)
 	}
 	s.mu.Lock()
 	if previous != nil {

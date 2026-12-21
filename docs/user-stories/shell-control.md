@@ -165,6 +165,7 @@
 - **US-S20 从 MCP 查询 WebMux**：作为使用 MCP 客户端的 agent，我希望发现启动配置、查询会话和父子关系，以便选择正确的工作位置。
   - 选择 `mcp` 才开放控制 MCP；可独立于 `launch`、`workspace`、`chat` 运行，发现结果以当前实例能力为准，不为核心会话列表探测禁用的配置或聊天接口；
   - 同时选择 `chat`、`mcp` 时，实际 ACP 会话的 new/load/resume 默认注入当前实例的 `webmux` stdio MCP；不依赖历史保存，不修改 agent 全局或启动配置，既有连接重新打开后生效。
+  - Windows 原生服务使用当前实例的 .exe 文件和本机套接字注入控制 MCP，Linux 与 macOS 继续检查可执行权限。
   - 能力、模型和身份探测不启动控制 MCP；可执行文件或 socket 不可用时省略可选服务。
   - `webmux mcp` 使用 CLI 相同的本机 API 连接规则；协议只写 stdout，不读取 Token，不启动服务。
   - `capabilities` 返回配置 ID/名称/聊天支持、工具、视图、共享指引及 transport/locality/selfSessionId；不返回 argv 或环境值，未知 self 为 null，stdio 不自动证明会话身份。

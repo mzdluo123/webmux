@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/rainchan/webmux/internal/acp"
+	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/runtime"
 	"github.com/rainchan/webmux/internal/session"
 	"slices"
@@ -101,9 +102,10 @@ func (s *Service) resume(id string, in ResumeInput) (*session.Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	side := in.Side
-	if side == "" {
-		side = rec.Side
+	chatMode := contract.ChatMode(rec.TernChat)
+	mode := rec.Mode()
+	if in.Side != "" {
+		mode = targetMode(in.Side, chatMode)
 	}
 
 	if rec.Released != nil {
@@ -112,6 +114,9 @@ func (s *Service) resume(id string, in ResumeInput) (*session.Session, error) {
 	cmd, err := s.agents.Parse(rec.Cmd)
 	if err != nil {
 		return nil, fmt.Errorf("%w: 记录中的命令不能用于混合会话: %w", ErrInvalid, err)
+	}
+	if chatMode.UsesSurface() && (!cmd.Profile.TernChat || cmd.Profile.Name != rec.Agent) {
+		return nil, fmt.Errorf("%w: 记录中的命令不支持增强聊天", ErrInvalid)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	err = s.clear(ctx, id)
@@ -123,7 +128,7 @@ func (s *Service) resume(id string, in ResumeInput) (*session.Session, error) {
 	if in.AgentSessionID != "" {
 		sid = in.AgentSessionID
 	}
-	a := newActor(s, cmd, rec.Cwd, rec.ConfigID, side, in.Attention)
+	a := newActor(s, cmd, rec.Cwd, rec.ConfigID, mode, chatMode, in.Attention)
 	resumed := false
 	var rollback func()
 	defer func() {
@@ -178,7 +183,7 @@ func (s *Service) resume(id string, in ResumeInput) (*session.Session, error) {
 	started := make(chan error, 1)
 	root := s.runtimeRoot(rec.Agent, rec.Cwd, in.Env)
 	var candidatesSince time.Time
-	if rec.Side == SideTUI && sid == "" {
+	if rec.Mode().UsesPTY() && sid == "" {
 		candidatesSince = rec.CreatedAt
 	}
 	a.post(func() { a.resume(started, sid, root, candidatesSince, &applied) })
@@ -221,9 +226,9 @@ type resumeResult struct {
 func (a *actor) resume(started chan<- error, sid, root string, candidatesSince time.Time, applied *bool) {
 	a.starting = true
 	a.epoch++
-	epoch, side := a.epoch, a.side
+	epoch, mode := a.epoch, a.mode
 	a.subtask(func() {
-		res := a.resumeSide(epoch, side, sid, candidatesSince)
+		res := a.resumeSide(epoch, mode, sid, candidatesSince)
 		res.historyRoot = root
 		if !a.sync(func() {
 			if applied != nil {
@@ -249,14 +254,14 @@ func (a *actor) resume(started chan<- error, sid, root string, candidatesSince t
 // sessions created since candidatesSince. The terminal side does not need the
 // profile's connector: a missing one only skips the session-list checks. It
 // runs in a subtask; a failure leaves no process running.
-func (a *actor) resumeSide(epoch int, side Side, sid string, candidatesSince time.Time) resumeResult {
+func (a *actor) resumeSide(epoch int, mode contract.RuntimeMode, sid string, candidatesSince time.Time) resumeResult {
 	if a.lifetime().Err() != nil {
 		return resumeResult{err: errStopped}
 	}
 	resolved := false
 	if sid == "" && !candidatesSince.IsZero() && a.identityFallback() {
 		ans := a.listed(a.probeCtx, target{cwd: a.cwd}, candidatesSince)
-		if side == SideTUI && errors.Is(ans.err, ErrConnectorMissing) {
+		if mode.UsesPTY() && errors.Is(ans.err, ErrConnectorMissing) {
 			ans.err = nil
 		}
 		if ans.err != nil {
@@ -279,7 +284,7 @@ func (a *actor) resumeSide(epoch int, side Side, sid string, candidatesSince tim
 			return resumeResult{err: fmt.Errorf("%w: %s", ErrConflict, reasonText(ReasonOccupied))}
 		}
 	}
-	if sid != "" && !resolved && side == SideACP {
+	if sid != "" && !resolved && mode.UsesACP() {
 		r := a.verifyAndOpenACP(epoch, sid, a.cwd)
 		if r.fail != nil {
 			return resumeResult{err: r.fail.err}
@@ -289,7 +294,7 @@ func (a *actor) resumeSide(epoch int, side Side, sid string, candidatesSince tim
 	}
 	if sid != "" && !resolved {
 		err := a.verify(sid)
-		if side == SideTUI && errors.Is(err, ErrConnectorMissing) {
+		if mode.UsesPTY() && errors.Is(err, ErrConnectorMissing) {
 			err = nil
 			if a.svc.occupied(a.id, sid) {
 				err = fmt.Errorf("%w: %s", ErrConflict, reasonText(ReasonOccupied))
@@ -299,7 +304,7 @@ func (a *actor) resumeSide(epoch int, side Side, sid string, candidatesSince tim
 			return resumeResult{err: err}
 		}
 	}
-	if side == SideTUI {
+	if mode.UsesPTY() {
 		if a.lifetime().Err() != nil {
 			return resumeResult{err: errStopped}
 		}
@@ -314,7 +319,7 @@ func (a *actor) resumeSide(epoch int, side Side, sid string, candidatesSince tim
 		if a.lifetime().Err() != nil {
 			return resumeResult{err: errStopped}
 		}
-		if err := a.shell.StartRun(argv); err != nil {
+		if err := a.startTUI(argv, mode); err != nil {
 			return resumeResult{err: fmt.Errorf("%w: 启动终端失败: %w", ErrInvalid, err)}
 		}
 		pid := a.shell.Identity().PID
@@ -424,14 +429,14 @@ func (a *actor) resumed(started chan<- error, res resumeResult) {
 			a.emit(Event{Kind: EventMarker, Marker: &Marker{Kind: MarkerLoaded, Side: SideACP}})
 		}
 	}
-	side, sid, active, pid, process := a.side, a.agentSessionID, a.state == StateActive, res.pid, res.process
-	if side == SideTUI {
+	mode, sid, active, pid, process := a.mode, a.agentSessionID, a.state == StateActive, res.pid, res.process
+	if mode.UsesPTY() {
 		// resumeSide starts the resume command when there is an ID.
 		a.resumedSID = sid
 		a.runStart = time.Now()
 	}
 	a.record(true, func(r *Record) {
-		r.Side = side
+		r.setMode(mode)
 		r.SetAgentSessionID(sid)
 		r.HistoryRoot = res.historyRoot
 		if active {
@@ -440,7 +445,7 @@ func (a *actor) resumed(started chan<- error, res resumeResult) {
 			r.PID, r.Process = pid, process
 		}
 	})
-	a.svc.log.Info("hybrid session resumed", "id", a.id, "side", string(side), "agent", a.cmd.Profile.Name)
+	a.svc.log.Info("hybrid session resumed", "id", a.id, "side", string(processSide(mode)), "agent", a.cmd.Profile.Name)
 	// The caller answers with the shell's info: publish the side first.
 	a.flush()
 	started <- nil

@@ -84,6 +84,8 @@ type SessionInfo struct {
 	// View is the last settled view; during a transition it is still the
 	// view the session comes from.
 	View SessionView `json:"view"`
+	// TernChat means chat is an interactive terminal surface, not ACP.
+	TernChat bool `json:"ternChat,omitempty"`
 	// Transition is the view change in progress, null otherwise.
 	Transition *SessionTransition `json:"transition"`
 	// Agent is the agent behind the chat view, null without one.
@@ -143,9 +145,9 @@ type WorkspaceReference struct {
 // CreateSessionRequest is the body of POST /api/sessions, the only way to
 // create a session. The location is one of Cwd, Workspace and NewWorktree;
 // the command is ConfigID, explicit Cmd with Env, or neither to start the
-// server's default login shell. View (terminal or chat, default
-// terminal) chat needs a config with the chat view; AgentConfig and
-// PermissionMode are only valid with View chat, and Attachments need a
+// server's default login shell. View defaults to terminal except for a
+// TernChat config, which defaults to chat. AgentConfig and
+// PermissionMode are only valid with ACP chat, and Attachments need a
 // Prompt. UseInitInstruction needs Workspace or NewWorktree. omitempty only
 // shapes what Go clients send; the server treats an absent field like its
 // zero value.
@@ -253,7 +255,8 @@ var InputKeys = map[string]string{
 // Attachments are a prompt and Mode is auto (send now or queue), steer
 // (inject into the running turn), refuse (fail with 409 busy instead of
 // queueing) or now (cancel the running turn and send next); Submit is
-// ignored and Keys fail with wrong_view.
+// ignored and Keys fail with wrong_view. Enhanced chat accepts input
+// only over the terminal WebSocket; this request fails with wrong_view.
 type SessionInputRequest struct {
 	ClientRequestID string           `json:"clientRequestId"`
 	Text            string           `json:"text"`

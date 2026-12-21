@@ -31,6 +31,9 @@ func (s *Session) AttachClient(o AttachOptions) (*Subscriber, error) {
 		return s.attachBackendClient(o, r, backend, gen, alreadyTruncated)
 	}
 	defer s.mu.Unlock()
+	if r.surface != nil && !o.Surface {
+		return nil, ErrSurfaceClient
+	}
 	if o.Client == "" {
 		o.Client = randomClientID()
 	}
@@ -75,6 +78,9 @@ func (s *Session) replayLocked(sub *Subscriber, resume *ResumePoint, held []Mess
 	// parses cursor-addressed history, or that history lands on a wrong grid.
 	s.sendLocked(sub, s.controlLocked())
 	ring := s.run.ring
+	grid := func(frame []byte) {
+		s.enqueueLocked(sub, Message{Frame: frame, replay: s.run.surface != nil})
+	}
 	start, end := ring.Range()
 	position := Position{Generation: s.info.Generation, Mode: "reset", Start: start, End: end, Truncated: start > 0}
 	if resume != nil && resume.Generation == s.info.Generation {
@@ -82,7 +88,7 @@ func (s *Session) replayLocked(sub *Subscriber, resume *ResumePoint, held []Mess
 			position.Mode, position.Start = "append", resume.Offset
 			s.sendLocked(sub, positionMessage(position))
 			if len(tail) > 1 {
-				s.sendLocked(sub, frameMessage(tail))
+				grid(tail)
 			}
 		}
 	}
@@ -94,11 +100,14 @@ func (s *Session) replayLocked(sub *Subscriber, resume *ResumePoint, held []Mess
 			// this cut; a redraw is best-effort, not VT state serialization.
 			position.Start = end
 			s.sendLocked(sub, positionMessage(position))
-			s.sendLocked(sub, frameMessage(s.preview.RecoveryFrame()))
+			grid(s.preview.RecoveryFrame())
 		} else {
 			s.sendLocked(sub, positionMessage(position))
-			s.sendLocked(sub, frameMessage(ring.SnapshotWithPrefix([]byte{1})))
+			grid(ring.SnapshotWithPrefix([]byte{1}))
 		}
+	}
+	if h := s.run.surface; h != nil {
+		s.sendSurfaceSnapshotLocked(sub, h)
 	}
 	s.sendLocked(sub, s.stateLocked())
 	for _, m := range held {

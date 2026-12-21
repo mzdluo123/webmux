@@ -408,6 +408,11 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           go test -v ./internal/tray -run '^TestNativeService|^TestWSLCompanion|^TestSettingsBackend|^TestTargetServiceClassifyChange' -count=1
           if ($LASTEXITCODE) { exit 1 }
+          go test -v ./internal/tailscale -run '^TestNativeWindowsCLI$' -count=1
+          if ($LASTEXITCODE) { exit 1 }
+          # Exercise the MCP descriptor without building the embedded browser app.
+          go test -v ./cmd/webmux/control_mcp.go ./cmd/webmux/control_mcp_windows_test.go -count=1
+          if ($LASTEXITCODE) { exit 1 }
           go test -v ./cmd/internal/assemble -run '^TestDefaultShellCmdWindows$' -count=1
           if ($LASTEXITCODE) { exit 1 }
       - name: Build installers

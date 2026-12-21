@@ -16,6 +16,8 @@ type ServerInput struct {
 	Body      []byte
 	Submit    []byte
 	Keys      [][]byte
+	// terminalOnly distinguishes REST text/keys from a driver's interrupt.
+	terminalOnly bool
 }
 
 // serverClientPrefix marks the controller of server-side input; it never
@@ -41,6 +43,12 @@ func (s *Session) SubmitServer(ctx context.Context, in ServerInput) (SubmissionS
 	if r == nil {
 		s.mu.Unlock()
 		return SubmissionStatus{}, ErrNoRun
+	}
+	// A view switch can replace the run after REST dispatch. Check the
+	// destination while pinning the run, before taking control or recording.
+	if in.terminalOnly && r.surface != nil {
+		s.mu.Unlock()
+		return SubmissionStatus{}, ErrWrongInputDestination
 	}
 	record := s.submissions.add(in.RequestID, client, now)
 	gen := s.info.Generation

@@ -76,10 +76,10 @@ func (b *testBackend) read(ctx context.Context, req historysource.Request) (hist
 	return historysource.Document{Source: req.Source, Cursor: fmt.Sprint(len(body)), Generation: "1", Fingerprint: "inode-1", FormatVersion: "v1", ParserVersion: "v1", Records: records}, nil
 }
 
-type testConfig struct{}
+type testConfig struct{ ternChat bool }
 
-func (testConfig) Get(string) (launch.Config, error) {
-	return launch.Config{ID: "config", Cmd: []string{"test-agent"}, Hybrid: true, HybridSupport: agentprofile.Support{Supported: true, Agent: "test"}}, nil
+func (c testConfig) Get(string) (launch.Config, error) {
+	return launch.Config{ID: "config", Cmd: []string{"test-agent"}, Hybrid: true, TernChat: c.ternChat, HybridSupport: agentprofile.Support{Supported: true, Agent: "test"}}, nil
 }
 func newTestService(t *testing.T) (*Service, *testBackend) {
 	t.Helper()
@@ -300,6 +300,31 @@ func TestOperationAndPreviewCapacity(t *testing.T) {
 		t.Fatalf("full result cache: %v", err)
 	}
 }
+func TestTernHandoffRejectsNewEnhancedTarget(t *testing.T) {
+	s, _ := newTestService(t)
+	ctx := context.Background()
+	req := Request{ConfigID: "config", UserText: "continue"}
+	p, err := s.Preview(ctx, "source", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.options.Launch = testConfig{ternChat: true}
+	if _, err := s.Preview(ctx, "source", req); !errors.Is(err, hybrid.ErrWrongSide) {
+		t.Fatalf("preview for enhanced target: %v", err)
+	}
+	var calls atomic.Int32
+	s.options.Create = func(context.Context, sessioncreate.Input) (sessioncreate.Result, error) {
+		calls.Add(1)
+		return sessioncreate.Result{}, ErrInvalid
+	}
+	if _, err := s.Deliver(ctx, p.ID, p.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	if op := awaitOperation(t, s, p.OperationID); op.State != "failed" || calls.Load() != 0 {
+		t.Fatalf("target changed after preview: %+v, creations=%d", op, calls.Load())
+	}
+}
+
 func TestCreationErrorPreservesResourcesAndSingleCall(t *testing.T) {
 	s, _ := newTestService(t)
 	var calls atomic.Int32

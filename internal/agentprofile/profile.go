@@ -292,6 +292,12 @@ type Profile struct {
 	// Connector provides the ACP side; nil when the agent's own executable
 	// has an acp subcommand.
 	Connector *Connector
+	// TernChat allows the chat view to run the interactive terminal UI
+	// with negotiated Tern surfaces instead of starting ACP.
+	TernChat bool
+	// ANSIEnv disables native surfaces only for the plain terminal run
+	// of an enhanced session. The saved environment remains unchanged.
+	ANSIEnv map[string]string
 	// Launcher is an interpreter that may run as the PTY's root process when
 	// its direct child is the agent's native executable (npm installs).
 	Launcher string

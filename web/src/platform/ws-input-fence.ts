@@ -54,7 +54,7 @@ export class InputHandoffFence {
     | undefined;
 
   sent(kind: number, payload: Uint8Array) {
-    if (kind === 0 || kind === 3 || kind === 6) this.serial++;
+    if (kind === 0 || kind === 3 || kind === 6 || kind === 8) this.serial++;
     if (kind === 0) {
       this.inputSerial++;
       return;

@@ -30,6 +30,7 @@ Q 组以选择 `chat` 及其 `launch`、`files` 依赖为前提。工作树操�
 - [会话队列侧栏](../../web/src/components/shell/WorkbenchSidebarSessions.svelte)、[快速开始浏览器用例](../../web/test/browser/QuickStart.test.ts)、[外壳浏览器用例](../../web/test/browser/AppShell.test.ts)、[快速开始端到端用例](../../web/test/e2e/quick-start.spec.ts)。
 
 - [手机会话选项面板](../../web/src/components/chat/ChatSessionOptions.svelte)、[模型可搜索列表](../../web/src/components/chat/ChatChoiceCommandList.svelte)、[共用输入卡片](../../web/src/components/chat/ComposerCard.svelte)；
+- [增强聊天选择器和预览测试](../../web/test/browser/TernPicker.test.ts)、[聊天运行模式](../../internal/contract/session_runtime.go)、[界面事件校验](../../internal/session/surface_protocol_event.go)；
 - [聊天浏览器用例](../../web/test/browser/ChatView.test.ts)、[布局验收](../../web/test/storybook/acp-chat.spec.ts)。
 
 - [对话事务存储](../../internal/historyimport/)、[私有数据库生命周期](../../internal/historyimport/scope.go)。

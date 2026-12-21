@@ -6,15 +6,13 @@
   import { paneEnter } from "../../hooks/shared/pane-enter";
   import { bottomToolbar } from "../../hooks/terminal/bottom-toolbar-preference.svelte";
   import { m } from "$lib/paraglide/messages.js";
-  import DraftToggle from "./DraftToggle.svelte";
-  import TerminalFindBar from "./TerminalFindBar.svelte";
+  import SessionTerminalFallback from "./SessionTerminalFallback.svelte";
+  import SessionTerminalPty from "./SessionTerminalPty.svelte";
   import TerminalPaneStatus from "./TerminalPaneStatus.svelte";
   import TerminalHeader from "./TerminalHeader.svelte";
   import TerminalSessionIdentity from "./TerminalSessionIdentity.svelte";
   import TerminalInputComposer from "./TerminalInputComposer.svelte";
   import TerminalNotices from "./TerminalNotices.svelte";
-  import TerminalViewport from "./TerminalViewport.svelte";
-  import TerminalWorkspace from "./TerminalWorkspace.svelte";
   import type ChatViewComponent from "../chat/ChatView.svelte";
   import type { SessionTerminalStageProps } from "./session-terminal-stage-props";
 
@@ -60,14 +58,10 @@
     leave,
     feedSession,
     showForwards,
-    terminalShown,
-    terminalVisible,
+    pty,
     sizeLocked,
     setSizeLocked,
-    keyboardHeld,
-    findOpen,
     showFind,
-    closeFind,
     keyboardDismissed,
     toggleDraft,
     sendDraft,
@@ -77,10 +71,7 @@
     focusTerminal,
     insertVoiceResult,
     onVoiceError,
-    softInput,
     controlNotice,
-    paste,
-    holdBegin,
     codePane: codeContent,
     openFiles,
     review,
@@ -91,7 +82,7 @@
   }: SessionTerminalStageProps = $props();
 
   let fileInput = $state<{ open(): void }>();
-  let findPanel = $state<TerminalFindBar>();
+  let ptyPane = $state<SessionTerminalPty>();
   let chatView = $state<ChatViewComponent>();
   let composer = $state<TerminalInputComposer>();
   const paneName = $derived(
@@ -102,7 +93,7 @@
   );
 
   export function focusFind() {
-    findPanel?.focus();
+    ptyPane?.focusFind();
   }
   export function focusChat() {
     chatView?.focus();
@@ -130,7 +121,8 @@
     return true;
   }
 
-  const noticesInTerminal = $derived(terminalVisible && !hybrid.recoverable);
+  const capabilities = $derived(hybrid.runtime.capabilities);
+  const noticesInTerminal = $derived(pty.visible && capabilities.terminalTools);
   const recoveryOverlay = $derived(
     !!features.chat &&
       !!hybrid.recoverable &&
@@ -149,7 +141,7 @@
       {variant}
       disabled={features.voice.isVoiceDisabled(hybrid, terminal, draft)}
       onmousedown={(event) => {
-        if (side === "top" && hybrid.view !== "chat") event.preventDefault();
+        if (side === "top" && !hybrid.runtime.showAcp) event.preventDefault();
       }}
       onresult={insertVoiceResult}
       onerror={onVoiceError}
@@ -164,18 +156,18 @@
   variant?: ButtonVariant,
 )}
   <!-- In the terminal view the microphone lives in the draft box only. -->
-  {#if side !== "submenu" && voiceEnabled && hybrid.view === "chat"}
+  {#if side !== "submenu" && voiceEnabled && capabilities.promptQueue}
     {@render voiceButton(side, size, variant)}
   {/if}
-  {#if features.quickCommands}<features.quickCommands.Menu
+  {#if features.quickCommands && capabilities.webmuxInput}<features.quickCommands.Menu
       commands={features.quickCommands.availableCommands(!!features.files)}
-      target={hybrid.view === "chat"
+      target={capabilities.promptQueue
         ? "chat"
         : draft.enabled
           ? "draft"
           : "terminal"}
       unavailable={quickUnavailable}
-      disabled={hybrid.view === "chat"
+      disabled={capabilities.promptQueue
         ? hybrid.missing
         : terminal.connection === "missing"}
       {side}
@@ -185,17 +177,6 @@
       manage={manageQuickCommands}
       onCloseAutoFocus={focusTerminal}
     />{/if}
-{/snippet}
-{#snippet draftToggle()}
-  <DraftToggle
-    size="icon-xs"
-    class="sm:hidden"
-    {draft}
-    {draftSaved}
-    {scratchSaved}
-    disabled={terminal.connection === "missing"}
-    toggle={toggleDraft}
-  />
 {/snippet}
 {#snippet recovery()}
   {#if features.chat && hybrid.recoverable && !closing && (pageActive || recoveryBusy)}<features.chat.Recovery
@@ -232,23 +213,18 @@
 {#snippet paneNotices()}
   {#if !noticesInTerminal}{@render sessionNotices()}{/if}
   {@render recovery()}
-  {#if features.chat && hybrid.view === "switching"}
-    <features.chat.SwitchProgress
-      target={hybrid.target}
-      steps={hybrid.steps}
-      awaitingChoice={hybrid.awaitingChoice}
-      onchoose={onChooseSwitch}
-    />
-  {/if}
 {/snippet}
 
 {#snippet sessionNotices()}
   <div class="flex shrink-0 flex-col bg-background">
+    {#if capabilities.nativeSurface}
+      <SessionTerminalFallback {terminal} />
+    {/if}
     <TerminalNotices
       {leave}
       {terminal}
       {uploads}
-      hideUploadProgress={terminalShown}
+      hideUploadProgress={capabilities.terminalInput}
       {features}
       {draft}
       {draftSaved}
@@ -265,14 +241,14 @@
       lookupError={closing ? "" : hybrid.lookupError}
       retryLookup={hybrid.retryLookup}
       session={id}
-      listening={hybrid.view === "chat"
+      listening={hybrid.runtime.showAcp
         ? (feedSession?.listeningPorts ?? hybrid.info?.listeningPorts)
-        : hybrid.view === "terminal"
+        : capabilities.terminalInput
           ? hybrid.info?.listeningPorts
           : undefined}
       {showForwards}
     />
-    {#if features.chat && hybrid.connector && hybrid.view === "terminal"}
+    {#if features.chat && hybrid.connector && capabilities.terminalTools}
       <div class="shrink-0 border-b px-4 py-2">
         <features.chat.ConnectorHint
           connector={hybrid.connector}
@@ -308,10 +284,10 @@
         upload={uploads.uploadFiles}
       />{/if}
     {@render paneNotices()}
-    {#if hybrid.view === "chat" && !recoveryOverlay}{@render chatPane()}{/if}
+    {#if hybrid.runtime.showAcp && !recoveryOverlay}{@render chatPane()}{/if}
     <div
       class="session-terminal split-terminal relative flex min-h-0 flex-1 flex-col"
-      class:hidden={hybrid.view === "chat" || recoveryOverlay}
+      class:hidden={hybrid.runtime.showAcp || recoveryOverlay}
       data-bottom-toolbar={bottomToolbar.mode}
       data-session-id={id}
       data-visible={visible}
@@ -323,63 +299,42 @@
           {@render sessionNotices()}
         </div>
       {/if}
-      <TerminalWorkspace
-        draftOpen={draft.enabled && terminalShown}
-        onfind={terminalShown ? showFind : undefined}
-        {terminalPane}
+      <!-- Keep the host measurable so a chat-first session can mount xterm
+           and draw its first frame while progress covers the pane. -->
+      {#if features.chat && hybrid.view === "switching"}
+        <div class="absolute inset-0 z-30 bg-background">
+          <features.chat.SwitchProgress
+            target={hybrid.target}
+            steps={hybrid.steps}
+            awaitingChoice={hybrid.awaitingChoice}
+            onchoose={onChooseSwitch}
+          />
+        </div>
+      {/if}
+      <SessionTerminalPty
+        bind:this={ptyPane}
+        bind:container
+        {features}
+        {hybrid}
+        {terminal}
+        {uploads}
+        {draft}
+        {draftSaved}
+        {scratchSaved}
+        {sizeLocked}
+        {showFind}
+        {toggleDraft}
+        {controlNotice}
+        {pty}
+        {quickMenu}
         {draftPane}
       />
     </div>
   {/snippet}
 </DockPanel>
 
-{#snippet terminalPane()}
-  <div class="h-full min-h-0" use:paneEnter={hybrid.known && terminalShown}>
-    <TerminalViewport
-      bind:container
-      {terminal}
-      visible={terminalVisible}
-      interactive={terminalShown}
-      checking={!!hybrid.checkingRecord}
-      sizeLocked={sizeLocked || keyboardHeld}
-      {findOpen}
-      {uploads}
-      {quickMenu}
-      {draftToggle}
-      send={softInput}
-      toggle={(key) => {
-        if (draft.enabled) controlNotice();
-        else terminal.toggleModifier(key);
-      }}
-      lock={(key) => {
-        if (draft.enabled) controlNotice();
-        else terminal.lockModifier(key);
-      }}
-      {paste}
-      keyboard={holdBegin}
-    >
-      {#snippet findBar()}
-        <TerminalFindBar
-          bind:this={findPanel}
-          open={findOpen}
-          {terminal}
-          onclose={closeFind}
-        />
-      {/snippet}
-      {#snippet uploadProgress()}
-        {#if terminalShown && features.files && uploads?.progress}<features.files.Progress
-            variant="floating"
-            offset={findOpen}
-            progress={uploads.progress}
-            cancel={() => uploads?.cancel()}
-          />{/if}
-      {/snippet}
-    </TerminalViewport>
-  </div>
-{/snippet}
-
 {#snippet chatPane()}
-  {#if features.chat && chatUploads && hybrid.view === "chat"}
+  {#if features.chat && chatUploads}
     <div
       class={[
         "flex min-h-0 flex-1 flex-col",

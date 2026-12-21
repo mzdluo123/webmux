@@ -65,10 +65,13 @@ type Info struct {
 }
 
 // Message is one item queued for a terminal subscriber, in protocol order.
-// Frame is raw output (type byte 0) or a replay snapshot (type byte 1),
+// Frame is raw output (0), a replay snapshot (1) or a surface update (8),
 // shared between subscribers and never modified. Otherwise exactly one of
 // the other fields is set; the controller encodes it for the client.
 type Message struct {
+	// Enhanced replay holds one bounded grid and one bounded document
+	// independently of the live byte budget, so the next delta can follow.
+	replay     bool
 	Frame      []byte
 	Info       *Info
 	Exit       *int
@@ -106,15 +109,18 @@ const (
 
 // Release records that m has left the queue.
 func (sub *Subscriber) Release(m Message) {
-	sub.queued.Add(-int64(len(m.Frame)))
+	if !m.replay {
+		sub.queued.Add(-int64(len(m.Frame)))
+	}
 }
 
 // AttachOptions identifies the browser behind a connection and where its
 // terminal already is. A matching resume point replays only the missing tail.
 type AttachOptions struct {
-	Client string
-	Label  string
-	Resume *ResumePoint
+	Surface bool
+	Client  string
+	Label   string
+	Resume  *ResumePoint
 }
 type ResumePoint struct {
 	Generation string
@@ -358,14 +364,24 @@ func (s *Session) sendLocked(sub *Subscriber, m Message) {
 	// control, position, status, submission and exit messages stay bounded
 	// by the channel capacity.
 	if queued := sub.queued.Load(); size == 0 || queued == 0 || queued+size <= terminalOutputQueueBytes {
-		select {
-		case sub.Out <- m:
-			if size > 0 {
-				sub.queued.Add(size)
-			}
-			return
-		default:
+		s.enqueueLocked(sub, m)
+		return
+	}
+	sub.failed = true
+	close(sub.Slow)
+}
+
+func (s *Session) enqueueLocked(sub *Subscriber, m Message) {
+	if sub.failed {
+		return
+	}
+	select {
+	case sub.Out <- m:
+		if size := len(m.Frame); size > 0 && !m.replay {
+			sub.queued.Add(int64(size))
 		}
+		return
+	default:
 	}
 	sub.failed = true
 	close(sub.Slow)

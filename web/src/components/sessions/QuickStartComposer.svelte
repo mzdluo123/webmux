@@ -10,6 +10,7 @@
     Worktree,
   } from "../../contracts/schemas";
   import { visibleLaunchConfigs } from "../../domains/settings/launch-configs";
+  import { sessionProfile } from "../../domains/sessions/session-runtime";
   import {
     usesArtifactDir,
     usesWebmuxBrief,
@@ -24,6 +25,7 @@
     pickDefault,
     quickStartCopy,
     quickStartMemory,
+    quickStartSideKey,
     saveQuickStartDraftFromPage,
     type QuickStartBranches,
     type QuickStartTargetMode,
@@ -82,14 +84,12 @@
   );
   const agent = $derived(pickDefault(agents, agentChoice, () => true));
 
-  let startSide = $state<SessionView>(
-    stored("quickStartSide") === "tui" ||
-      stored("quickStartSide") === "terminal"
-      ? "terminal"
-      : "chat",
+  const sideKey = $derived(quickStartSideKey(agent));
+  let startSide = $derived<SessionView>(
+    ["tui", "terminal"].includes(stored(sideKey)) ? "terminal" : "chat",
   );
   const chat = $derived(startSide === "chat");
-
+  const acp = $derived(sessionProfile(agent, startSide).transport === "acp");
   let text = $state(initialDraft.text);
   let attachments = $state<ChatAttachment[]>(initialDraft.attachments ?? []);
   let permissionMode = $state<PermissionMode>(
@@ -138,7 +138,8 @@
   });
 
   const agentOptions = useQuickStartAgentOptions(
-    () => agent,
+    () =>
+      sessionProfile(agent, "chat").mode === "acp-chat" ? agent : undefined,
     () => repository,
     () => edits,
     () => direct,
@@ -187,7 +188,7 @@
       },
     },
   );
-  const locked = $derived(sending || (chat && probing));
+  const locked = $derived(sending || (acp && probing));
   const copy = $derived(quickStartCopy(direct, targetMode, chat));
   const hasTarget = $derived(
     direct
@@ -246,7 +247,7 @@
       failure = await executeQuickStart({
         repository: direct ? undefined : repository,
         cwd: direct ? cwd : undefined,
-        agentId: agent.id,
+        agent,
         startSide,
         text,
         useInstruction,
@@ -260,7 +261,7 @@
         commitAttachments: (items) => uploads.commit(items),
         restoreAttachments: (items) => uploads.restore(items),
         onSuccess: (sessionId) => {
-          return openStartedSession(sessionId, input, chat);
+          return openStartedSession(sessionId, input, acp);
         },
       });
     } finally {
@@ -297,7 +298,7 @@
       {agents}
       {agent}
       {startSide}
-      {chat}
+      {acp}
       {permissionMode}
       {options}
       {locked}

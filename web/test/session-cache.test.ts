@@ -9,6 +9,7 @@ import {
   reconcileMountedSessionIds,
   resolveSessionCacheConfig,
   sessionActivitySignature,
+  sessionPages,
   shrinkSessionCacheToActive,
   sweepSessionCache,
   takeDueBackgroundRefresh,
@@ -237,4 +238,20 @@ describe("session-cache domain", () => {
     mounted = reconcileMountedSessionIds(mounted, emptySessionCache().entries);
     expect(mounted).toEqual([]);
   });
+});
+
+test("foreground identity follows the committed host and anchor in stable mount order", () => {
+  let state = emptySessionCache();
+  let mounted: string[] = [];
+  for (const id of ["a", "b", "a", "a", "b", "a", ""]) {
+    state = activateCachedSession(state, id, DESKTOP_CACHE_CONFIG, 1000).state;
+    mounted = reconcileMountedSessionIds(mounted, state.entries);
+    const pages = sessionPages("local", state, mounted, "b");
+    expect(pages.filter((p) => p.active).map((p) => p.key)).toEqual(
+      id ? ["local/" + id] : [],
+    );
+    expect(pages.filter((p) => p.tier === "active")).toHaveLength(id ? 1 : 0);
+    expect(pages[0]?.id).toBe("a");
+    expect(sessionPages("remote", state, mounted, "")[0]?.key).toBe("remote/a");
+  }
 });

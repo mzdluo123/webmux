@@ -75,6 +75,7 @@
   验收要点：
   - `GET /api/tailscale` 需要认证，返回 provider（linux/wsl-native/windows/none）、后端状态、节点 DNS、HTTPS 就绪、Funnel 属性、现有入口 host/port/public 与 WSL 网络模式；
   - 只执行 `status`/`serve status`/`funnel status`，短超时、无交互 stdin、缓存并合并并发请求；
+  - 原生 Windows 通过 PATH 或显式配置的路径识别本机 `tailscale.exe`，WSL 继续要求显式选择 Windows 主机才能代管该节点；
   - CLI 缺失、未登录、输出损坏或超时不 panic，也不把缺失字段当作已就绪；
   - 响应不含 token 或其他入口 target。
 - **US-P02 托管 Serve**：作为部署者，我希望通过配置让 WebMux 在 tailnet 内提供自动证书的 HTTPS，以便手机等可信设备安全访问。
@@ -101,6 +102,8 @@
   验收要点：
   - `auto` 只检测并优先正在运行的 WSL 原生 Tailscale，永不被用来代管 Windows；
   - 只有显式 `provider = "windows"` 才允许写命令，URL/Host/Origin 使用 Windows 节点 `Self.DNSName`；
+  - 网页 Provider 在 WSL 中把该值显示为单独的“WSL：Windows 主机 Tailscale”选项（紧随“自动”）；选择“本机 Tailscale”但 WSL 内未安装、只检测到 Windows 节点时，失败原因提示改选该选项；
+  - 后端未运行或状态读取失败时自动按 2 秒起、最长 1 分钟的退避重试，WSL 开机早于 Windows Tailscale 就绪时无需重新保存；
   - 非 WSL 配置 windows 启动失败；
   - 权限不足提示在 Windows 管理员终端执行 `tailscale set --operator=<用户>`，不 sudo、不自动提权；
   - WSL 关闭后保留的入口在下一次启动按状态文件对账。

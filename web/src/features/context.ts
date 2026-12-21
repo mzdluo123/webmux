@@ -111,16 +111,18 @@ export interface CreationContributions {
       config: LaunchConfig | null;
       cmd: string[] | undefined;
       hybrid: boolean;
+      ternChat: boolean;
       disabled?: boolean;
       hostBaseUrl?: string | null;
     },
     {},
-    "hybrid"
+    "hybrid" | "ternChat"
   >;
   LaunchStartSideFields?: Component<
     {
       startSide: SessionView;
       support: ChatSupport;
+      ternChat?: boolean;
       disabled?: boolean;
     },
     {},

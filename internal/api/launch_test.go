@@ -222,6 +222,153 @@ func TestLaunchConfigPresets(t *testing.T) {
 	}
 }
 
+func TestTernLaunchConfig(t *testing.T) {
+	h := newLaunchHarness(t, openLaunchStore(t))
+	const base = "/api/launch-configs"
+	for _, body := range []string{
+		`{"name":"omp","cmd":["omp"],"ternChat":true}`,
+		`{"name":"other","cmd":["opencode"],"chat":true,"ternChat":true}`,
+		`{"name":"print","cmd":["omp","-p","x"],"chat":true,"ternChat":true}`,
+	} {
+		if got := h.expect("POST", base, body, 400); !strings.Contains(string(got), "增强聊天仅适用于开启混合模式的 omp 配置") {
+			t.Fatalf("wrong rejection: %s", got)
+		}
+	}
+	c := h.create(`{"name":"omp","cmd":["omp"],"chat":true,"ternChat":true}`)
+	if !c.Chat || !c.TernChat {
+		t.Fatalf("created %+v", c)
+	}
+	path := base + "/" + c.ID
+	h.expect("PUT", path, `{"name":"renamed","cmd":["omp"],"chat":true}`, 200)
+	h.expect("PUT", path, `{"name":"other","cmd":["opencode"],"chat":true}`, 400)
+	var list []contract.LaunchConfigSummary
+	if err := json.Unmarshal(h.expect("GET", base, "", 200), &list); err != nil || len(list) != 1 || list[0].Name != "renamed" || !list[0].TernChat {
+		t.Fatalf("after edit: %+v %v", list, err)
+	}
+	if got := h.expect("POST", path+"/options", `{}`, 200); strings.TrimSpace(string(got)) != "[]" {
+		t.Fatalf("unexpected ACP options: %s", got)
+	}
+	h.expect("PUT", path, `{"name":"renamed","cmd":["omp"],"chat":true,"ternChat":false}`, 200)
+	var updated contract.LaunchConfig
+	if err := json.Unmarshal(h.expect("GET", path, "", 200), &updated); err != nil || !updated.Chat || updated.TernChat {
+		t.Fatalf("after disabling: %+v %v", updated, err)
+	}
+}
+
+func TestTernLaunchSessionViewsAndPrompt(t *testing.T) {
+	h := newHybridAPI(t, nil)
+	agent := filepath.Join(t.TempDir(), "omp")
+	if err := os.WriteFile(agent, []byte("#!/bin/sh\nprintf 'args:%s:%s:%s\\n' \"$#\" \"$1\" \"$2\"\nexec cat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := h.store.Create(launch.Input{Name: "Enhanced", Cmd: []string{agent}, Hybrid: true, TernChat: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fields := range []string{`"view":"chat","agentConfig":{"model":"other"}`, `"view":"terminal","permissionMode":"auto"`} {
+		body := h.expect(`{"configId":"`+cfg.ID+`",`+fields+`}`, 400)
+		var failure contract.CreateSessionFailure
+		if err := json.Unmarshal(body, &failure); err != nil || failure.Step != contract.CreateStepPrecheck || !strings.Contains(failure.Error, "增强聊天由 omp 管理模型与权限") {
+			t.Fatalf("override rejection: %s %v", body, err)
+		}
+	}
+	if len(h.manager.List()) != 0 {
+		t.Fatal("invalid overrides started a process")
+	}
+	staging, err := h.folders.EnsureStaging()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range []contract.SessionView{"", contract.ViewChat, contract.ViewTerminal} {
+		staged := filepath.Join(staging, "example.txt")
+		if err := os.WriteFile(staged, []byte("sample"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		req := contract.CreateSessionRequest{
+			ClientRequestID: chatRID(), ConfigID: &cfg.ID, View: view, Prompt: "inspect file",
+			Attachments: []contract.ChatAttachment{{Path: staged}},
+		}
+		body, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result contract.CreateSessionResult
+		if err := json.Unmarshal(h.expect(string(body), 201), &result); err != nil {
+			t.Fatal(err)
+		}
+		want := view
+		if want == "" {
+			want = contract.ViewChat
+		}
+		info := result.Session
+		if info.View != want || !info.TernChat || result.InitialInput != nil || !reflect.DeepEqual(info.Cmd, cfg.Cmd) {
+			t.Fatalf("view %q: %+v", view, result)
+		}
+		// The staged file is gone on retry. Re-adopting it or starting a new
+		// process would either fail or give us a different session.
+		var retry contract.CreateSessionResult
+		if err := json.Unmarshal(h.expect(string(body), 201), &retry); err != nil || retry.Session.ID != info.ID {
+			t.Fatalf("retry: %+v %v", retry, err)
+		}
+		uploads, err := h.folders.EnsureUploads(info.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		adopted := filepath.Join(uploads, "example.txt")
+		if data, err := os.ReadFile(adopted); err != nil || string(data) != "sample" {
+			t.Fatalf("adopted file: %q %v", data, err)
+		}
+		item, err := h.manager.Get(info.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for !strings.Contains(string(item.Buffer()), adopted) && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		got := strings.ReplaceAll(string(item.Buffer()), "\r\n", "\n")
+		if !strings.Contains(got, "args:2:--:inspect file\n\n附件路径：\n"+adopted) || strings.Count(got, req.Prompt) != 1 {
+			t.Fatalf("view %q: initial command %q", view, got)
+		}
+	}
+}
+
+func TestTernPromptFallsBackToTerminalInput(t *testing.T) {
+	h := newHybridAPI(t, nil)
+	agent := filepath.Join(t.TempDir(), "omp")
+	// omp treats --help as an option even after --. The adapter must type
+	// this prompt after startup rather than passing it on argv or via ACP.
+	const script = `#!/bin/sh
+printf 'argc:%s\n' "$#"
+read -r line
+printf 'submitted:%s\n' "$line"
+exec cat
+`
+	if err := os.WriteFile(agent, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := h.store.Create(launch.Input{Name: "Enhanced", Cmd: []string{agent}, Hybrid: true, TernChat: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result contract.CreateSessionResult
+	if err := json.Unmarshal(h.expect(`{"configId":"`+cfg.ID+`","view":"chat","prompt":"--help"}`, 201), &result); err != nil {
+		t.Fatal(err)
+	}
+	item, err := h.manager.Get(result.Session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(string(item.Buffer()), "submitted:--help") && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	got := string(item.Buffer())
+	if !strings.Contains(got, "argc:0") || !strings.Contains(got, "submitted:--help") || result.InitialInput != nil {
+		t.Fatalf("initial terminal input: %q, receipt: %+v", got, result.InitialInput)
+	}
+}
+
 func TestLaunchConfigHybrid(t *testing.T) {
 	h := newLaunchHarness(t, openLaunchStore(t))
 	var created struct {

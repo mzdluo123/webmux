@@ -47,7 +47,7 @@ function violations(
       "dir",
     );
     put(
-      "tsconfig.json",
+      "tsconfig.arch.json",
       JSON.stringify({ compilerOptions: { module: "esnext" } }),
     );
     // A Svelte-only fixture still needs one compiler-recognized input.
@@ -90,6 +90,36 @@ function violations(
 
 describe("dependency boundary policy", () => {
   test.each([
+    [
+      "src/components/shared/UserMessage.svelte",
+      "src/hooks/chat/chat-socket.svelte.ts",
+      "transcript-presentation-only",
+    ],
+    [
+      "src/pages/Terminal.svelte",
+      "src/components/terminal/TernSurface.svelte",
+      "core-does-not-load-feature-implementations",
+    ],
+    [
+      "src/hooks/chat/chat-socket.svelte.ts",
+      "src/hooks/terminal/tern-transport.svelte.ts",
+      "independent-chat-transports",
+    ],
+    [
+      "src/hooks/terminal/tern-surface.svelte.ts",
+      "src/platform/chat-api.ts",
+      "terminal-stream-is-not-acp",
+    ],
+    [
+      "src/components/terminal/picker/List.svelte",
+      "src/hooks/terminal/tern-transport.svelte.ts",
+      "tern-renderers-use-view",
+    ],
+    [
+      "src/hooks/terminal/terminal-replay.svelte.ts",
+      "src/hooks/terminal/tern-document.svelte.ts",
+      "replay-independent-of-surface",
+    ],
     [
       "src/contracts/wire.ts",
       "src/platform/api.ts",

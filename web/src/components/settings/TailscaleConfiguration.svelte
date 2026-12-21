@@ -132,14 +132,14 @@
         aria-describedby="tailscale-provider-help"
       >
         <NativeSelect.Option value="auto">{m.s2_auto()}</NativeSelect.Option>
-        <NativeSelect.Option value="linux"
-          >{m.s2_ts_provider_linux()}</NativeSelect.Option
-        >
         {#if current.wsl}
           <NativeSelect.Option value="windows"
             >{m.s2_ts_provider_windows()}</NativeSelect.Option
           >
         {/if}
+        <NativeSelect.Option value="linux"
+          >{m.s2_ts_provider_linux()}</NativeSelect.Option
+        >
       </NativeSelect.Root>
       <p id="tailscale-provider-help" class="text-xs text-muted-foreground">
         {m.s2_ts_provider_help()}

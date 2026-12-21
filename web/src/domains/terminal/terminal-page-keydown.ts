@@ -48,7 +48,7 @@ export function resolveTerminalDocumentScroll(options: {
   pageActive: boolean;
   ids: readonly string[];
   scrollStates: Record<string, ChatScrollState>;
-  viewOf(id: string): string | undefined;
+  showAcp(id: string): boolean;
   isPanelVisible(panel: string): boolean;
 }): boolean {
   if (!options.pageActive || options.ids.length !== 1) return false;
@@ -56,10 +56,7 @@ export function resolveTerminalDocumentScroll(options: {
   const current = firstId ? options.scrollStates[firstId] : undefined;
   if (!firstId || !current) return false;
   const panels = sessionPanelIds(firstId);
-  if (
-    !options.isPanelVisible(panels.terminal) ||
-    options.viewOf(firstId) !== "chat"
-  )
+  if (!options.isPanelVisible(panels.terminal) || !options.showAcp(firstId))
     return false;
   return chatDocumentScroll({
     ...current,

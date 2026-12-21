@@ -13,11 +13,11 @@
   - 发布构建且开启“自动更新”时，检查发现较旧或契约过旧（含缺少本机 API）即自动升级，失败在状态行显示“自动升级 WSL 中的 webmux 失败：…”且到下次检查时机才重试，过新或无法判断时不自动改写；
   - 普通本地托盘构建无摘要时不提供安装；
   - 运行中的旧服务到重启才更新。
-- **US-O02 启动方式与恢复**：作为 Windows 使用者，我希望托盘管理 Windows 原生与可选 WSL WebMux 的启动、协同聚合和故障恢复，以便无 WSL 时可独立使用原生服务端，有 WSL 时自动聚合到单一入口。
+- **US-O02 启动方式与恢复**：作为 Windows 使用者，我希望托盘在 Windows 原生与 WSL 之间只运行一个后端并负责其启动和故障恢复，以便无 WSL 时可独立使用原生服务端，两个后端也不会同时运行。
   验收要点：
   - 支持 `backend`（`auto`、`windows`、`wsl`）：`auto` 在安装目录存在原生 `webmux.exe` 时以 Windows 原生为主入口（无需 WSL 即可立即运行），便携版缺少 `webmux.exe` 时自动回落到 WSL；
-  - Windows 原生主入口下可选 `wslHost`（`auto`、`on`、`off`）：后台异步探测 WSL 并在已安装或显式开启时于不冲突的回环端口（默认 `127.0.0.1:7682`）托管 WSL 实例，将地址与本地 Token 经 `webmux config host set --token-stdin` 自动同步到原生 `[[hosts]]`；
-  - 若已有 WSL 实例占用主服务端口：空闲且由托盘托管时自动迁移至非冲突端口；存在活跃会话或非托盘托管时不中断 WSL，清理冲突的 `[[hosts]]` 条目并报告端口冲突；
+  - 同一时间只运行一个后端：Windows 原生主入口下托盘不启动、不聚合 WSL 实例，`tray.json` 中的 `wslHost`、`wslHostListen` 保留但不生效；
+  - Windows 原生主入口下，托盘停止由它启动且确认会话数为零的 WSL 实例，并移除原生 `[[hosts]]` 中的 `wsl` 条目；WSL 实例有会话或会话数未知时继续运行、不聚合，状态行提示切到“仅 WSL”后继续使用；
   - Windows 原生本机 `AF_UNIX` 套接字尚未创建（含父目录缺失返回 `WSAENETDOWN`）时按未运行回退状态检查，检测到无运行时记录且健康异常的端口占用实例时立即报告冲突并允许重试启动；
   - WSL 模式下可选 `auto`、`tray`、`systemd`，`auto` 优先已有可用用户服务，否则托盘托管并按方式保持 WSL 存活；
   - 托盘托管意外退出后退避重启，10 分钟内最多 5 次；systemd 重启策略交给单元。
@@ -39,11 +39,11 @@
   - `webmux-tray.exe quit` 请求已运行的托盘按“仅退出托盘”退出且不询问，退出码 0 表示已退出、1 表示仍在运行、2 表示参数错误、3 表示没有运行中的托盘；
   - `quit --kill-path` 超时后只结束当前用户从该路径运行的托盘；`quit --stop-keepalive` 在无托盘运行后（退出码 0 或 3）结束 `keepalive.json` 记录的 WSL 保活进程并删除该文件；
   - 无需以管理员启动托盘。
-- **US-O05 选择运行后端、发行版与编辑设置**：作为 Windows 使用者，我希望在托盘中选择 Windows 原生或 WSL 运行后端、配置 WSL 协同主机与发行版路径，以便按本机环境灵活切换。
+- **US-O05 选择运行后端、发行版与编辑设置**：作为 Windows 使用者，我希望在托盘中选择 Windows 原生或 WSL 运行后端与发行版路径，以便按本机环境灵活切换。
   验收要点：
   - 设置写入 `%APPDATA%\WebMux\tray.json`（含 `backend`、`nativeWebmux`、`nativeConfig`、`nativeLogFile`、`wslHost`、`wslHostListen`、`distro`、`mode` 等字段），保存后自动重载；
   - 无效文件提示并使用默认值，不覆盖文件；
-  - 提供“运行后端”与“WSL 协同主机”子菜单，Windows 原生模式下直接以记事本打开本地配置与日志，WSL 模式下经 `\\wsl.localhost` 或 `journalctl` 打开；
+  - 提供“运行后端”子菜单，Windows 原生模式下直接以记事本打开本地配置与日志，WSL 模式下经 `\\wsl.localhost` 或 `journalctl` 打开；
   - 配置缺失才提供初始化，已有配置不被自动改写。
 - **US-O06 查看状态和日志**：作为 Windows 使用者，我希望托盘图标、菜单和日志解释运行问题，以便判断该重启还是修正配置。
   验收要点：

@@ -10,6 +10,7 @@ import {
 import {
   buildSettingsHref,
   hostRoutePath,
+  legacyHome,
   isSettingsPathname,
   parseHostPath,
 } from "../src/platform/host-path";
@@ -272,4 +273,21 @@ describe("forward authentication return address", () => {
       expect(forwardAuthNext(`?next=${encodeURIComponent(next)}`)).toBeNull();
     expect(forwardAuthNext("")).toBeNull();
   });
+});
+
+test.each([
+  ["/", "sessions", "/"],
+  ["/new?q=1", "sessions", "/"],
+  ["/h/wsl/new", "sessions", "/h/wsl"],
+  ["/s/abcdefgh?message=a#b", "terminal", "/s/abcdefgh?message=a#b"],
+  ["/h/wsl/git/foo?view=log", "git", "/h/wsl/git/foo?view=log"],
+  ["/s/INVALID", "sessions", "/s/INVALID"],
+  ["/unknown", "sessions", "/unknown"],
+] as const)("direct entry %s", (path, name, final) => {
+  const url = new URL(path, "https://example.test");
+  const entries = [path as string];
+  const home = legacyHome(url.pathname);
+  if (home) entries.splice(0, 1, home);
+  expect(entries).toEqual([final]);
+  expect(matchRoute(new URL(entries[0]!, url).pathname).name).toBe(name);
 });

@@ -1,6 +1,10 @@
 # Windows（WSL）部署
 
-WebMux 运行在 WSL 2 发行版中，由托盘程序 `webmux-tray.exe` 在 Windows 通知区域启动、监控和停止。托盘只是 WebMux 的客户端：配置解析、链接推导和停止都由 WSL 中的 `webmux` 完成。
+Windows 安装版默认优先运行原生服务，可选用 WSL 2。以下前置条件适用于在 WSL 中运行服务的场景。
+
+- 在托盘的“运行后端”中选择“仅 WSL”，由托盘管理发行版中的主服务。
+- 托盘同一时间只运行一个后端。使用 Windows 原生主服务时，托盘不启动 WSL 服务，也不把它聚合到原生入口；`tray.json` 中的 `wslHost` 与 `wslHostListen` 保留但不生效。
+- 切到 Windows 原生后端时，托盘停止由它启动且确认空闲的 WSL 实例，并移除原生配置中的 `wsl` 主机条目。WSL 实例仍有会话或会话数未知时继续运行，状态行显示“仍在运行，未聚合”；把运行后端切到“仅 WSL”即可继续使用这些会话。
 
 ## 前置条件
 
@@ -128,7 +132,7 @@ webmux-setup-windows-amd64.exe /S
 | `forward`       | `[]`                               | 兼容保留的历史转发地址字段                             |
 | `updateChannel` | `stable`                           | 更新通道：`stable` / `dev`，由“更新通道”子菜单维护     |
 
-路径类设置在下次启动 WebMux 时生效；切换发行版或启动方式会先停止由托盘管理的实例（有会话时先确认，普通终端会话会结束，混合会话下次启动时恢复）。托盘日志位于 `%LOCALAPPDATA%\WebMux\tray.log`（1 MiB 轮转），不记录 token。
+路径类设置在下次启动 WebMux 时生效；在“仅 WSL”模式下，切换发行版或启动方式会先停止由托盘管理的实例（有会话时先确认，普通终端会话会结束，混合会话下次启动时恢复）。托盘日志位于 `%LOCALAPPDATA%\WebMux\tray.log`（1 MiB 轮转），不记录 token。
 
 ## 两种启动方式
 

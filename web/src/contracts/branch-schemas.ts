@@ -283,6 +283,7 @@ const launchConfigFields = {
   preview: PreviewSettingsSchema.nullable().optional(),
   attention: AttentionSettingsSchema.nullable().optional(),
   chat: z.boolean(),
+  ternChat: z.boolean().optional(),
   chatSupport: ChatSupportSchema,
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

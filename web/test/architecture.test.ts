@@ -144,7 +144,8 @@ describe("frontend architecture", () => {
   test("source root contains only bootstrapping, declarations and global styles", () => {
     const entryFiles: Record<string, true> = {
       "src/App.svelte": true,
-      "src/main.ts": true,
+      "src/hooks.ts": true,
+      "src/app.html": true,
       "src/app.d.ts": true,
       "src/styles.css": true,
       "src/design-tokens.css": true,
@@ -153,6 +154,7 @@ describe("frontend architecture", () => {
     };
     const layers: Record<string, true> = {
       app: true,
+      routes: true,
       features: true,
       contracts: true,
       platform: true,
@@ -200,7 +202,7 @@ describe("frontend architecture", () => {
   test("each business component name has one implementation", () => {
     const duplicates = [
       ...groupBy(
-        files.filter((file) => !file.startsWith(UI_DIR)),
+        files.filter((file) => !file.startsWith(UI_DIR) && !kitEntry(file)),
         componentKey,
       ),
     ]
@@ -307,7 +309,7 @@ describe("file naming", () => {
   test("non-component TypeScript files are kebab-case", () => {
     expect(
       [...sources, ...unitTests].filter(
-        (file) => !KEBAB_FILE.test(basename(file)),
+        (file) => !kitEntry(file) && !KEBAB_FILE.test(basename(file)),
       ),
       "Rename to kebab-case, e.g. quickCommands.ts → quick-commands.ts.",
     ).toEqual([]);
@@ -317,6 +319,7 @@ describe("file naming", () => {
     expect(
       components.filter(
         (file) =>
+          !kitEntry(file) &&
           !(isProjectUI(file)
             ? /^[a-z0-9]+(-[a-z0-9]+)*\.svelte$/.test(basename(file))
             : PASCAL_FILE.test(basename(file))),
@@ -362,4 +365,24 @@ describe("file naming", () => {
       ].join("\n"),
     ).toEqual([]);
   });
+});
+
+function kitEntry(file: string) {
+  return (
+    file.startsWith("src/routes/") &&
+    /^\+(layout|page)\.(ts|svelte)$/.test(basename(file))
+  );
+}
+
+test("only Kit composition can import the application router", () => {
+  const allowed = (file: string, source: string) =>
+    kitEntry(file) || !/["']\$app\/(navigation|state)["']/.test(source);
+  const sample = 'import {goto} from "$app/navigation"';
+  expect(allowed("src/routes/+layout.svelte", sample)).toBe(true);
+  expect(allowed("src/hooks/shared/route.ts", sample)).toBe(false);
+  expect(
+    styleFiles.filter(
+      (file) => !allowed(file, readFileSync(root + "/" + file, "utf8")),
+    ),
+  ).toEqual([]);
 });

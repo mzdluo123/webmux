@@ -103,6 +103,8 @@ Claude Code 在两种冷恢复后都重应用 `model` 与 `effort`。`mode` 采�
 
 - 请求体可带 `chat`；带 `chatSupport`、`hybridSupport` 或旧字段 `hybrid` 都视为未知字段返回 400。
 - `chat: true` 而命令不受支持时返回 400 并给出原因；保存时不检查连接器是否已安装。
+- `ternChat` 可选，创建时默认 `false`。仅支持混合模式的 omp 配置可设为 `true`。修改时省略沿用原值。其他命令启用或关闭 `chat` 时仍启用该项返回 400。
+- `ternChat: true` 的会话省略起始视图时从增强聊天开始，显式 `terminal` 仍启动普通终端。增强聊天使用 [终端流](websocket.md) 承载界面，`SessionInfo` 仍报告 `view: "chat"` 和 `ternChat: true`。创建时 `agentConfig` 与 `permissionMode` 不适用，运行时不提供 ACP 提示队列。
 
 混合模式接受的启动文件包装为 `["bash","-ic","exec -- \"$@\"","webmux",…]` 或 `["zsh","-ic","exec -- \"$@\"","webmux",…]`；恢复与 ACP 命令沿用同一 shell。
 

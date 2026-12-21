@@ -134,6 +134,15 @@ func IsExecutableFile(path string) bool {
 	return info.Mode().Perm()&0o111 != 0
 }
 
+// IsExecutableBinary checks an exact program path. Windows programs use
+// the .exe suffix since regular files have no Unix execute bits.
+func IsExecutableBinary(path string) bool {
+	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(path), ".exe") {
+		return false
+	}
+	return IsExecutableFile(path)
+}
+
 // EnvValue returns the last value of name in env (case-insensitive on Windows).
 func EnvValue(env []string, name string) string {
 	value := ""

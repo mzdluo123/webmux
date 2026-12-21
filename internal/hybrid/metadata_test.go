@@ -1,12 +1,15 @@
 package hybrid
 
-import "testing"
+import (
+	"github.com/rainchan/webmux/internal/contract"
+	"testing"
+)
 
 func TestMetadataSnapshotOwnsProviderIdentity(t *testing.T) {
 	id := "provider-session"
-	service := &Service{metadata: map[string]*Metadata{"runtime": {Side: "acp", State: "active", AgentSessionID: &id, Work: "Read file"}}}
+	service := &Service{metadata: map[string]*Metadata{"runtime": {Mode: contract.RuntimeACPChat, State: "active", AgentSessionID: &id, Work: "Read file"}}}
 	first := service.Metadata("runtime")
-	if first == nil || first.Side != "acp" || first.State != "active" {
+	if first == nil || first.Mode != contract.RuntimeACPChat || first.State != "active" {
 		t.Fatalf("metadata %+v", first)
 	}
 	*first.AgentSessionID = "caller mutation"

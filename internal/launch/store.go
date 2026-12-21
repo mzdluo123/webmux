@@ -66,13 +66,27 @@ func (s *Service) project(c Config) Config {
 	return c
 }
 
+func (s *Service) checkTernChat(hybrid bool, support agentprofile.Support) error {
+	if hybrid && support.Supported {
+		if agent, ok := s.registry().Lookup(support.Agent); ok && agent.Profile().TernChat {
+			return nil
+		}
+	}
+	return invalidf("增强聊天仅适用于开启混合模式的 omp 配置")
+}
+
 func (s *Service) normalize(in Input) (Input, error) {
 	in, err := normalize(in)
 	if err != nil {
 		return Input{}, err
 	}
-	if in.Hybrid {
-		if support := s.HybridSupport(in.Cmd); !support.Supported {
+	if in.Hybrid || in.TernChat {
+		support := s.HybridSupport(in.Cmd)
+		if in.TernChat {
+			if err := s.checkTernChat(in.Hybrid, support); err != nil {
+				return Input{}, err
+			}
+		} else if !support.Supported {
 			return Input{}, invalidf("无法开启混合模式：%s", s.registry().Explain(support.Reason))
 		}
 	}
@@ -130,7 +144,7 @@ func validateStored(stored storedFile) ([]Config, error) {
 	ids, names := map[string]bool{}, map[string]bool{}
 	configs := make([]Config, 0, len(stored.Configs))
 	for i, c := range stored.Configs {
-		in, err := normalize(Input{Name: c.Name, Icon: c.Icon, Cmd: c.Cmd, Env: c.Env, Preview: c.Preview, Attention: c.Attention})
+		in, err := normalize(Input{Name: c.Name, Icon: c.Icon, Cmd: c.Cmd, Env: c.Env, Preview: c.Preview, Attention: c.Attention, Hybrid: c.Hybrid, TernChat: c.TernChat})
 		switch {
 		case err != nil:
 			return nil, fmt.Errorf("第 %d 条配置: %w", i+1, err)
@@ -144,10 +158,10 @@ func validateStored(stored storedFile) ([]Config, error) {
 			return nil, fmt.Errorf("第 %d 条配置: 缺少时间", i+1)
 		}
 		ids[c.ID], names[in.Name] = true, true
-		// Hybrid is kept as stored even if the command no longer qualifies:
+		// Keep chat choices as stored even if the command no longer qualifies:
 		// profile rules change between versions and must not make the whole
 		// file unreadable. HybridSupport reports the current verdict.
-		configs = append(configs, Config{ID: c.ID, Name: in.Name, Icon: in.Icon, Cmd: in.Cmd, Env: in.Env, Preview: in.Preview, Attention: in.Attention, Hybrid: c.Hybrid, CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC()})
+		configs = append(configs, in.config(c.ID, c.CreatedAt.UTC(), c.UpdatedAt.UTC()))
 	}
 	return configs, nil
 }
@@ -259,7 +273,7 @@ func (s *Service) Create(in Input) (Config, error) {
 		return Config{}, err
 	}
 	now := time.Now().UTC()
-	c := Config{ID: id, Name: in.Name, Icon: in.Icon, Cmd: in.Cmd, Env: in.Env, Preview: in.Preview, Attention: in.Attention, Hybrid: in.Hybrid, CreatedAt: now, UpdatedAt: now}
+	c := in.config(id, now, now)
 	next := append(slices.Clip(s.configs), c)
 	if err := s.saveLocked(next); err != nil {
 		return Config{}, err
@@ -296,8 +310,7 @@ func (s *Service) Seed(ins []Input) error {
 		if err != nil {
 			return err
 		}
-		c := Config{ID: id, Name: in.Name, Icon: in.Icon, Cmd: in.Cmd, Env: in.Env, Preview: in.Preview, Attention: in.Attention, Hybrid: in.Hybrid, CreatedAt: now, UpdatedAt: now}
-		configs = append(configs, c.clone())
+		configs = append(configs, in.config(id, now, now).clone())
 	}
 	if err := s.saveLocked(configs); err != nil {
 		return err
@@ -323,8 +336,7 @@ func (s *Service) Update(id string, in Input) (Config, error) {
 	if s.nameTakenLocked(in.Name, id) {
 		return Config{}, ErrDuplicate
 	}
-	c := s.configs[i]
-	c.Name, c.Icon, c.Cmd, c.Env, c.Preview, c.Attention, c.Hybrid, c.UpdatedAt = in.Name, in.Icon, in.Cmd, in.Env, in.Preview, in.Attention, in.Hybrid, time.Now().UTC()
+	c := in.config(id, s.configs[i].CreatedAt, time.Now().UTC())
 	next := slices.Clone(s.configs)
 	next[i] = c
 	if err := s.saveLocked(next); err != nil {

@@ -1,0 +1,52 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import IconChevronDown from "~icons/tabler/chevron-down";
+  import { ListButton } from "$lib/components/ui/list-button";
+  import * as Popover from "$lib/components/ui/popover";
+  import { m } from "$lib/paraglide/messages.js";
+  import {
+    label,
+    type TernNode,
+  } from "../../hooks/terminal/tern-document.svelte";
+  import TernText from "./TernText.svelte";
+
+  let { node, tree }: { node: TernNode; tree: Snippet<[TernNode]> } = $props();
+  const details = $derived(label(node.props.title));
+  const summary = $derived(node.children.at(-1));
+</script>
+
+<div
+  class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs text-muted-foreground tabular-nums"
+>
+  {#each node.children as part (part)}
+    {#if details && part === summary && part.kind === "text" && !part.props.actions && !part.props.hidden && !part.props.folded}
+      <Popover.Root>
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            <ListButton
+              {...props}
+              variant="row"
+              class="flex min-h-9 min-w-0 max-w-full items-center sm:min-h-7"
+            >
+              <span class="min-w-0 wrap-anywhere"
+                ><TernText value={part.props.spans ?? part.props.text} /></span
+              >
+              <IconChevronDown class="size-3.5 shrink-0" aria-hidden="true" />
+            </ListButton>
+          {/snippet}
+        </Popover.Trigger>
+        <Popover.Content
+          align="start"
+          class="max-h-(--bits-popover-content-available-height) max-w-[calc(100vw-1rem)] overflow-auto"
+        >
+          <Popover.Title>{m.s3_usage_dialog_title()}</Popover.Title>
+          <Popover.Description class="whitespace-pre-wrap wrap-anywhere"
+            >{details}</Popover.Description
+          >
+        </Popover.Content>
+      </Popover.Root>
+    {:else}
+      {@render tree(part)}
+    {/if}
+  {/each}
+</div>
