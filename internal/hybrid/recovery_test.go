@@ -633,4 +633,7 @@ func TestResumeTUIDoesNotBlockOnProbeShutdown(t *testing.T) {
 	waitFor(t, "resumed TUI conversation", func() bool {
 		return strings.Contains(string(s.Buffer()), "> fast tui resume")
 	})
+	// Closing immediately must still remove the shell while the probe
+	// finishes its delayed shutdown.
+	h.closeSession(id)
 }

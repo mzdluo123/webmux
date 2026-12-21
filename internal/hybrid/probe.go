@@ -201,7 +201,11 @@ func (a *actor) sessions(ctx context.Context, cwd, until string) ([]acp.SessionI
 		releaseProbe = false
 		_ = link.conn.Close()
 		_ = sidecar.Stdin().Close()
+		// The result can return now, but shell removal must still wait for
+		// the sidecar to unregister. Register before the caller returns.
+		a.probes.Add(1)
 		a.subtask(func() {
+			defer a.probes.Done()
 			defer func() { <-a.svc.probes }()
 			_ = link.stop()
 		})
