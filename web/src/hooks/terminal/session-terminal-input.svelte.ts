@@ -1,4 +1,4 @@
-import { tick } from "svelte";
+import { tick, untrack } from "svelte";
 import type { TerminalController } from "../../domains/terminal/terminal-search";
 import type {
   TerminalDraft,
@@ -14,6 +14,7 @@ export function createSessionTerminalInput(options: {
   mounted: () => boolean;
   active: () => boolean;
   chat: () => boolean;
+  nativeComposer: () => boolean;
   desktop: () => boolean;
   focusChat: () => void;
   focusComposer: () => void;
@@ -24,6 +25,12 @@ export function createSessionTerminalInput(options: {
   notice: (message: string) => void;
 }) {
   const { draft, drafts } = options;
+  // Keep the WebMux draft while the program owns keyboard, IME and paste.
+  $effect(() => {
+    if (!options.nativeComposer() || !untrack(() => draft.enabled)) return;
+    untrack(() => drafts.setEnabled(draft, false));
+    return () => drafts.setEnabled(draft, true);
+  });
   const draftInput = createSessionTerminalDraft({
     draft,
     drafts,

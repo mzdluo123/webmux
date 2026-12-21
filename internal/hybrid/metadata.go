@@ -6,6 +6,7 @@ import "github.com/rainchan/webmux/internal/contract"
 // owns provider identity and view transitions; the process host sees neither.
 type Metadata struct {
 	Side, To, Phase, State       string
+	TernChat, TernActive         bool
 	Agent, AgentTitle, AgentIcon string
 	AgentSessionID               *string
 	Work                         string
@@ -41,17 +42,29 @@ func viewOf(side Side) contract.SessionView {
 	return contract.ViewTerminal
 }
 
+// logicalSide maps the enhanced terminal run to the chat view for routing.
+// Process ownership and ACP command admission always use a.side instead.
+func (a *actor) logicalSide() Side {
+	if a.ternActive {
+		return SideACP
+	}
+	return a.side
+}
+
 func (a *actor) publishMetadata() {
 	side, to := a.side, Side("")
 	if a.side == SideSwitching && a.switching != nil {
 		side, to = a.switching.from, a.switching.to
+		if a.ternChat {
+			side = SideTUI
+		}
 	}
 	state := a.state
 	if a.isClosing() {
 		state = StateClosed
 	}
 	m := &Metadata{
-
+		TernChat: a.ternChat, TernActive: a.ternActive,
 		Side: string(side), To: string(to), Phase: string(a.chat.Phase), State: string(state),
 		Agent: a.cmd.Profile.Name, AgentTitle: a.cmd.Profile.Title, AgentIcon: a.cmd.Profile.Icon,
 	}

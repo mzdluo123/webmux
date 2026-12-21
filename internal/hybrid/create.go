@@ -20,6 +20,8 @@ type CreateInput struct {
 	Cmd       []string
 	Env       map[string]string
 	StartSide Side
+	// Both enhanced chat and its ANSI view use a terminal run.
+	TernChat, TernActive bool
 	// Cols and Rows are the initial terminal size, both zero for the default.
 	Cols, Rows int
 	// InitialPrompt resolves the first message for a terminal-side start once
@@ -68,6 +70,9 @@ func (s *Service) admit(in CreateInput) (agentprofile.Command, Side, string, err
 		return agentprofile.Command{}, "", "", fmt.Errorf("%w: startSide 只能是 tui 或 acp", ErrInvalid)
 	}
 	cmd, err := s.agents.Parse(in.Cmd)
+	if (in.TernActive && !in.TernChat) || (in.TernChat && (err != nil || !cmd.Profile.TernChat || side != SideTUI)) {
+		return agentprofile.Command{}, "", "", fmt.Errorf("%w: 该启动配置不支持增强聊天", ErrInvalid)
+	}
 	if err != nil {
 		var unsupported *agentprofile.UnsupportedError
 		if errors.As(err, &unsupported) {
@@ -108,6 +113,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*session.Session,
 		return nil, err
 	}
 	a := newActor(s, cmd, cwd, in.ConfigID, side, in.Attention)
+	a.ternChat, a.ternActive = in.TernChat, in.TernActive
 	created := false
 	var rollback func()
 	defer func() {
@@ -167,6 +173,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*session.Session,
 	rec := Record{
 		ID: info.ID, Name: in.Name, Title: info.Title, ConfigID: in.ConfigID, Agent: cmd.Profile.Name, Cwd: cwd,
 		Cmd: in.Cmd, Side: side, PreviousIDs: []string{}, Config: map[string]string{},
+		TernChat: in.TernChat, TernActive: in.TernActive,
 		State: StateActive, CreatedAt: now, UpdatedAt: now,
 	}
 	rec.HistoryRoot = s.runtimeRoot(rec.Agent, cwd, in.Env)

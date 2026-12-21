@@ -152,7 +152,7 @@ type plan struct {
 	attachments              []string
 }
 
-func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
+func (s *Service) prepare(ctx context.Context, in *Input) (plan, error) {
 	if err := ctx.Err(); err != nil {
 		return plan{}, err
 	}
@@ -209,9 +209,24 @@ func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
 	// A saved preference is not a request to activate a disabled contribution.
 	// Explicit chat fields were rejected above; launch-only still runs its argv.
 	if s.options.Chat == nil {
-		p.command.Chat = false
+		p.command.Chat, p.command.TernChat = false, false
 	}
-	if in.Side != "acp" && (len(in.AgentConfig) > 0 || in.PermissionMode != "") {
+	overrides := len(in.AgentConfig) > 0 || in.PermissionMode != ""
+	if p.command.TernChat {
+		if in.RequireACP {
+			return p, invalid("增强聊天不能作为 ACP 移交目标")
+		}
+		if overrides {
+			return p, invalid("增强聊天由 omp 管理模型与权限")
+		}
+		// Keep the logical view on the command. Both views compose and send
+		// the initial prompt (including attachment paths) through the TUI.
+		p.command.TernActive = in.Side != "tui"
+		in.Side = "tui"
+	} else if in.Side == "" {
+		in.Side = "tui"
+	}
+	if in.Side != "acp" && overrides {
 		return p, invalid("agentConfig 与 permissionMode 只适用于聊天视图")
 	}
 	if in.PermissionMode != "" && in.PermissionMode != "ask" && in.PermissionMode != "auto" {
@@ -238,7 +253,7 @@ func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
 	}
 	if s.options.Locations != nil {
 		var err error
-		p.location, err = s.options.Locations.Prepare(ctx, in)
+		p.location, err = s.options.Locations.Prepare(ctx, *in)
 		if err != nil {
 			return p, err
 		}
@@ -279,7 +294,7 @@ func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
 		if err != nil {
 			return p, invalid("directory: %v", err)
 		}
-		if err := s.options.Chat.Check(ctx, in, p.command, directory); err != nil {
+		if err := s.options.Chat.Check(ctx, *in, p.command, directory); err != nil {
 			return p, err
 		}
 	}
@@ -310,7 +325,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	fail := func(step, id string, err error) (Result, error) {
 		return Result{}, &Error{Step: step, Location: location, SessionID: id, Err: err}
 	}
-	p, err := s.prepare(ctx, in)
+	p, err := s.prepare(ctx, &in)
 	if err != nil {
 		return fail(StepPrecheck, "", err)
 	}

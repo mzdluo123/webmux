@@ -112,6 +112,7 @@ export function createShellController(options: {
       (session) =>
         session.id === activePane &&
         session.view === "chat" &&
+        !session.ternChat &&
         session.state === "active" &&
         !session.transition,
     );

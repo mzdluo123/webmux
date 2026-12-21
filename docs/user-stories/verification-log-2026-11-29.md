@@ -246,3 +246,9 @@
 - `go test -race -p 4 ./cmd/webmux -run 'MCP|Tailscale|WSL'` 通过。
 - Linux 上分别设置 `GOOS=windows`、`GOARCH=amd64` 或 `GOARCH=arm64`，执行 `go build -p 4 ./cmd/webmux ./cmd/webmux-tray ./cmd/webmux-windows` 均通过。
 - Windows CI 增加本机 Tailscale 路径检测和 MCP 注入测试。上述本地验证使用模拟的 WSL 服务，真实发行版切换与托盘通知仍需在 Windows 上核对。
+
+## 2026-12-21 omp 增强聊天（US-Q01、US-Q02、US-Q03、US-Q04）
+
+- `go test -race ./internal/session -run TestTern` 使用临时 overlay 回放四组真实 omp PTY 字节流，另有脱敏的输入、工具审批及增量 Markdown 样本。握手、分片、回放、事件与控制权检查通过。
+- `pnpm --dir web exec playwright test test/e2e/launch-configs.spec.ts test/e2e/tern-chat.spec.ts` 通过 10 项，覆盖保存配置、浏览器重载、双向切换和服务重启恢复。
+- 隔离 HOME 和工作目录下运行 omp 19.8.6，本地流式模型服务返回固定工具调用。通过浏览器操作单次 Bash 审批、问答、模型和设置面板；刷新及切换终端再回聊天后，原生会话 ID 一致。未连接外部模型服务。

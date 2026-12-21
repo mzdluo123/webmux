@@ -23,7 +23,7 @@ func (s *Service) view(ctx context.Context, id string) (*actor, Side, error) {
 		case a.side == SideSwitching:
 			return "", ErrSwitching
 		}
-		return a.side, nil
+		return a.logicalSide(), nil
 	})
 	return a, side, err
 }
@@ -36,6 +36,9 @@ func (s *Service) Input(ctx context.Context, id string, in session.InputRequest)
 	}
 	if side == SideTUI {
 		return a.shell.Input(ctx, in)
+	}
+	if a.ternChat {
+		return session.InputResult{}, fmt.Errorf("%w: 增强聊天仅支持终端连接输入", ErrWrongSide)
 	}
 	if len(in.Keys) > 0 {
 		return session.InputResult{}, fmt.Errorf("%w: 按键只适用于终端视图", ErrWrongSide)
@@ -56,7 +59,7 @@ func (s *Service) Interrupt(ctx context.Context, id, requestID, label string) er
 	if err != nil {
 		return err
 	}
-	if side == SideACP {
+	if side == SideACP && !a.ternChat {
 		return s.Cancel(ctx, id, requestID)
 	}
 	keys := a.cmd.Agent.InterruptKeys()

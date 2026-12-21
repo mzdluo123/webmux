@@ -1,20 +1,17 @@
-import { SvelteMap } from "svelte/reactivity";
+import { createTerminalSubmissions } from "./terminal-submissions";
 import type { Terminal } from "@xterm/xterm";
 import type {
   ControlState,
   SessionInfo,
   StreamPosition,
-  SubmissionProgress,
 } from "../../contracts/schemas";
 import {
   clientIdentity,
   createHoverCoalescer,
   encodeIdsQuery,
-  encodeSubmission,
   encodeTerminalSize,
   formatTerminalSocketPath,
   newSubmissionId,
-  preparePaste,
   resolveAppendOverlap,
   trimOverlapChunk,
 } from "../../domains/terminal/terminal-protocol";
@@ -41,6 +38,7 @@ import {
   type TerminalSocketView,
 } from "./terminal-socket-view";
 import { createTerminalInputError } from "./terminal-input-error";
+import { createTernTransport } from "./tern-transport.svelte";
 import type { SessionCacheTier } from "../../domains/sessions/session-cache";
 
 // Terminal stream of one session (`/ws/s/{id}`, docs/protocol/websocket.md).
@@ -70,15 +68,18 @@ export function createTerminalSocket(
   let synced = $state(false);
   const controlling = () =>
     !!control && control.controller?.clientId === identity.id;
-  const submissions = new SvelteMap<
-    string,
-    (state: SubmissionProgress) => void
-  >();
+  const tern = createTernTransport({
+    controlling: () =>
+      connection === "connected" && exitCode === null && controlling(),
+    replay: () => socket?.send(2, new Uint8Array()),
+    send: (event) => socket?.send(8, encoder.encode(event)) ?? false,
+  });
   const accepting = () =>
     connection === "connected" &&
     !restoring &&
     exitCode === null &&
-    (generation === undefined || synced);
+    (generation === undefined || synced) &&
+    (!tern.enhanced || tern.transport.writable);
   const submission = () => {
     const run = generation ?? info?.generation;
     if (!terminal || !socket || !run || !accepting()) return undefined;
@@ -88,6 +89,12 @@ export function createTerminalSocket(
     if (!replaying && accepting() && controlling())
       socket?.send(6, encoder.encode(report));
   });
+
+  const submissions = createTerminalSubmissions(
+    submission,
+    () => (connection === "connected" ? socket : undefined),
+    () => hover.flush(),
+  );
 
   function attach(
     term: Terminal,
@@ -141,6 +148,7 @@ export function createTerminalSocket(
     };
     let sentSize = "";
     const sendSize = () => {
+      tern.resize(term.cols, term.rows);
       const size = `${term.cols}:${term.rows}`;
       if (
         cacheTier === "active" &&
@@ -221,6 +229,7 @@ export function createTerminalSocket(
           if (!parsed) return;
           if (parsed.kind === "position") {
             const position = parsed.value;
+            tern.position(position.generation);
             historyTruncated = position.truncated;
             resetPosition = undefined;
             appending = false;
@@ -247,13 +256,18 @@ export function createTerminalSocket(
                 ws.send(2, new Uint8Array());
               }
             }
+          } else if (parsed.kind === "surface") {
+            const frame = parsed.value;
+            tern.receive(frame);
+            if (frame.generation === generation && frame.messages.length)
+              drawn = frame.generation;
           } else if (parsed.kind === "submission") {
-            submissions.get(parsed.value.id)?.(parsed.value.state);
-            if (parsed.value.state !== "received")
-              submissions.delete(parsed.value.id);
+            submissions.update(parsed.value.id, parsed.value.state);
           } else if (parsed.kind === "control") {
             const wasControlling = controlling();
+            const wasObserving = !!control && !wasControlling;
             control = parsed.value;
+            if (wasObserving && controlling()) tern.takeover();
             if (!wasControlling) sentSize = "";
             if (
               control.colorSchemeReports &&
@@ -273,6 +287,7 @@ export function createTerminalSocket(
           } else if (parsed.kind === "exit") {
             exited = true;
             exitCode = parsed.exitCode;
+            tern.pause();
             if (stale && !document.hidden) restoreExited();
           }
         }
@@ -288,8 +303,11 @@ export function createTerminalSocket(
         if (state === "connected") {
           sentSize = "";
           view.fit();
-          if (submissions.size) ws.send(4, encodeIdsQuery(submissions.keys()));
-        } else hover.cancel();
+          submissions.reconnect(ws);
+        } else {
+          tern.pause();
+          hover.cancel();
+        }
         if (state === "connecting" || state === "reconnecting") {
           // The ring may have wrapped since the last position was received.
           // Exited recovery must obtain the server's final safe reset, not raw HTTP bytes.
@@ -302,7 +320,7 @@ export function createTerminalSocket(
           // still shows a non-blocking reconnect hint from the connection state.
           if (!synced) restoring = true;
           schemeReports = false;
-          for (const report of submissions.values()) report("unknown");
+          submissions.disconnected();
         }
         if (state === "missing") restoring = false;
       },
@@ -357,6 +375,7 @@ export function createTerminalSocket(
         resize.dispose();
         disposeProtocol();
         output.dispose();
+        tern.position();
         ws.close();
         if (manageChrome) resetBrowserChrome();
         terminal = undefined;
@@ -382,6 +401,7 @@ export function createTerminalSocket(
     const prevTier = cacheTier;
     cacheTier = nextTier;
     if (nextTier === "cool") {
+      tern.pause();
       hover.cancel();
       socket?.suspend();
     } else if (prevTier === "cool") {
@@ -390,6 +410,10 @@ export function createTerminalSocket(
   };
 
   return {
+    tern: tern.transport,
+    get surfaceOpened() {
+      return tern.opened;
+    },
     get info() {
       return info;
     },
@@ -449,38 +473,9 @@ export function createTerminalSocket(
     claim() {
       if (control && !controlling()) socket?.send(5, new Uint8Array());
     },
-    submit(
-      submissionId: string,
-      text: string,
-      enter: boolean,
-      report: (state: SubmissionProgress) => void,
-    ) {
-      const target = submission();
-      if (!target) return false;
-      hover.flush();
-      const body = preparePaste(text, target.term.modes.bracketedPasteMode);
-      submissions.set(submissionId, report);
-      if (
-        !target.ws.send(
-          3,
-          encodeSubmission(submissionId, target.run, body, enter ? "\r" : ""),
-        )
-      ) {
-        submissions.delete(submissionId);
-        return false;
-      }
-      report("sending");
-      target.term.scrollToBottom();
-      return true;
-    },
-    track(submissionId: string, report: (state: SubmissionProgress) => void) {
-      submissions.set(submissionId, report);
-      if (connection === "connected")
-        socket?.send(4, encodeIdsQuery([submissionId]));
-    },
-    untrack(submissionId: string) {
-      submissions.delete(submissionId);
-    },
+    submit: submissions.submit,
+    track: submissions.track,
+    untrack: submissions.untrack,
     dismissError,
     resync() {
       dismissError();

@@ -155,6 +155,26 @@ func TestSessionViews(t *testing.T) {
 	}
 }
 
+func TestTernSessionViews(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		want, to, destination := contract.ViewTerminal, "acp", contract.ViewChat
+		if active {
+			want, to, destination = contract.ViewChat, "tui", contract.ViewTerminal
+		}
+		out := corewire.Session(session.Info{})
+		ProjectChat(&out, &hybrid.Metadata{Side: "tui", TernChat: true, TernActive: active, To: to, Phase: "interrupting"})
+		if out.Transition == nil || out.Transition.To != destination || out.Transition.Phase != contract.PhaseInterrupting {
+			t.Fatalf("transition from %s: %+v", want, out.Transition)
+		}
+		archived := ArchivedSession(hybrid.Record{Side: hybrid.SideTUI, State: hybrid.StateInterrupted, TernChat: true, TernActive: active}, Archived{})
+		for _, info := range []contract.SessionInfo{out, archived} {
+			if info.View != want || !info.TernChat || strings.Contains(encode(t, info), "ternActive") {
+				t.Fatalf("logical view %s: %+v", want, info)
+			}
+		}
+	}
+}
+
 func TestArchivedSession(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	rec := hybrid.Record{

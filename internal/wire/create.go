@@ -11,10 +11,12 @@ func CreateInput(r contract.CreateSessionRequest) sessioncreate.Input {
 	switch r.View {
 	case contract.ViewChat:
 		in.Side = "acp"
-	case "", contract.ViewTerminal:
+	case contract.ViewTerminal:
 		in.Side = "tui"
+	case "":
+		// The saved launch config chooses the default view.
 	default:
-		in.Side = string(r.View)
+		in.Side = "invalid"
 	}
 	if r.Workspace != nil {
 		in.Workspace = &sessioncreate.Reference{RepositoryID: r.Workspace.RepositoryID, WorktreeID: r.Workspace.WorktreeID}

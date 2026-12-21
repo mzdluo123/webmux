@@ -30,6 +30,7 @@ export interface SessionTerminalStageProps {
   codeShown: boolean;
   documentScroll: boolean;
   chatVisible: boolean;
+  ternChat: boolean;
   hybrid: HybridSession;
   terminal: TerminalController;
   uploads: ReturnType<typeof useUpload> | undefined;

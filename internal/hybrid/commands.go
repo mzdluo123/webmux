@@ -64,6 +64,19 @@ type PermissionModeInput struct {
 	Mode            PermissionMode
 }
 
+// acpActor excludes terminal-only sessions even for commands such as
+// permission mode that ordinary hybrids can set ahead of a view change.
+func (s *Service) acpActor(id string) (*actor, error) {
+	a, err := s.actor(id)
+	if err != nil {
+		return nil, err
+	}
+	if a.ternChat {
+		return nil, ErrWrongSide
+	}
+	return a, nil
+}
+
 // Every chat command below carries the client's request ID: a retry with
 // the same ID within 30 minutes (and among the session's last 256) gets the
 // first outcome, success or error, without running again. Commands fail
@@ -73,7 +86,7 @@ type PermissionModeInput struct {
 
 // command runs fn on session id's actor once per client request ID.
 func command[T any](ctx context.Context, s *Service, id, requestID, name string, fn func(a *actor) (T, error)) (T, error) {
-	a, err := s.actor(id)
+	a, err := s.acpActor(id)
 	if err != nil {
 		var zero T
 		return zero, err
@@ -86,7 +99,7 @@ func command[T any](ctx context.Context, s *Service, id, requestID, name string,
 // agentCommand is command for commands that end in an ACP call: prepare
 // runs on the actor, the call outside it.
 func agentCommand(ctx context.Context, s *Service, id, requestID, name string, prepare func(a *actor) (agentCall, error)) error {
-	a, err := s.actor(id)
+	a, err := s.acpActor(id)
 	if err != nil {
 		return err
 	}
@@ -111,7 +124,7 @@ func (s *Service) Prompt(ctx context.Context, id string, in PromptInput) (Prompt
 	if len(in.Images) > 0 && (in.Mode != ModeRefuse || len(in.Attachments) > 0) {
 		return PromptResult{}, fmt.Errorf("%w: 冻结图片仅支持直接发送", ErrInvalid)
 	}
-	a, err := s.actor(id)
+	a, err := s.acpActor(id)
 	if err != nil {
 		return PromptResult{}, err
 	}
@@ -307,7 +320,7 @@ type ChatSettings struct {
 // Settings returns session id's current agent options and permission mode,
 // as every device sees them.
 func (s *Service) Settings(ctx context.Context, id string) (ChatSettings, error) {
-	a, err := s.actor(id)
+	a, err := s.acpActor(id)
 	if err != nil {
 		return ChatSettings{}, err
 	}
@@ -319,7 +332,7 @@ func (s *Service) Settings(ctx context.Context, id string) (ChatSettings, error)
 // Notice adds a WebMux warning to session id's chat timeline, like the
 // notices of options that could not be restored.
 func (s *Service) Notice(ctx context.Context, id, text string) error {
-	a, err := s.actor(id)
+	a, err := s.acpActor(id)
 	if err != nil {
 		return err
 	}

@@ -381,6 +381,41 @@ test("a hybrid config offers and remembers where the session starts", async () =
   );
 });
 
+test("enhanced chat ignores the ordinary start side and remembers an explicit terminal start", async () => {
+  const enhanced = {
+    ...otherConfig,
+    name: "omp",
+    cmd: ["omp"],
+    chat: true,
+    ternChat: true,
+    chatSupport: { supported: true, supportedAgents: [], agent: "omp" },
+  };
+  const launches = { status: "ready" as const, configs: [config, enhanced] };
+  localStorage.setItem("webmux.hybridStartSide", "terminal");
+  localStorage.setItem(`webmux.hybridStartSide:${enhanced.id}`, "terminal");
+  open(launches);
+  await chooseLaunch(enhanced.name);
+  await expect
+    .element(page.getByRole("radio", { name: "增强聊天", exact: true }))
+    .toHaveAttribute("aria-checked", "true");
+  const terminal = page.getByRole("radio", { name: "从终端开始" });
+  await terminal.click();
+  await page.getByLabelText("用户指令", { exact: false }).fill("检查工作树");
+  await submit().click();
+  await vi.waitFor(() => expect(created).toHaveLength(1));
+  await Promise.all(submissions.pending);
+  expect(created[0]).toEqual({
+    cwd: "/work",
+    configId: enhanced.id,
+    name: "",
+    view: "terminal",
+    prompt: "检查工作树",
+  });
+  await cleanup();
+  open(launches);
+  await expect.element(terminal).toHaveAttribute("aria-checked", "true");
+});
+
 test("the last launch choice and start side are filled in on the next open", async () => {
   const hybridConfig = { ...otherConfig, chat: true };
   localStorage.setItem("webmux.lastLaunch", `config:${hybridConfig.id}`);

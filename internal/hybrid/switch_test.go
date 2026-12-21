@@ -747,9 +747,20 @@ func TestEligibilityNotRoot(t *testing.T) {
 // TestEligibilityOccupied: an ordinary session reporting the same agent
 // session makes it occupied (D26).
 func TestEligibilityOccupied(t *testing.T) {
+	t.Run("terminal", func(t *testing.T) { testEligibilityOccupied(t, false) })
+	t.Run("enhanced", func(t *testing.T) { testEligibilityOccupied(t, true) })
+}
+
+func testEligibilityOccupied(t *testing.T, enhanced bool) {
 	h := newHarness(t, 0)
 	h.fast()
-	s := h.create(h.input(omp.Name, SideTUI))
+	in := h.input(omp.Name, SideTUI)
+	in.TernChat, in.TernActive = enhanced, enhanced
+	target := SideACP
+	if enhanced {
+		target = SideTUI
+	}
+	s := h.create(in)
 	id := s.Info().ID
 	tuiTurn(t, s, "first")
 	h.waitEligible(id)
@@ -761,7 +772,7 @@ func TestEligibilityOccupied(t *testing.T) {
 	}
 	h.waitReason(id, ReasonOccupied)
 	var ineligible *IneligibleError
-	if _, err := h.switchTo(id, SideACP); !errors.As(err, &ineligible) || ineligible.Reason != ReasonOccupied {
+	if _, err := h.switchTo(id, target); !errors.As(err, &ineligible) || ineligible.Reason != ReasonOccupied {
 		t.Fatalf("switch: %v", err)
 	}
 	if h.svc.Metadata(plain.Info().ID) != nil {

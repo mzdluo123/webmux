@@ -15,18 +15,21 @@
     connectorNoticeText,
     chatSupportReason,
   } from "../../domains/sessions/hybrid";
+  import { supportsTernChat } from "../../domains/settings/launch-configs";
   import ConnectorInstallHint from "../sessions/ConnectorInstallHint.svelte";
 
   let {
     config,
     cmd,
     hybrid = $bindable(false),
+    ternChat = $bindable(false),
     disabled = false,
     hostBaseUrl,
   }: {
     config: LaunchConfig | null;
     cmd: string[] | undefined;
     hybrid: boolean;
+    ternChat: boolean;
     disabled?: boolean;
     hostBaseUrl?: string | null;
   } = $props();
@@ -41,6 +44,12 @@
         : null,
   );
   const reason = $derived(chatSupportReason(support));
+  const canEnhance = $derived(hybrid && supportsTernChat(support));
+
+  // A pending probe has no verdict yet. Keep the selection while typing.
+  $effect(() => {
+    if (!hybrid || (support && !canEnhance)) ternChat = false;
+  });
 
   $effect(() => {
     if (!supportCmd || supportCmd === savedCmd) return;
@@ -106,7 +115,7 @@
             })
           : m.s2_hybrid_help()}{/if}
     </p>
-    {#if support?.supported && support.connector}
+    {#if !ternChat && support?.supported && support.connector}
       <ConnectorInstallHint
         connector={support.connector}
         message={connectorNoticeText(support.connector)}
@@ -115,4 +124,18 @@
       />
     {/if}
   </ScrollArea>
+  {#if canEnhance}
+    <div class="flex items-center gap-2">
+      <Checkbox
+        id="launch-config-tern"
+        bind:checked={ternChat}
+        {disabled}
+        aria-describedby="launch-config-tern-help"
+      />
+      <Label for="launch-config-tern">{m.s2_tern_chat_label()}</Label>
+    </div>
+    <p id="launch-config-tern-help" class="text-xs text-muted-foreground">
+      {m.s2_tern_chat_help()}
+    </p>
+  {/if}
 </div>

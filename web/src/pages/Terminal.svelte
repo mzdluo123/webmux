@@ -288,7 +288,7 @@
       return;
     onJoinSession?.(sessionId);
     const panels = sessionPanelIds(target);
-    const chat = info[target]?.view === "chat";
+    const chat = info[target]?.view === "chat" && !info[target]?.ternChat;
     dock?.add(
       sessionId,
       chat ? panels.reader : panels.terminal,

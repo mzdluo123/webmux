@@ -102,10 +102,11 @@ func (s *Service) cleanLocked() {
 }
 func configFingerprint(c launch.Config) (string, error) {
 	b, err := json.Marshal(struct {
-		Cmd    []string
-		Env    map[string]string
-		Hybrid bool
-	}{c.Cmd, c.Env, c.Hybrid})
+		Cmd      []string
+		Env      map[string]string
+		Hybrid   bool
+		TernChat bool
+	}{c.Cmd, c.Env, c.Hybrid, c.TernChat})
 	if err != nil {
 		return "", ErrInvalid
 	}
@@ -179,6 +180,9 @@ func (s *Service) Preview(ctx context.Context, source string, in Request) (Previ
 	config, err := s.options.Launch.Get(in.ConfigID)
 	if err != nil {
 		return empty, err
+	}
+	if in.TargetSessionID == "" && config.TernChat {
+		return empty, hybrid.ErrWrongSide
 	}
 	if !config.Hybrid || !config.HybridSupport.Supported {
 		return empty, ErrInvalid

@@ -48,6 +48,7 @@
 | `0x05` | 提交状态 | JSON `{"id", "state", "error"?}`                                                                    |
 | `0x06` | 控制     | JSON `{"controller": {"clientId", "label", "since"} \| null, "cols", "rows", "colorSchemeReports"}` |
 | `0x07` | DEFLATE  | 仅在 `zreplay=1` 时出现：原始 DEFLATE 压缩的一个完整服务端帧（见“回放压缩与节奏”）                  |
+| `0x08` | 增强聊天 | JSON `{generation, revision, kind, messages}`                                                       |
 
 客户端 → 服务端：
 
@@ -60,6 +61,10 @@
 | `0x04` | 查询提交 | JSON `{"ids": [...]}`，最多 64 个                                        |
 | `0x05` | 接管控制 | 空                                                                       |
 | `0x06` | 自动回复 | xterm 设备查询应答与控制端指针悬停字节；仅负责回复的连接写入，不取得控制 |
+| `0x08` | 界面事件 | JSON `{generation, revision, event}`；仅有效控制连接可发送               |
+
+增强聊天客户端在终端连接上带 `tsp=1`，缺少该能力的连接以 1003 关闭。网格输出的 offset 不包含已摘出的 TSP 消息。每次重连先按位置帧恢复网格，再在状态帧前收到 `kind: "snapshot"`，替换全部界面。实时 `delta` 按 revision 连续应用，缺号时发送 `0x02` 重新同步。
+`messages` 为 `{verb, body}` 数组，按顺序打开（`o`）、更新（`f`）或关闭（`x`）界面。空数组清空界面。控制端仅对待确认的帧回传累计 `ack`，点击事件针对当前节点，重连后不重发点击。
 
 `colorSchemeReports` 表示程序已开启 DEC 私有模式 2031（`CSI ? 2031 h`）。服务端持续跟踪该模式，不受回放缓冲淘汰影响，变化时在对应输出之后广播 `0x06`。开启期间，两类客户端的行为如下：
 

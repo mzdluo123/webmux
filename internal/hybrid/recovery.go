@@ -105,6 +105,12 @@ func (s *Service) resume(id string, in ResumeInput) (*session.Session, error) {
 	if side == "" {
 		side = rec.Side
 	}
+	if rec.TernChat {
+		if in.Side != "" {
+			rec.TernActive = in.Side == SideACP
+		}
+		side = SideTUI
+	}
 
 	if rec.Released != nil {
 		return nil, fmt.Errorf("%w: 工作树已释放空间，请先重建工作树再恢复", ErrConflict)
@@ -112,6 +118,9 @@ func (s *Service) resume(id string, in ResumeInput) (*session.Session, error) {
 	cmd, err := s.agents.Parse(rec.Cmd)
 	if err != nil {
 		return nil, fmt.Errorf("%w: 记录中的命令不能用于混合会话: %w", ErrInvalid, err)
+	}
+	if rec.TernChat && (!cmd.Profile.TernChat || cmd.Profile.Name != rec.Agent) {
+		return nil, fmt.Errorf("%w: 记录中的命令不支持增强聊天", ErrInvalid)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	err = s.clear(ctx, id)
@@ -124,6 +133,7 @@ func (s *Service) resume(id string, in ResumeInput) (*session.Session, error) {
 		sid = in.AgentSessionID
 	}
 	a := newActor(s, cmd, rec.Cwd, rec.ConfigID, side, in.Attention)
+	a.ternChat, a.ternActive = rec.TernChat, rec.TernActive
 	resumed := false
 	var rollback func()
 	defer func() {
@@ -314,7 +324,7 @@ func (a *actor) resumeSide(epoch int, side Side, sid string, candidatesSince tim
 		if a.lifetime().Err() != nil {
 			return resumeResult{err: errStopped}
 		}
-		if err := a.shell.StartRun(argv); err != nil {
+		if err := a.startTUI(argv, a.ternActive); err != nil {
 			return resumeResult{err: fmt.Errorf("%w: 启动终端失败: %w", ErrInvalid, err)}
 		}
 		pid := a.shell.Identity().PID
@@ -432,6 +442,7 @@ func (a *actor) resumed(started chan<- error, res resumeResult) {
 	}
 	a.record(true, func(r *Record) {
 		r.Side = side
+		r.TernActive = a.ternActive
 		r.SetAgentSessionID(sid)
 		r.HistoryRoot = res.historyRoot
 		if active {

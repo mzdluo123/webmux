@@ -27,7 +27,7 @@ const (
 
 // SwitchInput asks to move a session to side To, or answers a switch
 // waiting in PhaseAwaitingChoice with Choice. AgentSessionID picks one of
-// the candidates a SessionAmbiguousError offered, moving to the chat only.
+// the candidates a SessionAmbiguousError offered when leaving a PTY.
 type SwitchInput struct {
 	ClientRequestID string
 	To              Side
@@ -91,7 +91,7 @@ func (s *Service) Switch(ctx context.Context, id string, in SwitchInput) (Switch
 	if in.To != SideTUI && in.To != SideACP {
 		return SwitchResult{}, fmt.Errorf("%w: to 只能是 tui 或 acp", ErrInvalid)
 	}
-	if in.AgentSessionID != "" && in.To != SideACP {
+	if in.AgentSessionID != "" && in.To != SideACP && !a.ternChat {
 		return SwitchResult{}, fmt.Errorf("%w: agentSessionId 只能用于切到聊天", ErrInvalid)
 	}
 	return once(ctx, &a.recent, in.ClientRequestID, "switch", func(ctx context.Context) (SwitchResult, error) {
@@ -129,12 +129,13 @@ func (a *actor) beginSwitch(to Side, pick string) (<-chan switchOutcome, error) 
 		return nil, fmt.Errorf("%w: agent 正在启动或重连，请稍后重试", ErrConflict)
 	}
 	done := make(chan switchOutcome, 1)
-	if to == a.side {
+	from := a.logicalSide()
+	if to == from {
 		done <- switchOutcome{result: a.resultOn(to)}
 		return done, nil
 	}
-	op := &switchOp{from: a.side, to: to, done: done, pick: pick}
-	if to == SideACP {
+	op := &switchOp{from: from, to: to, done: done, pick: pick}
+	if a.side == SideTUI {
 		// Conditions 1-4 now, 5 (session/list, with the connector checked
 		// again) in a fresh probe, 6 after it.
 		id, ident, known := a.identify()
@@ -164,7 +165,7 @@ func (a *actor) beginSwitch(to Side, pick string) (<-chan switchOutcome, error) 
 // resultOn is the result of a switch that ended on side.
 func (a *actor) resultOn(side Side) SwitchResult {
 	r := SwitchResult{Side: side, Dropped: []string{}, Unsupported: []string{}}
-	if side == SideACP {
+	if side == SideACP && !a.ternChat {
 		r.Unsupported = append(r.Unsupported, a.chat.Unsupported...)
 	}
 	return r
@@ -241,6 +242,21 @@ func (a *actor) checked(op *switchOp, t target, ans probeAnswer) {
 		a.finish(op, SwitchResult{}, &IneligibleError{Reason: reason})
 		return
 	}
+	if a.ternChat {
+		// A /new or /resume during the probe invalidates the checked SID.
+		id, ident, known := a.identify()
+		current, reason := a.assess(id, ident, known)
+		if reason == "" && (current.cwd != t.cwd || current.sid != "" && current.sid != t.sid) {
+			reason = ReasonNotListed
+		}
+		if reason != "" {
+			a.finish(op, SwitchResult{}, &IneligibleError{Reason: reason})
+			return
+		}
+		if a.agentSessionID != t.sid {
+			a.agentSessionChanged(t.sid, id.Title, id.TitleSeq)
+		}
+	}
 	a.adoptProbeTitle(t.sid, ans)
 	busy := a.tuiTurnBusy(a.shell.Info())
 	a.side = SideSwitching
@@ -252,8 +268,8 @@ func (a *actor) checked(op *switchOp, t target, ans probeAnswer) {
 	// Terminal clients leave now; they may attach again if the user
 	// cancels.
 	a.shell.MoveClients()
-	a.svc.log.Info("hybrid switch started", "id", a.id, "to", string(SideACP), "interrupt", busy)
-	a.subtask(func() { a.runToACP(op, t, busy) })
+	a.svc.log.Info("hybrid switch started", "id", a.id, "to", string(op.to), "interrupt", busy)
+	a.subtask(func() { a.runFromTUI(op, t, busy) })
 }
 
 // pickCandidate is the one candidate, else the user's pick among them, else
@@ -268,19 +284,26 @@ func pickCandidate(candidates []Candidate, pick string) (string, error) {
 	return "", &SessionAmbiguousError{Candidates: candidates}
 }
 
-// runToACP is the subtask of a switch to the chat: interrupt the turn if
-// one runs, end the terminal UI and wait for its processes to go, start
-// the ACP process, load the session into a new log generation and restore
-// options (D25). A terminal UI that does not stop abandons the switch and
-// leaves the session interrupted on the terminal side; a failed ACP start
-// rolls back to the terminal.
-func (a *actor) runToACP(op *switchOp, t target, busy bool) {
+// runFromTUI releases the old writer before starting either ACP or a fresh
+// PTY. Both directions of an enhanced switch use the same interrupt policy.
+func (a *actor) runFromTUI(op *switchOp, t target, busy bool) {
 	if busy {
 		switch a.interruptTUI(op) {
 		case interruptCancelled:
 			a.sync(func() { a.switchCancelled(op) })
 			return
 		case interruptGone:
+			return
+		}
+	}
+	if a.ternChat {
+		// No new background probes start while switching.
+		a.probes.Wait()
+		if a.svc.occupied(a.id, t.sid) {
+			a.sync(func() {
+				a.side = SideTUI
+				a.finish(op, SwitchResult{}, &IneligibleError{Reason: ReasonOccupied})
+			})
 			return
 		}
 	}
@@ -303,6 +326,10 @@ func (a *actor) runToACP(op *switchOp, t target, busy bool) {
 	}
 	var epoch int
 	if !a.sync(func() { a.setPhase(PhaseStarting); a.epoch++; epoch = a.epoch; a.processGone(pid) }) {
+		return
+	}
+	if a.ternChat {
+		a.resumeTUIForSwitch(op, t.sid, "")
 		return
 	}
 	res := a.openACP(epoch, t.sid, t.cwd, false, func() bool {
@@ -328,7 +355,7 @@ func (a *actor) switchCancelled(op *switchOp) {
 	if a.shell.Info().Status == session.StatusExited {
 		a.interrupt("idle", true)
 	}
-	a.finish(op, a.resultOn(SideTUI), nil)
+	a.finish(op, a.resultOn(op.from), nil)
 }
 
 func (a *actor) switchedToACP(op *switchOp, t target, res openResult) {

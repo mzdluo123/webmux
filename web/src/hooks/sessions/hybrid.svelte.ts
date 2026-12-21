@@ -23,6 +23,7 @@ export type { HybridNotice, HybridView } from "../../domains/sessions/hybrid";
 export type { HybridSession } from "./hybrid-types";
 import {
   returnQueuedDraft,
+  terminalArrived,
   type HybridSession,
   type HybridTerminal,
 } from "./hybrid-types";
@@ -139,11 +140,12 @@ export function useHybrid(
     available() && (streaming || !!state || !!recordLookup.record),
   );
   const where = $derived(current?.view);
+  const tern = $derived(!!current?.ternChat);
   const phase = $derived(current?.transition?.phase);
   const side = $derived<SwitchTarget | null>(phase ? null : (where ?? null));
   // A switch to the terminal seen on this page: the progress stays up until
   // the reattached stream drew the new run (terminalDrawn below).
-  let arriving = $state(false);
+  let arriving = $state<SwitchTarget | null>(null);
   // The run on screen when the switch began; the new run must differ.
   let leftRun: string | undefined;
   // A switch keeps its progress on screen for minimumProgress.
@@ -152,7 +154,7 @@ export function useHybrid(
   // Where the switch on screen goes, kept while its progress lingers.
   let movingTo = $state<SwitchTarget | null>(null);
   const moving = $derived(
-    !!phase || (!!requesting && where !== requesting) || arriving,
+    !!phase || (!!requesting && where !== requesting) || !!arriving,
   );
   const view = $derived(
     resolveHybridView({
@@ -171,25 +173,21 @@ export function useHybrid(
       ? (requesting ??
           (phase
             ? (current?.transition?.to ?? switchTarget(phase, settled))
-            : arriving
-              ? "terminal"
-              : movingTo))
+            : (arriving ?? movingTo)))
       : requesting,
   );
-  const terminalDrawn = $derived.by(() => {
-    const run = terminal.info?.generation;
-    if (terminal.info?.status === "exited") return true;
-    return (
-      terminal.connection === "connected" &&
-      !terminal.restoring &&
-      !!run &&
-      run !== leftRun &&
-      terminal.drawn === run
-    );
-  });
+  const terminalDrawn = $derived(terminalArrived(terminal, leftRun));
   const info = $derived(
     recordLookup.record ??
-      deriveHybridHeaderInfo(where, fromServer, current, terminal.info, state),
+      (tern
+        ? current
+        : deriveHybridHeaderInfo(
+            where,
+            fromServer,
+            current,
+            terminal.info,
+            state,
+          )),
   );
   // While the stream is not attached, the session's view, transition and
   // header are read from the server on every change the chat channel or the
@@ -238,28 +236,26 @@ export function useHybrid(
   $effect(() => {
     if (view === "switching" && target) movingTo = target;
   });
-  // A switch to the terminal, by this device or another, holds the progress
-  // until the new run has drawn here; a switch that stays on the chat side,
-  // a session that ended, or arrivalTimeout lets it go.
+  // Both directions of a Tern switch replace the PTY. A failed/cancelled
+  // switch stays on its source side and does not owe us a new generation.
   $effect(() => {
-    const toTerminal =
-      (!!phase && target === "terminal") ||
-      (requesting === "terminal" && where !== "terminal");
-    if (arriving || !toTerminal) return;
+    const to = phase ? target : requesting;
+    if (ended || arriving || !to || (to === "chat" && !tern)) return;
+    if (!phase && to === where) return;
     leftRun = untrack(() => terminal.info?.generation);
-    arriving = true;
+    arriving = to;
   });
   $effect(() => {
     if (!arriving) return;
-    if (ended) arriving = false;
-    else if (!phase && !requesting) {
-      if (where === "chat") arriving = false;
-      else if (where === "terminal" && terminalDrawn) arriving = false;
-    }
+    if (
+      ended ||
+      (!phase && !requesting && (where !== arriving || terminalDrawn))
+    )
+      arriving = null;
   });
   $effect(() => {
     if (!arriving) return;
-    const timer = setTimeout(() => (arriving = false), arrivalTimeout);
+    const timer = setTimeout(() => (arriving = null), arrivalTimeout);
     return () => clearTimeout(timer);
   });
   // One read at a time: changes during a read ask for one more afterwards.
@@ -275,7 +271,7 @@ export function useHybrid(
     reading = true;
     api(`/sessions/${id}`, SessionInfoSchema, "GET")
       .then((value) => {
-        if (disposed) return;
+        if (disposed || terminal.connection === "connected") return;
         current = value;
         fromServer = true;
       })
@@ -302,11 +298,12 @@ export function useHybrid(
   // Back on the terminal view, the stream that 4409 closed attaches again.
   $effect(() => {
     if (
-      where !== "terminal" ||
+      (where !== "terminal" && !(tern && where === "chat")) ||
       phase ||
       terminal.connection !== "moved" ||
       !fromServer ||
       !current ||
+      current.state !== "active" ||
       reattachedFor === current
     )
       return;
@@ -322,6 +319,7 @@ export function useHybrid(
         notice = event.notice.text;
   }
 
+  let ambiguousTarget: SwitchTarget = "chat";
   async function run(to: SwitchTarget, agentSessionId?: string) {
     requesting = to;
     error = "";
@@ -335,12 +333,16 @@ export function useHybrid(
       dropped = result.dropped;
     } catch (err) {
       const conflict = sessionConflict(err);
-      if (conflict?.reason === "session_ambiguous" && conflict.candidates)
+      if (conflict?.reason === "session_ambiguous" && conflict.candidates) {
+        ambiguousTarget = to;
         ambiguous = {
           message: conflict.error,
           candidates: conflict.candidates,
         };
-      else if (conflict?.reason === "connector_missing" && conflict.connector) {
+      } else if (
+        conflict?.reason === "connector_missing" &&
+        conflict.connector
+      ) {
         switchConnector = conflict.connector;
         connectorDismissed = false;
       } else error = errorMessage(err);
@@ -442,10 +444,15 @@ export function useHybrid(
         return;
       }
       const running =
-        to === "terminal"
+        to === "terminal" && !tern
           ? !!state?.turn.running
           : terminal.info?.status === "running";
-      if (running) confirming = { to, ...switchConfirmations[to] };
+      if (running)
+        confirming = {
+          to,
+          title: switchConfirmations[to].title,
+          body: switchConfirmations[tern ? "chat" : to].body,
+        };
       else void run(to);
     },
     confirm() {
@@ -468,7 +475,7 @@ export function useHybrid(
     },
     pick(agentSessionId) {
       if (requesting || !agentSessionId) return;
-      void run("chat", agentSessionId);
+      void run(ambiguousTarget, agentSessionId);
     },
     cancelPick() {
       ambiguous = null;

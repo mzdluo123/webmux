@@ -7,7 +7,10 @@ import {
 import { sortRepositoryWorktrees } from "../../domains/workspace/worktree-pins";
 import { store } from "../../platform/storage";
 import { recentDirs } from "../../platform/api";
-import { selectableWorktree } from "../../domains/sessions/new-session-defaults";
+import {
+  selectableWorktree,
+  ternStartSideKey,
+} from "../../domains/sessions/new-session-defaults";
 import { configValues, sendQuickStart } from "./quick-start-request";
 import {
   quickStartMemory,
@@ -19,6 +22,7 @@ import {
   type ChatConfig,
   type ChatPermissionMode,
   type CreateSessionFailure,
+  type LaunchConfigSummary,
   type Repository,
   type SessionView,
   type Worktree,
@@ -164,10 +168,16 @@ export function resolveQuickStartWorktree(
   return { worktrees, defaultWorktree, selectedWorktree };
 }
 
+type QuickStartAgent = Pick<LaunchConfigSummary, "id" | "ternChat">;
+
+export function quickStartSideKey(agent?: QuickStartAgent) {
+  return agent?.ternChat ? ternStartSideKey(agent.id) : "quickStartSide";
+}
+
 export async function executeQuickStart(params: {
   repository?: Repository;
   cwd?: string;
-  agentId: string;
+  agent: QuickStartAgent;
   startSide: SessionView;
   text: string;
   useInstruction: boolean;
@@ -185,7 +195,7 @@ export async function executeQuickStart(params: {
   const {
     repository,
     cwd,
-    agentId,
+    agent,
     startSide,
     text,
     useInstruction,
@@ -200,7 +210,7 @@ export async function executeQuickStart(params: {
     restoreAttachments,
     onSuccess,
   } = params;
-  const chat = startSide === "chat";
+  const agentId = agent.id;
   const sharedRequest = {
     configId: agentId,
     view: startSide,
@@ -213,8 +223,8 @@ export async function executeQuickStart(params: {
     // session exists, as the quick command menu inserts them.
     expandPrompt: true,
     ...(attachments.length ? { attachments } : {}),
-    // A terminal start takes no agent options or permission mode.
-    ...(chat
+    // Both enhanced views use the native TUI, not the ACP connector.
+    ...(startSide === "chat" && !agent.ternChat
       ? {
           agentConfig: configValues(options),
           permissionMode,
@@ -230,7 +240,7 @@ export async function executeQuickStart(params: {
     });
     if (outcome.ok) {
       commitAttachments(attachments);
-      store("quickStartSide", startSide);
+      store(quickStartSideKey(agent), startSide);
       const nextRecent = [
         targetCwd,
         ...recentDirs().filter((dir) => dir !== targetCwd),
@@ -262,7 +272,7 @@ export async function executeQuickStart(params: {
     });
     if (outcome.ok) {
       commitAttachments(attachments);
-      store("quickStartSide", startSide);
+      store(quickStartSideKey(agent), startSide);
       quickStartMemory.rememberChoice({
         repositoryId: repository.id,
         configId: agentId,
@@ -306,7 +316,7 @@ export async function executeQuickStart(params: {
     });
     if (outcome.ok) {
       commitAttachments(attachments);
-      store("quickStartSide", startSide);
+      store(quickStartSideKey(agent), startSide);
       quickStartMemory.rememberChoice({
         repositoryId: repository.id,
         configId: agentId,

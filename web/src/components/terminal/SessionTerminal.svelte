@@ -87,13 +87,15 @@
           !!dock.rect(panel),
       );
   let codeLoaded = $state(false);
+  const acpChat = () => hybrid.view === "chat" && !hybrid.info?.ternChat;
   const input = createSessionTerminalInput({
     draft,
     drafts: untrack(() => drafts),
     terminal: () => t,
     mounted: () => mounted,
     active: () => active && visible,
-    chat: () => hybrid.view === "chat",
+    chat: acpChat,
+    nativeComposer: () => ternChat,
     desktop: () => desktop,
     focusChat: () => stage?.focusChat(),
     focusComposer: () => stage?.focusComposer(),
@@ -106,7 +108,7 @@
   export const referenceInput = {
     paste: (text: string) => input.insertReference(text),
     get draftEnabled() {
-      return draft.enabled || hybrid.view === "chat";
+      return draft.enabled || acpChat();
     },
   };
   const sessionId = untrack(() => id);
@@ -126,12 +128,15 @@
   const initialTerminalConnection = untrack(() => {
     if (!availableFeatures.chat) return "connecting" as const;
     if (initialRecord) return "missing" as const;
-    if (initialSession?.state === "active" && initialSession.view === "chat")
+    if (
+      initialSession?.state === "active" &&
+      initialSession.view === "chat" &&
+      !initialSession.ternChat
+    )
       return "moved" as const;
     return "connecting" as const;
   });
-  const terminalShown = () =>
-    hybrid.view === "terminal" || hybrid.view === "recovery";
+  const terminalShown = () => hybrid.view !== "switching" && !acpChat();
   const terminalVisible = () =>
     pageActive && !!dock.rect(panels.terminal) && terminalShown();
   const chrome = useSessionTerminalChrome({
@@ -222,7 +227,7 @@
     return availableFeatures.quickCommands.executeSessionQuickCommand(cmd, {
       id,
       isMounted: () => mounted,
-      isChatView: () => hybrid.view === "chat",
+      isChatView: acpChat,
       draft,
       drafts,
       beginInput: input.beginInput,
@@ -278,6 +283,11 @@
         },
       )
     : terminalSession(t);
+  const ternChat = $derived(
+    !!hybrid.info?.ternChat &&
+      hybrid.info.view === "chat" &&
+      !hybrid.recoverable,
+  );
   const recovery = useSessionRecovery({
     id: () => id,
     pageActive: () => pageActive,
@@ -343,7 +353,7 @@
   function insertVoiceResult(text: string) {
     features.voice?.applySessionVoiceResult(text, {
       isMounted: () => mounted,
-      isChatView: () => hybrid.view === "chat",
+      isChatView: acpChat,
       draft,
       drafts,
       beginInput: input.beginInput,
@@ -358,7 +368,7 @@
 <div class="hidden">
   {#if features.chat}
     <features.chat.Handoff
-      sourceId={availableFeatures.chat
+      sourceId={availableFeatures.chat && !hybrid.info?.ternChat
         ? (hybrid.info?.id ?? hybrid.recoverable?.id)
         : undefined}
       children={terminalStage}
@@ -408,9 +418,8 @@
     {id}
     {headerTerminal}
     {documentScroll}
-    chatVisible={pageActive &&
-      hybrid.view === "chat" &&
-      !!dock.rect(panels.terminal)}
+    chatVisible={pageActive && acpChat() && !!dock.rect(panels.terminal)}
+    {ternChat}
     {hybrid}
     terminal={t}
     uploads={availableFeatures.files ? uploads : undefined}
@@ -476,9 +485,7 @@
           gitFeature={availableFeatures.git}
           visible={codeVisible()}
           docked={{ files: panels.files, reader: panels.reader }}
-          connection={hybrid.view === "chat"
-            ? hybrid.chat.connection
-            : t.connection}
+          connection={acpChat() ? hybrid.chat.connection : t.connection}
           paste={(text) => referenceTarget?.paste(text) ?? "failed"}
           draftEnabled={referenceTarget?.draftEnabled ?? false}
           reveal={chrome.codeTarget}

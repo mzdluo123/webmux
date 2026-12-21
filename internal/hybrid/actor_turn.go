@@ -38,6 +38,16 @@ type startResult struct {
 	err error
 }
 
+func (a *actor) startTUI(argv []string, enhanced bool) error {
+	if !a.ternChat {
+		return a.shell.StartRun(argv)
+	}
+	if enhanced {
+		return a.shell.StartSurfaceRun(argv, a.cmd.Profile.Name)
+	}
+	return a.shell.StartANSIRun(argv, a.cmd.Profile.ANSIEnv)
+}
+
 // start launches the session's first side in a subtask and reports the
 // outcome on started once the actor has applied it. When the actor ended
 // first, the subtask stops the ACP process it started and reports
@@ -62,7 +72,7 @@ func (a *actor) start(started chan<- error, initialArgv []string, applied *bool)
 		}
 	}
 	if a.side == SideTUI {
-		shell, argv := a.shell, initialArgv
+		enhanced, argv := a.ternActive, initialArgv
 		if len(argv) == 0 {
 			argv = a.cmd.TUIArgv()
 		}
@@ -72,11 +82,11 @@ func (a *actor) start(started chan<- error, initialArgv []string, applied *bool)
 				report(startResult{err: errStopped})
 				return
 			}
-			if err := shell.StartRun(argv); err != nil {
+			if err := a.startTUI(argv, enhanced); err != nil {
 				report(startResult{err: fmt.Errorf("%w: 启动终端失败: %w", ErrInvalid, err)})
 				return
 			}
-			pid := shell.Identity().PID
+			pid := a.shell.Identity().PID
 			report(startResult{pid: pid, process: processIdentity(pid)})
 		})
 		return

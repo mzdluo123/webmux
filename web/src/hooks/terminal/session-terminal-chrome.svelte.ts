@@ -204,7 +204,9 @@ export function useSessionTerminalChrome(options: {
     $effect(() => {
       const current = hybrid.info;
       const connection =
-        hybrid.view === "chat" ? hybrid.chat.connection : terminalConnection();
+        hybrid.view === "chat" && !current?.ternChat
+          ? hybrid.chat.connection
+          : terminalConnection();
       if (current) untrack(() => options.oninfo(current, connection));
     });
     $effect(() => {
@@ -226,7 +228,7 @@ export function useSessionTerminalChrome(options: {
     });
     $effect(() => {
       const state = {
-        chatView: hybrid.view === "chat",
+        chatView: hybrid.view === "chat" && !hybrid.info?.ternChat,
         desktop: options.isDesktop(),
         codeShown: options.isCodeVisible?.() ?? codeShown,
         editing: chatEditing || options.keyboardVisibility() === "visible",

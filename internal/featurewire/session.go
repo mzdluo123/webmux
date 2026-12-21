@@ -45,7 +45,8 @@ func ProjectChat(out *contract.SessionInfo, h *hybrid.Metadata) {
 		out.State = contract.SessionState(h.State)
 	}
 	out.Views = hybridViews
-	out.View = View(h.Side)
+	out.TernChat = h.TernChat
+	out.View = sessionView(h.Side, h.TernActive)
 	if h.To != "" {
 		out.Transition = &contract.SessionTransition{To: View(h.To), Phase: contract.TransitionPhase(h.Phase)}
 	}
@@ -67,7 +68,7 @@ func (p Projection) Terminal(id string) (bool, string) {
 	if h.To != "" {
 		return false, string(View(h.To))
 	}
-	return h.Side == string(hybrid.SideTUI), string(View(h.Side))
+	return h.Side == string(hybrid.SideTUI), string(sessionView(h.Side, h.TernActive))
 }
 
 func (p Projection) SubscribeForwards() (<-chan struct{}, func()) {

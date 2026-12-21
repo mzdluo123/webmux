@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -112,6 +113,18 @@ func (c Client) waitExit(ctx context.Context, a contract.MCPSessionWaitRequest) 
 
 func (c Client) waitTurn(ctx context.Context, a contract.MCPSessionWaitRequest) (any, error) {
 	result := initialWait(a)
+	// Enhanced sessions publish switch state on the chat stream but never
+	// produce ACP turns, even when switched back from ANSI.
+	var info contract.SessionInfo
+	if err := c.API.GetBounded(ctx, "/api/sessions/"+url.PathEscape(a.SessionID), responseLimit, &info); err != nil {
+		if ctx.Err() != nil {
+			return observedWait(result, ctx.Err())
+		}
+		return nil, apiError(err)
+	}
+	if info.TernChat {
+		return nil, errors.New("wrong_view: enhanced chat has no ACP turns")
+	}
 	// Retained history is a single large frame. ReplyLimit is independent
 	// and applied as chunks are accumulated, not after a full reply copy.
 	subscription, err := sessionobserve.OpenChat(ctx, c.API, a.SessionID, 64<<20)

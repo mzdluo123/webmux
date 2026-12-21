@@ -32,7 +32,7 @@
   const agents = $derived(
     shell.launchConfigs
       ? visibleLaunchConfigs(shell.launchConfigs.state).filter(
-          (item) => item.chat,
+          (item) => item.chat && !item.ternChat,
         )
       : [],
   );
@@ -56,6 +56,7 @@
         item.id !== e.source?.id &&
         item.state === "active" &&
         item.view === "chat" &&
+        !item.ternChat &&
         !item.transition &&
         item.agent?.sessionId &&
         !item.agent.work,

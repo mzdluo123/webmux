@@ -88,21 +88,32 @@ func (a *actor) runToTUI(op *switchOp, link *acpLink, turnDone chan struct{}, si
 	}) || !canRun {
 		return
 	}
+	a.resumeTUIForSwitch(op, sid, draft)
+}
+
+// resumeTUIForSwitch runs only after the previous writer has been released.
+func (a *actor) resumeTUIForSwitch(op *switchOp, sid, draft string) {
+	life := a.lifetime()
+	rollback := a.rollbackToACP
+	if a.ternChat {
+		rollback = a.rollbackToTUI
+	}
 	if err := a.prepareTUIResume(sid); err != nil {
 		a.svc.log.Warn("hybrid terminal resume preparation failed", "id", a.id, "error", err)
-		a.rollbackToACP(op, sid, failure{err: fmt.Errorf("%w: 准备终端会话失败", ErrAgent), public: "准备终端会话失败"})
+		rollback(op, sid, failure{err: fmt.Errorf("%w: 准备终端会话失败", ErrAgent), public: "准备终端会话失败"})
 		return
 	}
+	canRun := false
 	if !a.sync(func() { canRun = !a.stopped && !a.closing && a.state == StateActive }) || !canRun || life.Err() != nil {
 		return
 	}
 	argv, dropped := a.cmd.ResumeArgv(sid)
-	if err := a.shell.StartRun(argv); err != nil {
+	if err := a.startTUI(argv, op.to == SideACP); err != nil {
 		if life.Err() != nil {
 			return
 		}
 		a.svc.log.Warn("hybrid terminal start failed", "id", a.id, "error", err)
-		a.rollbackToACP(op, sid, failure{err: fmt.Errorf("%w: 启动终端失败: %w", ErrAgent, err), public: "启动终端失败"})
+		rollback(op, sid, failure{err: fmt.Errorf("%w: 启动终端失败: %w", ErrAgent, err), public: "启动终端失败"})
 		return
 	}
 	if dropped == nil {
@@ -137,10 +148,11 @@ func (a *actor) switchedToTUI(op *switchOp, sid, draft string, dropped []string)
 	if n := len(op.queued); n > 0 {
 		a.emit(Event{Kind: EventNotice, Notice: &Notice{Level: acp.NoticeInfo, Text: strconv.Itoa(n) + " 条排队消息已退回发起切换的设备的输入框"}})
 	}
-	a.emit(Event{Kind: EventMarker, Marker: &Marker{Kind: MarkerSwitched, Side: SideTUI}})
+	a.ternActive = op.to == SideACP
+	a.emit(Event{Kind: EventMarker, Marker: &Marker{Kind: MarkerSwitched, Side: op.to}})
 	a.terminalStarted(sid)
-	a.svc.log.Info("hybrid switch finished", "id", a.id, "side", string(SideTUI))
-	result := a.resultOn(SideTUI)
+	a.svc.log.Info("hybrid switch finished", "id", a.id, "side", string(op.to))
+	result := a.resultOn(op.to)
 	result.Draft, result.Dropped = draft, dropped
 	a.finish(op, result, nil)
 }
@@ -154,7 +166,11 @@ func (a *actor) terminalStarted(sid string) {
 	a.probe = probeState{running: a.probe.running}
 	pid := a.shell.Identity().PID
 	process := processIdentity(pid)
-	a.record(true, func(r *Record) { r.Side, r.PID, r.Process = SideTUI, pid, process })
+	a.record(true, func(r *Record) {
+		r.Side, r.PID, r.Process = SideTUI, pid, process
+		r.TernActive = a.ternActive
+		r.SetAgentSessionID(sid)
+	})
 	if a.shell.Info().Status == session.StatusExited {
 		a.interrupt("idle", true)
 	}
@@ -180,7 +196,7 @@ func (a *actor) rollbackToTUI(op *switchOp, sid string, cause failure) {
 			return
 		}
 		argv, _ := a.cmd.ResumeArgv(sid)
-		err = a.shell.StartRun(argv)
+		err = a.startTUI(argv, op.from == SideACP)
 	}
 	applied := false
 	if !a.sync(func() {

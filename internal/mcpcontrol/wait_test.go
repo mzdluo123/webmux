@@ -18,6 +18,10 @@ import (
 func chatFixture(t *testing.T, frames []contract.ChatFrame) Client {
 	t.Helper()
 	return websocketClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/sessions/s" {
+			_, _ = w.Write([]byte(`{"id":"s","view":"chat"}`))
+			return
+		}
 		if r.Method != "GET" || r.URL.Path != "/ws/s/s/chat" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			return
@@ -135,6 +139,18 @@ func TestWaitReplyBoundPreservesUTF8(t *testing.T) {
 		t.Fatalf("invalid bounded reply: len=%d truncated=%v", len(result.Reply), result.ReplyTruncated)
 	}
 }
+func TestTernWaitRefusesTurn(t *testing.T) {
+	c := testClient(t, func(r *http.Request) string {
+		if r.URL.Path != "/api/sessions/s" {
+			t.Fatalf("unexpected turn subscription %s", r.URL.Path)
+		}
+		return `{"id":"s","view":"chat","ternChat":true}`
+	})
+	if _, err := c.wait(context.Background(), json.RawMessage(`{"sessionId":"s","firstTurn":true}`)); err == nil || !strings.Contains(err.Error(), "wrong_view") {
+		t.Fatalf("waiting for an enhanced chat turn: %v", err)
+	}
+}
+
 func TestWaitRejectsAmbiguousSelectors(t *testing.T) {
 	c := testClient(t, func(*http.Request) string { t.Fatal("invalid wait reached API"); return "" })
 	for _, raw := range []string{`{"sessionId":"s"}`, `{"sessionId":"s","turnId":"t","firstTurn":true}`, `{"sessionId":"s","until":"exit","turnId":"t"}`, `{"sessionId":"s","firstTurn":true,"timeoutMs":60001}`} {

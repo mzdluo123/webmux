@@ -2,6 +2,7 @@
   import IconChat from "~icons/tabler/message";
   import IconTerminal from "~icons/tabler/terminal";
   import type { ButtonSize, ButtonVariant } from "$lib/components/ui/button";
+  import { StripNotice } from "$lib/components/ui/strip-notice";
   import DockPanel from "../shared/DockPanel.svelte";
   import { paneEnter } from "../../hooks/shared/pane-enter";
   import { bottomToolbar } from "../../hooks/terminal/bottom-toolbar-preference.svelte";
@@ -36,6 +37,7 @@
     codeShown,
     documentScroll,
     chatVisible,
+    ternChat,
     hybrid,
     terminal,
     uploads,
@@ -130,7 +132,36 @@
     return true;
   }
 
-  const noticesInTerminal = $derived(terminalVisible && !hybrid.recoverable);
+  const acpChat = $derived(hybrid.view === "chat" && !ternChat);
+  const noticesInTerminal = $derived(
+    terminalVisible && !hybrid.recoverable && !ternChat,
+  );
+  let fallback = $state(false);
+  // A probe, mode switch or device query isn't visible ANSI output. Check
+  // parsed cells, not escape bytes, and let a simultaneous surface open win.
+  $effect(() => {
+    const term = terminal.emulator;
+    if (!ternChat || !term || terminal.surfaceOpened || terminal.restoring)
+      return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      if (timer !== undefined) return;
+      const buffer = term.buffer.active;
+      for (let row = buffer.baseY; row < buffer.length; row++) {
+        if (buffer.getLine(row)?.translateToString(true).trim()) {
+          timer = setTimeout(() => (fallback = true), 300);
+          break;
+        }
+      }
+    };
+    const subscription = term.onWriteParsed(check);
+    check();
+    return () => {
+      subscription.dispose();
+      clearTimeout(timer);
+      fallback = false;
+    };
+  });
   const recoveryOverlay = $derived(
     !!features.chat &&
       !!hybrid.recoverable &&
@@ -164,10 +195,10 @@
   variant?: ButtonVariant,
 )}
   <!-- In the terminal view the microphone lives in the draft box only. -->
-  {#if side !== "submenu" && voiceEnabled && hybrid.view === "chat"}
+  {#if side !== "submenu" && voiceEnabled && acpChat}
     {@render voiceButton(side, size, variant)}
   {/if}
-  {#if features.quickCommands}<features.quickCommands.Menu
+  {#if features.quickCommands && !ternChat}<features.quickCommands.Menu
       commands={features.quickCommands.availableCommands(!!features.files)}
       target={hybrid.view === "chat"
         ? "chat"
@@ -187,15 +218,17 @@
     />{/if}
 {/snippet}
 {#snippet draftToggle()}
-  <DraftToggle
-    size="icon-xs"
-    class="sm:hidden"
-    {draft}
-    {draftSaved}
-    {scratchSaved}
-    disabled={terminal.connection === "missing"}
-    toggle={toggleDraft}
-  />
+  {#if !ternChat}
+    <DraftToggle
+      size="icon-xs"
+      class="sm:hidden"
+      {draft}
+      {draftSaved}
+      {scratchSaved}
+      disabled={terminal.connection === "missing"}
+      toggle={toggleDraft}
+    />
+  {/if}
 {/snippet}
 {#snippet recovery()}
   {#if features.chat && hybrid.recoverable && !closing && (pageActive || recoveryBusy)}<features.chat.Recovery
@@ -236,6 +269,9 @@
 
 {#snippet sessionNotices()}
   <div class="flex shrink-0 flex-col bg-background">
+    {#if fallback}
+      <StripNotice>{m.s4_tern_fallback()}</StripNotice>
+    {/if}
     <TerminalNotices
       {leave}
       {terminal}
@@ -300,10 +336,10 @@
         upload={uploads.uploadFiles}
       />{/if}
     {@render paneNotices()}
-    {#if hybrid.view === "chat" && !recoveryOverlay}{@render chatPane()}{/if}
+    {#if acpChat && !recoveryOverlay}{@render chatPane()}{/if}
     <div
       class="session-terminal split-terminal relative flex min-h-0 flex-1 flex-col"
-      class:hidden={hybrid.view === "chat" || recoveryOverlay}
+      class:hidden={acpChat || recoveryOverlay}
       data-bottom-toolbar={bottomToolbar.mode}
       data-session-id={id}
       data-visible={visible}
@@ -328,8 +364,8 @@
         </div>
       {/if}
       <TerminalWorkspace
-        draftOpen={draft.enabled && terminalShown}
-        onfind={terminalShown ? showFind : undefined}
+        draftOpen={draft.enabled && terminalShown && !ternChat}
+        onfind={terminalShown && !ternChat ? showFind : undefined}
         {terminalPane}
         {draftPane}
       />
@@ -347,7 +383,7 @@
       bind:container
       {terminal}
       visible={terminalVisible}
-      interactive={terminalShown}
+      interactive={terminalShown && (!ternChat || terminal.tern.writable)}
       checking={!!hybrid.checkingRecord}
       sizeLocked={sizeLocked || keyboardHeld}
       {findOpen}
@@ -366,13 +402,24 @@
       {paste}
       keyboard={holdBegin}
     >
+      {#snippet surface()}
+        {#if ternChat && features.chat}
+          <features.chat.TernSurface
+            transport={terminal.tern}
+            visible={terminalVisible}
+            focusTerminal={terminal.focus}
+          />
+        {/if}
+      {/snippet}
       {#snippet findBar()}
-        <TerminalFindBar
-          bind:this={findPanel}
-          open={findOpen}
-          {terminal}
-          onclose={closeFind}
-        />
+        {#if !ternChat}
+          <TerminalFindBar
+            bind:this={findPanel}
+            open={findOpen}
+            {terminal}
+            onclose={closeFind}
+          />
+        {/if}
       {/snippet}
       {#snippet uploadProgress()}
         {#if terminalShown && features.files && uploads?.progress}<features.files.Progress

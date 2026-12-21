@@ -30,6 +30,18 @@ export interface HybridTerminal {
   reconnect(): void;
 }
 
+export function terminalArrived(terminal: HybridTerminal, previous?: string) {
+  const run = terminal.info?.generation;
+  if (terminal.info?.status === "exited") return true;
+  return (
+    terminal.connection === "connected" &&
+    !terminal.restoring &&
+    !!run &&
+    run !== previous &&
+    terminal.drawn === run
+  );
+}
+
 export interface HybridSession {
   /** The session is (or was) a hybrid session. */
   readonly known: boolean;

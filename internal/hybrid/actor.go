@@ -43,6 +43,7 @@ type actor struct {
 	cmd            agentprofile.Command
 	cwd            string
 	configID       string
+	ternChat       bool
 	log            *chatLog
 
 	inbox chan func()
@@ -67,6 +68,7 @@ type actor struct {
 
 	// --- owned by run ---
 	side           Side
+	ternActive     bool
 	state          State
 	agentSessionID string
 	// resumedSID is the agent session the current terminal run was started
@@ -372,14 +374,11 @@ func (a *actor) flush() {
 // supplies the session status, attention and preview: attention makes the
 // session waiting, a running turn running, anything else idle.
 func (a *actor) overlay() *session.Overlay {
-	side, to := a.side, Side("")
+	side := a.logicalSide()
 	if a.side == SideSwitching && a.switching != nil {
-		side, to = a.switching.from, a.switching.to
+		side = a.switching.to
 	}
 	o := &session.Overlay{Destination: string(viewOf(side))}
-	if to != "" {
-		o.Destination = string(viewOf(to))
-	}
 	if a.titleSession != "" && a.titleSession == a.agentSessionID {
 		// Keep the agent session's title across chat, switching and terminal
 		// sides; a live terminal run's own OSC 0/2 title still wins over it.
