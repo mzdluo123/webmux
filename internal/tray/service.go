@@ -62,9 +62,6 @@ type WSLService struct {
 	Runner  Runner
 	Target  Target
 	LogFile string
-	// ListenOverride passes --listen to StartTray when running as a companion
-	// host beside Windows native webmux.exe.
-	ListenOverride string
 	// Environ is the tray's environment, used to extend WSLENV.
 	Environ []string
 	// Dial builds the bridge dialer for a target.
@@ -263,13 +260,7 @@ func watchSessions(ctx context.Context, cli *localclient.Client, sessions func(S
 }
 
 func (s *WSLService) StartTray(context.Context) (Process, error) {
-	return s.StartTrayWithListen(s.ListenOverride)
-}
-
-// StartTrayWithListen starts WSL webmux with an explicit listen override
-// without mutating shared WSLService fields.
-func (s *WSLService) StartTrayWithListen(listen string) (Process, error) {
-	inv := s.Target.ServeListen(s.LogFile, listen, s.Environ)
+	inv := s.Target.Serve(s.LogFile, s.Environ)
 	return s.Runner.Start(inv.Argv, inv.Env)
 }
 
@@ -401,14 +392,10 @@ func (s *WSLService) SetTailscale(ctx context.Context, update contract.Tailscale
 func (s *WSLService) IsNative() bool { return false }
 
 func (s *WSLService) TargetKey() string {
-	return "wsl|" + s.Target.Distro + "|" + s.Target.Webmux + "|" + s.Target.Config + "|" + s.LogFile + "|" + s.ListenOverride
+	return "wsl|" + s.Target.Distro + "|" + s.Target.Webmux + "|" + s.Target.Config + "|" + s.LogFile
 }
 
 func (s *WSLService) WSLTarget() (Target, bool) { return s.Target, true }
-
-func (s *WSLService) SetHost(context.Context, HostEntry) (bool, error) { return false, nil }
-
-func (s *WSLService) RemoveHost(context.Context, string) (bool, error) { return false, nil }
 
 // Keepalive keeps a distribution with a systemd-managed WebMux alive through
 // a detached `sleep infinity` that survives the tray. Its PID and creation

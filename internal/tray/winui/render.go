@@ -24,10 +24,8 @@ func (m *menu) render(snap tray.Snapshot, v view) bindings {
 	busy := snap.State == tray.StateStarting || snap.State == tray.StateStopping
 
 	m.status1.set(tray.StatusLine(snap), false, false)
-	if v.native && v.companion.State == tray.CompanionDisabled && v.companion.Reason == "" {
+	if v.native {
 		m.status2.set("后端：Windows 原生", false, false)
-	} else if v.native {
-		m.status2.set("后端：Windows 原生 · "+tray.WSLCompanionLine(v.companion), false, false)
 	} else {
 		m.status2.set("发行版："+distroLabel(v)+" · 启动方式："+modeLabel(snap, v), false, false)
 	}
@@ -199,10 +197,7 @@ func (m *menu) render(snap tray.Snapshot, v view) bindings {
 	m.backendWin.set("Windows 原生", v.nativeAvail, v.settings.Backend == tray.BackendWindows)
 	m.backendWSL.set("仅 WSL", true, v.settings.Backend == tray.BackendWSL)
 
-	// The tray runs one backend at a time; the WSL companion menu stays hidden.
-	m.wslHost.hide()
-
-	selectable := !v.noWSL && !(v.native && v.companion.State == tray.CompanionNoWSL) && !busy
+	selectable := !v.noWSL && !busy
 	m.distro.set("发行版", selectable, false)
 	name := defaultDistro(v.distros)
 	defaultTitle := "系统默认"

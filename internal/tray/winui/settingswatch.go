@@ -133,12 +133,6 @@ func (a *App) apply(next tray.Settings, fromFile bool) bool {
 			a.attachSupervisor()
 		}
 	}
-	if nextNative && a.svc.Current().IsNative() && (chg.BackendChanged || chg.NativePaths || old.WSLHost != next.WSLHost || old.Distro != next.Distro || old.WSLHostListen != next.WSLHostListen) {
-		a.syncWSLCompanion(false)
-	}
-	if !nextNative && chg.BackendChanged {
-		a.stopAndClearCompanion()
-	}
 	if !nextNative && (chg.DistroChanged || chg.BackendChanged) {
 		a.probe(true)
 	}

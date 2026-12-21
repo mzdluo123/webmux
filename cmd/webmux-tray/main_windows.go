@@ -155,7 +155,6 @@ func run() error {
 		Log:              log,
 		Runner:           runner,
 		NewService:       newService,
-		NewWSLService:    newWSLService,
 		NativeAvailable:  hasNative,
 		Reach:            winui.NewReacher(),
 		Instance:         instance,

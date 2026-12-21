@@ -12,7 +12,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -38,15 +37,9 @@ const (
 	BackendWSL     Backend = "wsl"
 )
 
-// WSLHostMode controls whether a Windows-native primary tray also discovers
-// and aggregates a WSL WebMux instance under [[hosts]].
-type WSLHostMode string
-
-const (
-	WSLHostAuto WSLHostMode = "auto"
-	WSLHostOn   WSLHostMode = "on"
-	WSLHostOff  WSLHostMode = "off"
-)
+// legacySettingsKeys belonged to the removed WSL companion. Files written by
+// older trays still carry them; loading drops them and the next save omits them.
+var legacySettingsKeys = []string{"wslHost", "wslHostListen"}
 
 // Settings never holds the WebMux token.
 type Settings struct {
@@ -60,12 +53,6 @@ type Settings struct {
 	NativeConfig string `json:"nativeConfig,omitempty"`
 	// NativeLogFile is the Windows native server log path; empty uses default.
 	NativeLogFile string `json:"nativeLogFile,omitempty"`
-	// WSLHost controls optional WSL companion management and automatic
-	// [[hosts]] syncing when Backend resolves to Windows native.
-	WSLHost WSLHostMode `json:"wslHost,omitempty"`
-	// WSLHostListen overrides the companion WSL loopback listen address
-	// (default 127.0.0.1:7682 when the default WSL port would collide).
-	WSLHostListen string `json:"wslHostListen,omitempty"`
 	// Distro is the target WSL distribution; empty means the default one.
 	Distro string `json:"distro"`
 	Mode   Mode   `json:"mode"`
@@ -134,17 +121,9 @@ func (s Settings) ResolveBackend(hasNative bool) Backend {
 	}
 }
 
-// EffectiveWSLHost returns the WSL companion policy. The tray runs exactly
-// one backend, so the companion is always off; a saved wslHost value is
-// still validated and preserved for tray.json compatibility.
-func (s Settings) EffectiveWSLHost() WSLHostMode {
-	return WSLHostOff
-}
-
 func DefaultSettings() Settings {
 	return Settings{
 		Backend:       BackendAuto,
-		WSLHost:       WSLHostAuto,
 		Mode:          ModeAuto,
 		Webmux:        "~/.local/bin/webmux",
 		LogFile:       "~/.local/state/webmux/webmux.log",
@@ -191,11 +170,6 @@ func (s Settings) Validate() error {
 	default:
 		return fmt.Errorf("backend must be auto, windows or wsl, not %q", s.Backend)
 	}
-	switch s.WSLHost {
-	case "", WSLHostAuto, WSLHostOn, WSLHostOff:
-	default:
-		return fmt.Errorf("wslHost must be auto, on or off, not %q", s.WSLHost)
-	}
 	switch s.Mode {
 	case ModeAuto, ModeTray, ModeSystemd:
 	default:
@@ -207,21 +181,9 @@ func (s Settings) Validate() error {
 	for name, value := range map[string]string{
 		"distro": s.Distro, "webmux": s.Webmux, "config": s.Config, "logFile": s.LogFile,
 		"nativeWebmux": s.NativeWebmux, "nativeConfig": s.NativeConfig, "nativeLogFile": s.NativeLogFile,
-		"wslHostListen": s.WSLHostListen,
 	} {
 		if strings.ContainsRune(value, 0) {
 			return fmt.Errorf("%s contains a NUL byte", name)
-		}
-	}
-	if s.WSLHostListen != "" {
-		host, port, err := net.SplitHostPort(strings.TrimSpace(s.WSLHostListen))
-		portNum, portErr := strconv.Atoi(port)
-		if err != nil || portErr != nil || portNum < 1 || portNum > 65535 {
-			return fmt.Errorf("wslHostListen %q must be loopback host:port", s.WSLHostListen)
-		}
-		ip := net.ParseIP(host)
-		if !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
-			return fmt.Errorf("wslHostListen %q must bind a loopback address", s.WSLHostListen)
 		}
 	}
 	for name, value := range map[string]string{"config": s.Config, "logFile": s.LogFile} {
@@ -272,7 +234,7 @@ func LoadSettings(path string) (Settings, error) {
 	if err != nil {
 		return DefaultSettings(), err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
+	decoder := json.NewDecoder(bytes.NewReader(dropLegacyKeys(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&s); err != nil {
 		return DefaultSettings(), fmt.Errorf("parse %s: %w", path, err)
@@ -287,6 +249,30 @@ func LoadSettings(path string) (Settings, error) {
 		return DefaultSettings(), fmt.Errorf("%s: %w", path, err)
 	}
 	return s, nil
+}
+
+// dropLegacyKeys removes legacySettingsKeys from a top-level JSON object.
+// Anything else is returned unchanged for the strict decoder to report.
+func dropLegacyKeys(data []byte) []byte {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil {
+		return data
+	}
+	found := false
+	for _, key := range legacySettingsKeys {
+		if _, ok := fields[key]; ok {
+			delete(fields, key)
+			found = true
+		}
+	}
+	if !found {
+		return data
+	}
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return data
+	}
+	return out
 }
 
 // SaveSettings atomically writes s, creating the directory when needed.
