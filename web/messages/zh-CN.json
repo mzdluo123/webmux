@@ -1573,6 +1573,8 @@
   "s3_terminal_output_preview_label": "终端输出预览",
   "s3_tern_allow": "允许",
   "s3_tern_always": "始终允许",
+  "s3_tern_chart_empty": "暂无图表数据",
+  "s3_tern_chart_frontier": "前沿线",
   "s3_tern_deny": "拒绝",
   "s3_tern_once": "仅本次",
   "s3_tern_session": "本会话内允许",

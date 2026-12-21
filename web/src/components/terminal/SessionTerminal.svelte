@@ -2,14 +2,13 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { buildSettingsHref } from "../../platform/host-path";
   import { navigate } from "../../platform/api";
-  import { useTerminal } from "../../hooks/terminal/terminal.svelte";
+  import { useSessionStreams } from "../../hooks/terminal/session-streams.svelte";
+  import { allowsTerminalInput } from "../../domains/sessions/session-runtime";
   import {
     createSessionUploadHandlers,
     useSessionTerminalChrome,
   } from "../../hooks/terminal/session-terminal-chrome.svelte";
-  import { terminalSession } from "../../hooks/sessions/terminal-session";
   import { availableTerminalFeatures } from "../../features/terminal";
-  import { useSessionRecovery } from "../../hooks/terminal/session-recovery.svelte";
   import type { QuickCommand } from "../../contracts/schemas";
   import type CodePanelComponent from "../code/CodePanel.svelte";
   import SessionTerminalDialogs from "./SessionTerminalDialogs.svelte";
@@ -17,13 +16,11 @@
   import type { SessionTerminalProps } from "./session-terminal-props";
   import { getDock } from "../shared/dock-context";
   import {
-    createHeaderTerminalView,
     deriveChatUploadUnavailable,
     deriveQuickUnavailable,
     deriveSendUnavailable,
   } from "../../domains/terminal/session-terminal-io";
   import { createSessionTerminalInput } from "../../hooks/terminal/session-terminal-input.svelte";
-  import { allowAutomaticInputFocus } from "../../hooks/shared/input-focus";
   import { m } from "$lib/paraglide/messages.js";
   import { primaryFeatureAvailable } from "../../platform/feature-host.svelte";
 
@@ -74,7 +71,6 @@
   let closing = $state(false);
   let scratchOpen = $state(false);
   let mounted = false;
-  let seenHybrid = false;
   let codePanel = $state<CodePanelComponent>();
   const dock = getDock();
   const codeVisible = () =>
@@ -87,15 +83,15 @@
           !!dock.rect(panel),
       );
   let codeLoaded = $state(false);
-  const acpChat = () => hybrid.view === "chat" && !hybrid.info?.ternChat;
+  const acpChat = () => capabilities.promptQueue;
   const input = createSessionTerminalInput({
     draft,
     drafts: untrack(() => drafts),
     terminal: () => t,
     mounted: () => mounted,
     active: () => active && visible,
-    chat: acpChat,
-    nativeComposer: () => ternChat,
+    runtime: () => hybrid.runtime,
+    surfaceWritable: () => t.tern.writable,
     desktop: () => desktop,
     focusChat: () => stage?.focusChat(),
     focusComposer: () => stage?.focusComposer(),
@@ -108,7 +104,7 @@
   export const referenceInput = {
     paste: (text: string) => input.insertReference(text),
     get draftEnabled() {
-      return draft.enabled || acpChat();
+      return (capabilities.terminalTools && draft.enabled) || acpChat();
     },
   };
   const sessionId = untrack(() => id);
@@ -123,22 +119,6 @@
     onUploadNotice: untrack(() => onUploadNotice),
   });
   const pageActive = $derived(cacheTier === "active");
-  const initialRecord = untrack(() => initialSeed?.record);
-  const initialSession = untrack(() => initialSeed?.session);
-  const initialTerminalConnection = untrack(() => {
-    if (!availableFeatures.chat) return "connecting" as const;
-    if (initialRecord) return "missing" as const;
-    if (
-      initialSession?.state === "active" &&
-      initialSession.view === "chat" &&
-      !initialSession.ternChat
-    )
-      return "moved" as const;
-    return "connecting" as const;
-  });
-  const terminalShown = () => hybrid.view !== "switching" && !acpChat();
-  const terminalVisible = () =>
-    pageActive && !!dock.rect(panels.terminal) && terminalShown();
   const chrome = useSessionTerminalChrome({
     id: () => id,
     code: features.code,
@@ -146,8 +126,8 @@
     drafts: untrack(() => drafts),
     isMounted: () => mounted,
     isActiveAndVisible: () => active && visible,
-    isTerminalView: () => hybrid.view === "terminal",
-    isTerminalVisible: terminalVisible,
+    isTerminalView: () => capabilities.terminalTools,
+    isTerminalVisible: () => terminalVisible(),
     isCodeVisible: codeVisible,
     isDesktop: () => desktop,
     focusFindBar: () => stage?.focusFind(),
@@ -168,12 +148,6 @@
   });
   $effect(() => {
     if (availableFeatures.code && chrome.codeShown) codeLoaded = true;
-  });
-  $effect(() => {
-    if (terminalVisible()) {
-      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
-      void tick().then(() => t.fit());
-    }
   });
   let lastSide: string | undefined;
   let revealOnReady = false;
@@ -200,7 +174,7 @@
   }
 
   function showFind() {
-    if (hybrid.view !== "terminal") return;
+    if (!capabilities.terminalTools) return;
     if (!terminalVisible()) dock.show(panels.terminal);
     chrome.showFind();
   }
@@ -219,14 +193,14 @@
     dock.show(panels.terminal);
   }
   export function send(input: string) {
-    t.send(input);
+    if (allowsTerminalInput(hybrid.runtime, t.tern.writable)) t.send(input);
   }
   async function runQuickCommand(cmd: QuickCommand) {
-    if (!availableFeatures.quickCommands)
+    if (!availableFeatures.quickCommands || !capabilities.webmuxInput)
       throw new Error(m.s4_quick_commands_unavailable());
     return availableFeatures.quickCommands.executeSessionQuickCommand(cmd, {
       id,
-      isMounted: () => mounted,
+      isMounted: () => mounted && capabilities.webmuxInput,
       isChatView: acpChat,
       draft,
       drafts,
@@ -239,75 +213,50 @@
       setError: (msg) => (error = msg),
     });
   }
-  const t = useTerminal(
-    () => container!,
-    untrack(() => id),
-    {
+  const {
+    terminal: t,
+    hybrid,
+    headerTerminal,
+    recovery,
+    terminalVisible,
+  } = useSessionStreams({
+    id: sessionId,
+    draft,
+    drafts: untrack(() => drafts),
+    useHybrid: features.chat?.useHybrid,
+    chatAvailable: () => chatAvailable,
+    seed: untrack(() => initialSeed),
+    subscribeRemoved: untrack(() => subscribeRemoved),
+    cacheTier: () => cacheTier,
+    container: () => container!,
+    clipboard: {
       paste: () => void chrome.paste(),
       copySelection: (text, userGesture) =>
         void chrome.copyToClipboard(text, userGesture ?? false),
       openLink: chrome.openLinkDialog,
     },
-    terminalVisible,
-    {
-      draftEnabled: () => draft.enabled,
+    userInput: {
+      draftEnabled: () => capabilities.terminalTools && draft.enabled,
       focusDraft: () => {
         if (input.active()) stage?.focusComposer();
       },
       key: (event) => stage?.handleTerminalKey(event),
       insertText: (text) => input.insertText(text),
     },
-    () => keyboardDismissed(),
-    () => chrome.sizeLocked,
-    () => active && allowAutomaticInputFocus(),
-    false,
-    () => chrome.keyboardHeld,
-    initialTerminalConnection,
-  );
-  const sendUnavailable = $derived(deriveSendUnavailable(t));
-  const quickUnavailable = $derived(deriveQuickUnavailable(t));
-  const hybrid = features.chat
-    ? features.chat.useHybrid(
-        untrack(() => id),
-        t,
-        untrack(() => drafts),
-        draft,
-        false,
-        untrack(() => subscribeRemoved),
-        () => chatAvailable,
-        () => cacheTier,
-        {
-          initialRecord,
-          initialSession,
-          isResuming: () => recovery.resuming,
-        },
-      )
-    : terminalSession(t);
-  const ternChat = $derived(
-    !!hybrid.info?.ternChat &&
-      hybrid.info.view === "chat" &&
-      !hybrid.recoverable,
-  );
-  const recovery = useSessionRecovery({
-    id: () => id,
-    pageActive: () => pageActive,
+    keyboardDismissed: () => keyboardDismissed(),
+    sizeLocked: () => chrome.sizeLocked,
+    keyboardHeld: () => chrome.keyboardHeld,
+    active: () => active,
+    panelVisible: () => !!dock.rect(panels.terminal),
     closing: () => closing,
-    hasChat: () => Boolean(features.chat),
-    terminalConnection: () => t.connection,
-    chatConnection: () => (features.chat ? hybrid.chat.connection : undefined),
-    recoverable: () => hybrid.recoverable,
-    liveSession: () => hybrid.liveSession,
     feedSession: () => feedSession,
     reopen: (session) => reopen(session),
+    onremoved: () => onremoved(),
   });
-  $effect(() => {
-    t.setCacheTier(cacheTier);
-  });
-  chrome.syncSessionEffects(
-    hybrid,
-    () => t.connection,
-    () => t.info?.generation,
-  );
+  const capabilities = $derived(hybrid.runtime.capabilities);
+  const sendUnavailable = $derived(deriveSendUnavailable(t));
+  const quickUnavailable = $derived(deriveQuickUnavailable(t));
+  chrome.syncSessionEffects(hybrid, () => t.info?.generation);
   const files = features.files;
   const chatUploads =
     features.chat && files
@@ -318,12 +267,6 @@
         )
       : undefined;
   const chatUploadUnavailable = $derived(deriveChatUploadUnavailable(hybrid));
-  const headerTerminal = createHeaderTerminalView(
-    hybrid,
-    t,
-    terminalShown,
-    () => recovery.resuming,
-  );
   function showScratch() {
     draft.scratchUpdatedWhileHidden = false;
     scratchOpen = true;
@@ -336,14 +279,6 @@
     uploadHandlers.draftBridge,
     () => !!availableFeatures.files,
   );
-  $effect(() => {
-    const record = hybrid.recoverable;
-    if (hybrid.known) seenHybrid = true;
-    if (record && hybrid.view === "recovery")
-      untrack(() => oninfo(record, t.connection));
-    if (hybrid.missing && seenHybrid) untrack(onremoved);
-  });
-
   onMount(() => {
     mounted = true;
     input.resumeDraftSubmission();
@@ -351,6 +286,7 @@
   });
 
   function insertVoiceResult(text: string) {
+    if (!capabilities.webmuxInput) return;
     features.voice?.applySessionVoiceResult(text, {
       isMounted: () => mounted,
       isChatView: acpChat,
@@ -368,8 +304,8 @@
 <div class="hidden">
   {#if features.chat}
     <features.chat.Handoff
-      sourceId={availableFeatures.chat && !hybrid.info?.ternChat
-        ? (hybrid.info?.id ?? hybrid.recoverable?.id)
+      sourceId={availableFeatures.chat && capabilities.handoffSource
+        ? hybrid.info?.id
         : undefined}
       children={terminalStage}
     />
@@ -418,8 +354,9 @@
     {id}
     {headerTerminal}
     {documentScroll}
-    chatVisible={pageActive && acpChat() && !!dock.rect(panels.terminal)}
-    {ternChat}
+    chatVisible={pageActive &&
+      hybrid.runtime.showAcp &&
+      !!dock.rect(panels.terminal)}
     {hybrid}
     terminal={t}
     uploads={availableFeatures.files ? uploads : undefined}
@@ -443,14 +380,22 @@
     {leave}
     {feedSession}
     {showForwards}
-    terminalShown={terminalShown()}
-    terminalVisible={terminalVisible()}
+    pty={{
+      visible: terminalVisible(),
+      keyboardHeld: chrome.keyboardHeld,
+      findOpen: chrome.findOpen,
+      closeFind: chrome.closeFind,
+      softInput: input.softInput,
+      paste: chrome.paste,
+      holdBegin: () => {
+        if (draft.enabled && capabilities.terminalTools)
+          stage?.openComposerKeyboard(chrome.beginHold);
+        else t.keyboard(chrome.beginHold);
+      },
+    }}
     sizeLocked={chrome.sizeLocked}
     setSizeLocked={chrome.setSizeLocked}
-    keyboardHeld={chrome.keyboardHeld}
-    findOpen={chrome.findOpen}
     {showFind}
-    closeFind={chrome.closeFind}
     {keyboardDismissed}
     toggleDraft={input.toggleDraft}
     sendDraft={input.sendDraft}
@@ -462,16 +407,9 @@
     {insertVoiceResult}
     onVoiceError={(message) => {
       if (!mounted) return;
-      if (hybrid.view !== "chat" || !stage?.setChatVoiceError(message))
-        error = message;
+      if (!acpChat() || !stage?.setChatVoiceError(message)) error = message;
     }}
-    softInput={input.softInput}
     controlNotice={input.controlNotice}
-    paste={chrome.paste}
-    holdBegin={() => {
-      if (draft.enabled) stage?.openComposerKeyboard(chrome.beginHold);
-      else t.keyboard(chrome.beginHold);
-    }}
     openFiles={availableFeatures.code ? openCode : undefined}
     review={chrome.review}
     openCodeLocation={chrome.openCodeLocation}
@@ -485,7 +423,7 @@
           gitFeature={availableFeatures.git}
           visible={codeVisible()}
           docked={{ files: panels.files, reader: panels.reader }}
-          connection={acpChat() ? hybrid.chat.connection : t.connection}
+          connection={hybrid.connection}
           paste={(text) => referenceTarget?.paste(text) ?? "failed"}
           draftEnabled={referenceTarget?.draftEnabled ?? false}
           reveal={chrome.codeTarget}

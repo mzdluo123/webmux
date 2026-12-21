@@ -49,13 +49,6 @@ func View(side string) contract.SessionView {
 	return contract.ViewTerminal
 }
 
-func sessionView(side string, ternActive bool) contract.SessionView {
-	if ternActive {
-		return contract.ViewChat
-	}
-	return View(side)
-}
-
 // side converts a requested view to a hybrid side; empty stays empty and an
 // unknown view becomes a side no service accepts, so it is rejected.
 func side(v contract.SessionView) string {
@@ -93,7 +86,7 @@ func ArchivedSession(r hybrid.Record, a Archived) contract.SessionInfo {
 		ID: r.ID, Title: title, Cwd: r.Cwd, Cmd: required(r.Cmd), Status: contract.SessionStatusExited,
 		CreatedAt: r.CreatedAt, LastActiveAt: r.UpdatedAt, ConfigID: r.ConfigID, ListeningPorts: []contract.ListeningPort{},
 		State: contract.SessionState(r.State), Views: []contract.SessionView{contract.ViewTerminal, contract.ViewChat},
-		TernChat: r.TernChat, View: sessionView(string(r.Side), r.TernActive),
+		TernChat: r.TernChat, View: r.Mode().View(),
 		Agent: &contract.SessionAgent{Name: r.Agent, Title: a.AgentTitle, Icon: a.AgentIcon},
 		Archive: &contract.SessionArchive{
 			ConfigMissing: a.ConfigMissing, PreviousAgentSessionIDs: required(slices.Clone(r.PreviousIDs)),

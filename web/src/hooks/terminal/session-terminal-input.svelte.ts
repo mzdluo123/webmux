@@ -1,4 +1,8 @@
 import { tick, untrack } from "svelte";
+import {
+  allowsTerminalInput,
+  type SessionRuntime,
+} from "../../domains/sessions/session-runtime";
 import type { TerminalController } from "../../domains/terminal/terminal-search";
 import type {
   TerminalDraft,
@@ -13,8 +17,8 @@ export function createSessionTerminalInput(options: {
   terminal: () => TerminalController;
   mounted: () => boolean;
   active: () => boolean;
-  chat: () => boolean;
-  nativeComposer: () => boolean;
+  runtime: () => SessionRuntime;
+  surfaceWritable: () => boolean;
   desktop: () => boolean;
   focusChat: () => void;
   focusComposer: () => void;
@@ -25,9 +29,13 @@ export function createSessionTerminalInput(options: {
   notice: (message: string) => void;
 }) {
   const { draft, drafts } = options;
+  const capabilities = $derived(options.runtime().capabilities);
+  const canWrite = () =>
+    allowsTerminalInput(options.runtime(), options.surfaceWritable());
   // Keep the WebMux draft while the program owns keyboard, IME and paste.
+  const nativeComposer = $derived(capabilities.nativeSurface);
   $effect(() => {
-    if (!options.nativeComposer() || !untrack(() => draft.enabled)) return;
+    if (!nativeComposer || !untrack(() => draft.enabled)) return;
     untrack(() => drafts.setEnabled(draft, false));
     return () => drafts.setEnabled(draft, true);
   });
@@ -36,7 +44,8 @@ export function createSessionTerminalInput(options: {
     drafts,
     terminal: options.terminal,
     isMounted: options.mounted,
-    isChatView: options.chat,
+    isChatView: () => capabilities.promptQueue,
+    canWrite,
     editComposerKey: options.editComposer,
     restoreInputFocus: options.restoreFocus,
     setError: options.error,
@@ -44,18 +53,25 @@ export function createSessionTerminalInput(options: {
   });
 
   function focusOriginal() {
-    if (options.chat()) options.focusChat();
-    else if (draft.enabled) options.focusComposer();
-    else options.terminal().focus();
+    if (capabilities.promptQueue) options.focusChat();
+    else if (capabilities.terminalTools && draft.enabled)
+      options.focusComposer();
+    else if (canWrite()) options.terminal().focus();
   }
 
   return {
     beginInput: draftInput.beginInput,
     insertText: draftInput.insertText,
     controlNotice: draftInput.controlNotice,
-    softInput: draftInput.softInput,
-    toggleDraft: draftInput.toggleDraft,
-    sendDraft: draftInput.sendDraft,
+    softInput(input: string) {
+      if (canWrite()) draftInput.softInput(input);
+    },
+    toggleDraft() {
+      if (capabilities.terminalTools) draftInput.toggleDraft();
+    },
+    sendDraft(resend?: boolean) {
+      if (capabilities.terminalTools) draftInput.sendDraft(resend);
+    },
     releaseDraftSubmission: draftInput.releaseDraftSubmission,
     resumeDraftSubmission: draftInput.resumeDraftSubmission,
     get draftSaved() {
@@ -72,7 +88,7 @@ export function createSessionTerminalInput(options: {
       focusOriginal();
     },
     insertReference(text: string) {
-      if (options.chat())
+      if (capabilities.promptQueue)
         return draftInput.insertText(text, draftInput.beginInput());
       const result = draftInput.insertText(text);
       if (result === "terminal" && !options.desktop()) {

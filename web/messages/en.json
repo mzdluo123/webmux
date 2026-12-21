@@ -1672,6 +1672,8 @@
   "s3_terminal_output_preview_label": "Terminal output preview",
   "s3_tern_allow": "Allow",
   "s3_tern_always": "Always",
+  "s3_tern_chart_empty": "No data to plot",
+  "s3_tern_chart_frontier": "Frontier",
   "s3_tern_deny": "Deny",
   "s3_tern_once": "Only this time",
   "s3_tern_session": "For this session",

@@ -8,6 +8,8 @@
   import type { ChatCodeLinkHandler } from "../../domains/code/markdown-link";
   import type { StopReason } from "../../contracts/schemas";
   import { sessionReferenceParts } from "../../domains/sessions/session-reference";
+  import UserMessage from "../shared/UserMessage.svelte";
+  import TranscriptRule from "../shared/TranscriptRule.svelte";
   import ChatAttachmentImage from "./ChatAttachmentImage.svelte";
   import ChatDisclosure from "./ChatDisclosure.svelte";
   import TurnChanges from "./TurnChanges.svelte";
@@ -68,20 +70,9 @@
   }
 </script>
 
-{#snippet separator(text: string)}
-  <div class="flex items-center gap-3 py-1 text-xs text-muted-foreground">
-    <span class="h-px flex-1 bg-border"></span>
-    <span class="min-w-0 text-center wrap-anywhere">{text}</span>
-    <span class="h-px flex-1 bg-border"></span>
-  </div>
-{/snippet}
-
 {#if entry.type === "message" && entry.role === "user"}
   <div class="flex justify-end pt-2">
-    <div
-      data-user-message={sessionId}
-      class="max-w-[85%] min-w-0 space-y-1.5 rounded-lg bg-muted px-4 py-2.5 text-sm leading-relaxed wrap-anywhere"
-    >
+    <UserMessage {sessionId}>
       {#if entry.text}<p class="whitespace-pre-wrap">
           <span class="sr-only">{m.s3_timeline_you_sr()}</span
           >{#each sessionReferenceParts(entry.text) as part, i (i)}{#if part.href}<a
@@ -111,7 +102,7 @@
           {/each}
         </ul>
       {/if}
-    </div>
+    </UserMessage>
   </div>
 {:else if entry.type === "message" && entry.role === "agent"}
   <div class="min-w-0">
@@ -146,13 +137,13 @@
       <p class="wrap-anywhere whitespace-pre-wrap">{entry.summary}</p>
     </ChatDisclosure>
   {:else}
-    {@render separator(
-      entry.status === "running"
+    <TranscriptRule
+      >{entry.status === "running"
         ? m.s3_compaction_running()
         : entry.status === "failed"
           ? m.s3_compaction_failed()
-          : m.s3_compaction_done(),
-    )}
+          : m.s3_compaction_done()}</TranscriptRule
+    >
   {/if}
 {:else if entry.type === "notice"}
   <InlineNotice
@@ -177,11 +168,11 @@
     </p>
   {/if}
 {:else if entry.type === "marker"}
-  {@render separator(
-    entry.kind === "switched"
+  <TranscriptRule
+    >{entry.kind === "switched"
       ? entry.view === "terminal"
         ? m.s3_marker_switched_terminal()
         : m.s3_marker_switched_chat()
-      : markerLabel(entry.kind),
-  )}
+      : markerLabel(entry.kind)}</TranscriptRule
+  >
 {/if}

@@ -1,9 +1,15 @@
 package sessioncreate
 
+import "github.com/rainchan/webmux/internal/contract"
+
 func (s *Service) prepareView(in *Input, p *plan) error {
+	var view contract.SessionView
 	switch in.Side {
-	case "", "tui":
+	case "":
+	case "tui":
+		view = contract.ViewTerminal
 	case "acp":
+		view = contract.ViewChat
 		if !p.command.Chat {
 			return invalid("聊天视图只适用于开启了聊天视图的启动配置")
 		}
@@ -16,21 +22,21 @@ func (s *Service) prepareView(in *Input, p *plan) error {
 		p.command.Chat, p.command.TernChat = false, false
 	}
 	overrides := len(in.AgentConfig) > 0 || in.PermissionMode != ""
-	if p.command.TernChat {
+	p.mode = contract.InitialMode(view, p.command.TernChat)
+	if contract.ChatMode(p.command.TernChat).UsesSurface() {
 		if in.RequireACP {
 			return invalid("增强聊天不能作为 ACP 移交目标")
 		}
 		if overrides {
-			return invalid("增强聊天由 omp 管理模型与权限")
+			return invalid("增强聊天由 %s 管理模型与权限", p.command.Agent)
 		}
-		// Keep the logical view on the command. Both views compose and send
-		// the initial prompt (including attachment paths) through the TUI.
-		p.command.TernActive = in.Side != "tui"
-		in.Side = "tui"
-	} else if in.Side == "" {
+	}
+	if p.mode.View() == contract.ViewChat {
+		in.Side = "acp"
+	} else {
 		in.Side = "tui"
 	}
-	if in.Side != "acp" && overrides {
+	if !p.mode.UsesACP() && overrides {
 		return invalid("agentConfig 与 permissionMode 只适用于聊天视图")
 	}
 	if in.PermissionMode != "" && in.PermissionMode != "ask" && in.PermissionMode != "auto" {

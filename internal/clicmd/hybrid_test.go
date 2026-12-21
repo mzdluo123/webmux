@@ -115,7 +115,7 @@ func TestRunLaunchConfigStartsHybridSessionInTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if metadata := hybrids.Metadata(s.Info().ID); metadata == nil || metadata.Side != string(hybrid.SideTUI) || metadata.State != string(hybrid.StateActive) || metadata.Agent != "omp" {
+	if metadata := hybrids.Metadata(s.Info().ID); metadata == nil || metadata.Mode != contract.RuntimeTerminal || metadata.State != string(hybrid.StateActive) || metadata.Agent != "omp" {
 		t.Fatalf("created %+v hybrid %+v", s.Info(), metadata)
 	}
 

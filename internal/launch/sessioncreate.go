@@ -19,7 +19,7 @@ func (s *Service) Resolve(_ context.Context, id string) (sessioncreate.Command, 
 			return sessioncreate.Command{}, err
 		}
 	}
-	out := sessioncreate.Command{Cmd: saved.Cmd, Env: saved.Env, ConfigID: saved.ID, Chat: saved.Hybrid, TernChat: saved.TernChat}
+	out := sessioncreate.Command{Cmd: saved.Cmd, Env: saved.Env, ConfigID: saved.ID, Chat: saved.Hybrid, TernChat: saved.TernChat, Agent: saved.HybridSupport.Agent}
 	if a := saved.Attention; a != nil {
 		out.Attention = &session.AttentionPolicy{Mode: session.AttentionMode(a.Mode), ProgramStatus: a.ProgramStatus, AgentProtocol: a.AgentProtocol, Notify: a.Notify, Bell: a.Bell, MinTurn: time.Duration(a.MinTurnSeconds) * time.Second, DoneDelay: time.Duration(a.DoneDelaySeconds) * time.Second}
 	}

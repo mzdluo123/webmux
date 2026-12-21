@@ -71,7 +71,7 @@ func (s *Service) acpActor(id string) (*actor, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.ternChat {
+	if !a.chatMode.UsesACP() {
 		return nil, ErrWrongSide
 	}
 	return a, nil

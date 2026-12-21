@@ -178,9 +178,9 @@ func (e Env) send(ctx context.Context, o sendOptions, args []string) int {
 		if err := client.Do(ctx, http.MethodGet, base, nil, &info); err != nil {
 			return e.sessionFail(err)
 		}
-		if !onChat(info) {
+		if !info.AcceptsACP() {
 			switch {
-			case info.TernChat:
+			case !info.ChatMode().UsesACP():
 				_, _ = fmt.Fprintln(e.Stderr, "webmux send: enhanced chat has no ACP replies or attachment uploads (wrong_view)")
 			case o.reply && hasChatView(info):
 				_, _ = fmt.Fprintf(e.Stderr, "webmux send: session %s is on its terminal view, which has no reply to print; use --wait STATE, or webmux view %s chat first\n", id, id)

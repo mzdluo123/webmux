@@ -122,7 +122,7 @@ func (c Client) waitTurn(ctx context.Context, a contract.MCPSessionWaitRequest) 
 		}
 		return nil, apiError(err)
 	}
-	if info.TernChat {
+	if !info.ChatMode().UsesACP() {
 		return nil, errors.New("wrong_view: enhanced chat has no ACP turns")
 	}
 	// Retained history is a single large frame. ReplyLimit is independent

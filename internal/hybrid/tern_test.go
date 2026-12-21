@@ -2,6 +2,7 @@ package hybrid
 
 import (
 	"errors"
+	"github.com/rainchan/webmux/internal/contract"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,11 +14,41 @@ import (
 	"github.com/rainchan/webmux/internal/session"
 )
 
+// An omitted recovery view must not apply enhanced chat's new-session default.
+func TestTernResumeRetainsTerminalInput(t *testing.T) {
+	h := newHarness(t, 0)
+	h.fast()
+	in := h.input(omp.Name, SideTUI)
+	in.TernChat = true
+	s := h.create(in)
+	id := s.Info().ID
+	tuiTurn(t, s, "before")
+	h.waitEligible(id)
+	sid := h.record(id).AgentSessionID
+	h.closeSession(id)
+
+	resumed := h.mustResume(id, ResumeInput{Env: in.Env})
+	h.waitEligible(id)
+	if rec := h.record(id); rec.AgentSessionID != sid || !rec.TernChat || rec.TernActive {
+		t.Fatalf("lost terminal selection or identity: %+v", rec)
+	}
+	if _, err := h.svc.Settings(ctxT(t), id); !errors.Is(err, ErrWrongSide) {
+		t.Fatalf("ANSI view acquired ACP settings: %v", err)
+	}
+	result, err := h.svc.Input(ctxT(t), id, session.InputRequest{ClientRequestID: rid(), Text: "after", Submit: true})
+	if err != nil || result.Side != string(SideTUI) {
+		t.Fatalf("terminal input: %+v, %v", result, err)
+	}
+	waitFor(t, "resumed terminal reply", func() bool {
+		return strings.Contains(string(resumed.Buffer()), "echo: after")
+	})
+}
+
 func TestTernSwitchRoundTripAndRecovery(t *testing.T) {
 	h := newHarness(t, 0)
 	h.fast()
 	in := h.input(omp.Name, SideTUI)
-	in.TernChat, in.TernActive = true, true
+	in.TernChat, in.StartSide = true, SideACP
 	sent := false
 	in.InitialPromptSent = &sent
 	in.InitialPrompt = func(string) (string, error) { return "first", nil }
@@ -34,7 +65,7 @@ func TestTernSwitchRoundTripAndRecovery(t *testing.T) {
 	check := func(active bool) {
 		t.Helper()
 		m, rec := h.svc.Metadata(id), h.record(id)
-		if m == nil || !m.TernChat || m.TernActive != active || m.Side != string(SideTUI) || m.To != "" || m.AgentSessionID == nil || *m.AgentSessionID != sid {
+		if m == nil || !m.TernChat || m.Mode.UsesSurface() != active || !m.Mode.UsesPTY() || m.To != "" || m.AgentSessionID == nil || *m.AgentSessionID != sid {
 			t.Fatalf("metadata for enhanced=%v: %+v", active, m)
 		}
 		if !rec.TernChat || rec.TernActive != active || rec.Side != SideTUI || rec.AgentSessionID != sid || rec.PID <= 0 || rec.PID != s.Identity().PID || rec.State != StateActive {
@@ -87,7 +118,7 @@ func TestTernInputAndUnsavedSwitch(t *testing.T) {
 	h := newHarness(t, 0)
 	h.fast()
 	in := h.input(omp.Name, SideTUI, "FAKEAGENT_TURN_DELAY=150ms")
-	in.TernChat, in.TernActive = true, true
+	in.TernChat, in.StartSide = true, SideACP
 	s := h.create(in)
 	id, pid := s.Info().ID, s.Identity().PID
 	h.waitReason(id, ReasonNotListed)
@@ -139,7 +170,7 @@ func TestTernSwitchRollback(t *testing.T) {
 	h := newHarness(t, 0)
 	h.fast()
 	in := h.input(omp.Name, SideTUI)
-	in.TernChat, in.TernActive = true, true
+	in.TernChat, in.StartSide = true, SideACP
 	exe := filepath.Join(t.TempDir(), omp.Name)
 	copyFile(t, in.Cmd[0], exe)
 	in.Cmd = []string{exe}
@@ -167,7 +198,7 @@ func TestTernSwitchCancelAndFailedRestart(t *testing.T) {
 	h := newHarness(t, 0)
 	h.fast()
 	in := h.input(omp.Name, SideTUI, "FAKEAGENT_IGNORE_INTERRUPT=1", "FAKEAGENT_TURN_DELAY=150ms")
-	in.TernChat, in.TernActive = true, true
+	in.TernChat, in.StartSide = true, SideACP
 	exe := filepath.Join(t.TempDir(), omp.Name)
 	copyFile(t, in.Cmd[0], exe)
 	in.Cmd = []string{exe}
@@ -179,7 +210,7 @@ func TestTernSwitchCancelAndFailedRestart(t *testing.T) {
 	waitFor(t, "terminal turn", func() bool { return tuiBusy(s.Info()) })
 	done := startSwitch(h, id, SideTUI)
 	h.waitPhase(id, PhaseAwaitingChoice)
-	if m := h.svc.Metadata(id); !m.TernActive || m.To != string(SideTUI) || h.chatState(id).ForceSwitchNote == "" {
+	if m := h.svc.Metadata(id); !m.Mode.UsesSurface() || m.To != contract.RuntimeTerminal || h.chatState(id).ForceSwitchNote == "" {
 		t.Fatalf("missing enhanced-to-terminal confirmation: %+v", m)
 	}
 	if r := h.choose(id, ChoiceCancel); r.Side != SideACP {

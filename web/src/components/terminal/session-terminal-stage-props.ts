@@ -30,7 +30,6 @@ export interface SessionTerminalStageProps {
   codeShown: boolean;
   documentScroll: boolean;
   chatVisible: boolean;
-  ternChat: boolean;
   hybrid: HybridSession;
   terminal: TerminalController;
   uploads: ReturnType<typeof useUpload> | undefined;
@@ -55,14 +54,18 @@ export interface SessionTerminalStageProps {
   leave: () => void;
   feedSession?: SessionInfo;
   showForwards: () => void;
-  terminalShown: boolean;
-  terminalVisible: boolean;
+  pty: {
+    visible: boolean;
+    keyboardHeld: boolean;
+    findOpen: boolean;
+    closeFind: () => void;
+    softInput: (input: string) => void;
+    paste: () => Promise<void>;
+    holdBegin: () => void;
+  };
   sizeLocked: boolean;
   setSizeLocked: (value: boolean) => void;
-  keyboardHeld: boolean;
-  findOpen: boolean;
   showFind: () => void;
-  closeFind: () => void;
   keyboardDismissed: () => boolean;
   toggleDraft: () => void;
   sendDraft: (resend?: boolean) => void;
@@ -72,10 +75,7 @@ export interface SessionTerminalStageProps {
   focusTerminal: (event: Event) => void;
   insertVoiceResult: (text: string) => void;
   onVoiceError: (message: string) => void;
-  softInput: (input: string) => void;
   controlNotice: () => void;
-  paste: () => Promise<void>;
-  holdBegin: () => void;
   codePane: Snippet;
   openFiles?: () => void;
   review: (path: string) => void;

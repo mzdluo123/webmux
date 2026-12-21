@@ -117,7 +117,7 @@ func (a *actor) armCacheAlertTimer() {
 	if !a.cacheAlertSubscribed || a.cacheExpiresAt == nil {
 		return
 	}
-	if a.stopped || a.isClosing() || a.state != StateActive || a.side != SideACP || a.opening || a.turn != nil {
+	if a.stopped || a.isClosing() || a.state != StateActive || !a.mode.UsesACP() || a.opening || a.turn != nil {
 		return
 	}
 	if a.cacheAnchorTurnID != "" && a.cacheAlertFiredTurnID == a.cacheAnchorTurnID {
@@ -146,7 +146,7 @@ func (a *actor) fireCacheAlert(gen uint64, turnID string, expiresAt time.Time) {
 		return
 	}
 	a.cacheAlertTimer = nil
-	if a.stopped || a.isClosing() || a.state != StateActive || a.side != SideACP || a.opening || a.turn != nil {
+	if a.stopped || a.isClosing() || a.state != StateActive || !a.mode.UsesACP() || a.opening || a.turn != nil {
 		return
 	}
 	if a.cacheExpiresAt == nil || !a.cacheExpiresAt.Equal(expiresAt) {
@@ -183,7 +183,7 @@ func (a *actor) currentPromptCache(effectiveState State) *PromptCache {
 		WarnBeforeSeconds: durationSecondsCeil(a.promptCacheWarnBefore()),
 		AlertSubscribed:   a.cacheAlertSubscribed,
 	}
-	if a.side == SideACP && !a.opening && a.turn == nil && a.cacheExpiresAt != nil {
+	if a.mode.UsesACP() && !a.opening && a.turn == nil && a.cacheExpiresAt != nil {
 		exp := *a.cacheExpiresAt
 		pc.ExpiresAt = &exp
 	}

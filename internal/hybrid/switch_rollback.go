@@ -20,7 +20,7 @@ func (a *actor) toTUI(op *switchOp) {
 	a.chat.PromptCapabilities = PromptCapabilities{}
 	a.dirty = true
 	var turnDone chan struct{}
-	a.side = SideSwitching
+	a.mode = ""
 	a.setPhase(PhaseStopping)
 	if a.turn != nil {
 		turnDone = a.turn.done
@@ -71,7 +71,7 @@ func (a *actor) runToTUI(op *switchOp, link *acpLink, turnDone chan struct{}, si
 			// The agent may still hold the session: no other writer may
 			// start, rollback included.
 			a.sync(func() {
-				a.switchAbandoned(op, failure{err: fmt.Errorf("%w: %w", ErrAgent, err), public: err.Error()}, SideACP)
+				a.switchAbandoned(op, failure{err: fmt.Errorf("%w: %w", ErrAgent, err), public: err.Error()})
 			})
 			return
 		}
@@ -95,7 +95,7 @@ func (a *actor) runToTUI(op *switchOp, link *acpLink, turnDone chan struct{}, si
 func (a *actor) resumeTUIForSwitch(op *switchOp, sid, draft string) {
 	life := a.lifetime()
 	rollback := a.rollbackToACP
-	if a.ternChat {
+	if op.from.UsesPTY() {
 		rollback = a.rollbackToTUI
 	}
 	if err := a.prepareTUIResume(sid); err != nil {
@@ -108,7 +108,7 @@ func (a *actor) resumeTUIForSwitch(op *switchOp, sid, draft string) {
 		return
 	}
 	argv, dropped := a.cmd.ResumeArgv(sid)
-	if err := a.startTUI(argv, op.to == SideACP); err != nil {
+	if err := a.startTUI(argv, op.to); err != nil {
 		if life.Err() != nil {
 			return
 		}
@@ -144,12 +144,11 @@ func (a *actor) returnQueue(op *switchOp) string {
 // switchedToTUI finishes a switch to the terminal; every device is told
 // the queued prompts went back to the device that switched.
 func (a *actor) switchedToTUI(op *switchOp, sid, draft string, dropped []string) {
-	a.side = SideTUI
+	a.mode = op.to
 	if n := len(op.queued); n > 0 {
 		a.emit(Event{Kind: EventNotice, Notice: &Notice{Level: acp.NoticeInfo, Text: strconv.Itoa(n) + " 条排队消息已退回发起切换的设备的输入框"}})
 	}
-	a.ternActive = op.to == SideACP
-	a.emit(Event{Kind: EventMarker, Marker: &Marker{Kind: MarkerSwitched, Side: op.to}})
+	a.emit(Event{Kind: EventMarker, Marker: &Marker{Kind: MarkerSwitched, Side: viewSide(op.to)}})
 	a.terminalStarted(sid)
 	a.svc.log.Info("hybrid switch finished", "id", a.id, "side", string(op.to))
 	result := a.resultOn(op.to)
@@ -167,8 +166,8 @@ func (a *actor) terminalStarted(sid string) {
 	pid := a.shell.Identity().PID
 	process := processIdentity(pid)
 	a.record(true, func(r *Record) {
-		r.Side, r.PID, r.Process = SideTUI, pid, process
-		r.TernActive = a.ternActive
+		r.setMode(a.mode)
+		r.PID, r.Process = pid, process
 		r.SetAgentSessionID(sid)
 	})
 	if a.shell.Info().Status == session.StatusExited {
@@ -196,7 +195,7 @@ func (a *actor) rollbackToTUI(op *switchOp, sid string, cause failure) {
 			return
 		}
 		argv, _ := a.cmd.ResumeArgv(sid)
-		err = a.startTUI(argv, op.from == SideACP)
+		err = a.startTUI(argv, op.from)
 	}
 	applied := false
 	if !a.sync(func() {
@@ -204,10 +203,10 @@ func (a *actor) rollbackToTUI(op *switchOp, sid string, cause failure) {
 			return
 		}
 		applied = true
-		a.side = SideTUI
+		a.mode = op.from
 		if err != nil {
 			a.svc.log.Warn("hybrid rollback failed", "id", a.id, "side", string(SideTUI), "error", err)
-			a.switchAbandoned(op, cause, SideTUI)
+			a.switchAbandoned(op, cause)
 			return
 		}
 		a.terminalStarted(sid)
@@ -240,10 +239,10 @@ func (a *actor) rollbackToACP(op *switchOp, sid string, cause failure) {
 	}
 	res := a.openACP(epoch, sid, cwd, false, func() bool { return a.sync(a.restartLog) })
 	if !a.sync(func() {
-		a.side = SideACP
+		a.mode = op.from
 		if res.fail != nil {
 			a.svc.log.Warn("hybrid rollback failed", "id", a.id, "side", string(SideACP))
-			a.switchAbandoned(op, cause, SideACP)
+			a.switchAbandoned(op, cause)
 			return
 		}
 		a.installLink(res.link, res.init, res.config, res.notes)
@@ -253,7 +252,7 @@ func (a *actor) rollbackToACP(op *switchOp, sid string, cause failure) {
 		}
 		pid := res.link.sidecar.PID()
 		process := processIdentity(pid)
-		a.record(true, func(r *Record) { r.Side, r.PID, r.Process = SideACP, pid, process })
+		a.record(true, func(r *Record) { r.setMode(op.from); r.PID, r.Process = pid, process })
 		a.rolledBack(op, cause)
 		a.checkLink()
 	}) && res.link != nil {
@@ -278,7 +277,7 @@ func (a *actor) noteConnector(err error) {
 		return
 	}
 	a.setConnector(err)
-	if a.side == SideACP {
+	if a.mode.UsesACP() {
 		a.chat.ConnectorMissing = missing.Connector
 	}
 	a.dirty = true
@@ -289,8 +288,8 @@ func (a *actor) noteConnector(err error) {
 // the terminal took from the queue come back, paused, and count as what
 // the interruption lost. The side's process may still run: the record
 // keeps its identity.
-func (a *actor) switchAbandoned(op *switchOp, cause failure, side Side) {
-	a.side = side
+func (a *actor) switchAbandoned(op *switchOp, cause failure) {
+	a.mode = op.from
 	a.noteConnector(cause.err)
 	if len(op.queued) > 0 {
 		a.setQueue(op.queued, true)

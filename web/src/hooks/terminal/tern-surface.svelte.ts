@@ -1,0 +1,158 @@
+import { untrack } from "svelte";
+import {
+  TernPane,
+  type TernDocument,
+  type TernNode,
+  type Props,
+} from "./tern-document.svelte";
+import type { TernTransport } from "./tern-transport.svelte";
+
+// Keep the subscription and its credit, sizing and input fences together. The
+// renderer only sees the current document and operations scoped to that tree.
+export function createTernSurface(options: {
+  transport(): TernTransport;
+  visible(): boolean;
+  root(): HTMLElement | undefined;
+  focusTerminal(): void;
+}) {
+  const transport = $derived(options.transport());
+  const pane = $derived.by(() => {
+    // A different transport is a different session, even before its first snapshot.
+    void transport;
+    return new TernPane();
+  });
+  const current = $derived(pane.current);
+  let pageVisible = $state(!document.hidden);
+  const showing = $derived(options.visible() && pageVisible);
+
+  $effect(() => {
+    const target = pane;
+    return transport.subscribe((frame) => untrack(() => target.receive(frame)));
+  });
+
+  const view = {
+    get current() {
+      return current;
+    },
+    get active() {
+      return showing;
+    },
+    get writable() {
+      return (
+        showing && transport.writable && !!current?.listen && !current.closed
+      );
+    },
+    get focus() {
+      return current?.focus;
+    },
+    focusTerminal() {
+      if (view.writable) options.focusTerminal();
+    },
+    send(node: TernNode, event: Props) {
+      const frame = pane.frame;
+      if (!frame || !view.writable || current?.nodes.get(node.id) !== node)
+        return false;
+      for (let n: typeof node | undefined = node; n; n = n.parent) {
+        if (n.props.disabled || n.props.hidden || n.props.folded) return false;
+      }
+      return transport.send(frame, { sf: current.id, id: node.id, ...event });
+    },
+  };
+
+  // This effect runs after DOM commit. A visible pane returns at most one
+  // cumulative credit per paint; background tabs can't rely on animation frames.
+  $effect(() => {
+    const frame = pane.frame;
+    if (!frame || !transport.writable) return;
+    const target = pane;
+    const ack = () => {
+      for (const surface of target.surfaces.values()) {
+        const s = surface.pending;
+        if (
+          s !== undefined &&
+          transport.send(frame, { ev: "ack", sf: surface.id, s })
+        ) {
+          surface.pending = undefined;
+        }
+      }
+    };
+    if (!showing) {
+      untrack(ack);
+      return;
+    }
+    const animation = requestAnimationFrame(ack);
+    return () => cancelAnimationFrame(animation);
+  });
+
+  $effect(() => {
+    const changed = () => {
+      pageVisible = !document.hidden;
+    };
+    document.addEventListener("visibilitychange", changed);
+    return () => document.removeEventListener("visibilitychange", changed);
+  });
+
+  $effect(() => {
+    if (!transport.writable || !current?.listen || current.closed) return;
+    const html = document.documentElement;
+    let dark = html.classList.contains("dark");
+    const observer = new MutationObserver(() => {
+      const next = html.classList.contains("dark");
+      if (
+        next !== dark &&
+        pane.frame &&
+        transport.send(pane.frame, { ev: "theme", dark: next })
+      )
+        dark = next;
+    });
+    observer.observe(html, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  });
+
+  let measured: TernDocument | undefined;
+  let size = "";
+  let shown: boolean | undefined;
+  $effect(() => {
+    const element = options.root();
+    const surface = current;
+    if (!element || !surface?.listen || surface.closed || !transport.writable) {
+      measured = undefined;
+      return;
+    }
+    const { cols, rows } = transport;
+    const live = showing;
+    const measure = () => {
+      const frame = pane.frame;
+      if (!frame) return;
+      const sf = surface.id;
+      if (measured !== surface) {
+        measured = surface;
+        size = "";
+        shown = undefined;
+      }
+      const { clientWidth, clientHeight } = element;
+      if (cols && rows && clientWidth && clientHeight) {
+        const cell = { w: clientWidth / cols, h: clientHeight / rows };
+        const key = `${cols}:${cell.w}:${cell.h}`;
+        if (
+          size !== key &&
+          transport.send(frame, { ev: "resize", sf, cols, cell, visible: live })
+        ) {
+          size = key;
+          shown = live;
+        }
+      }
+      if (
+        shown !== live &&
+        transport.send(frame, { ev: "visible", sf, visible: live })
+      )
+        shown = live;
+    };
+    untrack(measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
+
+  return view;
+}

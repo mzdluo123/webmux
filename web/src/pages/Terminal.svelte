@@ -8,6 +8,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { navigate, store, stored } from "../platform/api";
   import type { SessionInfo } from "../contracts/schemas";
+  import { sessionRuntime } from "../domains/sessions/session-runtime";
   import { errorMessage } from "../platform/error";
   import { isIOS, hasTouchInput } from "../platform/touch-input";
   import type { ChatScrollState } from "../platform/capabilities";
@@ -147,7 +148,7 @@
       pageActive,
       ids,
       scrollStates,
-      viewOf: (sid) => info[sid]?.view,
+      showAcp: (sid) => sessionRuntime(info[sid]).showAcp,
       isPanelVisible: (panel) => dock?.isVisible(panel) ?? false,
     }),
   );
@@ -288,7 +289,7 @@
       return;
     onJoinSession?.(sessionId);
     const panels = sessionPanelIds(target);
-    const chat = info[target]?.view === "chat" && !info[target]?.ternChat;
+    const chat = sessionRuntime(info[target]).showAcp;
     dock?.add(
       sessionId,
       chat ? panels.reader : panels.terminal,
@@ -384,7 +385,7 @@
           migrateSessionLayout(
             stored(`dock.session.${id}`),
             ids,
-            (sid) => feed.byId.get(sid)?.view === "chat",
+            (sid) => sessionRuntime(feed.byId.get(sid)).showAcp,
           )}
         {initial}
         resetTree={defaultTree}

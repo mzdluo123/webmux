@@ -12,6 +12,7 @@ import {
   ternStartSideKey,
 } from "../../domains/sessions/new-session-defaults";
 import { configValues, sendQuickStart } from "./quick-start-request";
+import { sessionProfile } from "../../domains/sessions/session-runtime";
 import {
   quickStartMemory,
   type QuickStartTargetMode,
@@ -224,7 +225,7 @@ export async function executeQuickStart(params: {
     expandPrompt: true,
     ...(attachments.length ? { attachments } : {}),
     // Both enhanced views use the native TUI, not the ACP connector.
-    ...(startSide === "chat" && !agent.ternChat
+    ...(sessionProfile(agent, startSide).transport === "acp"
       ? {
           agentConfig: configValues(options),
           permissionMode,

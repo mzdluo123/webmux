@@ -3,41 +3,42 @@ package hybrid
 import (
 	"context"
 	"fmt"
+	"github.com/rainchan/webmux/internal/contract"
 	"time"
 
 	"github.com/rainchan/webmux/internal/session"
 )
 
-// view is the side hybrid session id settled on, for a command that acts
+// runtimeMode is the mode hybrid session id settled on, for a command that acts
 // on it: ErrNotActive once it is closed or interrupted, ErrSwitching while
 // it moves.
-func (s *Service) view(ctx context.Context, id string) (*actor, Side, error) {
+func (s *Service) runtimeMode(ctx context.Context, id string) (*actor, contract.RuntimeMode, error) {
 	a, err := s.actor(id)
 	if err != nil {
 		return nil, "", err
 	}
-	side, err := call(ctx, a, func() (Side, error) {
+	mode, err := call(ctx, a, func() (contract.RuntimeMode, error) {
 		switch {
 		case a.state != StateActive || a.isClosing():
 			return "", ErrNotActive
-		case a.side == SideSwitching:
+		case a.mode == "":
 			return "", ErrSwitching
 		}
-		return a.logicalSide(), nil
+		return a.mode, nil
 	})
-	return a, side, err
+	return a, mode, err
 }
 
 // Input sends in to hybrid session id on its current side.
 func (s *Service) Input(ctx context.Context, id string, in session.InputRequest) (session.InputResult, error) {
-	a, side, err := s.view(ctx, id)
+	a, mode, err := s.runtimeMode(ctx, id)
 	if err != nil {
 		return session.InputResult{}, err
 	}
-	if side == SideTUI {
+	if mode == contract.RuntimeTerminal {
 		return a.shell.Input(ctx, in)
 	}
-	if a.ternChat {
+	if !mode.UsesACP() {
 		return session.InputResult{}, fmt.Errorf("%w: 增强聊天仅支持终端连接输入", ErrWrongSide)
 	}
 	if len(in.Keys) > 0 {
@@ -55,11 +56,11 @@ func (s *Service) Input(ctx context.Context, id string, in session.InputRequest)
 // the chat it cancels the running turn (nothing without one), on the
 // terminal it writes the profile's interrupt key presses.
 func (s *Service) Interrupt(ctx context.Context, id, requestID, label string) error {
-	a, side, err := s.view(ctx, id)
+	a, mode, err := s.runtimeMode(ctx, id)
 	if err != nil {
 		return err
 	}
-	if side == SideACP && !a.ternChat {
+	if mode.UsesACP() {
 		return s.Cancel(ctx, id, requestID)
 	}
 	keys := a.cmd.Agent.InterruptKeys()

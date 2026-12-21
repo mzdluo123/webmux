@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/rainchan/webmux/internal/contract"
 	"slices"
 	"time"
 
@@ -49,7 +50,7 @@ type SwitchResult struct {
 
 // switchOp is one running switch. done receives its outcome once.
 type switchOp struct {
-	from, to Side
+	from, to contract.RuntimeMode
 	done     chan switchOutcome
 	// choice receives the user's answer while the switch awaits one.
 	choice chan string
@@ -91,11 +92,12 @@ func (s *Service) Switch(ctx context.Context, id string, in SwitchInput) (Switch
 	if in.To != SideTUI && in.To != SideACP {
 		return SwitchResult{}, fmt.Errorf("%w: to 只能是 tui 或 acp", ErrInvalid)
 	}
-	if in.AgentSessionID != "" && in.To != SideACP && !a.ternChat {
+	to := targetMode(in.To, a.chatMode)
+	if in.AgentSessionID != "" && !to.UsesACP() && a.chatMode.UsesACP() {
 		return SwitchResult{}, fmt.Errorf("%w: agentSessionId 只能用于切到聊天", ErrInvalid)
 	}
 	return once(ctx, &a.recent, in.ClientRequestID, "switch", func(ctx context.Context) (SwitchResult, error) {
-		done, err := call(ctx, a, func() (<-chan switchOutcome, error) { return a.beginSwitch(in.To, in.AgentSessionID) })
+		done, err := call(ctx, a, func() (<-chan switchOutcome, error) { return a.beginSwitch(to, in.AgentSessionID) })
 		if err != nil {
 			return SwitchResult{}, err
 		}
@@ -118,7 +120,7 @@ func (s *Service) Switch(ctx context.Context, id string, in SwitchInput) (Switch
 // beginSwitch starts a switch to side to and returns where its outcome
 // arrives. Switching to the side the session is on succeeds at once. pick
 // chooses among the candidates a SessionAmbiguousError offered.
-func (a *actor) beginSwitch(to Side, pick string) (<-chan switchOutcome, error) {
+func (a *actor) beginSwitch(to contract.RuntimeMode, pick string) (<-chan switchOutcome, error) {
 
 	switch {
 	case a.state != StateActive || a.isClosing():
@@ -129,13 +131,13 @@ func (a *actor) beginSwitch(to Side, pick string) (<-chan switchOutcome, error) 
 		return nil, fmt.Errorf("%w: agent 正在启动或重连，请稍后重试", ErrConflict)
 	}
 	done := make(chan switchOutcome, 1)
-	from := a.logicalSide()
+	from := a.mode
 	if to == from {
 		done <- switchOutcome{result: a.resultOn(to)}
 		return done, nil
 	}
 	op := &switchOp{from: from, to: to, done: done, pick: pick}
-	if a.side == SideTUI {
+	if a.mode.UsesPTY() {
 		// Conditions 1-4 now, 5 (session/list, with the connector checked
 		// again) in a fresh probe, 6 after it.
 		id, ident, known := a.identify()
@@ -163,9 +165,9 @@ func (a *actor) beginSwitch(to Side, pick string) (<-chan switchOutcome, error) 
 }
 
 // resultOn is the result of a switch that ended on side.
-func (a *actor) resultOn(side Side) SwitchResult {
-	r := SwitchResult{Side: side, Dropped: []string{}, Unsupported: []string{}}
-	if side == SideACP && !a.ternChat {
+func (a *actor) resultOn(mode contract.RuntimeMode) SwitchResult {
+	r := SwitchResult{Side: viewSide(mode), Dropped: []string{}, Unsupported: []string{}}
+	if mode.UsesACP() {
 		r.Unsupported = append(r.Unsupported, a.chat.Unsupported...)
 	}
 	return r
@@ -200,7 +202,7 @@ func (a *actor) checked(op *switchOp, t target, ans probeAnswer) {
 	}
 	reason := ""
 	switch {
-	case a.state != StateActive || a.side != SideTUI:
+	case a.state != StateActive || !a.mode.UsesPTY():
 		a.finish(op, SwitchResult{}, fmt.Errorf("%w: 会话已结束", ErrConflict))
 		return
 	case a.shell.Info().Status == session.StatusExited:
@@ -242,7 +244,7 @@ func (a *actor) checked(op *switchOp, t target, ans probeAnswer) {
 		a.finish(op, SwitchResult{}, &IneligibleError{Reason: reason})
 		return
 	}
-	if a.ternChat {
+	if op.to.UsesPTY() {
 		// A /new or /resume during the probe invalidates the checked SID.
 		id, ident, known := a.identify()
 		current, reason := a.assess(id, ident, known)
@@ -259,7 +261,7 @@ func (a *actor) checked(op *switchOp, t target, ans probeAnswer) {
 	}
 	a.adoptProbeTitle(t.sid, ans)
 	busy := a.tuiTurnBusy(a.shell.Info())
-	a.side = SideSwitching
+	a.mode = ""
 	a.setPhase(PhaseStopping)
 	if busy {
 		a.setPhase(PhaseInterrupting)
@@ -296,12 +298,12 @@ func (a *actor) runFromTUI(op *switchOp, t target, busy bool) {
 			return
 		}
 	}
-	if a.ternChat {
+	if op.to.UsesPTY() {
 		// No new background probes start while switching.
 		a.probes.Wait()
 		if a.svc.occupied(a.id, t.sid) {
 			a.sync(func() {
-				a.side = SideTUI
+				a.mode = op.from
 				a.finish(op, SwitchResult{}, &IneligibleError{Reason: ReasonOccupied})
 			})
 			return
@@ -320,7 +322,7 @@ func (a *actor) runFromTUI(op *switchOp, t target, busy bool) {
 		}
 		a.svc.log.Warn("hybrid terminal did not stop for a switch", "id", a.id, "error", err)
 		a.sync(func() {
-			a.switchAbandoned(op, failure{err: fmt.Errorf("%w: 终端未能结束", ErrConflict), public: "终端未能结束"}, SideTUI)
+			a.switchAbandoned(op, failure{err: fmt.Errorf("%w: 终端未能结束", ErrConflict), public: "终端未能结束"})
 		})
 		return
 	}
@@ -328,7 +330,7 @@ func (a *actor) runFromTUI(op *switchOp, t target, busy bool) {
 	if !a.sync(func() { a.setPhase(PhaseStarting); a.epoch++; epoch = a.epoch; a.processGone(pid) }) {
 		return
 	}
-	if a.ternChat {
+	if op.to.UsesPTY() {
 		a.resumeTUIForSwitch(op, t.sid, "")
 		return
 	}
@@ -347,7 +349,7 @@ func (a *actor) runFromTUI(op *switchOp, t target, busy bool) {
 // switchCancelled keeps the terminal side after the user cancelled; a
 // terminal UI that exited meanwhile interrupts the session (D23).
 func (a *actor) switchCancelled(op *switchOp) {
-	a.side = SideTUI
+	a.mode = op.from
 	if a.agentSessionID == "" && a.titleSession != "" {
 		a.title, a.titleSession = "", ""
 	}
@@ -359,20 +361,21 @@ func (a *actor) switchCancelled(op *switchOp) {
 }
 
 func (a *actor) switchedToACP(op *switchOp, t target, res openResult) {
-	a.side = SideACP
+	a.mode = op.to
 	a.agentCwd = t.cwd
 	a.installLink(res.link, res.init, res.config, res.notes)
 	a.emit(Event{Kind: EventMarker, Marker: &Marker{Kind: MarkerSwitched, Side: SideACP}})
 	pid := res.link.sidecar.PID()
 	process := processIdentity(pid)
 	a.record(true, func(r *Record) {
-		r.Side, r.PID, r.Process = SideACP, pid, process
+		r.setMode(op.to)
+		r.PID, r.Process = pid, process
 		r.SetAgentSessionID(t.sid)
 	})
 	a.stopProbeTimer()
 	a.probe = probeState{running: a.probe.running}
 	a.reconnects = 0
 	a.svc.log.Info("hybrid switch finished", "id", a.id, "side", string(SideACP))
-	a.finish(op, a.resultOn(SideACP), nil)
+	a.finish(op, a.resultOn(op.to), nil)
 	a.checkLink()
 }

@@ -168,6 +168,27 @@ export default defineConfig([
       ],
     },
   },
+  {
+    files: [
+      "src/components/terminal/**/*.{ts,svelte}",
+      "src/components/chat/HandoffForm.svelte",
+      "src/hooks/terminal/**/*.ts",
+      "src/hooks/sessions/hybrid*.ts",
+      "src/features/shell-controller.svelte.ts",
+      "src/pages/Terminal.svelte",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ':matches(MemberExpression[property.name="ternChat"], MemberExpression[property.value="ternChat"], ObjectPattern > Property[key.name="ternChat"])',
+          message:
+            "Use domains/sessions/session-runtime.ts to distinguish the active mode from the saved chat preference.",
+        },
+      ],
+    },
+  },
   // The design system itself wraps native elements and primitives.
   {
     files: [`${UI_DIR}/**`],

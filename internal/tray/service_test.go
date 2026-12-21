@@ -57,7 +57,7 @@ func TestWSLServiceStatusAndWatch(t *testing.T) {
 		out := (featurewire.Projection{}).Session(info)
 		if info.ID == hybridID {
 			featurewire.ProjectChat(&out, &hybrid.Metadata{
-				Side: "acp", State: "active", Agent: "fake", AgentTitle: "Fake",
+				Mode: contract.RuntimeACPChat, State: "active", Agent: "fake", AgentTitle: "Fake",
 			})
 		}
 		return out

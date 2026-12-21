@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/rainchan/webmux/internal/contract"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -262,7 +263,7 @@ func TestQuickStartRunsEveryStep(t *testing.T) {
 	}
 	info := item.Info()
 	metadata, association := h.hybrids.Metadata(info.ID), h.s.Association(info.ID)
-	if metadata == nil || metadata.Side != string(hybrid.SideACP) || info.Cwd != wantPath || info.ConfigID != h.configID ||
+	if metadata == nil || metadata.Mode != contract.RuntimeACPChat || info.Cwd != wantPath || info.ConfigID != h.configID ||
 		association == nil || association.RepositoryID != h.repo.ID || association.WorktreeID != result.Location.WorktreeID {
 		t.Fatalf("session %+v hybrid %+v workspace %+v", info, metadata, association)
 	}

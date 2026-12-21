@@ -70,7 +70,7 @@ func (a *actor) shutdown(ctx context.Context) {
 			switch {
 			case a.switching != nil:
 				activity = "switching"
-			case a.turn != nil, a.side == SideTUI && tuiBusy(a.shell.Info()):
+			case a.turn != nil, a.mode.UsesPTY() && tuiBusy(a.shell.Info()):
 				activity = "turn"
 			}
 			lost := len(a.chat.Queue.Items)
