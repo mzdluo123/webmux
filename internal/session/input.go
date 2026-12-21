@@ -44,7 +44,10 @@ func (shell *Session) Input(ctx context.Context, in InputRequest) (InputResult, 
 	if in.Submit {
 		submit = []byte("\r")
 	}
-	if err := WriteTerminal(ctx, shell, ServerInput{RequestID: in.ClientRequestID, Label: in.Label, Body: []byte(in.Text), Submit: submit, Keys: in.Keys}); err != nil {
+	if err := WriteTerminal(ctx, shell, ServerInput{
+		RequestID: in.ClientRequestID, Label: in.Label, Body: []byte(in.Text),
+		Submit: submit, Keys: in.Keys, terminalOnly: true,
+	}); err != nil {
 		return InputResult{}, err
 	}
 	return InputResult{Side: "tui"}, nil

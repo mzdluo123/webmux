@@ -5,7 +5,7 @@ import {
   executeTerminalFind,
   terminalFindError,
   terminalFindLimit,
-  type TerminalController,
+  type TerminalController as GridController,
   type TerminalFindOptions,
   type TerminalFindResults,
 } from "../../domains/terminal/terminal-search";
@@ -34,7 +34,12 @@ import {
 import { createTerminalSocket } from "./terminal-socket.svelte";
 import { useTerminalReadiness } from "./terminal-readiness.svelte";
 import type { SessionCacheTier } from "../../domains/sessions/session-cache";
-export type { TerminalController } from "../../domains/terminal/terminal-search";
+import type { TernTransport } from "./tern-transport.svelte";
+
+export interface TerminalController extends GridController {
+  readonly tern: TernTransport;
+  readonly surfaceOpened: boolean;
+}
 
 // A single parsed model and socket survive terminal view and hybrid switches.
 export function useTerminal(
@@ -336,6 +341,10 @@ export function useTerminal(
   });
 
   return {
+    tern: stream.tern,
+    get surfaceOpened() {
+      return stream.surfaceOpened;
+    },
     get emulator() {
       return terminal;
     },

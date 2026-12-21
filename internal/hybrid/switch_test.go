@@ -3,6 +3,7 @@ package hybrid
 import (
 	"context"
 	"errors"
+	"github.com/rainchan/webmux/internal/contract"
 	"io"
 	"os"
 	"path/filepath"
@@ -197,7 +198,7 @@ func TestSwitchRoundTripFromTerminal(t *testing.T) {
 			h.waitEligible(id)
 			sid := *h.svc.Metadata(s.Info().ID).AgentSessionID
 			h.mustSwitch(id, SideACP)
-			if info := s.Info(); h.svc.Metadata(info.ID).Side != string(SideACP) || s.Identity().PID != 0 {
+			if info := s.Info(); h.svc.Metadata(info.ID).Mode != contract.RuntimeACPChat || s.Identity().PID != 0 {
 				t.Fatalf("after switch to chat %+v", info)
 			}
 			if got := h.replayedUsers(id); !slices.Equal(got, []string{"one"}) {
@@ -370,7 +371,7 @@ func TestSwitchAwaitingChoice(t *testing.T) {
 
 	done := startSwitch(h, id, SideACP)
 	h.waitPhase(id, PhaseAwaitingChoice)
-	if info := s.Info(); h.svc.Metadata(info.ID).Side != string(SideTUI) || h.svc.Metadata(info.ID).To != string(SideACP) || h.svc.Metadata(info.ID).Phase != string(PhaseAwaitingChoice) {
+	if info := s.Info(); h.svc.Metadata(info.ID).Mode != contract.RuntimeTerminal || h.svc.Metadata(info.ID).To != contract.RuntimeACPChat || h.svc.Metadata(info.ID).Phase != string(PhaseAwaitingChoice) {
 		t.Fatalf("overlay while awaiting %+v", h.svc.Metadata(info.ID))
 	}
 	if _, err := s.Attach(); err != nil {
@@ -390,7 +391,7 @@ func TestSwitchAwaitingChoice(t *testing.T) {
 	if out.err != nil || out.result.Side != SideTUI {
 		t.Fatalf("cancelled switch %+v %v", out.result, out.err)
 	}
-	if info := s.Info(); h.svc.Metadata(info.ID).Side != string(SideTUI) || h.svc.Metadata(info.ID).Phase != "" || s.Identity().PID != pid {
+	if info := s.Info(); h.svc.Metadata(info.ID).Mode != contract.RuntimeTerminal || h.svc.Metadata(info.ID).Phase != "" || s.Identity().PID != pid {
 		t.Fatalf("after cancel %+v pid %d", h.svc.Metadata(info.ID), s.Identity().PID)
 	}
 	if _, err := h.svc.Switch(ctxT(t), id, SwitchInput{ClientRequestID: rid(), Choice: ChoiceForce}); !errors.Is(err, ErrConflict) {
@@ -450,7 +451,7 @@ func TestSwitchChoiceRacesIdle(t *testing.T) {
 	if out.err != nil || out.result.Side != SideTUI {
 		t.Fatalf("switch after an accepted cancel %+v %v", out.result, out.err)
 	}
-	if info := s.Info(); h.svc.Metadata(info.ID).Side != string(SideTUI) || info.Status == session.StatusExited {
+	if info := s.Info(); h.svc.Metadata(info.ID).Mode != contract.RuntimeTerminal || info.Status == session.StatusExited {
 		t.Fatalf("after cancel %+v", h.svc.Metadata(info.ID))
 	}
 }
@@ -551,7 +552,7 @@ func TestSwitchConflicts(t *testing.T) {
 	if err := h.manager.Close(id); !errors.Is(err, ErrSwitching) {
 		t.Fatalf("close while switching: %v", err)
 	}
-	if metadata := h.svc.Metadata(s.Info().ID); metadata.Side != string(SideTUI) || metadata.To != string(SideACP) {
+	if metadata := h.svc.Metadata(s.Info().ID); metadata.Mode != contract.RuntimeTerminal || metadata.To != contract.RuntimeACPChat {
 		t.Fatalf("side while switching %+v", metadata)
 	}
 	if _, err := s.Attach(); err == nil {
@@ -706,7 +707,7 @@ func TestEligibilityBeforeFirstMessage(t *testing.T) {
 	if _, err := h.switchTo(open.Info().ID, SideACP); !errors.As(err, &ineligible) || ineligible.Reason != ReasonNoSessionID {
 		t.Fatalf("switch before the first message: %v", err)
 	}
-	if info := open.Info(); h.svc.Metadata(info.ID).Side != string(SideTUI) || open.Identity().PID == 0 {
+	if info := open.Info(); h.svc.Metadata(info.ID).Mode != contract.RuntimeTerminal || open.Identity().PID == 0 {
 		t.Fatalf("refused switch changed the session %+v", h.svc.Metadata(info.ID))
 	}
 
@@ -747,9 +748,21 @@ func TestEligibilityNotRoot(t *testing.T) {
 // TestEligibilityOccupied: an ordinary session reporting the same agent
 // session makes it occupied (D26).
 func TestEligibilityOccupied(t *testing.T) {
+	t.Run("terminal", func(t *testing.T) { testEligibilityOccupied(t, false) })
+	t.Run("enhanced", func(t *testing.T) { testEligibilityOccupied(t, true) })
+}
+
+func testEligibilityOccupied(t *testing.T, enhanced bool) {
 	h := newHarness(t, 0)
 	h.fast()
-	s := h.create(h.input(omp.Name, SideTUI))
+	in := h.input(omp.Name, SideTUI)
+	in.TernChat = enhanced
+	target := SideACP
+	if enhanced {
+		in.StartSide = SideACP
+		target = SideTUI
+	}
+	s := h.create(in)
 	id := s.Info().ID
 	tuiTurn(t, s, "first")
 	h.waitEligible(id)
@@ -761,7 +774,7 @@ func TestEligibilityOccupied(t *testing.T) {
 	}
 	h.waitReason(id, ReasonOccupied)
 	var ineligible *IneligibleError
-	if _, err := h.switchTo(id, SideACP); !errors.As(err, &ineligible) || ineligible.Reason != ReasonOccupied {
+	if _, err := h.switchTo(id, target); !errors.As(err, &ineligible) || ineligible.Reason != ReasonOccupied {
 		t.Fatalf("switch: %v", err)
 	}
 	if h.svc.Metadata(plain.Info().ID) != nil {

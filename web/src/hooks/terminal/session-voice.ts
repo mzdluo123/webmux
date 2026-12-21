@@ -41,7 +41,9 @@ export function isVoiceDisabled(
   t: TerminalController,
   draft: TerminalDraft,
 ): boolean {
-  return hybrid.view === "chat"
+  const capabilities = hybrid.runtime.capabilities;
+  if (!capabilities.webmuxInput) return true;
+  return capabilities.promptQueue
     ? hybrid.missing || !!draft.submission
     : t.connection === "missing" ||
         (draft.enabled

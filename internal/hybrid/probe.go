@@ -33,6 +33,9 @@ func (s *Service) ProbeAgentOptions(ctx context.Context, in CreateInput) ([]Conf
 			s.starting.Done()
 		}
 	}()
+	if in.TernChat {
+		return nil, ErrWrongSide
+	}
 	in.StartSide = SideACP
 	cmd, _, cwd, err := s.admit(in)
 	if err != nil {
@@ -178,6 +181,15 @@ func (a *actor) sessions(ctx context.Context, cwd, until string) ([]acp.SessionI
 	if err != nil {
 		return nil, err
 	}
+	// Enhanced switches require even the read-only probe to have exited
+	// before replacing the PTY; failure must leave the current run intact.
+	if a.chatMode.UsesPTY() {
+		stopSync = false
+		if err := link.stop(); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrAgent, err)
+		}
+		return out, nil
+	}
 	// When the caller is verifying a specific session ID that was found, the
 	// read-only probe never opened or locked a session and the actor stays
 	// alive; finish waiting for probe shutdown in the background so TUI resume
@@ -189,7 +201,11 @@ func (a *actor) sessions(ctx context.Context, cwd, until string) ([]acp.SessionI
 		releaseProbe = false
 		_ = link.conn.Close()
 		_ = sidecar.Stdin().Close()
+		// The result can return now, but shell removal must still wait for
+		// the sidecar to unregister. Register before the caller returns.
+		a.probes.Add(1)
 		a.subtask(func() {
+			defer a.probes.Done()
 			defer func() { <-a.svc.probes }()
 			_ = link.stop()
 		})

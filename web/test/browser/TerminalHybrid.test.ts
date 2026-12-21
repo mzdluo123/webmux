@@ -67,7 +67,8 @@ const info: SessionInfo = {
 let server: SessionInfo = info;
 const described = () => ({
   ...server,
-  generation: server.view === "chat" ? "" : server.generation,
+  generation:
+    server.view === "chat" && !server.ternChat ? "" : server.generation,
 });
 
 const tuiState = (patch: Partial<ChatState> = {}) => chatState(patch);
@@ -487,6 +488,120 @@ test("a session moved by another device shows the chat view; switching back reat
     .element(page.getByRole("tab", { name: "终端" }))
     .toHaveAttribute("aria-selected", "true");
   await expect.element(agentBadge()).not.toBeInTheDocument();
+});
+
+test("Tern chat keeps the PTY through both logical switch directions and has no ACP editor", async () => {
+  const streams = await onTerminalSide(tuiState());
+  move(streams, { ternChat: true });
+  const finish = pendingSwitch();
+  await chatTab().click();
+  await expect.poll(() => commands().at(-1)?.path).toBe(viewPath);
+  move(streams, { transition: { to: "chat", phase: "stopping" } });
+  streams.terminal.drop(4409);
+  const generation = "abcdeffedcba0123";
+  move(streams, { view: "chat", generation, transition: null });
+  finish({ view: "chat", dropped: [], unsupported: [] });
+
+  const enhanced = await socketAt(terminalPath, 1);
+  enhanced.binary(4, {
+    generation,
+    mode: "reset",
+    start: 0,
+    end: 0,
+    truncated: false,
+  });
+  enhanced.binary(1, "");
+  enhanced.binary(8, {
+    generation,
+    kind: "snapshot",
+    revision: 2,
+    messages: [
+      { verb: "o", body: { id: "s:1", listen: true } },
+      {
+        verb: "f",
+        body: {
+          sf: "s:1",
+          s: 1,
+          ops: [
+            [
+              "add",
+              "main",
+              "s:1",
+              null,
+              { id: "main", k: "text", p: { text: "Native transcript" } },
+            ],
+          ],
+        },
+      },
+    ],
+  });
+  enhanced.binary(2, server);
+  await expect.element(progress()).not.toBeInTheDocument();
+  await expect.element(chatTab()).toHaveAttribute("aria-selected", "true");
+  await expect.element(page.getByText("Native transcript")).toBeVisible();
+  await expect
+    .element(page.getByRole("textbox", { name: "消息" }))
+    .not.toBeInTheDocument();
+  expect(
+    document.querySelector(".terminal-host")?.clientHeight,
+  ).toBeGreaterThan(0);
+
+  streams.terminal = enhanced;
+  move(streams, { status: "running" });
+  await page.getByRole("tab", { name: "终端" }).click();
+  await expect
+    .element(page.getByRole("alertdialog", { name: "切换到终端？" }))
+    .toBeVisible();
+  expect(commands()).toHaveLength(1);
+  await userEvent.keyboard("{Escape}");
+  move(streams, {
+    status: "idle",
+    transition: { to: "terminal", phase: "stopping" },
+  });
+  enhanced.drop(4409);
+  move(streams, {
+    view: "terminal",
+    transition: null,
+    generation: "bbbbaaaa33334444",
+  });
+  const ansi = await socketAt(terminalPath, 2);
+  ansi.binary(2, server);
+  ansi.binary(1, "prompt> ");
+  await expect.element(progress()).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText("Native transcript"))
+    .not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("tab", { name: "终端" }))
+    .toHaveAttribute("aria-selected", "true");
+});
+
+test("an enhanced run with only ANSI content keeps xterm and explains the fallback", async () => {
+  const streams = await onTerminalSide(tuiState());
+  move(streams, { ternChat: true, view: "chat" });
+  streams.terminal.binary(4, {
+    generation: info.generation,
+    mode: "reset",
+    start: 0,
+    end: 0,
+    truncated: false,
+  });
+  streams.terminal.binary(1, "Welcome to omp");
+  streams.terminal.binary(8, {
+    generation: info.generation,
+    revision: 0,
+    kind: "snapshot",
+    messages: [],
+  });
+  await expect
+    .element(page.getByText("omp 未启用增强界面，当前显示终端"))
+    .toBeVisible();
+  expect(
+    document.querySelector(".terminal-host")?.clientHeight,
+  ).toBeGreaterThan(0);
+  await expect
+    .element(page.getByRole("textbox", { name: "消息" }))
+    .not.toBeInTheDocument();
 });
 
 test("the chat header names its agent on desktop and gives its title the space on a phone", async () => {

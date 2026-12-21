@@ -1,4 +1,5 @@
 import { inflateSync } from "fflate";
+import { TernFrameSchema, type TernFrame } from "../../contracts/tern-schemas";
 import {
   ControlStateSchema,
   ExitSchema,
@@ -28,6 +29,7 @@ export interface TerminalSocketAttachment {
 
 export type TerminalJsonFrame =
   | { kind: "info"; value: SessionInfo }
+  | { kind: "surface"; value: TernFrame }
   | { kind: "exit"; exitCode: number }
   | { kind: "position"; value: StreamPosition }
   | { kind: "submission"; value: SubmissionStatus }
@@ -58,5 +60,7 @@ export function parseTerminalJsonFrame(
     return { kind: "submission", value: SubmissionStatusSchema.parse(json()) };
   if (code === 6)
     return { kind: "control", value: ControlStateSchema.parse(json()) };
+  if (code === 8)
+    return { kind: "surface", value: TernFrameSchema.parse(json()) };
   return undefined;
 }

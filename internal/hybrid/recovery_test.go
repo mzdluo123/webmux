@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/rainchan/webmux/internal/contract"
 	"os"
 	"path/filepath"
 	"slices"
@@ -147,7 +148,7 @@ func TestResumeAfterRestart(t *testing.T) {
 					s := h.mustResume(id, ResumeInput{Side: side, Env: in.Env})
 					info := s.Info()
 					metadata := h.svc.Metadata(info.ID)
-					if metadata == nil || metadata.Side != string(side) || metadata.State != string(StateActive) || metadata.AgentSessionID == nil || *metadata.AgentSessionID != sid {
+					if metadata == nil || processSide(metadata.Mode) != side || metadata.State != string(StateActive) || metadata.AgentSessionID == nil || *metadata.AgentSessionID != sid {
 						t.Fatalf("resumed hybrid info %+v", metadata)
 					}
 					rec := h.record(id)
@@ -301,7 +302,7 @@ func TestResumeInterruptedTerminal(t *testing.T) {
 		t.Fatalf("manager holds %v, %v", got, err)
 	}
 	waitFor(t, "previous conversation", func() bool { return strings.Contains(string(resumed.Buffer()), "> hello there") })
-	if info := resumed.Info(); info.Status == session.StatusExited || h.svc.Metadata(info.ID).State != string(StateActive) || h.svc.Metadata(info.ID).Side != string(SideTUI) {
+	if info := resumed.Info(); info.Status == session.StatusExited || h.svc.Metadata(info.ID).State != string(StateActive) || h.svc.Metadata(info.ID).Mode != contract.RuntimeTerminal {
 		t.Fatalf("resumed %+v hybrid %+v", info, h.svc.Metadata(info.ID))
 	}
 	tuiTurn(t, resumed, "still here")
@@ -632,4 +633,7 @@ func TestResumeTUIDoesNotBlockOnProbeShutdown(t *testing.T) {
 	waitFor(t, "resumed TUI conversation", func() bool {
 		return strings.Contains(string(s.Buffer()), "> fast tui resume")
 	})
+	// Closing immediately must still remove the shell while the probe
+	// finishes its delayed shutdown.
+	h.closeSession(id)
 }

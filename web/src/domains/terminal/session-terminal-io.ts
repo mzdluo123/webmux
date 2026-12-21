@@ -10,7 +10,7 @@ import type {
   TerminalDrafts,
   TextInsertion,
 } from "./terminal-draft.svelte";
-import type { HybridView } from "../sessions/hybrid";
+import type { SessionRuntime } from "../sessions/session-runtime";
 import type { SessionInfo } from "../../contracts/schemas";
 import type { TerminalController } from "./terminal-search";
 import { newSubmissionId } from "./terminal-protocol";
@@ -19,19 +19,18 @@ import { m } from "$lib/paraglide/messages.js";
 import type { Connection } from "../../platform/ws-contracts";
 
 export interface SessionHybridView {
-  readonly view: HybridView;
+  readonly runtime: SessionRuntime;
+  readonly connection: Connection;
   readonly missing: boolean;
   readonly checkingRecord?: boolean;
   readonly lookupError?: string;
   readonly recoverable?: unknown;
   readonly info: SessionInfo | undefined;
-  readonly chat: { readonly connection: Connection };
 }
 
 export function createHeaderTerminalView(
   hybrid: SessionHybridView,
   t: TerminalController,
-  terminalShown: () => boolean,
   isResuming: () => boolean = () => false,
 ) {
   return {
@@ -42,10 +41,10 @@ export function createHeaderTerminalView(
       if (isResuming() || hybrid.checkingRecord) return "connecting";
       if (hybrid.recoverable) return "exited";
       if (hybrid.lookupError) return "reconnecting";
-      return terminalShown() ? t.connection : hybrid.chat.connection;
+      return hybrid.connection;
     },
     get exitCode() {
-      return terminalShown() ? t.exitCode : null;
+      return hybrid.runtime.transport === "pty" ? t.exitCode : null;
     },
     get canFind() {
       return t.canFind;

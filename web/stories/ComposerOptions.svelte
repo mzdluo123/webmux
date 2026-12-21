@@ -11,7 +11,7 @@
       agents={[agent]}
       {agent}
       startSide="chat"
-      chat={true}
+      acp={true}
       permissionMode="ask"
       locked={false}
       probing={false}

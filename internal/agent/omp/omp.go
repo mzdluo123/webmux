@@ -29,6 +29,8 @@ var profile = &ap.Profile{
 		Upstream:       ap.NPMUpstream("@oh-my-pi/pi-coding-agent"),
 	},
 	ResumeFlag: "--resume",
+	TernChat:   true,
+	ANSIEnv:    map[string]string{"PI_TUI_NATIVE": "0"},
 	// omp acp parses the full argv and ignores unknown options, so every
 	// kept option configures both sides the same way.
 	PassToACP: true,

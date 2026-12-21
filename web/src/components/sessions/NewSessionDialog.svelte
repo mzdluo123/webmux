@@ -28,6 +28,7 @@
     resolveInstructionRepository,
     storedView,
     submitNewSessionRequest,
+    ternStartSideKey,
     validateNewSessionSubmit,
     type LaunchSource,
   } from "../../domains/sessions/new-session-defaults";
@@ -143,7 +144,6 @@
   // a config or an unresolved choice must not prefill it when the user later
   // switches to a custom command.
   let command = $state(startsCustom ? stored("customCommand") : "");
-  let startSide = $state<SessionView>(storedView(stored("hybridStartSide")));
   let name = $state("");
   let prompt = $state(
     untrack(() =>
@@ -171,6 +171,16 @@
   const chosenConfig = $derived(
     source === "config" ? configs.find((c) => c.id === configId) : undefined,
   );
+  const ternKey = $derived(
+    chosenConfig?.ternChat ? ternStartSideKey(chosenConfig.id) : "",
+  );
+  let startSide = $derived<SessionView>(
+    ternKey
+      ? storedView(stored(ternKey) || "chat")
+      : storedView(
+          stored("hybridStartSide:" + configId) || stored("hybridStartSide"),
+        ),
+  );
   $effect(() => {
     if (!launchResolved && !launchTouched) {
       const resolved = resolveInitialLaunch(
@@ -187,12 +197,6 @@
     // Never silently replace a config deleted while the dialog is open.
     if (launchSettled && source === "config" && !chosenConfig) source = "unset";
     if (!chatEnabled && chosenConfig?.chat) source = "unset";
-    if (chatEnabled && chosenConfig?.chat) {
-      startSide = storedView(
-        stored("hybridStartSide:" + chosenConfig.id) ||
-          stored("hybridStartSide"),
-      );
-    }
   });
   const repository = $derived(repositories.find((r) => r.id === repositoryId));
   const currentProject = $derived(

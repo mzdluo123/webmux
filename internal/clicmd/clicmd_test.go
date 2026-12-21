@@ -75,7 +75,7 @@ func (f *fakeServer) handler() http.Handler {
 		_, _ = io.WriteString(w, sessionsJSON)
 	})
 	mux.HandleFunc("GET /api/launch-configs", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `[{"id":"cfgrevw1","name":"review","cmd":["claude"]},{"id":"cfgomp01","name":"omp","cmd":["omp"]},{"id":"cfgagnt1","name":"agent","cmd":["codex"],"chat":true}]`)
+		_, _ = io.WriteString(w, `[{"id":"cfgrevw1","name":"review","cmd":["claude"]},{"id":"cfgomp01","name":"omp","cmd":["omp"]},{"id":"cfgagnt1","name":"agent","cmd":["codex"],"chat":true},{"id":"cfgtern1","name":"enhanced","cmd":["omp"],"chat":true,"ternChat":true}]`)
 	})
 	mux.HandleFunc("GET /api/repositories", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `[{"id":"repo0001","name":"app","anchorPath":"/w/app","worktrees":[{"id":"main","path":"/w/app","kind":"main"}]}]`)
@@ -348,6 +348,18 @@ func TestRunInheritsCallerEnvironment(t *testing.T) {
 	}
 	if _, sent := f.bodies[1]["env"]; sent {
 		t.Fatalf("launch config request sent env: %#v", f.bodies[1])
+	}
+}
+
+func TestTernRunDetachesAndRefusesACPReply(t *testing.T) {
+	f := &fakeServer{}
+	e, stdout, stderr, _ := env(t, f)
+	args := []string{"--launch-config", "enhanced", "--prompt", "start"}
+	if code := Run(context.Background(), e, args); code != 0 || stdout.String() != "newsess1\n" {
+		t.Fatalf("default enhanced view: exit %d, stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if code := Run(context.Background(), e, append(args, "--view", "chat", "--reply")); code != contract.ExitUsage || len(f.bodies) != 1 {
+		t.Fatalf("ACP reply on enhanced chat: exit %d, starts %d", code, len(f.bodies))
 	}
 }
 

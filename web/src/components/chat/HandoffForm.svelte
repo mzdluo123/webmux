@@ -11,6 +11,10 @@
     type HandoffEditor,
   } from "../../hooks/sessions/handoff.svelte";
   import type { TargetKind } from "../../domains/sessions/new-session-defaults";
+  import {
+    sessionProfile,
+    sessionRuntime,
+  } from "../../domains/sessions/session-runtime";
   import { visibleLaunchConfigs } from "../../domains/settings/launch-configs";
   import { handoffMaxPages } from "../../contracts/handoff-schemas";
   import { getShell, openSession } from "../../hooks/shared/shell.svelte";
@@ -32,7 +36,8 @@
   const agents = $derived(
     shell.launchConfigs
       ? visibleLaunchConfigs(shell.launchConfigs.state).filter(
-          (item) => item.chat,
+          (item) =>
+            item.chat && sessionProfile(item, "chat").transport === "acp",
         )
       : [],
   );
@@ -54,11 +59,7 @@
     shell.sessions.sessions.filter(
       (item) =>
         item.id !== e.source?.id &&
-        item.state === "active" &&
-        item.view === "chat" &&
-        !item.transition &&
-        item.agent?.sessionId &&
-        !item.agent.work,
+        sessionRuntime(item).capabilities.handoffTarget,
     ),
   );
   const target = $derived(

@@ -145,7 +145,7 @@ func (a *actor) observeLoop() {
 // observe follows the terminal side's agent: its session ID (an ID change
 // is shown and recorded) and the switch eligibility.
 func (a *actor) observe() {
-	if a.side != SideTUI || a.state != StateActive || a.isClosing() || a.starting || a.switching != nil {
+	if !a.mode.UsesPTY() || a.state != StateActive || a.isClosing() || a.starting || a.switching != nil {
 		return
 	}
 	id, ident, known := a.identify()
@@ -351,7 +351,7 @@ func (a *actor) probeDue(key target, timer *time.Timer) {
 		}
 		a.probe.timer = nil
 	}
-	if key != a.probe.key || a.side != SideTUI || a.switching != nil || a.isClosing() || a.stopped {
+	if key != a.probe.key || !a.mode.UsesPTY() || a.switching != nil || a.isClosing() || a.stopped {
 		return
 	}
 	a.probe.checked = time.Now()

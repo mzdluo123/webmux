@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/rainchan/webmux/internal/contract"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -146,13 +147,14 @@ func (s *Service) Create(ctx context.Context, in Input) (Result, error) {
 }
 
 type plan struct {
+	mode                     contract.RuntimeMode
 	command                  Command
 	location                 LocationPlan
 	text, instruction, title string
 	attachments              []string
 }
 
-func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
+func (s *Service) prepare(ctx context.Context, in *Input) (plan, error) {
 	if err := ctx.Err(); err != nil {
 		return plan{}, err
 	}
@@ -197,25 +199,8 @@ func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
 	if err := session.ValidateEnv(p.command.Env); err != nil {
 		return p, invalid("%v", err)
 	}
-	switch in.Side {
-	case "", "tui":
-	case "acp":
-		if !p.command.Chat {
-			return p, invalid("聊天视图只适用于开启了聊天视图的启动配置")
-		}
-	default:
-		return p, invalid("view 只能是 terminal 或 chat")
-	}
-	// A saved preference is not a request to activate a disabled contribution.
-	// Explicit chat fields were rejected above; launch-only still runs its argv.
-	if s.options.Chat == nil {
-		p.command.Chat = false
-	}
-	if in.Side != "acp" && (len(in.AgentConfig) > 0 || in.PermissionMode != "") {
-		return p, invalid("agentConfig 与 permissionMode 只适用于聊天视图")
-	}
-	if in.PermissionMode != "" && in.PermissionMode != "ask" && in.PermissionMode != "auto" {
-		return p, invalid("permissionMode 只能是 ask 或 auto")
+	if err := s.prepareView(in, &p); err != nil {
+		return p, err
 	}
 	if len(in.Prompt) > maxPromptBytes {
 		return p, invalid("用户指令超过 %d 字节", maxPromptBytes)
@@ -238,7 +223,7 @@ func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
 	}
 	if s.options.Locations != nil {
 		var err error
-		p.location, err = s.options.Locations.Prepare(ctx, in)
+		p.location, err = s.options.Locations.Prepare(ctx, *in)
 		if err != nil {
 			return p, err
 		}
@@ -279,7 +264,7 @@ func (s *Service) prepare(ctx context.Context, in Input) (plan, error) {
 		if err != nil {
 			return p, invalid("directory: %v", err)
 		}
-		if err := s.options.Chat.Check(ctx, in, p.command, directory); err != nil {
+		if err := s.options.Chat.Check(ctx, *in, p.command, directory); err != nil {
 			return p, err
 		}
 	}
@@ -310,7 +295,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	fail := func(step, id string, err error) (Result, error) {
 		return Result{}, &Error{Step: step, Location: location, SessionID: id, Err: err}
 	}
-	p, err := s.prepare(ctx, in)
+	p, err := s.prepare(ctx, &in)
 	if err != nil {
 		return fail(StepPrecheck, "", err)
 	}
@@ -360,10 +345,10 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	}
 	var initial func(string) (string, error)
 	hasPrompt := p.text != "" || p.instruction != ""
-	if in.Side != "acp" && hasPrompt {
+	if p.mode.UsesPTY() && hasPrompt {
 		initial = prompt
 	}
-	if in.Name == "" && in.Side != "acp" {
+	if in.Name == "" && p.mode.UsesPTY() {
 		in.Name = p.title
 	}
 	var item *session.Session
@@ -389,7 +374,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	}
 	id := item.Info().ID
 	warnings := []string{}
-	if in.Side == "acp" && (len(in.AgentConfig) > 0 || in.PermissionMode != "") {
+	if p.mode.UsesACP() && (len(in.AgentConfig) > 0 || in.PermissionMode != "") {
 		warnings, err = s.options.Chat.Configure(ctx, id, in)
 		if err != nil {
 			return fail(StepConfig, id, err)
@@ -398,7 +383,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 	var receipt *session.InputResult
 	if hasPrompt && !sent {
 		attachments := p.attachments
-		if in.Side == "acp" && len(attachments) > 0 {
+		if p.mode.UsesACP() && len(attachments) > 0 {
 			attachments, err = s.options.Files.Adopt(id, attachments)
 			if err != nil {
 				return fail(StepPrompt, id, err)
@@ -408,7 +393,7 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 		if err != nil {
 			return fail(StepPrompt, id, err)
 		}
-		if in.Side == "acp" {
+		if p.mode.UsesACP() {
 			request := in.ClientRequestID
 			if request == "" {
 				request = "first-" + id
@@ -441,7 +426,7 @@ func (s *Service) compose(id string, in Input, p plan) (string, error) {
 	user := p.text
 	var err error
 	var paths []string
-	if in.Side != "acp" && len(p.attachments) > 0 {
+	if p.mode.UsesPTY() && len(p.attachments) > 0 {
 		paths, err = s.options.Files.Adopt(id, p.attachments)
 		if err != nil {
 			return "", err

@@ -235,6 +235,7 @@
       <providers.LaunchStartSideFields
         bind:startSide
         support={chosen.chatSupport}
+        ternChat={chosen.ternChat}
         {disabled}
       />
     </div>

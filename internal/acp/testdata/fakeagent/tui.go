@@ -44,6 +44,7 @@ type tui struct {
 	lastEsc      time.Time
 	queryPending bool
 	queryReply   []byte
+	surface      *testSurface
 	windowTitle  string
 }
 
@@ -119,6 +120,10 @@ func runTUI(cfg config, st *store, in io.Reader, out io.Writer) error {
 		time.Sleep(cfg.startupDelay)
 		t.emit7501("state=idle:app=codex")
 	}
+	if cfg.profile == "omp" && os.Getenv("FAKEAGENT_TSP") == "1" && os.Getenv("PI_TUI_NATIVE") != "0" {
+		t.surface = &testSurface{}
+		t.printf("\x1b_tsp;q;{\"q\":\"hello\",\"v\":[1],\"app\":\"omp\"}\x1b\\\x1b[c")
+	}
 	t.printf("prompt> ")
 	if cfg.prompt != "" {
 		t.submit(cfg.prompt)
@@ -147,6 +152,9 @@ func runTUI(cfg config, st *store, in io.Reader, out io.Writer) error {
 			if !ok {
 				t.shutdown()
 				return nil
+			}
+			if t.surface != nil {
+				chunk = t.surface.input(t, chunk)
 			}
 			if t.keys(chunk) {
 				t.shutdown()
@@ -487,6 +495,9 @@ func (t *tui) finishTurn(interrupted bool) {
 		t.status("done")
 	} else {
 		t.status("idle")
+	}
+	if t.surface != nil && t.surface.open {
+		t.surface.answer(t, reply)
 	}
 	t.warp("stop")
 	t.printf("prompt> ")

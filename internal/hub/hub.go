@@ -50,6 +50,7 @@ func validGeneration(s string) bool {
 // an anonymous client simply observes or replays in full.
 func AttachOptions(q url.Values) session.AttachOptions {
 	var o session.AttachOptions
+	o.Surface = q.Get("tsp") == "1"
 	if client := q.Get("client"); validClientID(client) {
 		o.Client = client
 	}
@@ -101,10 +102,11 @@ const (
 )
 
 type input struct {
-	data   []byte
-	reply  bool
-	submit *submission
-	query  []string
+	surface bool
+	data    []byte
+	reply   bool
+	submit  *submission
+	query   []string
 }
 
 func (in input) bytes() int64 {
@@ -186,6 +188,10 @@ func Attach(ctx context.Context, s *session.Session, c MessageConn, o session.At
 	}
 	sub, err := s.AttachClient(o)
 	if err != nil {
+		if errors.Is(err, session.ErrSurfaceClient) {
+			_ = c.Close(1003, err.Error())
+			return
+		}
 		_ = c.Close(contract.CloseMoved, movedReason(""))
 		return
 	}
@@ -214,7 +220,12 @@ func Attach(ctx context.Context, s *session.Session, c MessageConn, o session.At
 				return
 			case item := <-inputs:
 				queuedBytes.Add(-item.bytes())
-				if item.query != nil {
+				if item.surface {
+					var event contract.SurfaceEvent
+					if json.Unmarshal(item.data, &event) == nil && s.WriteSurfaceEvent(ctx, sub, event) != nil {
+						return
+					}
+				} else if item.query != nil {
 					// A correlated missing status fences earlier PTY writes on
 					// this input lane without claiming terminal control.
 					s.QuerySubmissions(sub, item.query)
@@ -267,6 +278,10 @@ func Attach(ctx context.Context, s *session.Session, c MessageConn, o session.At
 				// User input takes control.
 				s.Claim(sub)
 				if !enqueue(input{data: p[1:]}) {
+					return
+				}
+			case contract.FrameSurfaceEvent:
+				if o.Surface && !enqueue(input{data: p[1:], surface: true}) {
 					return
 				}
 			case contract.FrameReply:
