@@ -29,7 +29,7 @@
 </script>
 
 <span
-  class="relative grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-xs font-semibold tracking-tight text-muted-foreground ring-1 ring-inset ring-foreground/10"
+  class="relative grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-layer text-xs font-semibold tracking-tight text-body ring-1 ring-inset ring-foreground/10"
   aria-hidden="true"
 >
   {#if !repositoryId}

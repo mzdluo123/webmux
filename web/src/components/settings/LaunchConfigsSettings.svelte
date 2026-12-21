@@ -76,7 +76,7 @@
   <Card.Content class="space-y-4">
     {#if hostEntries}
       <SegmentedControl
-        size="default"
+        size="form"
         wrap
         value={selectedHost}
         aria-label={m.s2_launch_host_filter_aria()}

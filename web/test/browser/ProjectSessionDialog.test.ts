@@ -203,6 +203,29 @@ test("project changes retain common draft and Escape returns to selection", asyn
     .toHaveValue("draft name");
 });
 
+test("phone worktree selection keeps one summary and opens the full list in place", async () => {
+  await page.viewport(390, 844);
+  try {
+    open();
+    await page.getByRole("option", { name: /webmux/ }).click();
+    const location = page.getByRole("button", {
+      name: "工作位置",
+      exact: true,
+    });
+    await expect.element(location).toHaveFocus();
+    expect(
+      page.getByRole("group", { name: "项目工作区" }).elements(),
+    ).toHaveLength(0);
+    await location.click();
+    await page.getByRole("option", { name: /feature\/project/ }).click();
+    await expect.element(location).toMatchTextContent(/feature\/project/);
+    await expect.element(location).toHaveFocus();
+  } finally {
+    await cleanup();
+    await page.viewport(1024, 900);
+  }
+});
+
 test("a short drawer restores each step's scroll and the focused draft field", async () => {
   await page.viewport(320, 568);
   const original = vi.mocked(fetch).getMockImplementation()!;

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { useDockMotion } from "../../hooks/shared/dock-motion.svelte";
-  import IconTerminal2 from "~icons/tabler/terminal-2";
-  import IconCheck from "~icons/tabler/circle-check-filled";
+  import IconCode from "~icons/tabler/code";
+  import IconCheck from "~icons/tabler/check";
   import IconHistory from "~icons/tabler/history";
   import IconLock from "~icons/tabler/lock";
   import IconChevronRight from "~icons/tabler/chevron-right";
@@ -124,7 +124,9 @@
     <div class="space-y-2 sm:flex sm:items-center sm:gap-2 sm:space-y-0">
       <Label for="session-launch" class="sm:mr-auto">
         <span class="sr-only">{m.s3_launch_run_label()}</span>
-        <span aria-hidden="true">{m.s3_launch_command_heading()}</span>
+        <span class="text-base font-semibold" aria-hidden="true"
+          >{m.s3_launch_command_heading()}</span
+        >
       </Label>
       {#if selectedLastLaunch}
         <span
@@ -148,8 +150,8 @@
               envCount={chosen.envNames.length}
             />
           {:else if source === "custom"}
-            <IconTerminal2
-              class="size-4 shrink-0 text-muted-foreground"
+            <IconCode
+              class="size-4 shrink-0 text-command-custom"
               aria-hidden="true"
             />
             <ChoiceDetails primary={m.s3_custom_command()} />
@@ -243,10 +245,7 @@
                 data-checked={source === "custom"}
                 onSelect={() => choose("custom")}
               >
-                <IconTerminal2
-                  class="text-muted-foreground"
-                  aria-hidden="true"
-                />
+                <IconCode class="text-command-custom" aria-hidden="true" />
                 <span class="text-sm">{m.s3_custom_command_ellipsis()}</span>
               </Command.Item>
             </Command.Group>
@@ -294,7 +293,7 @@
         {disabled}
         onclick={() => choose("custom")}
       >
-        <IconTerminal2 class="size-5" aria-hidden="true" />
+        <IconCode class="size-5 text-command-custom" aria-hidden="true" />
         <span class="flex-1 text-sm leading-7">{m.s3_custom_command()}</span>
         {#if isCustom}<IconCheck
             class="size-4 shrink-0 text-primary"

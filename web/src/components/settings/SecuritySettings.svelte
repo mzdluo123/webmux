@@ -287,7 +287,7 @@
         </div>
 
         {#if pairOpen}
-          <div class="rounded-lg border p-4 space-y-3 bg-muted/30">
+          <div class="surface-panel space-y-3 p-4">
             <div class="space-y-1">
               <p class="text-sm font-medium">
                 {m.settings_pair_dialog_title()}
@@ -326,9 +326,7 @@
               </Button>
             </div>
             {#if pairResult}
-              <div
-                class="rounded-md border bg-background p-3 space-y-2 text-sm"
-              >
+              <div class="surface-inset space-y-2 p-3 text-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="font-mono text-base font-semibold select-all">
                     {pairResult.displayCode}
@@ -366,7 +364,7 @@
             {m.settings_passkey_empty()}
           </p>
         {:else}
-          <div class="divide-y rounded-lg border">
+          <div class="surface-panel divide-y">
             {#each passkeys as pk (pk.id)}
               <SecurityListRow>
                 <div class="flex flex-wrap items-center gap-2">

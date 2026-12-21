@@ -71,7 +71,7 @@
     {#if src}
       {@render thumbnail("absolute inset-0 size-full object-contain")}
     {:else}
-      <IconPhoto class="size-3.5 text-muted-foreground" aria-hidden="true" />
+      <IconPhoto class="size-3.5 text-body" aria-hidden="true" />
     {/if}
   </span>
 {:else if src}

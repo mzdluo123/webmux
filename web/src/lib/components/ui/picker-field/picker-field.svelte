@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { cn } from "$lib/utils.js";
   import IconSelector from "~icons/tabler/selector";
   import IconSearch from "~icons/tabler/search";
   import { Button } from "$lib/components/ui/button";
@@ -43,7 +44,7 @@
     return () => cancelIdleCallback(handle);
   });
   const triggerClass =
-    "flex min-h-(--control-default) w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-ring dark:bg-input/30 any-pointer-coarse:min-h-11";
+    "flex min-h-(--control-default) w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-2 text-left text-sm outline-none hover:bg-hover focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-ring any-pointer-coarse:min-h-11";
 </script>
 
 {#snippet face()}
@@ -107,7 +108,10 @@
       {id}
       {disabled}
       aria-describedby="{id}-value"
-      class={triggerClass}>{@render face()}</Collapsible.Trigger
+      class={cn(
+        triggerClass,
+        searchLabel && "border-transparent bg-rail px-2 py-1",
+      )}>{@render face()}</Collapsible.Trigger
     >
     <Collapsible.Content>
       <div class="overflow-hidden rounded-lg border">{@render children()}</div>

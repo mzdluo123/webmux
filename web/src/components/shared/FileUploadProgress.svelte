@@ -26,7 +26,7 @@
     variant === "card" && "space-y-1 border-t px-2 py-1.5",
     variant === "strip" && "shrink-0 space-y-1 border-b bg-muted px-3 py-2",
     variant === "floating" && [
-      "absolute inset-x-2 z-20 space-y-1.5 rounded-lg border bg-popover p-2.5 text-popover-foreground shadow-md sm:left-auto sm:w-80",
+      "absolute inset-x-2 z-20 space-y-1.5 surface-popup p-2.5 sm:left-auto sm:w-80",
       offset ? "top-24 max-sm:top-32" : "top-2",
     ],
     className,

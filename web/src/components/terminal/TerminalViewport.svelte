@@ -119,7 +119,7 @@
         {/if}
         {#if t.selection && !findOpen}
           <div
-            class="terminal-selection pointer-events-auto absolute right-2 top-2 flex items-center gap-1 rounded-md border bg-popover p-1 shadow-md"
+            class="surface-popup terminal-selection pointer-events-auto absolute right-2 top-2 flex items-center gap-1 p-1"
             role="toolbar"
             aria-label={m.s4_terminal_selection_aria()}
           >

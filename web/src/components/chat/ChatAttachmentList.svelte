@@ -118,7 +118,7 @@
   >
     {#each uploads.attachments as item (item.path)}
       <li
-        class="flex max-w-full min-w-0 items-center gap-1.5 rounded-sm border bg-muted/50 px-2 py-1 text-xs"
+        class="flex max-w-full min-w-0 items-center gap-2 rounded-md bg-layer px-2 py-1 text-xs"
       >
         {#if item.kind === "image"}
           <ChatAttachmentImage

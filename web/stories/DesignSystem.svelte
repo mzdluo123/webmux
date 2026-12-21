@@ -17,6 +17,8 @@
   import { Textarea } from "$lib/components/ui/textarea";
   import { Label } from "$lib/components/ui/label";
   import { Switch } from "$lib/components/ui/switch";
+  import { Checkbox } from "$lib/components/ui/checkbox";
+  import * as InputGroup from "$lib/components/ui/input-group";
   import { Skeleton } from "$lib/components/ui/skeleton";
   import * as Card from "$lib/components/ui/card";
   import * as Command from "$lib/components/ui/command";
@@ -94,15 +96,21 @@
     ],
   };
   const colors = [
-    ["background", "页面"],
-    ["card", "内容"],
+    ["background", "内容画布"],
+    ["rail", "侧栏与辅助面板"],
+    ["popover", "弹出层"],
     ["muted", "次级区域"],
+    ["accent", "悬停"],
+    ["input", "输入边界"],
+    ["foreground", "标题"],
+    ["body", "次级正文"],
+    ["muted-foreground", "元数据"],
     ["primary", "主要操作"],
     ["success", "运行 / 成功"],
     ["warning", "等待 / 注意"],
     ["destructive", "失败 / 危险"],
     ["info", "提示"],
-    ["default", "Git 主要确认"],
+    ["shell", "命令预览"],
   ];
   const sessions: SessionInfo[] = [
     {
@@ -181,7 +189,7 @@
       <Brand />
       <span
         class="ml-2 text-xs font-normal tracking-normal text-muted-foreground"
-        >Design system</span
+        >Design system V2</span
       >
     </div>
     <div class="space-y-2">
@@ -233,7 +241,7 @@
             >工具栏可切换明暗主题，业务含义保持一致。</Card.Description
           ></Card.Header
         >
-        <Card.Content class="grid grid-cols-2 gap-4">
+        <Card.Content class="grid grid-cols-2 gap-4 lg:grid-cols-3">
           {#each colors as [token, label]}
             <div class="min-w-0 space-y-1">
               <div
@@ -254,6 +262,11 @@
           <p class="text-2xl font-semibold tracking-tight">
             继续你的工作 <span class="text-xs font-normal text-muted-foreground"
               >24 / 30</span
+            >
+          </p>
+          <p class="text-xl font-semibold">
+            新建会话 <span class="text-xs font-normal text-muted-foreground"
+              >20</span
             >
           </p>
           <p class="text-base font-semibold">
@@ -285,7 +298,7 @@
             {/each}
           </div>
           <p class="text-sm text-muted-foreground">
-            4px 间距基准；标签圆角 4px、控件 6px、内容容器与菜单
+            8px 布局，4px 微调；标签圆角 4px、控件 6px、内容容器与菜单
             8px、对话框与抽屉 12px。单行路径可截断，错误和说明必须可读。
           </p>
         </Card.Content>
@@ -319,7 +332,6 @@
         <Button variant="link"
           >使用说明<IconArrowRight aria-hidden="true" /></Button
         >
-        <Button variant="default">Git 提交预览</Button>
       </Card.Content>
     </Card.Root>
     <Card.Root>
@@ -329,8 +341,11 @@
         <Button size="sm" variant="outline">32 · 紧凑</Button>
         <Button variant="outline">36 · 默认</Button>
         <Button size="lg">44 · 主要入口</Button>
-        <Button size="icon" variant="ghost" aria-label="设置示例"
-          ><IconSettings aria-hidden="true" /></Button
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="设置示例"
+          title="设置示例"><IconSettings aria-hidden="true" /></Button
         >
         <Button disabled>不可用</Button>
         <Button aria-disabled="true" aria-busy="true">正在保存…</Button>
@@ -396,8 +411,26 @@
             value="等待连接"
           />
         </div>
-        <div class="flex items-center gap-3 sm:col-span-2">
+        <div class="space-y-2">
+          <Label for="ds-title">会话名称</Label>
+          <InputGroup.Root variant="title">
+            <InputGroup.Input id="ds-title" value="侧栏交互优化" />
+          </InputGroup.Root>
+        </div>
+        <div class="space-y-2">
+          <Label for="ds-args">本次启动参数</Label>
+          <InputGroup.Root variant="command">
+            <InputGroup.Addon
+              ><IconTerminal2 aria-hidden="true" />omp</InputGroup.Addon
+            >
+            <InputGroup.Input id="ds-args" mono value="--resume" />
+          </InputGroup.Root>
+        </div>
+        <div class="flex items-center gap-3">
           <Switch id="ds-enter" /><Label for="ds-enter">发送后自动回车</Label>
+        </div>
+        <div class="flex items-center gap-3">
+          <Checkbox id="ds-init" /><Label for="ds-init">使用初始化指令</Label>
         </div>
         <div class="space-y-2 sm:col-span-2">
           <p class="text-sm font-medium">分屏方向</p>

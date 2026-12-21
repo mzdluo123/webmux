@@ -192,8 +192,8 @@
       aria-label={m.s1_view_host_status({ status: statusLabel })}
       title={statusLabel}
       class={rail
-        ? "flex size-11 cursor-pointer items-center justify-center rounded-sm hover:bg-muted/60 sm:size-8"
-        : "@container/footer-trigger flex h-8 min-w-5 flex-1 cursor-pointer items-center gap-2 rounded-sm px-1 text-xs text-muted-foreground hover:bg-muted/60"}
+        ? "flex size-11 cursor-pointer items-center justify-center rounded-sm text-body outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:size-8"
+        : "@container/footer-trigger flex h-8 min-w-5 flex-1 cursor-pointer items-center gap-2 rounded-sm px-1 text-xs text-body outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"}
     >
       <!-- min-h-4 is the text line: the hostname arriving later must not move the dot. -->
       <span
@@ -215,9 +215,7 @@
                 distro={host.distro}
                 name={host.name}
                 size="xs"
-                class={host.online
-                  ? "text-foreground/80"
-                  : "text-muted-foreground/50"}
+                class={host.online ? "text-foreground/80" : "text-body/50"}
               />
             {/each}
           </span><span class="truncate">{multiHostText}</span

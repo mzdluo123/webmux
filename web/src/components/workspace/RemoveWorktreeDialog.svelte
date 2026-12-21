@@ -175,7 +175,7 @@
     {onclose}
   >
     {#snippet summary()}
-      <div class="rounded-lg border bg-muted/40 p-3 text-sm">
+      <div class="surface-inset p-3 text-sm">
         <p class="font-medium">
           {worktree.branch ||
             (worktree.detached

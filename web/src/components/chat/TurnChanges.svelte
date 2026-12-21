@@ -77,7 +77,7 @@
       <div id={previewId} class="min-w-0 space-y-1.5">
         {#each selected.patches as patch, i (i)}
           {#if selected.patches.length > 1}
-            <p class="text-xs text-muted-foreground">
+            <p class="text-xs text-body">
               {m.s3_turn_patch_index({
                 current: String(i + 1),
                 total: String(selected.patches.length),

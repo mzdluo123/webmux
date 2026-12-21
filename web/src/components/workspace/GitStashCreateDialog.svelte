@@ -63,7 +63,7 @@
       />
     </div>
 
-    <div class="space-y-2 rounded-lg border bg-background p-3">
+    <div class="space-y-2 surface-panel p-3">
       <Label class="items-start">
         <Checkbox
           checked={includeUntracked}
@@ -102,7 +102,7 @@
       </p>
     {:else if preview}
       <div
-        class="grid grid-cols-1 gap-1.5 rounded-lg border bg-background p-3 text-xs sm:grid-cols-2"
+        class="grid grid-cols-1 gap-2 surface-inset p-3 text-xs sm:grid-cols-2"
       >
         <p class="wrap-anywhere">
           <span class="text-muted-foreground"

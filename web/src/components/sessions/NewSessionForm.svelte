@@ -32,6 +32,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import ChoiceDetails from "../shared/ChoiceDetails.svelte";
   import { Button } from "$lib/components/ui/button";
+  import { ListButton } from "$lib/components/ui/list-button";
   import { Checkbox } from "$lib/components/ui/checkbox";
   import { Label } from "$lib/components/ui/label";
   import SplitDirectionChoice from "../terminal/SplitDirectionChoice.svelte";
@@ -201,33 +202,32 @@
   <fieldset disabled={busy} class="min-w-0 space-y-4">
     <div
       class={[
-        "grid min-w-0 gap-4 border-y",
+        "grid min-w-0 gap-2 border-y",
         !treeOnly && "md:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)] md:gap-0",
       ]}
     >
       <div
         class={[
-          "min-w-0 space-y-3 pt-4",
-          !treeOnly && "md:pr-5",
+          "min-w-0 space-y-3 pt-3 md:pt-4",
+          !treeOnly && "md:pr-4 lg:pr-6",
           treeOnly ? "pb-4" : "md:pb-4",
         ]}
       >
         {#if project}
           <div class="min-w-0 space-y-2">
-            {#if onprojectchange}<Button
-                variant="outline"
-                class="w-full min-w-0 justify-start"
+            {#if onprojectchange}
+              <ListButton
+                variant="option"
                 aria-label={m.s3_change_project_label()}
                 title={project.path}
                 onclick={onprojectchange}
-                ><IconFolder aria-hidden="true" /><span class="truncate"
-                  >{project.name}</span
-                >
-                <span
-                  class="min-w-0 truncate font-mono text-xs text-muted-foreground"
-                  >{project.path}</span
-                ></Button
               >
+                <IconFolder aria-hidden="true" />
+                <ChoiceDetails
+                  primary={project.name}
+                  secondary={project.path}
+                />
+              </ListButton>
             {:else}<div class="flex min-w-0 items-center gap-2">
                 <IconFolder aria-hidden="true" /><ChoiceDetails
                   primary={project.name}
@@ -323,7 +323,7 @@
       </div>
       {#if !treeOnly}
         <div
-          class="min-w-0 space-y-3 border-t py-4 md:border-t-0 md:border-l md:bg-muted/30 md:px-4"
+          class="min-w-0 space-y-3 border-t py-3 md:space-y-4 md:border-t-0 md:border-l md:bg-rail md:p-4 lg:px-6"
         >
           {#if providers.LaunchPicker}
             <providers.LaunchPicker

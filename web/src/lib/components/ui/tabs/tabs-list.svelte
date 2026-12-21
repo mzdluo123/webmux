@@ -2,12 +2,12 @@
   import { tv, type VariantProps } from "tailwind-variants";
 
   export const tabsListVariants = tv({
-    base: "rounded-lg p-[3px] data-[variant=line]:rounded-none group/tabs-list inline-flex w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
+    base: "rounded-lg p-[3px] data-[variant=line]:rounded-none group/tabs-list inline-flex w-fit items-center justify-center text-body group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
     variants: {
       animated: { true: "relative [&_[data-slot=tabs-trigger]]:after:hidden" },
       variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
+        default: "bg-layer",
+        line: "gap-1 bg-transparent p-0",
       },
       size: {
         default: "group-data-horizontal/tabs:h-8",

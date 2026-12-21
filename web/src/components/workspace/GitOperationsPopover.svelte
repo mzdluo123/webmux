@@ -243,7 +243,7 @@
           </p>
         {:else}
           <div
-            class="rounded-md border bg-background"
+            class="surface-panel"
             role="region"
             aria-label={m.s6_ops_list_region_aria()}
           >
@@ -277,7 +277,7 @@
 
           {#if inspectedOp}
             <div
-              class="space-y-2 rounded-md border bg-background p-2.5 text-xs"
+              class="space-y-2 surface-inset p-3 text-xs"
               data-testid="git-operation-detail"
             >
               <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -333,7 +333,7 @@
               {/if}
 
               {#if inspectedOp.sanitizedOutput}
-                <div class="rounded-sm border bg-background">
+                <div class="surface-panel">
                   <ScrollArea viewportClasses="max-h-28">
                     <pre
                       class="p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere text-muted-foreground"

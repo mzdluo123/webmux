@@ -20,7 +20,7 @@
     preventScroll
     data-slot="select-content"
     class={cn(
-      "relative z-50 max-h-(--bits-select-content-available-height) w-(--bits-select-anchor-width) max-w-[calc(100vw-2rem)] origin-(--bits-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10",
+      "relative z-50 max-h-(--bits-select-content-available-height) w-(--bits-select-anchor-width) max-w-[calc(100vw-2rem)] origin-(--bits-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-panel",
       className,
     )}
     {...restProps}

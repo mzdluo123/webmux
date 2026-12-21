@@ -126,7 +126,7 @@
     bind:this={card}
     data-composer-card
     class={[
-      "@container rounded-lg border bg-card shadow-sm transition-colors hover:border-input has-[textarea:focus]:border-ring/70 has-[textarea:focus]:ring-2 has-[textarea:focus]:ring-ring/15",
+      "@container rounded-lg border border-border bg-background transition-colors hover:border-input has-[textarea:focus]:border-primary has-[textarea:focus]:ring-1 has-[textarea:focus]:ring-primary/20",
       compact &&
         "composer-mobile:flex composer-mobile:items-center composer-mobile:gap-1 composer-mobile:p-0.5",
     ]}

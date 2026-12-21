@@ -8,7 +8,7 @@
 </script>
 
 <div class="min-w-0 sm:w-72">
-  <InputGroup.Root>
+  <InputGroup.Root variant="title">
     <InputGroup.Addon><IconPencil aria-hidden="true" /></InputGroup.Addon>
     <InputGroup.Input
       id="session-name"

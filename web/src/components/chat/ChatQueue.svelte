@@ -63,7 +63,7 @@
 </script>
 
 <section
-  class="rounded-lg border bg-card p-1 text-sm"
+  class="rounded-lg border border-border bg-background p-1 text-sm"
   aria-label={m.s3_queued_messages_label()}
 >
   <div class="flex flex-wrap items-center gap-2 px-2 py-0.5">
@@ -116,7 +116,7 @@
     {#each queue.items as item, i (item.id)}
       <li class="flex flex-wrap items-center justify-end gap-x-1 pr-1 pl-2">
         <IconCornerDownRight
-          class="size-3.5 shrink-0 text-muted-foreground"
+          class="size-3.5 shrink-0 text-body"
           aria-hidden="true"
         />
         <Textarea
@@ -142,7 +142,7 @@
         />
         {#if item.attachments?.length}
           <span
-            class="flex min-w-0 basis-full flex-wrap justify-end gap-1 pr-1 pl-5 text-xs text-muted-foreground"
+            class="flex min-w-0 basis-full flex-wrap justify-end gap-1 pr-1 pl-5 text-xs text-body"
             aria-label={m.s3_queue_item_attachments_label()}
           >
             {#each item.attachments as attachment (attachment.path)}

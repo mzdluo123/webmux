@@ -175,7 +175,7 @@
       <TernPanel {node} {view}>{@render descendants()}</TernPanel>
     {:else if k === "overlay" || k === "toast"}
       <div
-        class="flex max-h-[min(20rem,100cqh)] min-w-0 flex-col gap-2 overflow-auto overscroll-contain rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg"
+        class="surface-popup flex max-h-[min(20rem,100cqh)] min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-2"
       >
         {#if p.title}<div class="font-semibold">{title}</div>{/if}
         {#if p.text || p.spans}<TernText value={p.text ?? p.spans} />{/if}
@@ -234,10 +234,10 @@
             }}
             ><span
               class={[
-                "block border-b-2 py-1 whitespace-nowrap",
+                "block py-1 whitespace-nowrap",
                 tab.id === p.selected
-                  ? "border-primary font-semibold"
-                  : "border-transparent hover:border-border",
+                  ? "font-semibold text-primary"
+                  : "text-muted-foreground hover:text-foreground",
               ]}><TernText value={tab.label ?? tab.id} /></span
             ></ListButton
           >

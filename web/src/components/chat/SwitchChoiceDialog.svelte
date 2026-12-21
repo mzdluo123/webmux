@@ -26,7 +26,7 @@
         {m.s3_switch_choice_desc()}
       </AlertDialog.Description>
     </AlertDialog.Header>
-    <ul class="space-y-2 text-sm text-muted-foreground">
+    <ul class="space-y-2 text-sm text-body">
       <li>
         <strong class="text-foreground">{m.s3_keep_waiting()}</strong
         >{m.s3_switch_choice_wait_detail()}

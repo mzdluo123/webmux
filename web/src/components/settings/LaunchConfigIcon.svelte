@@ -46,6 +46,14 @@
   );
 </script>
 
-<span class="inline-flex shrink-0" aria-hidden="true" data-launch-icon={icon}>
+<span
+  class={[
+    "inline-flex shrink-0",
+    (icon === "pi" || icon === "claudecode") && "text-agent-warm",
+    icon === "codex" && "text-info",
+  ]}
+  aria-hidden="true"
+  data-launch-icon={icon}
+>
   <Glyph class={`${sizes[size]} shrink-0`} />
 </span>

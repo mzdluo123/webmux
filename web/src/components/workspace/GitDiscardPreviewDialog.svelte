@@ -95,7 +95,7 @@
         {m.s6_discard_loading_hashes()}
       </p>
     {:else if preview}
-      <div class="space-y-2 rounded-lg border bg-background p-3 text-xs">
+      <div class="space-y-2 surface-panel p-3 text-xs">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           <Badge variant="destructive" class="max-w-full">
             <span class="truncate">{m.s6_discard_destructive_badge()}</span>

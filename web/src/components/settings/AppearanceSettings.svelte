@@ -47,6 +47,7 @@
             }
           }}
           aria-label={m.s2_theme()}
+          size="form"
           wrap
         >
           <SegmentedControlItem value="system"

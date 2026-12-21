@@ -304,7 +304,7 @@
       {/each}
     </div>
   {:else if filtered && !groups.length}
-    <p class="px-2 py-2 text-xs text-muted-foreground" role="status">
+    <p class="px-2 py-2 text-xs text-body" role="status">
       {queueFilter === "unread"
         ? m.session_queue_empty_unread()
         : m.s8_queue_empty_attention()}
@@ -358,7 +358,7 @@
                         distro={group.host.distro}
                         name={group.host.name}
                         size="sm"
-                        class="text-muted-foreground"
+                        class="text-body"
                         title={group.host.name}
                       />
                     {/if}

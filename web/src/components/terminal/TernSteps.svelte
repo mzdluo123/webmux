@@ -25,7 +25,7 @@
     {@const answered = group.answered}
     <details open={!answered} class="group/steps min-w-0">
       <summary
-        class="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-sm px-2 text-xs text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring any-pointer-coarse:min-h-11"
+        class="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-sm px-2 text-xs text-muted-foreground hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring any-pointer-coarse:min-h-11"
       >
         <IconChevronRight
           class="size-4 shrink-0 group-open/steps:rotate-90"

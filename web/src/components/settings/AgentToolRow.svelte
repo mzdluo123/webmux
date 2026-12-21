@@ -253,9 +253,7 @@
     conn.updateStatus === "update_available" ||
     Boolean(conn.belowVerified)}
   {@const connAction = primaryCommand(conn)}
-  <div
-    class="rounded-md border border-border/70 bg-muted/30 px-2.5 py-2 space-y-1.5"
-  >
+  <div class="surface-panel space-y-1.5 px-2.5 py-2">
     <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <span class="text-xs font-medium text-foreground wrap-anywhere"

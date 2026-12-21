@@ -99,7 +99,6 @@
       {:else}{#each choices as session (session.id)}
           <ListButton
             variant="option"
-            class="w-full"
             onclick={() => onselect(session.id, direction)}
           >
             <span class="min-w-0"

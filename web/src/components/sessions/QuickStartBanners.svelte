@@ -58,7 +58,7 @@
 {/if}
 {#if missing}
   <div
-    class="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+    class="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm"
     role="status"
   >
     <IconAlertCircle class="text-warning" aria-hidden="true" />
@@ -101,7 +101,7 @@
 {#if failure}
   {@const failed = failure}
   <div
-    class="space-y-2 rounded-lg border border-destructive/40 px-3 py-2 text-sm"
+    class="space-y-2 rounded-lg border border-destructive/40 bg-destructive-soft px-3 py-2 text-sm"
     role="alert"
   >
     <p class="flex items-start gap-2">

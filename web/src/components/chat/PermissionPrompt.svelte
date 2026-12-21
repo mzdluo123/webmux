@@ -46,7 +46,7 @@
 <svelte:window onkeydown={shortcut} />
 
 <section
-  class="space-y-3 rounded-lg border border-destructive/40 bg-card p-3 shadow-sm"
+  class="space-y-3 rounded-lg border border-destructive/40 bg-destructive-soft p-3"
   aria-label={m.s3_waiting_permission()}
 >
   <div class="space-y-1.5">
@@ -59,7 +59,7 @@
     </p>
     <p
       class={tool?.kind === "execute"
-        ? "rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
+        ? "rounded-md bg-layer px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
         : "text-sm break-words"}
     >
       {title}
@@ -70,7 +70,6 @@
       <li>
         <ListButton
           variant="option"
-          class="flex w-full items-center any-pointer-coarse:min-h-11"
           {disabled}
           aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
           onclick={() =>
@@ -78,7 +77,7 @@
         >
           <span class="flex min-w-0 items-center gap-3">
             <span
-              class="flex size-5 shrink-0 items-center justify-center rounded-sm border text-xs text-muted-foreground tabular-nums"
+              class="flex size-5 shrink-0 items-center justify-center rounded-sm bg-layer text-xs text-body tabular-nums"
               aria-hidden="true">{i + 1}</span
             >
             <span

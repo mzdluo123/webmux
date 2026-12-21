@@ -5,7 +5,7 @@
     $props();
 </script>
 
-<div class="rounded-lg border border-destructive/30 p-3 text-sm">
+<div class="surface-panel border-destructive/30 p-3 text-sm">
   <p class="font-medium">{title}</p>
   <ul class="mt-2 list-disc space-y-1 pl-5">
     {#each blockers as blocker (blocker)}<li class="break-all">

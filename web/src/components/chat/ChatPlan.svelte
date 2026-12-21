@@ -47,13 +47,13 @@
           />
         {:else}
           <IconCircle
-            class="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            class="mt-0.5 size-4 shrink-0 text-body"
             aria-label={m.s3_status_todo()}
           />
         {/if}
         <span
           class={entry.status === "completed"
-            ? "min-w-0 break-words text-muted-foreground line-through"
+            ? "min-w-0 break-words text-body line-through"
             : "min-w-0 break-words"}>{entry.content}</span
         >
       </li>
@@ -63,12 +63,12 @@
 
 {#if variant === "panel"}
   <section
-    class="pointer-events-auto flex max-h-full min-h-0 flex-col rounded-lg border bg-card text-sm"
+    class="pointer-events-auto flex max-h-full min-h-0 flex-col rounded-lg border border-border bg-background text-sm shadow-panel"
     aria-label={m.s3_plan_label()}
     data-chat-plan="panel"
   >
     <h2
-      class="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs font-medium text-muted-foreground"
+      class="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs font-medium text-body"
     >
       {#if current}
         <IconLoader2
@@ -83,7 +83,10 @@
     <div class="min-h-0 overflow-y-auto">{@render steps()}</div>
   </section>
 {:else}
-  <div class="rounded-lg border bg-card text-sm" data-chat-plan="dock">
+  <div
+    class="rounded-lg border border-border bg-background text-sm"
+    data-chat-plan="dock"
+  >
     <Collapsible.Root bind:open>
       <Collapsible.Trigger>
         {#snippet child({ props })}

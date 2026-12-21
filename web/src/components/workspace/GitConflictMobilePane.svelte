@@ -56,8 +56,9 @@
 >
   <div class="space-y-3 p-2.5 text-xs">
     <!-- 1. Single-source read-only switcher (Left / Right / Common Ancestor Base) -->
-    <div class="space-y-2 rounded-lg border bg-background p-2.5">
+    <div class="space-y-2 surface-panel p-2.5">
       <SegmentedControl
+        size="form"
         wrap
         value={sourceSide}
         onValueChange={(val) => {
@@ -98,7 +99,7 @@
     <!-- 2. Non-conflicting quick action + Per-conflict decision cards -->
     {#if progress.pendingNonConflicting > 0}
       <div
-        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5"
+        class="flex flex-wrap items-center justify-between gap-2 surface-panel p-2.5"
       >
         <span class="min-w-0 flex-1 wrap-anywhere text-foreground">
           {m.s6_conflict_nonconflicting_detected({
@@ -121,7 +122,7 @@
         {#each conflictSegs as seg, idx (seg.id)}
           {@const choice = draft.choices[seg.id] ?? "unresolved"}
           <div
-            class="space-y-2 rounded-lg border bg-background p-2.5"
+            class="space-y-2 surface-panel p-2.5"
             data-mobile-conflict-card={seg.id}
           >
             <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -216,7 +217,7 @@
 
     <!-- 3. Continuously visible Editable Result area (never hidden behind tabs) -->
     <section
-      class="space-y-2 rounded-lg border bg-background p-2.5"
+      class="space-y-2 surface-panel p-2.5"
       aria-label={m.s6_conflict_mobile_result_aria()}
       data-testid="git-conflict-mobile-result"
     >
@@ -250,7 +251,7 @@
       {/if}
 
       <div
-        class="rounded-md border bg-background p-1.5 focus-within:ring-2 focus-within:ring-ring/40"
+        class="surface-panel p-1.5 focus-within:ring-1 focus-within:ring-ring/40"
       >
         <GitConflictResultEditor
           bind:ref={resultEditor}

@@ -18,7 +18,7 @@
   bind:ref
   data-slot="command-group"
   class={cn(
-    "text-foreground **:[[cmdk-group-heading]]:text-muted-foreground overflow-hidden **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs",
+    "text-foreground **:[[cmdk-group-heading]]:text-muted-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs overflow-hidden [&_svg]:text-current",
     className,
   )}
   value={value ?? heading ?? `----${useId()}`}
@@ -26,7 +26,7 @@
 >
   {#if heading}
     <CommandPrimitive.GroupHeading
-      class="px-2 py-1.5 text-xs font-medium text-muted-foreground"
+      class="px-2 py-1.5 text-xs font-medium text-body"
     >
       {heading}
     </CommandPrimitive.GroupHeading>

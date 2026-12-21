@@ -77,7 +77,7 @@
 </script>
 
 <form
-  class="space-y-3 rounded-lg border border-destructive/40 bg-card p-3 shadow-sm"
+  class="space-y-3 rounded-lg border border-destructive/40 bg-destructive-soft p-3"
   aria-label={m.s3_form_prompt_label()}
   onsubmit={(event) => {
     event.preventDefault();
@@ -153,13 +153,13 @@
             />
           {/if}
         {/if}
-        {#if field.description}<p class="text-xs text-muted-foreground">
+        {#if field.description}<p class="text-xs text-body">
             {field.description}
           </p>{/if}
       </div>
     {/each}
   {:else}
-    <p class="text-sm text-muted-foreground">
+    <p class="text-sm text-body">
       {m.s3_form_complete_in_terminal()}
     </p>
   {/if}

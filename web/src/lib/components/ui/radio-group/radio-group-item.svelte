@@ -3,8 +3,7 @@
   import { cn } from "$lib/utils.js";
 
   // An option that explains itself: a radio mark, a title and a description.
-  // The border, not a fill, shows the chosen option. Pass `aria-label` with
-  // the title so the description stays out of the accessible name.
+  // Pass the title as `aria-label` to keep the description out of the name.
   let {
     ref = $bindable(null),
     title,
@@ -21,17 +20,17 @@
   bind:ref
   data-slot="radio-group-item"
   class={cn(
-    "group/radio-item flex w-full items-start gap-3 rounded-md border border-border px-3 py-2.5 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=checked]:border-foreground",
+    "group/radio-item flex w-full items-start gap-2 rounded-md p-2 text-left text-body transition-colors outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=checked]:text-foreground max-sm:min-h-(--control-touch) any-pointer-coarse:min-h-(--control-touch)",
     className,
   )}
   {...restProps}
 >
   <span
     aria-hidden="true"
-    class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-input group-data-[state=checked]/radio-item:border-foreground"
+    class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-input group-data-[state=checked]/radio-item:border-primary"
   >
     <span
-      class="size-2 rounded-full bg-foreground opacity-0 group-data-[state=checked]/radio-item:opacity-100"
+      class="size-2 rounded-full bg-primary opacity-0 group-data-[state=checked]/radio-item:opacity-100"
     ></span>
   </span>
   <span class="grid min-w-0 gap-0.5">

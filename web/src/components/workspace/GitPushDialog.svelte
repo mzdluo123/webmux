@@ -222,9 +222,7 @@
       </InlineNotice>
     {/if}
 
-    <div
-      class="flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-2.5 text-xs"
-    >
+    <div class="flex min-w-0 flex-col gap-2 surface-panel p-2.5 text-xs">
       <div class="flex min-w-0 items-center gap-2">
         <span
           class="min-w-0 flex-1 truncate font-semibold text-foreground"
@@ -317,9 +315,7 @@
       class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-12"
       data-slot="git-push-body"
     >
-      <div
-        class="min-w-0 space-y-2 rounded-lg border bg-background p-2 lg:col-span-5"
-      >
+      <div class="min-w-0 space-y-2 surface-panel p-2 lg:col-span-5">
         <div class="flex items-center justify-between px-1">
           <span class="text-xs font-semibold text-foreground">
             {m.s6_push_commits_heading({ count: String(totalCommits) })}

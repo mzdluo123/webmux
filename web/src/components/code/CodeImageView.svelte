@@ -316,7 +316,7 @@
         >{phase === "ready" ? `${Math.round(scale * 100)}%` : ""}</output
       >
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon-sm"
         aria-label={m.s5_fit_to_window()}
         title={m.s5_fit_to_window()}

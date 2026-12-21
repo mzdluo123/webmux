@@ -43,12 +43,10 @@
     data-slot="grouping-indicator"
     aria-hidden="true"
     class={[
-      "pointer-events-none absolute start-0 top-1/2 h-[max(32px,1.125rem)] w-1/2 -translate-y-1/2 px-0.5 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-reduce:transition-none",
+      "pointer-events-none absolute start-0 bottom-0 w-1/2 px-1 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-reduce:transition-none",
       byBranch && "translate-x-full rtl:-translate-x-full",
     ]}
   >
-    <span
-      class="block h-full rounded-md bg-foreground/10 ring-1 ring-inset ring-foreground/8"
-    ></span>
+    <span class="block h-0.5 rounded-full bg-foreground"></span>
   </span>
 </SegmentedControl>

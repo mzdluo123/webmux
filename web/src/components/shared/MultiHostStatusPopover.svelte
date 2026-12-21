@@ -239,7 +239,7 @@
     <AgentQuotaSection busy={anyQuotaBusy} onrefresh={onrefreshquotas}>
       {#if filterableQuotaHosts.length > 1}
         <SegmentedControl
-          size="default"
+          size="form"
           wrap
           value={activeQuotaFilter}
           onValueChange={(next) => {

@@ -124,7 +124,7 @@
                 {@const value = label(option.value)}
                 {@const checked = values.includes(value)}
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   title={label(option.detail)}
                   disabled={disabled || !!option.disabled}

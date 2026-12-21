@@ -157,7 +157,7 @@
     <ul class="space-y-2" aria-label={m.s8_del_results_label()}>
       {#each result.results as entry (entry.branch)}
         {@const status = statusLabels[entry.status]}
-        <li class="min-w-0 space-y-1 rounded-lg border p-3 text-xs">
+        <li class="min-w-0 space-y-1 surface-panel p-3 text-xs">
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
             <span class="font-mono text-sm font-medium break-all"
               >{entry.branch}</span
@@ -211,7 +211,7 @@
         </p>
         <ul class="space-y-2">
           {#each contained as item (item.branch)}
-            <li class="rounded-lg border p-3">
+            <li class="surface-panel p-3">
               {@render row(item, m.s8_del_branch_aria({ branch: item.branch }))}
             </li>
           {/each}
@@ -228,7 +228,9 @@
         </p>
         <ul class="space-y-2">
           {#each unmerged as item (item.branch)}
-            <li class="space-y-2 rounded-lg border border-destructive/30 p-3">
+            <li
+              class="space-y-2 rounded-lg border border-destructive/30 bg-destructive-soft p-3"
+            >
               {@render row(
                 item,
                 m.s8_del_unmerged_branch_aria({
@@ -252,7 +254,7 @@
         </h3>
         <ul class="space-y-2">
           {#each blocked as item (item.branch)}
-            <li class="space-y-1 rounded-lg border bg-muted/30 p-3 text-xs">
+            <li class="space-y-1 surface-inset p-3 text-xs">
               <p class="font-mono text-sm font-medium break-all">
                 {item.branch}
               </p>

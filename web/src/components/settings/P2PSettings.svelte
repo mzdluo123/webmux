@@ -293,7 +293,7 @@
 
     <section
       aria-label={m.s2_p2p_diag_aria()}
-      class="space-y-3 rounded-lg border bg-muted/30 p-3"
+      class="surface-panel space-y-3 p-3"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2" role="status">

@@ -85,7 +85,7 @@
       </div>
     {/if}
     {@render conflictNotice()}
-    <div class="space-y-1 rounded-lg border p-3 text-sm">
+    <div class="surface-panel space-y-1 p-3 text-sm">
       <p
         class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-medium"
       >

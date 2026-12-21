@@ -250,6 +250,7 @@
 
       {#if desktop.current && detail?.textMergeable}
         <SegmentedControl
+          size="form"
           wrap
           value={baseCompareMode}
           onValueChange={(val) => {

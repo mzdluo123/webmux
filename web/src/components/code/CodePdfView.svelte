@@ -299,7 +299,7 @@
       >{phase === "ready" ? `${Math.round(zoom * 100)}%` : ""}</output
     >
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon-sm"
       aria-label={m.s5_fit_to_width()}
       title={m.s5_fit_to_width()}
@@ -358,7 +358,7 @@
           {@const number = index + 1}
           <div
             data-pdf-page={number}
-            class="code-pdf-page relative h-(--page-height) w-(--page-width) shrink-0 shadow-sm"
+            class="code-pdf-page relative h-(--page-height) w-(--page-width) shrink-0 shadow-panel"
             style:--page-width={`${size.width * zoom}px`}
             style:--page-height={`${size.height * zoom}px`}
             style:--total-scale-factor={zoom * pdf.cssUnits}

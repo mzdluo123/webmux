@@ -26,8 +26,8 @@
   class={[
     "flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-1.5 text-sm",
     tone === "danger"
-      ? "bg-destructive/10 text-destructive"
-      : "border-b bg-muted",
+      ? "bg-destructive-soft text-destructive"
+      : "border-b bg-layer",
     tone === "warning" && "text-warning",
   ]}
   role={tone === "danger" ? "alert" : "status"}

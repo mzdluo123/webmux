@@ -22,7 +22,7 @@
 </script>
 
 <div
-  class="space-y-2.5 rounded-md border border-warning/40 bg-background p-2.5 text-xs"
+  class="space-y-2.5 surface-panel border-warning/40 p-2.5 text-xs"
   role="alert"
   data-testid="git-commit-draft-conflict"
 >
@@ -32,7 +32,7 @@
 
   <div class="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
     <div
-      class="min-w-0 space-y-1.5 rounded-sm border bg-background p-2"
+      class="min-w-0 space-y-1.5 surface-inset p-2"
       data-testid="git-draft-conflict-local"
     >
       <div class="flex min-w-0 items-center justify-between gap-1.5">
@@ -60,7 +60,7 @@
     </div>
 
     <div
-      class="min-w-0 space-y-1.5 rounded-sm border bg-background p-2"
+      class="min-w-0 space-y-1.5 surface-inset p-2"
       data-testid="git-draft-conflict-remote"
     >
       <div class="flex min-w-0 items-center justify-between gap-1.5">

@@ -89,9 +89,7 @@
         {m.s6_divergence_loading_body()}
       </p>
     {:else if preview}
-      <div
-        class="min-w-0 space-y-2 rounded-lg border bg-background p-3 text-xs"
-      >
+      <div class="min-w-0 space-y-2 surface-panel p-3 text-xs">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           {#if preview.fastForward}
             <Badge variant="success" class="max-w-full">

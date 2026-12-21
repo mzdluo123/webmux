@@ -45,7 +45,7 @@
           href={`/s/${record.id}`}
           aria-label={recordTitle(record)}
           class={[
-            "group flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2.5 pl-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "group flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2.5 pl-3 outline-none focus-visible:ring-1 focus-visible:ring-ring",
             !onarchive && "pr-3",
           ]}
         >

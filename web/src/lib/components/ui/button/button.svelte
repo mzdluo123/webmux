@@ -6,31 +6,29 @@
     HTMLButtonAttributes,
   } from "svelte/elements";
 
-  // Open, pressed and current buttons gain a line instead of a fill, matching
-  // the line tabs; `dark:` repeats it over the outline's dark border. Tailwind
-  // scans this file, so the classes stay literal.
+  // Persistent selection is independent of transient pointer feedback.
   const active =
-    "aria-expanded:border-foreground/50 aria-expanded:text-foreground aria-pressed:border-foreground/50 aria-pressed:text-foreground aria-[current=true]:border-foreground/50 aria-[current=true]:text-foreground dark:aria-expanded:border-foreground/50 dark:aria-pressed:border-foreground/50 dark:aria-[current=true]:border-foreground/50";
+    "aria-expanded:border-foreground/50 aria-expanded:text-foreground aria-pressed:border-foreground/50 aria-pressed:text-foreground aria-[current=true]:border-foreground/50 aria-[current=true]:text-foreground";
+  const subtle = "hover:bg-accent hover:text-foreground active:bg-border";
+  const primary =
+    "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed";
+  const danger =
+    "text-destructive hover:bg-destructive-soft active:bg-destructive/15 focus-visible:ring-destructive";
 
   export const buttonVariants = tv({
-    base: "wm-control focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-md border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 aria-invalid:ring-1 active:not-aria-[haspopup]:not-aria-disabled:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-colors outline-none select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    base: "wm-control group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:border-destructive disabled:pointer-events-none disabled:border-transparent disabled:bg-muted disabled:text-muted-foreground aria-disabled:pointer-events-none aria-disabled:border-transparent aria-disabled:bg-muted aria-disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: `border-border bg-background hover:bg-muted hover:text-foreground dark:bg-card/60 dark:border-border dark:hover:bg-muted dark:hover:border-input ${active}`,
-        ghost: `hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 ${active}`,
+        default: primary,
+        outline: `border-input bg-background hover:bg-rail active:bg-accent ${active}`,
+        ghost: `text-body ${subtle} ${active}`,
         // The group draws the moving selection line for these buttons.
-        mode: "text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:text-foreground dark:hover:bg-muted/50",
-        destructive:
-          "bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30",
-        // A destructive action drawn as an outlined text button.
-        "destructive-outline":
-          "border-destructive/50 bg-background text-destructive hover:bg-destructive/10 focus-visible:ring-destructive/20 dark:border-destructive/50 dark:bg-transparent dark:hover:bg-destructive/20",
-        success: "bg-success text-background hover:bg-success/90",
+        mode: `text-muted-foreground aria-pressed:text-foreground ${subtle}`,
+        destructive: `border-destructive ${danger}`,
+        "destructive-outline": `border-destructive/50 ${danger}`,
+        success: primary,
         link: "text-primary underline-offset-4 hover:underline",
-        // A ghost button whose resting text recedes until hovered.
-        quiet: `text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 ${active}`,
-        // IntelliJ-style primary action inside the Git workbench.
+        quiet: `text-muted-foreground ${subtle} ${active}`,
       },
       size: {
         default:
@@ -52,7 +50,7 @@
       },
       // Floats above content, e.g. an overlay action on a terminal or code.
       raised: {
-        true: "border-border bg-background shadow-md dark:bg-background dark:hover:bg-muted",
+        true: "border-border bg-popover shadow-panel",
       },
       // A long text label that wraps instead of overflowing a narrow row
       // (large text on a phone); it keeps its height until it has to wrap.

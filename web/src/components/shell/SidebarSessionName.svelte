@@ -25,12 +25,12 @@
       class={[
         "block min-w-0 truncate",
         unread && "font-semibold",
-        archived && "text-muted-foreground",
+        archived && "text-body",
       ]}>{title}</span
     >
     <span
       class={[
-        "text-xs font-normal text-muted-foreground",
+        "text-xs font-normal text-body",
         locationIsBranch ? "flex min-w-0 items-center gap-1" : "block truncate",
       ]}
       data-slot="sidebar-session-location"
@@ -51,7 +51,7 @@
     class={[
       "min-w-0 flex-1 truncate",
       unread && "font-semibold",
-      archived && "text-muted-foreground",
+      archived && "text-body",
     ]}>{title}</span
   >
 {/if}

@@ -107,7 +107,7 @@
 </script>
 
 <div
-  class="pointer-events-auto flex h-[min(44rem,100cqh)] max-h-[100cqh] min-w-0 flex-col overflow-auto overscroll-contain rounded-lg border bg-card text-card-foreground shadow-lg"
+  class="surface-panel pointer-events-auto flex h-[min(44rem,100cqh)] max-h-[100cqh] min-w-0 flex-col overflow-auto overscroll-contain"
 >
   <div class="heading shrink-0">
     <PickerHeader {p} {title} {act} {actions} {disabled} />
