@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { SvelteMap } from "svelte/reactivity";
 import { cleanup, render } from "vitest-browser-svelte/pure";
 import TerminalNotices from "../../src/components/terminal/TerminalNotices.svelte";
 import type { ListeningPort } from "../../src/contracts/schemas";
@@ -53,28 +54,65 @@ const ports = (...list: number[]): ListeningPort[] =>
 const prompt = (port: number) =>
   page.getByText(`检测到端口 ${port}（node）正在监听`);
 
-test("dismissed terminal alerts stay hidden without suppressing later alerts", async () => {
-  const view = await notices({
-    terminal: { ...terminal, error: "History was discarded" },
-  });
+test("dismissal clears only the current occurrence at its source across remounts", async () => {
+  const errors = new SvelteMap([
+    ["one", "same message"],
+    ["two", "same message"],
+  ]);
+  const mount = (session: string) =>
+    notices({
+      session,
+      terminal: {
+        ...terminal,
+        get error() {
+          return errors.get(session) ?? "";
+        },
+        dismissError: () => errors.delete(session),
+      },
+    });
   const alert = page.getByRole("alert");
   const close = page.getByRole("button", { name: "关闭提示" });
+  await mount("one");
   await expect.element(alert).toBeVisible();
   await close.click();
   await expect.element(alert).not.toBeInTheDocument();
-
-  await view.rerender({ terminal: { ...terminal, error: "Connection lost" } });
+  await cleanup();
+  await mount("two");
+  await expect.element(alert).toBeVisible();
+  await cleanup();
+  await mount("one");
+  await expect.element(alert).not.toBeInTheDocument();
+  errors.set("one", "same message");
   await expect.element(alert).toBeVisible();
   await userEvent.keyboard("{Tab}");
   await expect.element(close).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await expect.element(alert).not.toBeInTheDocument();
+  errors.set("one", "Connection lost");
+  await expect.element(alert).toMatchTextContent(/Connection lost/);
+});
 
-  await view.rerender({ terminal: { ...terminal, error: "" } });
-  await view.rerender({
-    terminal: { ...terminal, error: "History was discarded" },
+test("archive lookup failures expose retry for moved and ended terminal states", async () => {
+  const retryLookup = vi.fn();
+  const leave = vi.fn();
+  const view = await notices({
+    lookupError: "503 Service Unavailable",
+    retryLookup,
+    leave,
+    terminal: { ...terminal, connection: "moved" },
   });
-  await expect.element(alert).toBeVisible();
+  await expect
+    .element(page.getByText("暂时无法确认会话状态：503 Service Unavailable"))
+    .toBeVisible();
+  await page.getByRole("button", { name: "重试" }).click();
+  expect(retryLookup).toHaveBeenCalledOnce();
+
+  await view.rerender({
+    terminal: { ...terminal, connection: "exited" },
+  });
+  await expect
+    .element(page.getByText("暂时无法确认会话状态：503 Service Unavailable"))
+    .toBeVisible();
 });
 
 test("ports forwarded elsewhere are not prompted; the rest are, ascending", async () => {
@@ -133,7 +171,7 @@ test("a failed forward keeps the prompt and shows the server's reason", async ()
   await page.getByRole("button", { name: "添加转发" }).click();
   await expect
     .element(page.getByRole("alert"))
-    .toHaveTextContent("转发失败：port already forwarded: 5173");
+    .toMatchTextContent(/转发失败：port already forwarded: 5173/);
   await expect.element(prompt(5173)).toBeVisible();
 });
 
@@ -205,7 +243,7 @@ test("a failed forward and open closes the blank tab", async () => {
   expect(tab.location.href).toBe("");
   await expect
     .element(page.getByRole("alert"))
-    .toHaveTextContent("转发失败：boom");
+    .toMatchTextContent(/转发失败：boom/);
 });
 
 test("more than two ports collapse into one strip that opens the dialog", async () => {

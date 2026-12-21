@@ -10,6 +10,7 @@
     type QuickStartTargetMode,
   } from "../../hooks/sessions/quick-start";
   import type {
+    AgentConnector,
     CreateSessionFailure,
     Repository,
   } from "../../contracts/schemas";
@@ -21,6 +22,7 @@
     direct = false,
     agentName = "",
     featureErrors = [],
+    connectorMissing,
     missing,
     targetMode,
     branchError,
@@ -33,6 +35,7 @@
     direct?: boolean;
     agentName?: string;
     featureErrors?: readonly string[];
+    connectorMissing?: AgentConnector;
     missing: "" | "agent" | "agent-uninstalled" | "repository";
     targetMode: QuickStartTargetMode;
     branchError?: string;
@@ -97,6 +100,9 @@
       error: branchError,
     })}
   </p>
+{/if}
+{#if connectorMissing}
+  <ConnectorInstallHint connector={connectorMissing} />
 {/if}
 {#if failure}
   {@const failed = failure}

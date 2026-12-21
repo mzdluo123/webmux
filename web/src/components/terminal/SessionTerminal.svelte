@@ -369,7 +369,7 @@
     {drafts}
     draftSaved={input.draftSaved}
     scratchSaved={input.scratchSaved}
-    {error}
+    bind:error
     pendingCopy={chrome.pendingCopy !== null}
     copyPending={chrome.copyPending}
     dismissCopy={() => (chrome.pendingCopy = null)}

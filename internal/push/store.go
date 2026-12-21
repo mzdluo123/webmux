@@ -34,7 +34,14 @@ type Subscription struct {
 	P256dh    string    `json:"p256dh"`
 	Auth      string    `json:"auth"`
 	Origin    string    `json:"origin"`
+	OwnerKind string    `json:"ownerKind,omitempty"`
+	OwnerID   string    `json:"ownerId,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+type Owner struct {
+	Kind string
+	ID   string
 }
 
 type storedFile struct {
@@ -114,6 +121,9 @@ func (s *Store) loadValue(f storedFile) error {
 		if sub.ID == "" || ids[sub.ID] || endpoints[sub.Endpoint] {
 			return errors.New("duplicate or empty subscription")
 		}
+		if (sub.OwnerKind == "") != (sub.OwnerID == "") {
+			return errors.New("subscription owner must be complete")
+		}
 		if _, _, err := decodeClientKeys(sub.P256dh, sub.Auth); err != nil {
 			return err
 		}
@@ -148,8 +158,8 @@ func (s *Store) signer() (*ecdsa.PrivateKey, string) {
 	return s.key, s.publicKeyLocked()
 }
 
-// Add registers sub or, for a known endpoint, refreshes its keys and origin
-// and returns the existing ID.
+// Add registers sub or, for a known endpoint, refreshes its keys, origin, and
+// authenticated owner, then returns the existing ID.
 func (s *Store) Add(sub Subscription) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,6 +168,7 @@ func (s *Store) Add(sub Subscription) (string, error) {
 	for i := range next {
 		if next[i].Endpoint == sub.Endpoint {
 			next[i].P256dh, next[i].Auth, next[i].Origin = sub.P256dh, sub.Auth, sub.Origin
+			next[i].OwnerKind, next[i].OwnerID = sub.OwnerKind, sub.OwnerID
 			sub.ID, found = next[i].ID, true
 			break
 		}
@@ -195,6 +206,36 @@ func (s *Store) Remove(id string) error {
 			}
 			return nil
 		}
+	}
+	return nil
+}
+
+// RemoveOwner deletes every subscription bound to the owner. Empty owners are
+// rejected so a missing authentication context can never clear all devices.
+func (s *Store) RemoveOwner(owner Owner) error {
+	if owner.Kind == "" || owner.ID == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := make([]Subscription, 0, len(s.subs))
+	removed := false
+	for _, sub := range s.subs {
+		if sub.OwnerKind == owner.Kind && sub.OwnerID == owner.ID ||
+			owner.Kind == "session" && sub.OwnerKind == "" {
+			removed = true
+			continue
+		}
+		kept = append(kept, sub)
+	}
+	if !removed {
+		return nil
+	}
+	previous := s.subs
+	s.subs = kept
+	if err := s.saveLocked(); err != nil {
+		s.subs = previous
+		return err
 	}
 	return nil
 }

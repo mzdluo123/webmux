@@ -99,17 +99,18 @@
 
   async function confirmRemove() {
     const record = removing;
-    removeOpen = false;
     if (!record) return;
     busy = record.id;
     error = "";
     try {
       await archive.remove(record.id);
     } catch (err) {
-      error = m.s3_archived_remove_failed({
-        title: recordTitle(record),
-        error: errorMessage(err),
-      });
+      throw new Error(
+        m.s3_archived_remove_failed({
+          title: recordTitle(record),
+          error: errorMessage(err),
+        }),
+      );
     } finally {
       busy = "";
     }

@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/rainchan/webmux/internal/attentionkind"
+	"github.com/rainchan/webmux/internal/config"
 	"github.com/rainchan/webmux/internal/session"
 )
 
@@ -127,9 +128,9 @@ type alertMeta struct {
 
 // payload is the JSON push message: Declarative Web Push fields (RFC 8030
 // extension, iOS 18.4+) that sw.js also reads, plus WebMux metadata.
-func payload(a Alert, origin string, includeTitle bool) ([]byte, error) {
+func payload(a Alert, origin string, cfg *config.PushConfig) ([]byte, error) {
 	title := ""
-	if includeTitle {
+	if cfg.IncludeTitle {
 		title = cleanTitle(a.Title)
 		if hostName := cleanTitle(a.HostName); a.HostID != "" && hostName != "" {
 			if title != "" {
@@ -144,19 +145,21 @@ func payload(a Alert, origin string, includeTitle bool) ([]byte, error) {
 	}
 	body, ok := kindBodies[a.Kind]
 	if a.Kind == CacheExpiringKind {
-		secs := a.WarnBeforeSeconds
-		if secs <= 0 {
-			secs = defaultCacheWarnSeconds
+		if !a.Since.IsZero() {
+			body = fmt.Sprintf("缓存将于 %s 失效 · 发送消息可续期", a.Since.UTC().Format("2006-01-02 15:04:05 UTC"))
+		} else {
+			secs := a.WarnBeforeSeconds
+			if secs <= 0 {
+				secs = defaultCacheWarnSeconds
+			}
+			body = fmt.Sprintf("缓存即将过期 · 约 %d 秒后失效，发送消息可续期", secs)
 		}
-		body = fmt.Sprintf("缓存即将过期 · 约 %d 秒后失效，发送消息可续期", secs)
 	} else if !ok {
 		body = fallbackBody
 	}
-	// A script's message is session content like the title, so the same
-	// setting decides whether it leaves the server. Cache alerts never accept
-	// arbitrary message text.
-	if a.Kind != CacheExpiringKind {
-		if message := cleanMessage(a.Message); includeTitle && message != "" {
+	// Cache alerts never accept arbitrary message text.
+	if a.Kind != CacheExpiringKind && cfg.AllowMessage() {
+		if message := cleanMessage(a.Message); message != "" {
 			body = message
 		}
 	}

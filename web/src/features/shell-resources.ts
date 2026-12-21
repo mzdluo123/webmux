@@ -35,6 +35,7 @@ export interface ShellSessionResources {
 export function createShellSessionResources(
   drafts: TerminalDrafts,
   currentSession: () => string | undefined,
+  hostId = "local",
 ): ShellSessionResources {
   const entries = featureContributions.entries;
   const archived = entries.chat?.createArchived();
@@ -51,6 +52,7 @@ export function createShellSessionResources(
   }
   const sessions = createSessionList({
     drafts,
+    ondisconnect: () => entries.notifications?.suspend(hostId),
     onreconnect: () => {
       void requestFeatureHostRefresh().then(() => {
         if (!controller.signal.aborted) {
@@ -60,7 +62,7 @@ export function createShellSessionResources(
       });
     },
     onEvent: (event, previous) => {
-      entries.notifications?.observe(event);
+      entries.notifications?.observe(event, hostId);
       entries.forward?.observeSessionEvent(event);
       // Without the history projection, do not guess which saved drafts still
       // belong to inactive archived sessions from an earlier configuration.
@@ -133,6 +135,7 @@ export function createShellSessionResources(
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("pageshow", onVisible);
       }
+      entries.notifications?.suspend(hostId);
       sessions.close();
       hostHealth.dispose();
       agentQuotas?.dispose();

@@ -13,11 +13,15 @@
     request,
     tool,
     disabled,
+    active = true,
+    visible = true,
     onanswer,
   }: {
     request: ChatRequest;
     tool: ToolEntry | undefined;
     disabled: boolean;
+    active?: boolean;
+    visible?: boolean;
     onanswer: (answer: RequestAnswer) => void;
   } = $props();
   const options = $derived(request.options ?? []);
@@ -30,12 +34,22 @@
     if (
       !option ||
       disabled ||
+      !active ||
+      !visible ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.isComposing ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
       (target instanceof HTMLElement &&
         (target.isContentEditable ||
-          target.closest("input, textarea, select, .xterm")))
+          target.closest(
+            'input, textarea, select, [contenteditable="true"], .xterm, [role="dialog"]',
+          ))) ||
+      document.querySelector(
+        '[role="dialog"][data-state="open"], dialog[open], [data-modal][data-state="open"]',
+      )
     )
       return;
     event.preventDefault();

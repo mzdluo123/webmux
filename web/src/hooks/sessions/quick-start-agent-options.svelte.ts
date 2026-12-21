@@ -1,15 +1,22 @@
 import { untrack } from "svelte";
-import { api } from "../../platform/api";
+import { api, APIError } from "../../platform/api";
 import type { ConfigValue } from "../../platform/chat-api";
 import {
   LaunchOptionsRequestSchema,
   LaunchOptionsSchema,
+  SessionConflictSchema,
+  type AgentConnector,
   type ChatConfig as ChatOption,
   type LaunchConfigSummary,
   type Repository,
 } from "../../contracts/schemas";
 
-type Probe = { agentId: string; options?: ChatOption[]; done: boolean };
+type Probe = {
+  agentId: string;
+  options?: ChatOption[];
+  connector?: AgentConnector;
+  done: boolean;
+};
 
 export function useQuickStartAgentOptions(
   getAgent: () => LaunchConfigSummary | undefined,
@@ -36,8 +43,20 @@ export function useQuickStartAgentOptions(
       LaunchOptionsRequestSchema,
     )
       .then((options) => (probe = { agentId: id, options, done: true }))
-      .catch(() => {
-        if (!controller.signal.aborted) probe = { agentId: id, done: true };
+      .catch((cause) => {
+        if (controller.signal.aborted) return;
+        const conflict =
+          cause instanceof APIError && cause.status === 409
+            ? SessionConflictSchema.safeParse(cause.body).data
+            : undefined;
+        probe = {
+          agentId: id,
+          connector:
+            conflict?.reason === "connector_missing"
+              ? conflict.connector
+              : undefined,
+          done: true,
+        };
       });
     return () => controller.abort();
   });
@@ -62,6 +81,9 @@ export function useQuickStartAgentOptions(
     },
     get options() {
       return options;
+    },
+    get connectorMissing() {
+      return probe && probe.agentId === agent?.id ? probe.connector : undefined;
     },
   };
 }

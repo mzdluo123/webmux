@@ -675,6 +675,28 @@ test("a remembered worktree that is gone falls back to the repository's main wor
     .toBeVisible();
 });
 
+test("a confirmed missing connector shows installation guidance beside quick start", async () => {
+  respond(/^POST \/api\/launch-configs\/\w+\/options$/, () =>
+    Response.json(
+      {
+        error: "ACP connector unavailable",
+        reason: "connector_missing",
+        connector: {
+          executable: "claude-agent-acp",
+          title: "Claude ACP 适配器",
+          installCommand: "npm install -g @zed-industries/claude-agent-acp",
+          docsUrl: "https://github.com/zed-industries/claude-agent-acp",
+        },
+      },
+      { status: 409 },
+    ),
+  );
+  await open();
+  await expect
+    .element(page.getByText("npm install -g @zed-industries/claude-agent-acp"))
+    .toBeVisible();
+});
+
 test("choosing an agent reads its options and holds the row until done", async () => {
   const pending = Promise.withResolvers<Response>();
   respond(/^POST \/api\/launch-configs\/\w+\/options$/, (request) =>

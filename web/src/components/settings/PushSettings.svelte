@@ -7,6 +7,7 @@
   import { Separator } from "$lib/components/ui/separator";
   import { Switch } from "$lib/components/ui/switch";
   import * as Card from "$lib/components/ui/card";
+  import * as Collapsible from "$lib/components/ui/collapsible";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import AttentionSoundSettings from "./AttentionSoundSettings.svelte";
@@ -24,6 +25,7 @@
     detectSupport,
     disable,
     enable,
+    pendingUnsubscribeId,
     pushStatus,
     requestPermission,
     savedSubscriptionId,
@@ -45,7 +47,10 @@
   let status = $state<PushStatus>();
   let loadError = $state("");
   let subscribed = $state(false);
-  let busy = $state(false);
+  let unsubscribePending = $state(false);
+  let toggling = $state(false);
+  let testing = $state(false);
+  const busy = $derived(toggling || testing);
   // The state a toggle in flight is heading for; the switch shows it until the
   // attempt settles and then shows the real subscription again.
   let target = $state(false);
@@ -71,6 +76,7 @@
       support.serviceWorker &&
       !!(await currentSubscription().catch(() => null)) &&
       !!savedSubscriptionId();
+    unsubscribePending = !!pendingUnsubscribeId();
   }
 
   function failure(cause: unknown) {
@@ -84,7 +90,7 @@
   async function toggle(checked: boolean) {
     const restore = document.activeElement === pushSwitch;
     target = checked;
-    busy = true;
+    toggling = true;
     notice = error = "";
     try {
       if (checked) {
@@ -105,7 +111,7 @@
       failure(cause);
     } finally {
       await refresh();
-      busy = false;
+      toggling = false;
       if (restore) {
         await tick();
         if (document.activeElement === document.body)
@@ -115,7 +121,7 @@
   }
 
   async function test() {
-    busy = true;
+    testing = true;
     notice = error = "";
     try {
       const result = describeTest(await sendTest());
@@ -125,15 +131,24 @@
       failure(cause);
     } finally {
       await refresh();
-      busy = false;
+      testing = false;
     }
   }
 
   onMount(() => {
     void (async () => {
       if (support.secure && support.serviceWorker) {
-        const result = await sync().catch(() => "none" as const);
-        if (result === "key-changed") error = m.s2_push_err_key_changed();
+        if (pendingUnsubscribeId()) {
+          try {
+            await disable();
+          } catch (cause) {
+            failure(cause);
+          }
+        }
+        if (!pendingUnsubscribeId()) {
+          const result = await sync().catch(() => "none" as const);
+          if (result === "key-changed") error = m.s2_push_err_key_changed();
+        }
       }
       await refresh();
     })();
@@ -190,13 +205,38 @@
     {/if}
 
     {#if advice === "ready"}
+      <div class="space-y-1 text-xs text-muted-foreground" id="push-privacy">
+        <p class="font-medium text-foreground">{m.s2_push_privacy_title()}</p>
+        <p>{m.s2_push_privacy_summary()}</p>
+        <Collapsible.Root>
+          <Collapsible.Trigger>
+            {#snippet child({ props })}
+              <Button {...props} variant="link" size="sm-touch"
+                >{m.s2_push_privacy_preview_title()}</Button
+              >
+            {/snippet}
+          </Collapsible.Trigger>
+          <Collapsible.Content class="space-y-2 pb-2">
+            <div class="space-y-1 rounded-md bg-muted/40 p-2">
+              <p class="font-medium text-foreground">
+                {m.s2_push_privacy_preview_title_line()}
+              </p>
+              <p>{m.s2_push_privacy_preview_body_line()}</p>
+              <p>{m.s2_push_privacy_preview_link_line()}</p>
+            </div>
+            <p>{m.s2_push_privacy_desc()}</p>
+          </Collapsible.Content>
+        </Collapsible.Root>
+      </div>
       <div class="flex items-center justify-between gap-4">
         <Label for="push-enabled">{m.s2_push_enable_label()}</Label>
         <Switch
           id="push-enabled"
+          aria-describedby="push-privacy"
           bind:ref={pushSwitch}
           bind:checked={
-            () => (busy ? target : subscribed), (value) => void toggle(value)
+            () => (toggling ? target : subscribed),
+            (value) => void toggle(value)
           }
           disabled={busy}
         />
@@ -204,6 +244,14 @@
     {:else if advice && subscribed}
       <Button variant="outline" disabled={busy} onclick={() => toggle(false)}
         >{m.s2_push_disable_device()}</Button
+      >
+    {/if}
+
+    {#if unsubscribePending && !subscribed}
+      <Button
+        variant="outline"
+        disabled={busy}
+        onclick={() => void toggle(false)}>{m.s2_push_retry_disable()}</Button
       >
     {/if}
 

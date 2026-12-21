@@ -11,6 +11,7 @@
   import * as Collapsible from "$lib/components/ui/collapsible";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import { useDockMotion } from "../../hooks/shared/dock-motion.svelte";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import RelayDiagnostics from "./RelayDiagnostics.svelte";
   import RelayReadiness from "./RelayReadiness.svelte";
   import RelayTransportSettings from "./RelayTransportSettings.svelte";
@@ -55,8 +56,7 @@
     () => true,
     () => String(pairingIntent),
   );
-  let copied = $state<"code" | "address" | "failed" | null>(null);
-  let copiedValue = $state("");
+  const copyFeedback = useCopied({ expireFailure: true });
   const status = $derived(view.status);
   const publicUrl = $derived(status?.controlReady ? status.publicUrl : "");
   const address = $derived(publicUrl || status?.boundPublicUrl);
@@ -140,7 +140,8 @@
       pairing?.phase === "uncertain" ||
       status?.operation.phase === "uncertain" ||
       view.notice ||
-      copied === "failed",
+      copyFeedback.failedFor("code") ||
+      copyFeedback.failedFor("address"),
     ),
   );
   const confirmTitle = $derived(
@@ -187,13 +188,7 @@
   }
 
   async function copy(value: string, kind: "code" | "address") {
-    try {
-      await navigator.clipboard.writeText(value);
-      copiedValue = value;
-      copied = kind;
-    } catch {
-      copied = "failed";
-    }
+    await copyFeedback.copy(value, kind);
   }
 
   function confirm() {
@@ -231,8 +226,8 @@
         : "info"}>{view.notice}</InlineNotice
     >
   {/if}
-  {#if copied === "failed"}<InlineNotice tone="warning"
-      >{m.relay_copy_failed()}</InlineNotice
+  {#if copyFeedback.failedFor("code") || copyFeedback.failedFor("address")}<InlineNotice
+      tone="warning">{m.relay_copy_failed()}</InlineNotice
     >{/if}
 {/snippet}
 
@@ -277,7 +272,7 @@
                     <Button
                       variant="outline"
                       onclick={() => void copy(pairing.userCode, "code")}
-                      >{copied === "code" && copiedValue === pairing.userCode
+                      >{copyFeedback.copiedFor("code")
                         ? m.relay_copied()
                         : m.relay_copy_code()}</Button
                     >
@@ -388,7 +383,7 @@
                 <Button
                   variant="outline"
                   onclick={() => void copy(publicUrl, "address")}
-                  >{copied === "address" && copiedValue === publicUrl
+                  >{copyFeedback.copiedFor("address")
                     ? m.relay_copied()
                     : m.relay_copy_address()}</Button
                 >

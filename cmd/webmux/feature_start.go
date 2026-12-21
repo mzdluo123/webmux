@@ -184,7 +184,7 @@ func (p *featureServices) open(ctx context.Context, c serverRun, m *session.Mana
 		}
 	}
 	if c.Features.Has("notifications") {
-		p.push = push.New(c.Push, c.StateDir, m, slog.Default(), nil)
+		p.push = push.New(c.Push, c.StateDir, m, slog.Default(), nil, p.pushOwnerActive)
 	}
 	if p.chat != nil && p.push != nil {
 		p.chat.SetCacheExpiryNotifier(func(alert hybrid.CacheExpiryAlert) {

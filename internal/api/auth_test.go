@@ -169,10 +169,14 @@ func TestPasskeyDirectSetupAndStepUpAPI(t *testing.T) {
 	authSvc := auth.Open(dir, auth.Options{RPDisplayName: "WebMux", UserName: "alice@host"})
 	t.Cleanup(authSvc.Close)
 	m := session.NewManager(session.Options{})
+	var revoked []string
 	h := api.New(api.Deps{
 		Config:  config.Config{Listen: "127.0.0.1:7681"},
 		Auth:    authSvc,
 		Manager: m,
+		RevokePush: func(kind, id string) {
+			revoked = append(revoked, kind+":"+id)
+		},
 	})
 
 	// Unauthenticated /api/health returns 401 while uninitialized.
@@ -257,6 +261,19 @@ func TestPasskeyDirectSetupAndStepUpAPI(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("pair/create with step-up = %d: %s", rec.Code, rec.Body.String())
 	}
+	if err := authSvc.SetPassword("super-secret-pass"); err != nil {
+		t.Fatalf("set password: %v", err)
+	}
+	second, err := authSvc.LoginWithPassword("super-secret-pass", "Remote", "localhost", auth.ClientMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := doAuthJSON(t, h, http.MethodDelete, "/api/auth/sessions/"+second.Session.ID, finished.SessionToken, "", nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("remote session revoke = %d", rec.Code)
+	}
+	if len(revoked) != 1 || revoked[0] != "session:"+second.Session.ID {
+		t.Fatalf("remote push revocation callback = %v", revoked)
+	}
 
 	// Logout revokes the session immediately.
 	if rec := doAuthJSON(t, h, http.MethodPost, "/api/auth/logout", finished.SessionToken, "", nil); rec.Code != http.StatusNoContent {
@@ -264,6 +281,10 @@ func TestPasskeyDirectSetupAndStepUpAPI(t *testing.T) {
 	}
 	if rec := doAuthJSON(t, h, http.MethodGet, "/api/health", finished.SessionToken, "", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("GET /api/health after logout = %d, want 401", rec.Code)
+	}
+	wantRevoked := "session:" + finished.Session.ID
+	if len(revoked) != 2 || revoked[1] != wantRevoked {
+		t.Fatalf("push revocation callback = %v, want %q", revoked, wantRevoked)
 	}
 }
 

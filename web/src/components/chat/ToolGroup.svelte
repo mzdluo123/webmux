@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from "$lib/paraglide/messages.js";
+  import type { ChatRequest } from "../../contracts/schemas";
   import type { ToolEntry, WorkStep } from "../../domains/chat/chat-model";
   import type { ChatCodeLinkHandler } from "../../domains/code/markdown-link";
   import ChatDisclosure from "./ChatDisclosure.svelte";
@@ -20,8 +21,8 @@
     onopenlocation,
   }: {
     steps: readonly WorkStep[];
-    /** Tool calls whose permission request waits for an answer. */
-    waiting: readonly string[];
+    /** Tool calls with a request waiting for an answer. */
+    waiting: readonly { id: string; kind: ChatRequest["kind"] }[];
     /** Opens a changed file in the code panel. */
     onreview?: (path: string) => void;
     /** Opens a referenced code file or line in the code panel. */
@@ -32,7 +33,11 @@
     steps.filter((step): step is ToolEntry => step.type === "tool"),
   );
   const shown = $derived(
-    calls.find((call) => waiting.includes(call.id)) ?? calls.at(-1),
+    calls.find((call) => waiting.some((item) => item.id === call.id)) ??
+      calls.at(-1),
+  );
+  const shownWaitingKind = $derived(
+    shown ? waiting.find((item) => item.id === shown.id)?.kind : undefined,
   );
   const only = $derived(steps.length === 1 ? steps[0] : undefined);
 </script>
@@ -46,7 +51,11 @@
     <ChatDisclosure>
       {#snippet summary()}
         {#if shown}
-          <ToolSummary tool={shown} waiting={waiting.includes(shown.id)} />
+          <ToolSummary
+            tool={shown}
+            waiting={!!shownWaitingKind}
+            waitingKind={shownWaitingKind}
+          />
           {#if calls.length > 1}
             <span class="shrink-0 text-xs tabular-nums @max-xs:hidden"
               >{m.s3_tool_group_steps({ count: String(calls.length) })}</span
@@ -65,7 +74,8 @@
           {#if step.type === "tool"}
             <ToolRow
               tool={step}
-              waiting={waiting.includes(step.id)}
+              waiting={!!waiting.find((item) => item.id === step.id)}
+              waitingKind={waiting.find((item) => item.id === step.id)?.kind}
               {onreview}
               {onopenlocation}
             />

@@ -4,6 +4,7 @@
   import { onDestroy, type Snippet } from "svelte";
   import { initializeLocale } from "$lib/locale";
   import App from "../App.svelte";
+  import RenderBoundary from "../components/shared/RenderBoundary.svelte";
   import { initializeTheme } from "../hooks/settings/theme";
   import { watchFrontendBuild } from "../platform/build-version";
   import { trackInstallation } from "../platform/install.svelte";
@@ -39,4 +40,6 @@
 </script>
 
 <svelte:window onpageshow={restore} />
-<App {children} committedTarget={() => page.data.target} />
+<RenderBoundary>
+  <App {children} committedTarget={() => page.data.target} />
+</RenderBoundary>

@@ -315,6 +315,20 @@ test("removing needs confirmation and failures stay inline", async () => {
     .toMatchTextContent(/无法恢复“修复排序”：网络中断/);
 });
 
+test("delete failures keep the destructive confirmation open for retry", async () => {
+  const remove = vi.fn(async () => Promise.reject(new Error("磁盘已满")));
+  show([record], vi.fn(), { remove });
+  await expand();
+  await removeRecord();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "确认" }).click();
+  await expect
+    .element(dialog)
+    .toMatchTextContent(/无法删除“修复排序”的记录：磁盘已满/);
+  expect(remove).toHaveBeenCalledWith("hybrid22");
+  await dialog.getByRole("button", { name: "取消" }).click();
+});
+
 test("shows each record's directory and pages long lists", async () => {
   const records = Array.from({ length: 7 }, (_, i) => ({
     ...record,

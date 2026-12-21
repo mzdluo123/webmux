@@ -33,7 +33,7 @@
     hideUploadProgress = false,
     draft,
     draftSaved,
-    error,
+    error = $bindable(),
     pendingCopy = false,
     copyPending = () => {},
     dismissCopy = () => {},
@@ -59,6 +59,7 @@
     draft: TerminalDraft;
     draftSaved: string;
     error: string;
+    /** Monotonic identity of the current terminal error instance. */
     pendingCopy?: boolean;
     copyPending?: () => void;
     dismissCopy?: () => void;
@@ -86,10 +87,6 @@
     leave: () => void;
   } = $props();
   const alertText = $derived([error, t.error].filter(Boolean).join(" "));
-  let dismissedError = $state("");
-  $effect(() => {
-    if (dismissedError && dismissedError !== alertText) dismissedError = "";
-  });
 </script>
 
 {#if !draft.enabled && !draft.scratchUpdatedWhileHidden && (draft.text || draft.updatedWhileHidden || draft.scratch.length)}
@@ -163,7 +160,7 @@
     {/snippet}
   </StripNotice>
 {/if}
-{#if alertText && alertText !== dismissedError}<StripNotice tone="danger">
+{#if alertText}<StripNotice tone="danger">
     {alertText}
     {#snippet actions()}
       <Button
@@ -173,29 +170,27 @@
         title={m.s4_dismiss_notice()}
         onclick={() => {
           t.dismissError?.();
-          dismissedError = [error, t.error].filter(Boolean).join(" ");
+          error = "";
         }}><IconX aria-hidden="true" /></Button
       >
     {/snippet}
   </StripNotice>{/if}
-{#if recovery}{@render recovery()}{:else if !hideMissing && t.connection === "missing"}<StripNotice
-    tone="warning"
-  >
-    {m.s4_session_missing_strip()}
-    {#snippet actions()}
-      <Button variant="outline" size="sm" onclick={leave}
-        >{m.s4_back_to_list()}</Button
-      >
-    {/snippet}
-  </StripNotice>{:else if lookupError && t.connection === "missing"}<StripNotice
-    tone="warning"
-  >
+{#if lookupError}<StripNotice tone="warning">
     {m.s4_session_check_failed({ error: lookupError })}
     {#snippet actions()}
       {#if retryLookup}<Button variant="outline" size="sm" onclick={retryLookup}
           >{m.s3_retry()}</Button
         >{/if}
       <Button variant="ghost" size="sm" onclick={leave}
+        >{m.s4_back_to_list()}</Button
+      >
+    {/snippet}
+  </StripNotice>{:else if recovery}{@render recovery()}{:else if !hideMissing && t.connection === "missing"}<StripNotice
+    tone="warning"
+  >
+    {m.s4_session_missing_strip()}
+    {#snippet actions()}
+      <Button variant="outline" size="sm" onclick={leave}
         >{m.s4_back_to_list()}</Button
       >
     {/snippet}

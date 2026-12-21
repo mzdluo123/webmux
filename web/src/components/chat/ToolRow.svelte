@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ChatRequest } from "../../contracts/schemas";
   import type { ToolEntry } from "../../domains/chat/chat-model";
   import type { ChatCodeLinkHandler } from "../../domains/code/markdown-link";
   import ChatDisclosure from "./ChatDisclosure.svelte";
@@ -11,12 +12,14 @@
   let {
     tool,
     waiting = false,
+    waitingKind,
     onreview,
     onopenlocation,
   }: {
     tool: ToolEntry;
     /** A permission request on this call waits for an answer. */
     waiting?: boolean;
+    waitingKind?: ChatRequest["kind"];
     /** Opens a changed file in the code panel. */
     onreview?: (path: string) => void;
     /** Opens a referenced code file or line in the code panel. */
@@ -26,7 +29,9 @@
 
 <div class="min-w-0" data-tool-call={tool.id}>
   <ChatDisclosure>
-    {#snippet summary()}<ToolSummary {tool} {waiting} />{/snippet}
+    {#snippet summary()}
+      <ToolSummary {tool} {waiting} {waitingKind} />
+    {/snippet}
     <ToolDetails {tool} {onreview} {onopenlocation} />
   </ChatDisclosure>
 </div>

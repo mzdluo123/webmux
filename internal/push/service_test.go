@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -71,7 +72,7 @@ func startService(t *testing.T, m *session.Manager, server *pushServer, log *slo
 	if log == nil {
 		log = discard()
 	}
-	s := New(pushConfig(), t.TempDir(), m, log, server.Client().Transport)
+	s := New(pushConfig(), t.TempDir(), m, log, server.Client().Transport, nil)
 	t.Cleanup(s.Close)
 	if err := s.Unavailable(); err != nil {
 		t.Fatal(err)
@@ -90,6 +91,42 @@ func newManager(t *testing.T) *session.Manager {
 	return m
 }
 
+func TestServiceRegisterBindsAndRevokesOwner(t *testing.T) {
+	m := newManager(t)
+	server := newPushServer(t, nil)
+	s := startService(t, m, server, nil)
+	p256dh, auth, _ := browserKeys(t)
+	id, err := s.Register(server.URL+"/device", p256dh, auth, "https://term.example.com", Owner{Kind: "session", ID: "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, ok := s.store.Get(id)
+	if !ok || sub.OwnerKind != "session" || sub.OwnerID != "one" {
+		t.Fatalf("subscription owner: %+v, %v", sub, ok)
+	}
+	if err := s.RevokeOwner(Owner{Kind: "session", ID: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.store.Get(id); ok {
+		t.Fatal("revoked subscription remains")
+	}
+}
+
+func TestServiceOwnerActiveGate(t *testing.T) {
+	s := &Service{ownerActive: func(owner Owner) bool {
+		return owner.Kind == "session" && owner.ID == "active"
+	}}
+	if !s.ownerIsActive(Subscription{OwnerKind: "session", OwnerID: "active"}) {
+		t.Fatal("active owner was rejected")
+	}
+	if s.ownerIsActive(Subscription{OwnerKind: "session", OwnerID: "revoked"}) {
+		t.Fatal("revoked owner was accepted")
+	}
+	if s.ownerIsActive(Subscription{}) {
+		t.Fatal("ownerless subscription was accepted")
+	}
+}
+
 func TestServicePushesNewQuestionOnce(t *testing.T) {
 	question := `printf '\033]777;notify;warp://cli-agent;{"v":1,"event":"question_asked"}\007'; ` +
 		`stty raw -echo; while :; do printf '\r|'; sleep 0.05; printf '\r/'; sleep 0.05; done`
@@ -97,7 +134,7 @@ func TestServicePushesNewQuestionOnce(t *testing.T) {
 	server := newPushServer(t, nil)
 	s := startService(t, m, server, nil)
 	p256dh, auth, ua := browserKeys(t)
-	if _, err := s.Register(server.URL+"/device", p256dh, auth, "https://term.example.com"); err != nil {
+	if _, err := s.Register(server.URL+"/device", p256dh, auth, "https://term.example.com", Owner{}); err != nil {
 		t.Fatal(err)
 	}
 	created, err := m.Create(session.CreateInput{Cwd: "", Cmd: []string{"/bin/bash", "-c", question}, Name: "deploy", Env: nil, ConfigID: ""})
@@ -157,7 +194,7 @@ func TestServiceTestDeliveryOutcomes(t *testing.T) {
 	s := startService(t, m, server, slog.New(slog.NewTextHandler(&logs, nil)))
 	register := func(path string) string {
 		p256dh, auth, _ := browserKeys(t)
-		id, err := s.Register(server.URL+path+"/SECRET-TOKEN", p256dh, auth, "http://127.0.0.1:7681")
+		id, err := s.Register(server.URL+path+"/SECRET-TOKEN", p256dh, auth, "http://127.0.0.1:7681", Owner{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +207,7 @@ func TestServiceTestDeliveryOutcomes(t *testing.T) {
 	}
 	_ = closed.Close()
 	keys := testSubscription(t, "")
-	unreachable, err := s.Register("https://"+closed.Addr().String()+"/SECRET-TOKEN", keys.P256dh, keys.Auth, "http://127.0.0.1:7681")
+	unreachable, err := s.Register("https://"+closed.Addr().String()+"/SECRET-TOKEN", keys.P256dh, keys.Auth, "http://127.0.0.1:7681", Owner{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,9 +253,9 @@ func TestServiceQueueNeverBlocksAndCloseJoins(t *testing.T) {
 	})
 	t.Cleanup(func() { close(release) })
 	var logs bytes.Buffer
-	s := New(pushConfig(), t.TempDir(), newManager(t), slog.New(slog.NewTextHandler(&logs, nil)), server.Client().Transport)
+	s := New(pushConfig(), t.TempDir(), newManager(t), slog.New(slog.NewTextHandler(&logs, nil)), server.Client().Transport, nil)
 	p256dh, auth, _ := browserKeys(t)
-	if _, err := s.Register(server.URL+"/slow", p256dh, auth, "http://127.0.0.1:7681"); err != nil {
+	if _, err := s.Register(server.URL+"/slow", p256dh, auth, "http://127.0.0.1:7681", Owner{}); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
@@ -252,7 +289,7 @@ func TestServiceSendTimesOutAndKeepsSubscription(t *testing.T) {
 	}
 	s.client.Timeout = 200 * time.Millisecond // stands in for the 10 s limit
 	p256dh, auth, _ := browserKeys(t)
-	id, err := s.Register(server.URL+"/hang", p256dh, auth, "http://127.0.0.1:7681")
+	id, err := s.Register(server.URL+"/hang", p256dh, auth, "http://127.0.0.1:7681", Owner{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,14 +307,14 @@ func TestDisabledServiceTouchesNothing(t *testing.T) {
 	dir := t.TempDir()
 	cfg := pushConfig()
 	cfg.Enabled = false
-	s := New(cfg, dir, newManager(t), discard(), nil)
+	s := New(cfg, dir, newManager(t), discard(), nil, nil)
 	if s != nil {
 		t.Fatal("disabled push returned a service")
 	}
 	if !errors.Is(s.Unavailable(), ErrDisabled) || s.Status().Enabled || s.Subscriptions() != 0 {
 		t.Fatalf("nil service state: %v %+v", s.Unavailable(), s.Status())
 	}
-	if _, err := s.Register("https://push.example/x", "", "", ""); !errors.Is(err, ErrDisabled) {
+	if _, err := s.Register("https://push.example/x", "", "", "", Owner{}); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("register while disabled: %v", err)
 	}
 	s.Close()
@@ -291,7 +328,7 @@ func TestStorageFailureLeavesServiceUnavailable(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	s := New(pushConfig(), file, newManager(t), discard(), http.DefaultClient.Transport)
+	s := New(pushConfig(), file, newManager(t), discard(), http.DefaultClient.Transport, nil)
 	defer s.Close()
 	status := s.Status()
 	if !errors.Is(s.Unavailable(), ErrStorage) || !status.Enabled || status.Available || status.Error == "" {
@@ -307,10 +344,10 @@ func TestServiceNotifyCacheExpiringBypassesKinds(t *testing.T) {
 	})
 	cfg := pushConfig()
 	cfg.Kinds = []string{"question"}
-	s := New(cfg, t.TempDir(), newManager(t), discard(), server.Client().Transport)
+	s := New(cfg, t.TempDir(), newManager(t), discard(), server.Client().Transport, nil)
 	t.Cleanup(s.Close)
 	p256dh, auth, _ := browserKeys(t)
-	if _, err := s.Register(server.URL+"/sub", p256dh, auth, "https://term.example.com"); err != nil {
+	if _, err := s.Register(server.URL+"/sub", p256dh, auth, "https://term.example.com", Owner{}); err != nil {
 		t.Fatal(err)
 	}
 	s.NotifyCacheExpiring(CacheExpiryAlert{
@@ -331,4 +368,101 @@ func TestServiceNotifyCacheExpiringBypassesKinds(t *testing.T) {
 	// Disabled service is a safe no-op.
 	var nilSvc *Service
 	nilSvc.NotifyCacheExpiring(CacheExpiryAlert{SessionID: "abcd2345"})
+}
+func TestServiceCacheDeliveryBoundsTTLAndDropsExpired(t *testing.T) {
+	server := newPushServer(t, nil)
+	cfg := pushConfig()
+	cfg.TTLSeconds = 86400
+	s := New(cfg, t.TempDir(), newManager(t), discard(), server.Client().Transport, nil)
+	t.Cleanup(s.Close)
+	p256dh, auth, _ := browserKeys(t)
+	if _, err := s.Register(server.URL+"/cache", p256dh, auth, "https://term.example.com", Owner{}); err != nil {
+		t.Fatal(err)
+	}
+	s.NotifyCacheExpiring(CacheExpiryAlert{
+		SessionID: "abcd2345",
+		ExpiresAt: time.Now().Add(30 * time.Second),
+		Title:     "cache",
+	})
+	select {
+	case <-server.hits:
+	case <-time.After(3 * time.Second):
+		t.Fatal("cache expiry alert was not delivered")
+	}
+	got := server.requests()
+	if len(got) != 1 {
+		t.Fatalf("requests = %d, want 1", len(got))
+	}
+	ttl := got[0].header.Get("TTL")
+	seconds, err := strconv.Atoi(ttl)
+	if err != nil || seconds <= 0 || seconds > 30 {
+		t.Fatalf("cache TTL = %q, want remaining lifetime", ttl)
+	}
+	s.NotifyCacheExpiring(CacheExpiryAlert{
+		SessionID: "abcd2345",
+		ExpiresAt: time.Now().Add(-time.Second),
+		Title:     "expired",
+	})
+	select {
+	case <-server.hits:
+		t.Fatal("expired cache alert was delivered")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if len(server.requests()) != 1 {
+		t.Fatalf("expired cache alert added a request: %d", len(server.requests()))
+	}
+}
+
+func TestServiceReportsCleanupFailureWithoutRemoved(t *testing.T) {
+	server := newPushServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusGone)
+	})
+	s := startService(t, newManager(t), server, nil)
+	p256dh, auth, _ := browserKeys(t)
+	id, err := s.Register(server.URL+"/gone", p256dh, auth, "https://term.example.com", Owner{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(s.store.dir, storeFile)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(s.store.dir, "missing"), path); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.SendTestAll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Removed) != 0 || !slices.Equal(report.Errors, []string{errExpiredCleanup.Error()}) {
+		t.Fatalf("report = %+v", report)
+	}
+	if _, ok := s.store.Get(id); !ok {
+		t.Fatal("subscription disappeared after cleanup failure")
+	}
+}
+
+func TestServiceSkipsInactivePushOwner(t *testing.T) {
+	server := newPushServer(t, nil)
+	s := New(pushConfig(), t.TempDir(), newManager(t), discard(), server.Client().Transport, func(owner Owner) bool {
+		return owner.Kind == "session" && owner.ID == "active"
+	})
+	t.Cleanup(s.Close)
+	p256dh, auth, _ := browserKeys(t)
+	if _, err := s.Register(
+		server.URL+"/owner",
+		p256dh,
+		auth,
+		"https://term.example.com",
+		Owner{Kind: "session", ID: "revoked"},
+	); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.SendTestAll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Devices != 0 || s.Subscriptions() != 0 || report.Accepted != 0 || len(report.Errors) != 0 || len(server.requests()) != 0 {
+		t.Fatalf("inactive owner was delivered: report=%+v requests=%d", report, len(server.requests()))
+	}
 }

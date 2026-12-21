@@ -5,6 +5,7 @@
   import { Button } from "$lib/components/ui/button";
   import type { DisplayEntry } from "../../domains/chat/chat-model";
   import type { ChatCodeLink } from "../../domains/code/markdown-link";
+  import type { ChatRequest } from "../../contracts/schemas";
   import {
     createTranscriptWindow,
     entryKey,
@@ -34,7 +35,7 @@
     scroller?: HTMLElement | null;
     following?: boolean;
     preview: (path: string) => string | undefined;
-    waiting: readonly string[];
+    waiting: readonly { id: string; kind: ChatRequest["kind"] }[];
     /** The agent reply still streaming in the running turn. */
     liveMessageId?: string;
     onreview?: (path: string) => void;

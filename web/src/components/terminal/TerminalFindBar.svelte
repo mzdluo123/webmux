@@ -132,6 +132,9 @@
         value={query}
         aria-label={m.s4_find_terminal_output()}
         aria-invalid={!!error}
+        aria-describedby={error
+          ? "terminal-find-status terminal-find-scope"
+          : "terminal-find-scope"}
         placeholder={m.s4_find_terminal_output()}
         class="min-w-24 flex-1"
         autocapitalize="off"
@@ -198,6 +201,7 @@
       <p
         role="status"
         aria-live="polite"
+        id="terminal-find-status"
         aria-label={m.s4_find_results_aria()}
         class="mt-1 min-h-lh text-xs"
         class:text-destructive={!!error}
@@ -206,7 +210,7 @@
         {statusText}
       </p>
     {/if}
-    <p class="mt-1 text-xs text-muted-foreground">
+    <p id="terminal-find-scope" class="mt-1 text-xs text-muted-foreground">
       {terminalFindScope(t.scrollback, t.bufferType, t.historyTruncated)}
     </p>
   </form>

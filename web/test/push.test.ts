@@ -11,6 +11,7 @@ import {
   advise,
   describeTest,
   detectSupport,
+  disable,
   enable,
   sendTest,
   sync,
@@ -286,6 +287,54 @@ describe("push client", () => {
     const b = fakeBrowser("granted");
     expect(await sync()).toBe("none");
     expect(b.serviceWorker.register).not.toHaveBeenCalled();
+    expect(b.calls).toEqual([]);
+  });
+
+  it("keeps the cleanup intent if the browser reports false and remains subscribed", async () => {
+    const b = fakeBrowser();
+    b.responses["POST /push/subscriptions"] = {
+      status: 200,
+      body: { id: "sub1" },
+    };
+    await enable(b.publicKey);
+    b.subscription()!.unsubscribe.mockResolvedValueOnce(false);
+    await expect(disable()).rejects.toThrow(/浏览器|browser/i);
+    expect(b.storage.get("webmux.push.pendingUnsubscribeId")).toBe("sub1");
+    await disable();
+    expect(b.subscription()).toBeNull();
+    expect(b.storage.get("webmux.push.pendingUnsubscribeId")).toBe("");
+  });
+
+  it("retries server deletion when the browser has already unsubscribed", async () => {
+    const b = fakeBrowser();
+    b.responses["POST /push/subscriptions"] = {
+      status: 200,
+      body: { id: "sub1" },
+    };
+    await enable(b.publicKey);
+    b.responses["DELETE /push/subscriptions/sub1"] = {
+      status: 503,
+      body: { error: "offline" },
+    };
+    await expect(disable()).rejects.toThrow();
+    expect(b.subscription()).toBeNull();
+    expect(b.storage.get("webmux.push.pendingUnsubscribeId")).toBe("sub1");
+    b.responses["DELETE /push/subscriptions/sub1"] = { status: 204 };
+    await disable();
+    expect(b.storage.get("webmux.push.subscriptionId")).toBe("");
+    expect(b.storage.get("webmux.push.pendingUnsubscribeId")).toBe("");
+  });
+
+  it("sync does not revive a pending unsubscribe", async () => {
+    const b = fakeBrowser("granted");
+    b.responses["POST /push/subscriptions"] = {
+      status: 200,
+      body: { id: "sub1" },
+    };
+    await enable(b.publicKey);
+    b.calls.length = 0;
+    b.storage.set("webmux.push.pendingUnsubscribeId", "sub1");
+    expect(await sync()).toBe("none");
     expect(b.calls).toEqual([]);
   });
 

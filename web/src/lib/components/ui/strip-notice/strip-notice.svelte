@@ -30,12 +30,12 @@
       : "border-b bg-layer",
     tone === "warning" && "text-warning",
   ]}
-  role={tone === "danger" ? "alert" : "status"}
+  role={tone === "danger" || error ? "alert" : "status"}
   aria-label={label}
 >
   <div class="min-w-0 flex-1 wrap-anywhere max-sm:basis-full">
     <p>{@render children()}</p>
-    {#if error}<p class="text-xs text-destructive" role="alert">{error}</p>{/if}
+    {#if error}<p class="text-xs text-destructive">{error}</p>{/if}
   </div>
   {@render actions?.()}
   {#if ondismiss}

@@ -27,7 +27,7 @@ var notifyCommand = &Command{
 		"the notifications feature. It replaces whatever attention is latched, whatever raised it, and is then " +
 		"cleared by the usual rules: the user typing or opening it, the program's next status report, or notify --clear.\n\n" +
 		"MESSAGE words are joined with spaces. The message is kept only in memory and is shown as the toast detail and as the " +
-		"push body (unless push.include_title is false, which also hides it). --clear removes the attention whatever raised " +
+		"push body when push.include_message is enabled (defaults to push.include_title). --clear removes the attention whatever raised " +
 		"it, as user input does, on every device.",
 	Arguments: []Item{{Name: "MESSAGE", Text: fmt.Sprintf("Optional text, at most %d characters after trimming, no control characters.", maxNotifyMessage)}},
 	Env:       []Item{sessionIDEnv},

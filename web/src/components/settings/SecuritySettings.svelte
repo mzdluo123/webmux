@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import IconCopy from "~icons/tabler/copy";
+  import CredentialCopyButton from "./CredentialCopyButton.svelte";
   import IconDevices from "~icons/tabler/devices";
   import IconFingerprint from "~icons/tabler/fingerprint";
   import IconPlus from "~icons/tabler/plus";
@@ -39,8 +39,11 @@
     upgradeWithPasskey,
     upgradeWithPassword,
   } from "../../platform/auth-api";
-  import { copyText } from "../../platform/clipboard";
   import { errorMessage } from "../../platform/error";
+  import {
+    disable as disablePush,
+    savedSubscriptionId,
+  } from "../../platform/push";
   import {
     defaultDeviceLabel,
     isWebAuthnSupported,
@@ -158,6 +161,20 @@
     } catch (err) {
       error = errorMessage(err);
       return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function logout() {
+    busy = true;
+    // Start removal with this browser's credential. A failed cleanup keeps
+    // its retry marker, but cannot delay invalidation of the login.
+    if (savedSubscriptionId()) void disablePush().catch(() => undefined);
+    try {
+      await logoutCurrentSession();
+    } catch (cause) {
+      error = errorMessage(cause);
     } finally {
       busy = false;
     }
@@ -331,27 +348,20 @@
                   <span class="font-mono text-base font-semibold select-all">
                     {pairResult.displayCode}
                   </span>
-                  <div class="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onclick={() => void copyText(pairResult!.displayCode)}
-                    >
-                      <IconCopy class="size-4" aria-hidden="true" />
-                      {m.settings_pair_copy_code()}
-                    </Button>
-                    {#if pairResult.pairUrl}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onclick={() => void copyText(pairResult!.pairUrl!)}
-                      >
-                        <IconCopy class="size-4" aria-hidden="true" />
-                        {m.settings_pair_copy_link()}
-                      </Button>
-                    {/if}
+                  <div class="flex min-w-0 flex-wrap items-center gap-2">
+                    {#key pairResult}
+                      <CredentialCopyButton
+                        text={pairResult.displayCode}
+                        label={m.settings_pair_copy_code()}
+                      />
+                      {#if pairResult.pairUrl}
+                        <CredentialCopyButton
+                          text={pairResult.pairUrl}
+                          label={m.settings_pair_copy_link()}
+                          revealOnFailure
+                        />
+                      {/if}
+                    {/key}
                   </div>
                 </div>
               </div>
@@ -421,7 +431,7 @@
           void runSimple(async () => {
             await revokeOtherAuthSessions();
           })}
-        onLogout={() => void logoutCurrentSession()}
+        onLogout={() => void logout()}
         onRegenerateRecovery={() =>
           void runWithStepUp(async (tok) => {
             newRecoveryCodes = await regenerateRecoveryCodes(tok);

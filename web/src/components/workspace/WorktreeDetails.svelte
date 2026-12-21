@@ -13,7 +13,7 @@
     divergedText,
     type BranchOperation,
   } from "../../domains/workspace/branch-actions";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import { formatBytes } from "../../domains/code/code-image";
   import { errorMessage } from "../../platform/error";
   import { LatestRequest } from "../../hooks/shared/remote-request.svelte";
@@ -54,6 +54,7 @@
         : m.s8_kind_linked_worktree(),
   );
   const offered = $derived(worktree ? branchActions(worktree) : null);
+  const copyFeedback = useCopied({ expireFailure: true });
 
   let usage = $state<WorktreeUsage | null>(null);
   let measuring = $state(false);
@@ -88,9 +89,17 @@
         <Button
           size="icon-xs"
           variant="ghost"
-          aria-label={m.s8_copy_path()}
-          title={m.s8_copy_path()}
-          onclick={() => void copyText(path)}
+          aria-label={copyFeedback.copiedFor("path")
+            ? m.s1_copied()
+            : copyFeedback.failedFor("path")
+              ? m.s1_copy_failed_clipboard()
+              : m.s8_copy_path()}
+          title={copyFeedback.copiedFor("path")
+            ? m.s1_copied()
+            : copyFeedback.failedFor("path")
+              ? m.s1_copy_failed_clipboard()
+              : m.s8_copy_path()}
+          onclick={() => void copyFeedback.copy(path, "path")}
           ><IconCopy aria-hidden="true" /></Button
         >
       </dd>

@@ -16,6 +16,7 @@
   import IconWorld from "~icons/tabler/world";
   import IconX from "~icons/tabler/x";
   import { m } from "$lib/paraglide/messages.js";
+  import type { ChatRequest } from "../../contracts/schemas";
   import { diffStats, type ToolEntry } from "../../domains/chat/chat-model";
   import DiffCount from "./DiffCount.svelte";
 
@@ -24,10 +25,12 @@
   let {
     tool,
     waiting = false,
+    waitingKind,
   }: {
     tool: ToolEntry;
-    /** A permission request on this call waits for an answer. */
+    /** A request on this call waits for an answer. */
     waiting?: boolean;
+    waitingKind?: ChatRequest["kind"];
   } = $props();
 
   const kinds: Record<string, Component> = {
@@ -63,7 +66,9 @@
   );
   const status = $derived(
     waiting
-      ? m.s3_waiting_permission()
+      ? waitingKind === "form"
+        ? m.s3_waiting_form()
+        : m.s3_waiting_permission()
       : tool.permission?.outcome === "cancelled"
         ? m.s3_tool_status_cancelled()
         : rejected

@@ -3,7 +3,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import { locale } from "$lib/locale";
   import { Button } from "$lib/components/ui/button";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import { placeArchived } from "../../domains/sessions/archived";
   import { homeLayout } from "../../domains/workspace/home-worktrees";
   import type {
@@ -38,6 +38,7 @@
     registryReady: boolean;
     onunregister: () => void;
   } = $props();
+  const copyFeedback = useCopied({ expireFailure: true });
   const available = $derived(repository.availability === "available");
   const own = $derived(
     sessions.filter((s) => s.workspace?.repositoryId === repository.id),
@@ -73,9 +74,17 @@
     <Button
       size="icon-xs"
       variant="ghost"
-      aria-label={label}
-      title={label}
-      onclick={() => void copyText(value)}
+      aria-label={copyFeedback.copiedFor(value)
+        ? m.s1_copied()
+        : copyFeedback.failedFor(value)
+          ? m.s1_copy_failed_clipboard()
+          : label}
+      title={copyFeedback.copiedFor(value)
+        ? m.s1_copied()
+        : copyFeedback.failedFor(value)
+          ? m.s1_copy_failed_clipboard()
+          : label}
+      onclick={() => void copyFeedback.copy(value, value)}
       ><IconCopy aria-hidden="true" /></Button
     >
   </dd>

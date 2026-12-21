@@ -10,6 +10,7 @@
     tone = "info",
     size = "default",
     surface = "inline",
+    live = "polite",
     actions,
     children,
     class: className,
@@ -17,6 +18,7 @@
     tone?: "info" | "success" | "warning" | "danger";
     size?: "default" | "compact";
     surface?: "inline" | "floating";
+    live?: "polite" | "off";
     actions?: Snippet;
     children: Snippet;
     class?: string;
@@ -88,7 +90,8 @@
   data-slot="inline-notice"
   data-tone={tone}
   data-surface={surface}
-  role={tone === "danger" ? "alert" : "status"}
+  role={live === "off" ? undefined : tone === "danger" ? "alert" : "status"}
+  aria-live={live === "off" ? "off" : undefined}
   class={cn(noticeVariants({ tone, size, surface }), className)}
 >
   <div

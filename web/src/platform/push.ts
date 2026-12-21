@@ -1,5 +1,5 @@
 import { m } from "$lib/paraglide/messages.js";
-import { primaryApi, store, stored } from "./api";
+import { APIError, primaryApi, store, stored } from "./api";
 import { decodeBase64Url } from "./base64url";
 import {
   NoContentSchema,
@@ -14,6 +14,7 @@ import {
 
 // The server-side ID of this browser's subscription, under webmux.push.subscriptionId.
 const SUBSCRIPTION_KEY = "push.subscriptionId";
+const PENDING_UNSUBSCRIBE_KEY = "push.pendingUnsubscribeId";
 const WORKER = "/sw.js";
 
 export type PushSupport = {
@@ -77,6 +78,7 @@ function sameKey(current: ArrayBuffer | null, publicKey: string): boolean {
 export const pushStatus = () => primaryApi("/push", PushStatusSchema);
 
 export const savedSubscriptionId = () => stored(SUBSCRIPTION_KEY);
+export const pendingUnsubscribeId = () => stored(PENDING_UNSUBSCRIBE_KEY);
 
 // The browser subscription, if this page registered one before. It never
 // registers the service worker.
@@ -100,6 +102,7 @@ async function register(
   );
   signal?.throwIfAborted();
   store(SUBSCRIPTION_KEY, id);
+  store(PENDING_UNSUBSCRIBE_KEY, "");
   return id;
 }
 
@@ -117,6 +120,7 @@ export async function requestPermission(): Promise<void> {
 // where the prompt is) is not asked again.
 export async function enable(publicKey: string): Promise<void> {
   if (Notification.permission !== "granted") await requestPermission();
+  if (pendingUnsubscribeId()) await disable();
   const registration = await navigator.serviceWorker.register(WORKER, {
     scope: "/",
   });
@@ -143,27 +147,60 @@ export async function enable(publicKey: string): Promise<void> {
   }
 }
 
-// disable always drops the browser subscription, even if the server cannot
-// forget it; the server deletes it later when the push service reports 410.
+// disable keeps the subscription ID and intent until both the browser and
+// server have accepted the removal. That makes a transient browser or network
+// failure retryable after a reload.
 export async function disable(): Promise<void> {
-  const subscription = await currentSubscription();
-  const id = savedSubscriptionId();
+  const id = savedSubscriptionId() || pendingUnsubscribeId();
+  if (id) {
+    store(PENDING_UNSUBSCRIBE_KEY, id);
+    store(SUBSCRIPTION_KEY, id);
+  }
+
+  const [server, browser] = await Promise.allSettled([
+    id
+      ? primaryApi(
+          `/push/subscriptions/${encodeURIComponent(id)}`,
+          NoContentSchema,
+          "DELETE",
+        )
+      : undefined,
+    unsubscribeBrowser(),
+  ]);
+  if (browser.status === "rejected") throw browser.reason;
+  if (
+    server.status === "rejected" &&
+    !(server.reason instanceof APIError && server.reason.status === 404)
+  ) {
+    throw server.reason;
+  }
   store(SUBSCRIPTION_KEY, "");
-  await subscription?.unsubscribe();
-  if (id)
-    await primaryApi(
-      `/push/subscriptions/${encodeURIComponent(id)}`,
-      NoContentSchema,
-      "DELETE",
-    );
+  store(PENDING_UNSUBSCRIBE_KEY, "");
+}
+
+async function unsubscribeBrowser() {
+  const subscription = await currentSubscription();
+  if (
+    subscription &&
+    !(await subscription.unsubscribe()) &&
+    (await currentSubscription())
+  ) {
+    throw new Error(m.feedback_unsubscribe_failed());
+  }
 }
 
 export type SyncResult = "none" | "unavailable" | "synced" | "key-changed";
+
+export async function hasLocalSubscription(): Promise<boolean> {
+  if (pendingUnsubscribeId() || !savedSubscriptionId()) return false;
+  return !!(await currentSubscription());
+}
 
 // sync re-registers an existing subscription idempotently, for example after
 // the server rebuilt its store. Without one it does nothing: no worker
 // registration and no permission prompt.
 export async function sync(signal?: AbortSignal): Promise<SyncResult> {
+  if (pendingUnsubscribeId()) return "none";
   if (
     typeof Notification === "undefined" ||
     Notification.permission !== "granted"
@@ -180,6 +217,7 @@ export async function sync(signal?: AbortSignal): Promise<SyncResult> {
     signal,
   );
   if (!status.available || !status.publicKey) return "unavailable";
+  if (pendingUnsubscribeId()) return "none";
   signal?.throwIfAborted();
   if (!sameKey(subscription.options.applicationServerKey, status.publicKey)) {
     await subscription.unsubscribe();
@@ -201,6 +239,7 @@ export async function sendTest(): Promise<TestOutcome> {
   const ownRemoved = !!id && result.removed.includes(id);
   if (ownRemoved) {
     store(SUBSCRIPTION_KEY, "");
+    store(PENDING_UNSUBSCRIBE_KEY, "");
     await (await currentSubscription())?.unsubscribe().catch(() => undefined);
   }
   return { ...result, ownRemoved };

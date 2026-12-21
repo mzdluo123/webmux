@@ -19,6 +19,7 @@
   let {
     id,
     visible = true,
+    active = true,
     drafts: providedDrafts,
     location,
     allowDocumentScroll = false,
@@ -26,6 +27,7 @@
   }: {
     id: string;
     visible?: boolean;
+    active?: boolean;
     drafts?: TerminalDrafts;
     location?: Pick<SessionInfo, "workspace" | "cwd">;
     allowDocumentScroll?: boolean;
@@ -80,6 +82,7 @@
     <ChatView
       sessionId={session}
       {visible}
+      {active}
       model={chat.model}
       chat={chat.state}
       connection={chat.connection}

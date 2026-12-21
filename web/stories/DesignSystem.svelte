@@ -651,6 +651,9 @@
         {/snippet}
       </InlineNotice>
       <InlineNotice size="compact">紧凑提示使用组件的统一尺寸。</InlineNotice>
+      <StripNotice label="端口转发" error="端口已被占用，请选择其他端口。">
+        端口 5173 转发失败。
+      </StripNotice>
       <StripNotice tone="warning" label="连接提示">
         连接已断开，正在重连。
         {#snippet actions()}

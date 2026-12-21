@@ -12,20 +12,30 @@ import (
 
 	"github.com/rainchan/webmux/internal/auth"
 	"github.com/rainchan/webmux/internal/contract"
+	"github.com/rainchan/webmux/internal/transport"
 	"github.com/rainchan/webmux/internal/wire"
 )
 
 const stepUpHeader = "X-WebMux-Step-Up"
 
-type principalKey struct{}
-
 func withPrincipal(ctx context.Context, p auth.Principal) context.Context {
-	return context.WithValue(ctx, principalKey{}, p)
+	return transport.WithPrincipal(ctx, p)
 }
 
 func principalFrom(r *http.Request) (auth.Principal, bool) {
-	p, ok := r.Context().Value(principalKey{}).(auth.Principal)
-	return p, ok
+	return transport.PrincipalFrom(r.Context())
+}
+
+func (s *Server) revokePush(p auth.Principal) {
+	if s.RevokePush == nil {
+		return
+	}
+	switch p.Kind {
+	case auth.PrincipalSession:
+		s.RevokePush(p.Kind, p.SessionID)
+	case auth.PrincipalAPIToken:
+		s.RevokePush(p.Kind, p.TokenID)
+	}
 }
 
 func isPublicAuthPath(path string) bool {
