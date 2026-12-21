@@ -31,7 +31,7 @@
         alt={m.handoff_image_page({ page: page.index + 1 })}
         width={page.width}
         height={page.height}
-        class="h-24 w-full rounded-sm bg-muted object-contain"
+        class="h-24 w-full rounded-sm bg-layer object-contain"
       />
       <span class="text-start text-xs"
         >{m.handoff_image_page({ page: page.index + 1 })}</span

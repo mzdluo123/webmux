@@ -1,11 +1,11 @@
 # WebMux Design System
 
-WebMux 是持续运行的终端工作台。视觉方向为克制的开发工具：中性色、绿色强调、明确的信息层级。规范与生产组件共用实现，Storybook 是可交互的检查入口。
+WebMux V2 用中性色区分工作区和辅助面板，绿色标出主操作与进度。在 Storybook 的 **Design system** 中切换明暗主题，查看应用实际使用的控件与交互状态。
 
 ## Design principles
 
 1. **工作内容优先。** 终端、代码和会话名称占据主要空间。避免渐变、大面积品牌色、装饰动画和重复嵌套卡片；阴影用于菜单和弹窗等浮层。
-2. **层级稳定。** 先呈现任务名称和主要操作，再呈现状态，最后呈现路径、设备与时间。12px 用于元数据，14px 用于正文和常规操作，16px 用于分区标题，24–30px 用于页面标题。
+2. **层级稳定。** 先呈现任务名称和主要操作，再呈现状态，最后呈现路径、设备与时间。12px 用于元数据，14px 用于正文和常规操作，16px 用于分区标题，20px 用于弹窗标题，24–30px 用于页面标题。
 3. **状态可解释。** 运行/成功为绿色，普通等待/注意为琥珀色，需立即处理的阻塞或错误提醒（需要回答、等待授权、出错停止）及失败/危险为红色，说明为蓝色，空闲和正常退出为中性色。颜色必须伴随文字，不能仅靠色点传递状态。会话推断状态仍由现有业务逻辑决定。
 4. **操作可预期。** 每个任务区域保留一个绿色主要操作，不使用填充的 secondary；取消入口始终可见。
    - 独立的文字次要操作使用 outline，必须有外边框，不用无边框的 ghost 或 link；纯图标工具按钮使用 ghost（需弱化时用 quiet）。
@@ -35,9 +35,10 @@ WebMux 是持续运行的终端工作台。视觉方向为克制的开发工具�
 | Semantic  | background、card、popover、foreground、primary、muted、success、warning、destructive、info | 根据用途引用；明暗主题覆盖相同角色     |
 | Component | control-xs/sm/default/lg/touch，Tailwind radius-sm/md/lg/xl                                | 控件直接消费尺寸和圆角，页面只控制布局 |
 
-- Git 工作台复用 background、card、popover、border 与 primary；列表选中使用浅主题底色与左侧细线。
-
-- 间距使用 Tailwind 的 4px 基准：4 / 8 / 12 / 16 / 24 / 32。
+- 主区用 `background`，侧栏和辅助面板用 `rail`，悬停用 `accent`。正文、补充文字和元数据分别使用 `foreground`、`body`、`muted-foreground`。列表用左侧细线标记当前项，面板切换用下划线。
+- `shell` 与 `shell-foreground` 配对显示命令预览和工具输出。状态文字与同名 `-soft` 浅底成对使用。两种主题下，常规文字与底色的对比度至少为 4.5:1。
+- 菜单和弹出框使用 `shadow-panel`，对话框和抽屉使用 `shadow-dialog`。正文与工具列表用间距分组。
+- 布局按 8px 排列，图文间距和紧凑控件按 4px 调整：4 / 8 / 12 / 16 / 24 / 32。
 - 圆角按角色取值，只使用 `--radius` 派生的 Tailwind 刻度，由 `arch:test` 检查：
   - `rounded-sm`（4px）：标签、徽标、键帽、附件条、复选框，以及菜单、列表、文件树中的行。
   - `rounded-md`（6px）：按钮、输入框、选择器、导航项等控件。

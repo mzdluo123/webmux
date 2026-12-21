@@ -4,7 +4,7 @@
   // A single-choice radio group drawn like the line tabs: an underline marks
   // the chosen segment instead of a filled one.
   const segmentedControlVariants = tv({
-    base: "group/segmented-control inline-flex w-fit items-center justify-center gap-1 p-[3px] text-muted-foreground",
+    base: "group/segmented-control inline-flex w-fit items-center justify-center gap-2 p-0 text-body",
     variants: {
       size: {
         header:

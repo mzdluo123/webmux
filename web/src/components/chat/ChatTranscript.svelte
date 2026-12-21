@@ -117,7 +117,7 @@
         : `${transcriptWindow.placeholderHeight(entry, key)}px`}
       class:rounded-md={entry.type === "message" &&
         selectedMessage === entry.id}
-      class:bg-muted={entry.type === "message" && selectedMessage === entry.id}
+      class:bg-hover={entry.type === "message" && selectedMessage === entry.id}
       data-message-id={entry.type === "message" ? entry.id : undefined}
       data-message-highlight={entry.type === "message" &&
       selectedMessage === entry.id

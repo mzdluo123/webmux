@@ -108,7 +108,7 @@
         distro={host.distro}
         name={host.name}
         size="xs"
-        class="text-muted-foreground"
+        class="text-body"
         title={host.name}
       />
     {/if}

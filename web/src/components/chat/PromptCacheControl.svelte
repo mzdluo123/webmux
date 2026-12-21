@@ -192,7 +192,7 @@
         <p role="alert" class="text-destructive">{localError}</p>
       {/if}
       {#if primaryFeatureEnabled("notifications") && pushReady === false}
-        <p class="leading-relaxed text-muted-foreground">
+        <p class="leading-relaxed text-body">
           {m.prompt_cache_push_hint()}
           <a
             href={buildSettingsHref({ hash: "push" })}

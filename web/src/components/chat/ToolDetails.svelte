@@ -43,7 +43,7 @@
 {#each blocks as { block, stats }, i (i)}
   {#if block.type === "text"}
     <pre
-      class="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">{block.text}</pre>
+      class="overflow-x-auto rounded-md bg-shell px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-shell-foreground">{block.text}</pre>
   {:else if block.type === "diff"}
     <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <span class="min-w-0 font-mono text-xs break-all text-foreground"
@@ -78,7 +78,7 @@
         >
       </p>
     {:else}
-      <p class="font-mono text-xs break-all">{label}</p>
+      <p class="font-mono text-xs text-body break-all">{label}</p>
     {/if}
   {:else}
     <p>
@@ -113,7 +113,7 @@
       >
     </p>
   {:else}
-    <p class="font-mono text-xs break-all">{label}</p>
+    <p class="font-mono text-xs text-body break-all">{label}</p>
   {/if}
 {/each}
 {#if linkFailure}<InlineNotice tone="warning" class="mt-1"

@@ -310,8 +310,8 @@
   width: var(--app-sidebar-width);
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
-  border-right: 1px solid var(--border);
-  background: var(--card);
+  border-right: 1px solid var(--sidebar-border);
+  background: var(--sidebar);
 }
 .app-sidebar-rail {
   display: flex;
@@ -878,8 +878,8 @@
   z-index: 10;
   width: 85%;
   max-width: 85%;
-  background: var(--background);
-  box-shadow: 4px 0 10px #0002;
+  background: var(--rail);
+  box-shadow: var(--shadow-panel);
 }
 
 ::view-transition-group(quick-start-message) {

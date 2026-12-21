@@ -29,7 +29,7 @@
   aria-live="polite"
 >
   <IconLoader2
-    class="size-8 shrink-0 animate-spin text-muted-foreground"
+    class="size-8 shrink-0 animate-spin text-body"
     aria-hidden="true"
   />
   <h2 class="text-center text-base font-medium">
@@ -43,7 +43,7 @@
     {#each steps as step (step.label)}
       <li
         class={step.state === "pending"
-          ? "flex items-center gap-2 text-muted-foreground"
+          ? "flex items-center gap-2 text-body"
           : "flex items-center gap-2"}
       >
         {#if step.state === "done"}
@@ -74,7 +74,7 @@
       >{m.s3_choose_ellipsis()}</Button
     >
   {/if}
-  <p class="max-w-xs text-center text-xs text-muted-foreground">
+  <p class="max-w-xs text-center text-xs text-body">
     {m.s3_switch_input_paused_hint()}
   </p>
 </div>

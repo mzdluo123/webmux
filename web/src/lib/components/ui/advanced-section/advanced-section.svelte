@@ -82,7 +82,7 @@
 <Collapsible.Root bind:open>
   <Collapsible.Trigger
     bind:ref={trigger}
-    class="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground any-pointer-coarse:min-h-11"
+    class="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-left text-sm text-body hover:bg-hover hover:text-foreground any-pointer-coarse:min-h-11"
   >
     {#if preview && !open}
       <span class="sr-only">{title}</span>

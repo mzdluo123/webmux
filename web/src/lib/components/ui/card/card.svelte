@@ -22,7 +22,7 @@
   data-size={size}
   data-flat={flat ? "" : undefined}
   class={cn(
-    "ring-foreground/10 bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-lg py-(--card-spacing) text-sm/relaxed ring-1 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-none *:[img:last-child]:rounded-none group/card flex flex-col",
+    "border-border bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-lg border py-(--card-spacing) text-sm/relaxed [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-none *:[img:last-child]:rounded-none group/card flex flex-col",
     flat &&
       "max-sm:rounded-none max-sm:bg-transparent max-sm:border-t max-sm:ring-0 max-sm:*:data-[slot=card-content]:px-0 max-sm:*:data-[slot=card-header]:px-0",
     className,

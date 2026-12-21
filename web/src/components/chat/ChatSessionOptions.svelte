@@ -130,10 +130,7 @@
       class="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-safe-4"
     >
       {#if loading}
-        <p
-          class="flex items-center gap-1.5 text-xs text-muted-foreground"
-          role="status"
-        >
+        <p class="flex items-center gap-1.5 text-xs text-body" role="status">
           <IconLoader2
             class="size-3.5 animate-spin motion-reduce:animate-none"
             aria-hidden="true"

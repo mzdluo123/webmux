@@ -36,29 +36,29 @@
       },
       surface: {
         inline: "",
-        floating: "bg-popover shadow-lg",
+        floating: "bg-popover shadow-panel",
       },
     },
     compoundVariants: [
       {
         tone: "info",
         surface: "inline",
-        class: "border-info/20 bg-info/5",
+        class: "border-info/20 bg-info-soft/90",
       },
       {
         tone: "success",
         surface: "inline",
-        class: "border-success/20 bg-success/5",
+        class: "border-success/20 bg-success-soft/90",
       },
       {
         tone: "warning",
         surface: "inline",
-        class: "border-warning/20 bg-warning/5",
+        class: "border-warning/20 bg-warning-soft/90",
       },
       {
         tone: "danger",
         surface: "inline",
-        class: "border-destructive/20 bg-destructive/5",
+        class: "border-destructive/20 bg-destructive-soft/90",
       },
       {
         tone: "info",

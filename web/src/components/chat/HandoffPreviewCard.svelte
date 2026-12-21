@@ -74,21 +74,21 @@
             gaps: e.preview.gapCount,
           })}
         </p>
-        <p class="text-xs text-muted-foreground">
+        <p class="text-xs text-body">
           {m.handoff_history_budget({
             used: e.preview.budget.used,
             total: e.preview.budget.history,
             expires: e.preview.expiresAt,
           })}
         </p>
-        <p class="text-xs text-muted-foreground">
+        <p class="text-xs text-body">
           {m.handoff_image_budget(e.preview.imageBudget)}
         </p>
-        <p class="text-xs text-muted-foreground">
+        <p class="text-xs text-body">
           {m.handoff_archive_stats(e.preview.imageBudget)}
         </p>
         {#if e.preview.pages.length > 0}
-          <p class="text-xs text-muted-foreground">
+          <p class="text-xs text-body">
             {m.handoff_archive_tokens(e.preview.imageBudget)}
             {#if !e.preview.imageBudget.tokenEstimateKnown}
               {m.handoff_archive_unknown()}
@@ -104,7 +104,7 @@
                 : m.handoff_image_pending()}
           </p>
         {/if}
-        <p class="text-xs text-muted-foreground">{m.handoff_image_cost()}</p>
+        <p class="text-xs text-body">{m.handoff_image_cost()}</p>
         <details>
           <summary class="cursor-pointer text-sm hover:underline"
             >{m.handoff_prompt_preview()}</summary

@@ -330,7 +330,7 @@
       <div
         bind:this={commandList}
         id={commandListId}
-        class="max-h-[min(13rem,28dvh)] overflow-y-auto overscroll-contain border-b p-1"
+        class="max-h-[min(13rem,28dvh)] overflow-y-auto overscroll-contain border-b bg-card p-1 shadow-panel"
         role="listbox"
         aria-label={m.s3_composer_commands_label()}
       >
@@ -346,11 +346,10 @@
             onclick={() => pick(command)}
           >
             <span class="shrink-0 font-mono text-sm">/{command.name}</span>
-            {#if command.hint}<span
-                class="min-w-0 wrap-anywhere text-muted-foreground"
+            {#if command.hint}<span class="min-w-0 wrap-anywhere text-body"
                 >&lt;{command.hint}&gt;</span
               >{/if}
-            <span class="ml-auto min-w-0 truncate text-muted-foreground"
+            <span class="ml-auto min-w-0 truncate text-body"
               >{command.description}</span
             >
           </ListButton>
@@ -360,7 +359,10 @@
   {/snippet}
   {#snippet notices()}
     {#if imageDegraded}
-      <p class="border-b px-3 py-1.5 text-xs text-warning" role="status">
+      <p
+        class="border-b bg-warning-soft px-3 py-1.5 text-xs text-warning"
+        role="status"
+      >
         {m.s3_composer_image_degraded()}
       </p>
     {/if}

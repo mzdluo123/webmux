@@ -116,7 +116,7 @@
         onopenlink={onopenlocation}
       />
     </div>
-    {#if entry.truncated}<p class="text-xs text-muted-foreground">
+    {#if entry.truncated}<p class="text-xs text-body">
         {m.s3_content_too_long_truncated()}
       </p>{/if}
   </div>

@@ -55,7 +55,7 @@
 </script>
 
 <section class="mb-3 border-b pb-3" aria-label={m.s1_pinned_sessions()}>
-  <h2 class="px-3 pb-1 text-xs text-muted-foreground">{m.s1_pinned()}</h2>
+  <h2 class="px-3 pb-1 text-xs text-body">{m.s1_pinned()}</h2>
   <ul class="space-y-0.5">
     {#each entries as item (item.key)}
       {@const isCurrent =

@@ -352,7 +352,7 @@
   export const isReady = () => ready;
 </script>
 
-<div class="space-y-3 rounded-lg border bg-muted/30 p-3">
+<div class="space-y-4 rounded-lg bg-rail p-3 lg:p-4">
   {#if !deferred}
     <div class="flex flex-wrap items-center justify-between gap-2">
       <SegmentedControl

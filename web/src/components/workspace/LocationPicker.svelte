@@ -428,7 +428,7 @@
     </div>
   {:else if kind === "worktree"}
     <div
-      class="grid min-w-0 gap-2"
+      class="hidden min-w-0 gap-2 sm:grid"
       role="group"
       aria-label={projectScoped
         ? m.s8_loc_project_workspaces()

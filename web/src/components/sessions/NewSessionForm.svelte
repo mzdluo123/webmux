@@ -208,7 +208,7 @@
       <div
         class={[
           "min-w-0 space-y-3 pt-4",
-          !treeOnly && "md:pr-5",
+          !treeOnly && "md:pr-4 lg:pr-6",
           treeOnly ? "pb-4" : "md:pb-4",
         ]}
       >
@@ -323,7 +323,7 @@
       </div>
       {#if !treeOnly}
         <div
-          class="min-w-0 space-y-3 border-t py-4 md:border-t-0 md:border-l md:bg-muted/30 md:px-4"
+          class="min-w-0 space-y-4 border-t py-4 md:border-t-0 md:border-l md:bg-rail md:px-4 lg:px-6"
         >
           {#if providers.LaunchPicker}
             <providers.LaunchPicker

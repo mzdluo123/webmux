@@ -6,11 +6,11 @@
   // Button for standalone controls.
   // A file-tree row without its end padding; the variants below add it.
   const fileTree =
-    "flex min-h-7 w-full touch-manipulation items-center gap-1.5 rounded-sm py-1 pl-1.5 text-left text-xs outline-none select-none hover:bg-muted focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-inset aria-[current=page]:ring-ring/50 disabled:opacity-50 data-[drop-target=true]:bg-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-primary max-sm:min-h-(--control-touch-compact) max-sm:text-sm any-pointer-coarse:min-h-(--control-touch-compact) [-webkit-touch-callout:none]";
+    "relative flex min-h-7 w-full touch-manipulation items-center gap-1.5 rounded-sm py-1 pl-1.5 text-left text-xs outline-none select-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-1 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary disabled:opacity-50 data-[drop-target=true]:bg-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-primary max-sm:min-h-(--control-touch-compact) max-sm:text-sm any-pointer-coarse:min-h-(--control-touch-compact) [-webkit-touch-callout:none]";
   const navigation =
-    "relative flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:before:absolute aria-pressed:before:inset-y-3 aria-pressed:before:left-0 aria-pressed:before:w-0.5 aria-pressed:before:rounded-full aria-pressed:before:bg-primary aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-3 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary";
+    "relative flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm font-medium text-body outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:before:absolute aria-pressed:before:inset-y-3 aria-pressed:before:left-0 aria-pressed:before:w-0.5 aria-pressed:before:rounded-full aria-pressed:before:bg-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-3 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary";
   const compactRow =
-    "relative flex min-h-7 w-full min-w-0 touch-manipulation items-center gap-1.5 rounded-sm py-1 pr-2 pl-2 text-left text-xs outline-none select-none hover:bg-muted/70 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-primary/10 aria-selected:text-foreground aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-primary aria-[current=true]:bg-primary/10 aria-[current=true]:text-foreground aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-full aria-[current=true]:before:bg-primary data-[has-action=true]:pr-7 max-sm:min-h-(--control-touch-compact) max-sm:text-sm max-sm:data-[has-action=true]:pr-(--control-touch-compact) any-pointer-coarse:min-h-(--control-touch-compact) any-pointer-coarse:data-[has-action=true]:pr-(--control-touch-compact) [-webkit-touch-callout:none]";
+    "relative flex min-h-7 w-full min-w-0 touch-manipulation items-center gap-1.5 rounded-sm py-1 pr-2 pl-2 text-left text-xs text-body outline-none select-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-selected:font-medium aria-selected:text-foreground aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-primary aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-full aria-[current=true]:before:bg-primary data-[has-action=true]:pr-7 max-sm:min-h-(--control-touch-compact) max-sm:text-sm max-sm:data-[has-action=true]:pr-(--control-touch-compact) any-pointer-coarse:min-h-(--control-touch-compact) any-pointer-coarse:data-[has-action=true]:pr-(--control-touch-compact) [-webkit-touch-callout:none]";
   const listButtonVariants = tv({
     base: "",
     variants: {
@@ -18,7 +18,7 @@
         // Inherits the surrounding text, e.g. a breadcrumb segment.
         text: "",
         // A file or change in a navigation list.
-        row: "gap-1.5 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted",
+        row: "gap-1.5 rounded-sm px-2 py-1 text-left text-xs hover:bg-hover",
         // aria-pressed marks a chosen filter, aria-current the page shown.
         navigation,
         // A navigation row with a file-tree-action button over its end
@@ -30,7 +30,7 @@
         "navigation-compact-action": `${navigation} min-h-9 gap-2 px-2.5 py-1.5 leading-tight any-pointer-coarse:min-h-11 any-pointer-coarse:pr-(--control-touch) [&_[data-slot=sidebar-session-location]]:mt-0.5`,
         // Conversation ticks keep their height; the rail groups overflow.
         // AI reply counts use bounded lengths; labels carry the exact count.
-        turn: "flex h-3 min-h-3 w-9 shrink-0 cursor-pointer items-center rounded-sm pl-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_span]:h-0.5 [&_span]:max-h-full [&_span]:w-3 [&_span]:origin-left [&_span]:rounded-full [&_span]:bg-muted-foreground [&_span]:opacity-40 [&_span]:transition-[transform,opacity,background-color] [&_span]:duration-150 [&_span]:ease-out hover:[&_span]:scale-x-110 hover:[&_span]:opacity-80 aria-[current=location]:[&_span]:opacity-100 data-[turn-role=user]:[&_span]:bg-foreground data-[turn-role=agent]:[&_span]:bg-info data-[turn-volume=few]:[&_span]:w-4 data-[turn-volume=several]:[&_span]:w-5 data-[turn-volume=many]:[&_span]:w-6 motion-reduce:[&_span]:transition-none",
+        turn: "flex h-3 min-h-3 w-9 shrink-0 cursor-pointer items-center rounded-sm pl-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&_span]:h-0.5 [&_span]:max-h-full [&_span]:w-3 [&_span]:origin-left [&_span]:rounded-full [&_span]:bg-muted-foreground [&_span]:opacity-40 [&_span]:transition-[transform,opacity,background-color] [&_span]:duration-150 [&_span]:ease-out hover:[&_span]:scale-x-110 hover:[&_span]:opacity-80 aria-[current=location]:[&_span]:opacity-100 data-[turn-role=user]:[&_span]:bg-foreground data-[turn-role=agent]:[&_span]:bg-info data-[turn-volume=few]:[&_span]:w-4 data-[turn-volume=several]:[&_span]:w-5 data-[turn-volume=many]:[&_span]:w-6 motion-reduce:[&_span]:transition-none",
         // Tree rows follow the code panel's compact touch target on touch
         // screens and narrow windows; a long press must not select text or
         // raise the iOS link callout. data-drop-target marks the folder that
@@ -41,43 +41,43 @@
         // at the edge; touch screens keep room for the always-shown button.
         "file-tree-overlay": `${fileTree} pr-1.5 any-pointer-coarse:pr-(--control-touch-compact)`,
         "file-tree-root":
-          "flex min-h-8 w-full touch-manipulation items-center gap-1.5 rounded-sm py-1 pr-7 pl-1.5 text-left text-xs font-semibold outline-none select-none hover:bg-muted focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[drop-target=true]:bg-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-primary max-sm:min-h-(--control-touch-compact) max-sm:pr-(--control-touch-compact) max-sm:text-sm any-pointer-coarse:min-h-(--control-touch-compact) any-pointer-coarse:pr-(--control-touch-compact) [-webkit-touch-callout:none]",
+          "relative flex min-h-8 w-full touch-manipulation items-center gap-1.5 rounded-sm py-1 pr-7 pl-1.5 text-left text-xs font-semibold text-body outline-none select-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[drop-target=true]:bg-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-primary max-sm:min-h-(--control-touch-compact) max-sm:pr-(--control-touch-compact) max-sm:text-sm any-pointer-coarse:min-h-(--control-touch-compact) any-pointer-coarse:pr-(--control-touch-compact) [-webkit-touch-callout:none]",
         // Inline, always visible review toggle; state changes the icon tone only.
         "review-toggle":
-          "flex size-8 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:text-primary max-sm:size-(--control-touch-compact) any-pointer-coarse:size-(--control-touch-compact) [&_svg]:size-4",
+          "flex size-8 shrink-0 items-center justify-center rounded-sm text-body outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:text-primary max-sm:size-(--control-touch-compact) any-pointer-coarse:size-(--control-touch-compact) [&_svg]:size-4",
         // The actions button over the end of a file-tree row: shown while
         // its row is hovered or focused or its menu is open, always on
         // touch screens. Inset by 1px so its hover fill leaves the row's
         // current/focus ring visible.
         "file-tree-action":
-          "absolute inset-y-px right-px flex w-7 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-expanded:bg-muted aria-expanded:opacity-100 max-sm:w-(--control-touch-compact) any-pointer-coarse:w-(--control-touch-compact) any-pointer-coarse:opacity-100 [&_svg]:size-4",
+          "absolute inset-y-px right-px flex w-7 items-center justify-center rounded-sm text-body opacity-0 outline-none group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-expanded:bg-hover aria-expanded:opacity-100 max-sm:w-(--control-touch-compact) any-pointer-coarse:w-(--control-touch-compact) any-pointer-coarse:opacity-100 [&_svg]:size-4",
         // One action of a bottom action sheet; data-destructive marks
         // actions that discard data.
         "action-sheet":
-          "flex min-h-(--control-touch) w-full items-center gap-3 rounded-md px-3 text-left text-base outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[destructive=true]:text-destructive [&_svg]:size-5 [&_svg]:shrink-0",
+          "flex min-h-(--control-touch) w-full items-center gap-3 rounded-md px-3 text-left text-base outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 data-[destructive=true]:text-destructive [&_svg]:size-5 [&_svg]:shrink-0",
         // The body of a list item whose actions sit beside it.
         content:
           "gap-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         // A selectable card; aria-pressed marks the chosen one.
         option:
-          "gap-0.5 rounded-md border px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-accent",
+          "gap-0.5 rounded-md border px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-hover",
         // A suggestion under an input; aria-selected marks the highlighted one.
         suggestion:
-          "gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted aria-selected:bg-muted",
+          "gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-hover aria-selected:bg-hover",
         // A document tab and its close button.
         tab: "px-2 py-1.5 text-xs whitespace-nowrap aria-selected:font-medium aria-selected:text-foreground",
         "tab-close": "px-2",
         // Inline-flowing link and monospace code-location link inside rows.
-        link: "rounded-sm text-left break-all text-primary underline underline-offset-2 outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring",
+        link: "rounded-sm text-left break-all text-primary underline underline-offset-2 outline-none hover:opacity-80 focus-visible:ring-1 focus-visible:ring-ring",
         "code-link":
-          "rounded-sm text-left font-mono text-xs break-all text-primary underline underline-offset-2 outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring",
+          "rounded-sm text-left font-mono text-xs break-all text-primary underline underline-offset-2 outline-none hover:opacity-80 focus-visible:ring-1 focus-visible:ring-ring",
         // Compact selectable rows and trailing action buttons inside the Git workbench.
         "compact-row": compactRow,
         "section-header":
-          "flex min-h-7 w-full touch-manipulation items-center gap-1 rounded-sm px-1.5 py-1 text-left text-xs font-semibold text-muted-foreground outline-none select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring max-sm:min-h-(--control-touch-compact)",
+          "flex min-h-7 w-full touch-manipulation items-center gap-1 rounded-sm px-1.5 py-1 text-left text-xs font-semibold text-body outline-none select-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring max-sm:min-h-(--control-touch-compact)",
         // Compact gutter provenance button beside each blame source line.
         "provenance-gutter":
-          "flex w-36 shrink-0 items-center gap-1.5 border-r border-border px-2 py-0.5 text-left font-mono text-xs text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:w-52",
+          "flex w-36 shrink-0 items-center gap-1.5 border-r border-border px-2 py-0.5 text-left font-mono text-xs text-body outline-none select-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:w-52",
         // Selectable changed diff line inside sub-hunk line staging.
         "diff-line":
           "flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-left font-mono text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",

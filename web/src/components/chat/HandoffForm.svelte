@@ -163,7 +163,7 @@
       <h2 bind:this={heading} tabindex="-1" class="text-lg font-semibold">
         {reviewing ? reviewedName : m.handoff_setup()}
       </h2>
-      <p class="break-all text-sm text-muted-foreground">
+      <p class="break-all text-sm text-body">
         {reviewing
           ? reviewedLocation
           : m.handoff_origin({
@@ -199,7 +199,7 @@
               >{m.handoff_existing()}</SegmentedControlItem
             >
           </SegmentedControl>
-          <p class="text-sm text-muted-foreground">{m.handoff_preserve()}</p>
+          <p class="text-sm text-body">{m.handoff_preserve()}</p>
         {/if}
         {#if existing}
           <div class="space-y-2">
@@ -229,8 +229,7 @@
                       <span class="min-w-0"
                         ><span class="block truncate"
                           >{item.title || item.id}</span
-                        ><span
-                          class="block truncate text-xs text-muted-foreground"
+                        ><span class="block truncate text-xs text-body"
                           >{item.agent?.title} · {item.cwd}</span
                         ></span
                       ></Command.Item
@@ -334,7 +333,7 @@
                     }
                     disabled={e.busy || e.active}
                   />{/key}
-                <p class="text-xs text-muted-foreground">
+                <p class="text-xs text-body">
                   {m.s3_handoff_worktree_deferred_hint()}
                 </p>
               {/if}
@@ -377,7 +376,7 @@
                   ? "handoff-pages-help handoff-pages-error"
                   : "handoff-pages-help"}
               />
-              <p id="handoff-pages-help" class="text-xs text-muted-foreground">
+              <p id="handoff-pages-help" class="text-xs text-body">
                 {m.handoff_image_reselect()}
               </p>
             </div>

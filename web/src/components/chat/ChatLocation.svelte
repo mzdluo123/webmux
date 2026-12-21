@@ -45,7 +45,7 @@
 
 <div
   class={[
-    "flex min-w-0 items-center gap-0.5 px-1 text-xs text-muted-foreground [&_svg]:size-3 [&_svg]:shrink-0",
+    "flex min-w-0 items-center gap-0.5 px-1 text-xs text-body [&_svg]:size-3 [&_svg]:shrink-0",
     className,
   ]}
   role="group"

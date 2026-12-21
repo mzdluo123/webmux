@@ -398,7 +398,7 @@
             distro={node.host.distro}
             name={node.host.name}
             size="sm"
-            class="text-muted-foreground"
+            class="text-body"
             title={node.host.name}
           />
         {/if}
@@ -409,7 +409,7 @@
               unread
                 ? "font-semibold"
                 : node.kind === "repository" && "font-medium",
-              (node.reason || status === "ended") && "text-muted-foreground",
+              (node.reason || status === "ended") && "text-body",
             ]}>{node.label}</span
           >
           {#if mainWorktree}<MainWorktreeMark />{/if}
@@ -419,7 +419,7 @@
             ><UpstreamStatus state={upstream} indicator /></span
           >{/if}
         {#if node.record?.released}<IconFolderOff
-            class="text-muted-foreground"
+            class="text-body"
             aria-hidden="true"
           />{/if}
         {#if node.reason}<IconAlertCircle
@@ -427,7 +427,7 @@
             aria-hidden="true"
           />
         {:else if node.record && resuming === node.record.id}<span
-            class="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground"
+            class="flex shrink-0 items-center gap-1 text-xs font-normal text-body"
             ><IconLoader2
               class="size-3.5 animate-spin motion-reduce:animate-none"
               aria-hidden="true"
