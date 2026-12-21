@@ -148,7 +148,7 @@ func (h *surfaceHost) open(p []byte, reply func([]byte), publish func([]surfaceM
 		h.failure(reply, "invalid surface mode")
 		return
 	}
-	if i, d := h.find(o.ID); d != nil && i != slot && !(slot == surfaceInline && i == surfaceScreen) {
+	if i, d := h.find(o.ID); d != nil && i != slot && (slot != surfaceInline || i != surfaceScreen) {
 		h.failure(reply, "duplicate surface id")
 		return
 	}

@@ -123,7 +123,7 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 		if _, ok := e["collapsed"].(bool); !ok {
 			return false
 		}
-		if len(e) != 4 && !(len(e) == 5 && surfaceString(e["key"]) != "" && n.Props["key"] == e["key"]) {
+		if len(e) != 4 && (len(e) != 5 || surfaceString(e["key"]) == "" || n.Props["key"] != e["key"]) {
 			return false
 		}
 		switch n.Kind {
