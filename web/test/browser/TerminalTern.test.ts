@@ -166,6 +166,162 @@ test("Tern paints a replay before granting cumulative credit and uses only xterm
   await expect.poll(() => inputText(socket)).toBe("中文");
 });
 
+function operations(socket: FixtureSocket, s: number, ops: unknown[]) {
+  socket.receive(
+    8,
+    JSON.stringify({
+      generation,
+      revision: s + 1,
+      kind: "delta",
+      messages: [{ verb: "f", body: { sf, s, ops } }],
+    }),
+  );
+}
+
+test("live tools preview the current step until an answer arrives, without hiding the next decision", async () => {
+  const { socket } = await openSurface();
+  operations(socket, 2, [
+    [
+      "add",
+      "read",
+      "main",
+      null,
+      {
+        id: "read",
+        k: "tool",
+        p: { status: "done", title: "Read", intent: "Review notes" },
+      },
+    ],
+    [
+      "add",
+      "bash",
+      "main",
+      null,
+      {
+        id: "bash",
+        k: "tool",
+        p: {
+          title: "Bash",
+          status: "running",
+          collapsed: true,
+          preview: "children",
+          intent: "Build project",
+        },
+        c: [
+          {
+            id: "run",
+            k: "col",
+            p: { role: "omp.run" },
+            c: [
+              {
+                id: "command",
+                k: "shell",
+                p: {
+                  presentation: {
+                    running: true,
+                    rows: [
+                      {
+                        active: true,
+                        segments: [{ text: "go build", active: true }],
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  ]);
+  await expect.element(page.getByText("go build")).toBeVisible();
+  operations(socket, 3, [
+    ["set", "bash", { status: "done", took: 1450 }],
+    [
+      "add",
+      "answer",
+      "main",
+      null,
+      {
+        id: "answer",
+        k: "col",
+        p: { role: "omp.assistant" },
+        c: [{ id: "message", k: "md", p: { text: "Build finished" } }],
+      },
+    ],
+    [
+      "add",
+      "ask",
+      "main",
+      null,
+      {
+        id: "ask",
+        k: "tool",
+        p: { status: "ask", title: "Publish", ask: { allow: "Publish once" } },
+      },
+    ],
+  ]);
+  await expect.element(page.getByText("Build finished")).toBeVisible();
+  await expect.element(page.getByText("Review notes")).not.toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Publish once" }))
+    .toBeVisible();
+  await page.getByText("Build project").first().click();
+  operations(socket, 4, [["set", "bash", { collapsed: false }]]);
+  await expect.element(page.getByText("go build")).toBeVisible();
+  await expect.element(page.getByText("Review notes")).toBeVisible();
+  expect(events(socket, "action")).toEqual([]);
+});
+
+test("a streaming rate updates in place and opening usage details never triggers the adjacent copy action", async () => {
+  const { socket } = await openSurface();
+  const emit = (s: number, ops: unknown[]) => operations(socket, s, ops);
+  emit(2, [
+    [
+      "add",
+      "speed",
+      "main",
+      null,
+      { id: "speed", k: "rate", p: { value: 12.4, unit: "tok/s" } },
+    ],
+    [
+      "add",
+      "usage",
+      "main",
+      null,
+      {
+        id: "usage",
+        k: "row",
+        p: {
+          role: "omp.turn.usage",
+          title: "2,650 tokens (2,530 in · 120 out)",
+        },
+        c: [
+          {
+            id: "copy",
+            k: "icon",
+            p: {
+              role: "omp.turn.copy",
+              name: "copy",
+              aria: "Copy answer",
+              actions: { click: "copy-answer" },
+            },
+          },
+          { id: "summary", k: "text", p: { text: "2.7K tok this turn" } },
+        ],
+      },
+    ],
+  ]);
+  await expect.element(page.getByText(/12\.4\s*tok\/s/)).toBeVisible();
+  emit(3, [["set", "speed", { value: 25.3 }]]);
+  await expect.element(page.getByText(/25\.3\s*tok\/s/)).toBeVisible();
+  await page.getByText("2.7K tok this turn").click();
+  await expect
+    .element(page.getByText("2,650 tokens (2,530 in · 120 out)"))
+    .toBeVisible();
+  expect(events(socket, "action")).toEqual([]);
+});
+
 test("mount after a missed snapshot recovers without replaying unrelated history or old actions", async () => {
   const { socket, api } = await openTerminalApi();
   position(socket, "reset");
@@ -258,6 +414,64 @@ test("observers and old sockets cannot acknowledge or approve; takeover consults
   await expect
     .poll(() => events(second, "ack"))
     .toEqual([{ generation, revision: 4, event: { ev: "ack", sf, s: 3 } }]);
+});
+
+test("the dock exposes one interrupt and restores the composer fallback when the working row disappears", async () => {
+  const { socket } = await openSurface();
+  const actions = { click: "interrupt" };
+  operations(socket, 2, [
+    [
+      "add",
+      "dock",
+      sf,
+      null,
+      {
+        id: "dock",
+        k: "col",
+        c: [
+          {
+            id: "working",
+            k: "row",
+            p: { role: "omp.working" },
+            c: [
+              {
+                id: "stop",
+                k: "row",
+                p: { role: "omp.working.stop", title: "Stop", actions },
+                c: [{ id: "stop-text", k: "text", p: { text: "Stop" } }],
+              },
+            ],
+          },
+          {
+            id: "bar",
+            k: "row",
+            c: [
+              {
+                id: "fallback",
+                k: "text",
+                p: {
+                  role: "omp.composer.stop",
+                  title: "Stop",
+                  text: "Stop",
+                  actions,
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  ]);
+  const stop = page.getByRole("button", { name: "Stop" });
+  await stop.click();
+  operations(socket, 3, [["del", "working"]]);
+  await stop.click();
+  expect(
+    events(socket, "action").map(({ event }) => [event.id, event.act]),
+  ).toEqual([
+    ["stop", "interrupt"],
+    ["fallback", "interrupt"],
+  ]);
 });
 
 test("a hidden mounted Tern pane still grants credit after applying updates", async () => {

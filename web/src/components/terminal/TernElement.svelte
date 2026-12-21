@@ -14,6 +14,8 @@
   import TernEditor from "./TernEditor.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernPanel from "./TernPanel.svelte";
+  import TernSteps from "./TernSteps.svelte";
+  import TernUsage from "./TernUsage.svelte";
   import TernText from "./TernText.svelte";
   import TernWork from "./TernWork.svelte";
 
@@ -34,6 +36,30 @@
       k,
   );
   const horizontal = $derived(k === "row" || k === "status");
+  const working = $derived(role === "omp.working");
+  const stop = $derived(
+    role === "omp.working.stop" || role === "omp.composer.stop",
+  );
+
+  function hasStop(item: TernNode): boolean {
+    const props = item.props;
+    if (props.hidden || props.folded || props.disabled) return false;
+    return (
+      (props.role === "omp.working.stop" &&
+        fields(props.actions).click === "interrupt") ||
+      item.children.some(hasStop)
+    );
+  }
+
+  // omp can expose the same interrupt in both the working row and composer.
+  // Keep the composer fallback when the working row is absent or folded.
+  const duplicateStop = $derived.by(() => {
+    if (role !== "omp.composer.stop" || actions.click !== "interrupt")
+      return false;
+    let root = node;
+    while (root.id !== "dock" && root.parent) root = root.parent;
+    return root.id === "dock" && hasStop(root);
+  });
   const gap = $derived(
     node.id === "main"
       ? "gap-4"
@@ -50,7 +76,11 @@
   const flow = $derived([
     "flex min-w-0",
     gap,
-    horizontal ? "flex-row flex-wrap" : "flex-col",
+    working
+      ? "flex-row items-center py-1"
+      : horizontal
+        ? "flex-row flex-wrap"
+        : "flex-col",
     p.align === "center" || k === "status"
       ? "items-center"
       : p.align === "baseline"
@@ -76,7 +106,9 @@
       "min-h-9 justify-end pr-10 text-xs text-muted-foreground",
     role === "omp.welcome.tip" && "border-t pt-3 text-sm",
     role === "omp.ask.card" && "rounded-lg border bg-card p-4",
-    role === "omp.working" && "text-xs text-muted-foreground",
+    (working || role === "omp.run.foot") && "text-xs text-muted-foreground",
+    role === "omp.run.foot" && "mt-1 tabular-nums",
+    role === "omp.run" && "gap-y-1",
   ]);
 
   function click(event: MouseEvent) {
@@ -90,7 +122,7 @@
   {/each}
 {/snippet}
 
-{#if !p.hidden && !p.folded}
+{#if !p.hidden && !p.folded && !duplicateStop}
   <div
     data-tern-id={node.id}
     data-tern-kind={k}
@@ -98,6 +130,16 @@
     class={[
       "min-w-0 max-w-full",
       (!!p.grow || k === "editor" || k === "input") && "flex-1",
+      node.parent?.props.role === "omp.working" &&
+        role !== "omp.working.label" &&
+        !p.grow &&
+        "shrink-0",
+      node.parent?.props.role === "omp.working" &&
+        k === "spinner" &&
+        "flex items-center text-success",
+      role === "omp.hud.status" && "flex-1",
+      role === "omp.working.label" && "text-sm font-medium",
+      role === "omp.usage" && "text-xs text-muted-foreground tabular-nums",
       (role === "omp.composer.send" ||
         role === "omp.composer.stop" ||
         p.side === "right") &&
@@ -113,7 +155,29 @@
         : "",
     ]}
   >
-    {#if k === "row" || k === "col" || k === "status"}
+    {#if stop && clickable}
+      <Button
+        variant="outline"
+        size="sm-touch"
+        {disabled}
+        {title}
+        aria-label={title || name}
+        onclick={click}
+        ondblclick={() => gesture(view, node, true)}
+      >
+        {#if k === "row"}
+          {#each node.children as child (child)}
+            {#if !child.props.hidden && !child.props.folded}
+              <span class={child.kind === "kbd" ? "max-sm:hidden" : undefined}>
+                <TernContent node={child} active={view.active} />
+              </span>
+            {/if}
+          {/each}
+        {:else}
+          <TernContent {node} active={view.active} />
+        {/if}
+      </Button>
+    {:else if k === "row" || k === "col" || k === "status"}
       {#if clickable}
         <div class={[flow, "relative"]}>
           <ListButton
@@ -138,11 +202,15 @@
             </div>
           {/each}
         </div>
+      {:else if k === "row" && role === "omp.turn.usage"}
+        <TernUsage {node} {tree} />
+      {:else if node.id === "main" || role === "omp.compact"}
+        <div class={flow}><TernSteps {node} {tree} /></div>
       {:else}
-        <div class={flow}>{@render descendants()}</div>
+        <div class={flow} {title}>{@render descendants()}</div>
       {/if}
     {:else if k === "card" || k === "section" || k === "tool" || k === "agent" || k === "checklist"}
-      <TernWork {node} {view}>{@render descendants()}</TernWork>
+      <TernWork {node} {view} {tree} />
     {:else if k === "picker" || k === "prefs"}
       <TernPanel {node} {view}>{@render descendants()}</TernPanel>
     {:else if k === "overlay" || k === "toast"}

@@ -9,6 +9,8 @@
   import CodeMarkdownPreview from "../code/CodeMarkdownPreview.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernAnsi from "./TernAnsi.svelte";
+  import TernElapsed from "./TernElapsed.svelte";
+  import TernShell, { followTail } from "./TernShell.svelte";
   import TernText from "./TernText.svelte";
   import { tone } from "./tern-view";
 
@@ -25,26 +27,25 @@
       : text.split("\n"),
   );
   const body = $derived(p.spans ?? p.text ?? p.label);
-  let now = $state(performance.now());
-  const duration = $derived(
-    typeof p.stopped === "number"
-      ? p.stopped
-      : (typeof p.age === "number" ? p.age : 0) +
-          Math.max(0, now - node.ageBase),
+  const preview = $derived(fields(p.preview).lines);
+  const tail = $derived(
+    k === "ansi" && p.follow === true ? followTail : undefined,
   );
-  $effect(() => {
-    if (k !== "elapsed" || !active || p.stopped != null) return;
-    const timer = window.setInterval(() => {
-      now = performance.now();
-    }, 1000);
-    return () => window.clearInterval(timer);
-  });
+  const previewHeight = $derived(
+    k === "ansi" &&
+      typeof preview === "number" &&
+      preview > 0 &&
+      (node.parent?.collapsed || node.parent?.parent?.collapsed)
+      ? `min(24rem, calc(${preview}lh + 1.5rem))`
+      : "24rem",
+  );
 </script>
 
 {#if k === "md"}
   <CodeMarkdownPreview variant="message" {text} {active} />
-{:else if k === "code" || k === "diff" || k === "ansi" || k === "rows" || k === "shell"}
-  {@const presentation = fields(p.presentation)}
+{:else if k === "shell"}
+  <TernShell {node} />
+{:else if k === "code" || k === "diff" || k === "ansi" || k === "rows"}
   <div
     class="min-w-0 overflow-hidden rounded-md border bg-muted/50 font-mono text-xs"
   >
@@ -53,28 +54,12 @@
         {label(p.path ?? p.lang)}
       </div>
     {/if}
-    <div class="max-h-96 overflow-auto overscroll-contain p-3">
-      {#if k === "shell"}
-        {#each entries(presentation.rows) as row (row)}
-          {#if row.detail && node.parent?.props.role === "omp.approval.cmd"}
-            <pre class="whitespace-pre-wrap">{label(row.detail)}</pre>
-          {:else}
-            <div class="whitespace-pre-wrap">
-              <TernText value={row.segments} />
-            </div>
-            {#if row.detail}<div
-                class="mt-1 whitespace-pre-wrap text-muted-foreground"
-              >
-                $ {label(row.detail)}
-              </div>{/if}
-          {/if}
-        {:else}
-          <pre class="whitespace-pre-wrap">{label(p.command ?? p.text)}</pre>
-        {/each}
-        {#if presentation.output}<pre class="whitespace-pre-wrap"><TernAnsi
-              text={label(presentation.output)}
-            /></pre>{/if}
-      {:else if k === "diff"}
+    <div
+      class="max-h-(--preview-height) overflow-auto overscroll-contain p-3"
+      style:--preview-height={previewHeight}
+      {@attach tail}
+    >
+      {#if k === "diff"}
         {#each diff as line, index (index)}
           <div
             class={[
@@ -155,13 +140,14 @@
     ></span><TernText value={body} /></span
   >
 {:else if k === "elapsed"}
-  <span class="font-mono text-xs text-muted-foreground tabular-nums"
-    >{duration < 1000
-      ? `${Math.floor(duration)}ms`
-      : duration < 60000
-        ? `${Math.floor(duration / 1000)}s`
-        : `${Math.floor(duration / 60000)}:${String(Math.floor(duration / 1000) % 60).padStart(2, "0")}`}</span
-  >
+  <TernElapsed {node} {active} age={p.age} stopped={p.stopped} />
+{:else if k === "rate"}
+  {#if typeof p.value === "number"}
+    <span class="font-mono text-xs text-muted-foreground tabular-nums"
+      >{p.value.toFixed(1)}{#if typeof p.unit === "string"}
+        {p.unit}{/if}</span
+    >
+  {/if}
 {:else if k === "progress" || k === "meter"}
   {@const value = typeof p.value === "number" ? p.value : undefined}
   {@const thresholds = fields(p.thresholds)}

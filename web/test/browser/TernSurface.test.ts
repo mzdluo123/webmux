@@ -149,6 +149,140 @@ test("tool details disclose the original command and output, and confirmed scope
   ]);
 });
 
+test("a shell trace moves the current fragment, keeps mixed outcomes and follows the executing row", async () => {
+  const { update } = mount();
+  const first = {
+    id: "chain",
+    state: "running",
+    active: true,
+    segments: [
+      { text: "false", style: "cmd", state: "fail" },
+      { text: " || ", style: "op" },
+      { text: "sleep 2", active: true, state: "running" },
+    ],
+  };
+  const waiting = Array.from({ length: 30 }, (_, i) => ({
+    id: `later-${i}`,
+    state: "pending",
+    segments: [{ text: `echo ${i}` }],
+  }));
+  const last = {
+    id: "last",
+    state: "pending",
+    segments: [{ text: "printf done" }],
+  };
+  await update(
+    ...open("trace", [
+      {
+        id: "shell",
+        k: "shell",
+        p: {
+          presentation: {
+            running: true,
+            rows: [first, ...waiting, last],
+            timeline: { elapsedNs: 250000000 },
+          },
+        },
+      },
+    ]),
+  );
+  expect(
+    document.querySelector('[aria-current="step"] mark')?.textContent,
+  ).toBe("sleep 2");
+  await expect.element(page.getByText("250ms")).toBeVisible();
+
+  await update({
+    verb: "f",
+    body: {
+      sf: "trace",
+      s: 2,
+      ops: [
+        [
+          "set",
+          "shell",
+          {
+            presentation: {
+              running: true,
+              rows: [
+                {
+                  ...first,
+                  active: false,
+                  state: "ok",
+                  meta: "2.00s",
+                  segments: [
+                    ...first.segments.slice(0, 2),
+                    { text: "sleep 2", state: "ok" },
+                  ],
+                },
+                ...waiting.map((row) => ({ ...row, state: "skipped" })),
+                { ...last, active: true, state: "running" },
+              ],
+              output: "partial output",
+            },
+          },
+        ],
+      ],
+    },
+  });
+  expect(document.querySelector("mark")).toBeNull();
+  const current = document.querySelector('[aria-current="step"]');
+  expect(current?.textContent).toContain("printf done");
+  const pane = current?.parentElement;
+  if (!current || !pane) throw new Error("Missing active shell row");
+  expect(pane.scrollTop).toBeGreaterThan(0);
+  expect(current.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    pane.getBoundingClientRect().bottom,
+  );
+  expect(document.body.textContent).toContain("2.00s");
+  await expect.element(page.getByText("partial output")).toBeVisible();
+});
+
+test("shell without trace stays literal, preserves approval source and does not echo sibling output", async () => {
+  const { update } = mount();
+  const command = "printf '<img src=x>'";
+  await update(
+    ...open("plain", [
+      {
+        id: "shell",
+        k: "shell",
+        p: { command, presentation: { rows: [], output: "captured" } },
+      },
+      {
+        id: "out",
+        k: "ansi",
+        p: { role: "omp.tool.bash.output", follow: true, text: "captured" },
+      },
+      {
+        id: "approval",
+        k: "col",
+        p: { role: "omp.approval.cmd" },
+        c: [
+          {
+            id: "input",
+            k: "shell",
+            p: {
+              presentation: {
+                rows: [
+                  { detail: "echo original", segments: [{ text: "pseudo()" }] },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      { id: "time", k: "elapsed", p: { format: "short", stopped: 1320 } },
+    ]),
+  );
+  await expect.element(page.getByText(command)).toBeVisible();
+  await expect.element(page.getByText("echo original")).toBeVisible();
+  await expect.element(page.getByText("1.3s")).toBeVisible();
+  expect(document.body.textContent).not.toContain("pseudo()");
+  expect(document.body.textContent?.match(/captured/g)).toHaveLength(1);
+  expect(
+    document.querySelector('img[src=x], [aria-current="step"]'),
+  ).toBeNull();
+});
+
 test("live screen hides but does not replace an evolving inline transcript", async () => {
   const { update } = mount();
   await update(

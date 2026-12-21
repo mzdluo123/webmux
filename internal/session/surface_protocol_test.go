@@ -117,6 +117,19 @@ func TestTernChunksAndResynchronization(t *testing.T) {
 	}
 }
 
+func TestTernLiveThinkingRateSurvivesReplay(t *testing.T) {
+	p := newTernPeer()
+	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[
+		["add","head","main",null,{"id":"head","k":"row","c":[
+			{"id":"thought","k":"text","p":{"text":"Thinking…"}},
+			{"id":"rate","k":"rate","p":{"value":1.2,"unit":"tok/s"}}]}],
+		["set","rate",{"value":32.8}]]}`)
+	body := string(p.snapshot()[1].Body)
+	if !strings.Contains(body, "Thinking…") || !strings.Contains(body, `"value":32.8`) || !strings.Contains(body, "tok/s") {
+		t.Fatalf("live thinking row or latest throughput lost on reattach: %s", body)
+	}
+}
+
 func TestTernAtomicSubtreesAndPartialFrames(t *testing.T) {
 	p := newTernPeer()
 	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[

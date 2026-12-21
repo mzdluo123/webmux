@@ -165,15 +165,26 @@
     const previous = scrollPositions.get(surface);
     let pinned = previous === undefined && !surface.screen;
     if (previous !== undefined) scroller.scrollTop = previous;
+    let height = scroller.clientHeight;
+    let contentHeight = scroller.scrollHeight;
     const remember = () => {
+      // Reflow can emit a scroll before ResizeObserver sees the new bounds.
+      // Keep following across rotation, keyboard opening and dock changes.
+      if (
+        pinned &&
+        (height !== scroller.clientHeight ||
+          contentHeight !== scroller.scrollHeight)
+      )
+        return;
       pinned =
         scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 8;
       if (pinned) scrollPositions.delete(surface);
       else scrollPositions.set(surface, scroller.scrollTop);
     };
     const observer = new ResizeObserver(() => {
-      if (pinned && scroller.clientHeight)
-        scroller.scrollTop = scroller.scrollHeight;
+      height = scroller.clientHeight;
+      contentHeight = scroller.scrollHeight;
+      if (pinned && height) scroller.scrollTop = contentHeight;
     });
     scroller.addEventListener("scroll", remember, { passive: true });
     observer.observe(scroller);

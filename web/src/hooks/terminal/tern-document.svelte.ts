@@ -21,6 +21,7 @@ const kinds = new Set([
   "spinner",
   "shimmer",
   "elapsed",
+  "rate",
   "progress",
   "list",
   "item",
@@ -100,7 +101,11 @@ export class TernNode {
     for (const field of Object.keys(props)) {
       if (props[field] === null) delete next[field];
     }
-    if (Object.hasOwn(props, "age")) this.ageBase = performance.now();
+    if (
+      Object.hasOwn(props, "age") ||
+      (this.kind === "agent" && typeof fields(props.stats).age === "number")
+    )
+      this.ageBase = performance.now();
     if (Object.hasOwn(props, "collapsed")) this.folded = undefined;
     this.props = next;
   }
