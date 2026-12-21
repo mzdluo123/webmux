@@ -44,6 +44,8 @@ type WSLCompanionOptions struct {
 	Mode            WSLHostMode
 	Distro          string
 	AutoStart       bool
+	AutoUpgrade     bool
+	Notify          func(title, message string)
 	PrimaryListen   func() string
 	PrimaryRunning  func() bool
 	ListenOverride  string
@@ -248,7 +250,7 @@ func (c *WSLCompanion) syncLocked(ctx context.Context, startIfStopped bool) WSLC
 		return snap
 	}
 
-	if _, err := o.WSL.Check(ctx); err != nil {
+	if err := o.checkInstalled(ctx); err != nil {
 		snap := WSLCompanionSnapshot{Distro: o.Distro, Reason: err.Error()}
 		definitiveAbsence := false
 		switch {
@@ -416,6 +418,37 @@ func (c *WSLCompanion) syncLocked(ctx context.Context, startIfStopped bool) WSLC
 		o.OnConfigChanged()
 	}
 	return snap
+}
+
+// checkInstalled upgrades the file before a possible start. A failed upgrade
+// leaves the original probe authoritative so usable hosts still sync.
+func (o WSLCompanionOptions) checkInstalled(ctx context.Context) error {
+	build, err := o.WSL.Check(ctx)
+	if !o.AutoUpgrade || o.WSL.Digests == nil {
+		return err
+	}
+	if err != nil {
+		if !errors.Is(err, ErrWebmuxTooOld) {
+			return err
+		}
+	} else if !Classify(BuildInfo{Version: o.WSL.Version}, build).Older() {
+		return nil
+	}
+
+	o.Logf("wsl companion: upgrading webmux %s to %s", build, o.WSL.Version)
+	installCtx, cancel := context.WithTimeout(ctx, InstallTimeout)
+	defer cancel()
+	if installErr := o.WSL.Install(installCtx); installErr != nil {
+		o.Logf("wsl companion: automatic upgrade failed: %v", installErr)
+		if o.Notify != nil {
+			o.Notify("WebMux", "自动升级 WSL 中的 webmux 失败："+installErr.Error())
+		}
+		return err
+	}
+	if o.Notify != nil {
+		o.Notify("WebMux", "WSL 中的 webmux 已升级到 "+o.WSL.Version+"，正在运行的服务重启后生效")
+	}
+	return nil
 }
 
 func (c *WSLCompanion) reportPortCollision(ctx context.Context, o WSLCompanionOptions, status contract.StatusV1, primaryPort string) WSLCompanionSnapshot {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/tray"
+	"github.com/rainchan/webmux/internal/update"
 )
 
 func (a *App) ensureWSLCompanion() *tray.WSLCompanion {
@@ -30,6 +31,8 @@ func (a *App) ensureWSLCompanion() *tray.WSLCompanion {
 		Mode:           settings.EffectiveWSLHost(),
 		Distro:         distro,
 		AutoStart:      settings.StartWebMux && settings.EffectiveWSLHost() != tray.WSLHostOff,
+		AutoUpgrade:    settings.AutoUpdate && update.IsRelease(),
+		Notify:         a.notifier.Show,
 		ListenOverride: settings.WSLHostListen,
 		Redact:         a.log.Redact,
 		PrimaryListen: func() string {
@@ -76,7 +79,7 @@ func (a *App) syncWSLCompanion(startIfStopped bool) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), tray.InstallTimeout+75*time.Second)
 		defer cancel()
 		comp.Sync(ctx, startIfStopped)
 	}()

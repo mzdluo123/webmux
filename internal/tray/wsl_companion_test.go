@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +13,81 @@ import (
 	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/localclient"
 )
+
+type companionUpgradeRunner struct {
+	installRunner
+	before string
+}
+
+func (r *companionUpgradeRunner) Run(ctx context.Context, argv, env []string) (Result, error) {
+	if argv[len(argv)-1] == "-h" {
+		switch r.before {
+		case "missing":
+			return Result{Code: 1, Stderr: []byte("no such file")}, nil
+		case "legacy":
+			return Result{}, nil
+		}
+		return Result{Stdout: []byte("-log-file")}, nil
+	}
+	if argv[len(argv)-1] == "--json" && len(r.program("install")) == 0 {
+		return Result{Stdout: []byte("webmux " + r.before)}, nil
+	}
+	return r.installRunner.Run(ctx, argv, env)
+}
+
+func TestWSLCompanionAutoUpgrade(t *testing.T) {
+	const target = "0.23.1-dev.14"
+	for _, tc := range []struct {
+		name, before string
+		wantInstall  bool
+	}{
+		{"older", "0.20.1-dev.27", true},
+		{"legacy", "legacy", true},
+		{"matched", target, false},
+		{"newer", "0.23.1-dev.15", false},
+		{"unknown", "dev", false},
+		{"missing", "missing", false},
+		{"disabled", "0.20.1-dev.27", false},
+		{"no-digests", "0.20.1-dev.27", false},
+		{"failed", "0.20.1-dev.27", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &companionUpgradeRunner{
+				installRunner: installRunner{machine: "x86_64", installed: target},
+				before:        tc.before,
+			}
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "webmux-"+target+"-linux-amd64"), serverBinary, 0600); err != nil {
+				t.Fatal(err)
+			}
+			svc := &WSLService{
+				Runner: runner, Target: Target{Distro: "Debian", Webmux: "~/.local/bin/webmux"},
+				Version: target, DownloadDir: dir, Digests: map[string]string{"amd64": sum(serverBinary)},
+			}
+			if tc.name == "no-digests" {
+				svc.Digests = nil
+			}
+			runner.noMount = tc.name == "failed"
+			var message string
+			opts := normalizeCompanionOptions(WSLCompanionOptions{
+				WSL: svc, AutoUpgrade: tc.name != "disabled",
+				Notify: func(_, msg string) { message = msg },
+			})
+			err := opts.checkInstalled(t.Context())
+			if tc.before == "missing" {
+				if !errors.Is(err, ErrWebmuxMissing) {
+					t.Fatalf("missing probe: %v", err)
+				}
+			} else if err != nil {
+				t.Fatalf("usable host blocked: %v", err)
+			}
+			if (len(runner.program("install")) == 1) != tc.wantInstall ||
+				(message != "") != (tc.wantInstall || runner.noMount) {
+				t.Fatalf("calls=%v, message=%q", runner.calls, message)
+			}
+		})
+	}
+}
 
 func TestWSLCompanionSwitchDistro(t *testing.T) {
 	for _, tc := range []struct {
