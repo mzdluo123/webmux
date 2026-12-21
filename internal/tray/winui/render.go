@@ -24,7 +24,9 @@ func (m *menu) render(snap tray.Snapshot, v view) bindings {
 	busy := snap.State == tray.StateStarting || snap.State == tray.StateStopping
 
 	m.status1.set(tray.StatusLine(snap), false, false)
-	if v.native {
+	if v.native && v.companion.State == tray.CompanionDisabled && v.companion.Reason == "" {
+		m.status2.set("后端：Windows 原生", false, false)
+	} else if v.native {
 		m.status2.set("后端：Windows 原生 · "+tray.WSLCompanionLine(v.companion), false, false)
 	} else {
 		m.status2.set("发行版："+distroLabel(v)+" · 启动方式："+modeLabel(snap, v), false, false)
@@ -197,26 +199,8 @@ func (m *menu) render(snap tray.Snapshot, v view) bindings {
 	m.backendWin.set("Windows 原生", v.nativeAvail, v.settings.Backend == tray.BackendWindows)
 	m.backendWSL.set("仅 WSL", true, v.settings.Backend == tray.BackendWSL)
 
-	if v.native {
-		m.wslHost.set("WSL 协同主机", !busy, false)
-		m.wslHostInfo.set(tray.WSLCompanionLine(v.companion), false, false)
-		eff := v.settings.EffectiveWSLHost()
-		m.wslHostAuto.set("自动发现并聚合", true, eff == tray.WSLHostAuto)
-		m.wslHostOn.set("始终启动并聚合", true, eff == tray.WSLHostOn)
-		m.wslHostOff.set("关闭", true, eff == tray.WSLHostOff)
-		if eff != tray.WSLHostOff && v.companion.State != tray.CompanionNoWSL {
-			m.wslHostSync.set("立即同步 / 启动 WSL", v.companion.State != tray.CompanionStarting, false)
-		} else {
-			m.wslHostSync.hide()
-		}
-		if v.companion.State == tray.CompanionNotInstalled && v.installSupported {
-			m.wslHostInst.set("安装 WSL 中的 webmux", true, false)
-		} else {
-			m.wslHostInst.hide()
-		}
-	} else {
-		m.wslHost.hide()
-	}
+	// The tray runs one backend at a time; the WSL companion menu stays hidden.
+	m.wslHost.hide()
 
 	selectable := !v.noWSL && !(v.native && v.companion.State == tray.CompanionNoWSL) && !busy
 	m.distro.set("发行版", selectable, false)
