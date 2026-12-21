@@ -30,6 +30,7 @@
 
 <GitPanelToolbar>
   <SegmentedControl
+    size="form"
     wrap
     value={scope}
     onValueChange={(value) => {

@@ -25,7 +25,7 @@
 
 {#if ready && uploadNotice}
   <div
-    class="fixed inset-x-2 top-2 z-50 flex items-start gap-2 rounded-md border bg-card p-3 text-sm shadow-lg"
+    class="fixed inset-x-2 top-2 z-50 flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-sm shadow-panel"
     role="alert"
   >
     <p class="min-w-0 flex-1 break-all">{uploadNotice}</p>

@@ -143,7 +143,7 @@
                         >{m.s2_sc_then()}</span
                       >{/if}
                     <kbd
-                      class="rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-xs"
+                      class="rounded-sm bg-layer px-1.5 py-0.5 font-mono text-xs text-body"
                       >{key}</kbd
                     >
                   {/each}

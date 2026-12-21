@@ -168,6 +168,8 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 
 `ItemGroup variant="panel"` 统一提供紧凑列表的边框与分隔线；`Item variant="row"` 提供无独立卡片边框的行；`ListButton variant="navigation"` 提供侧栏导航行的选中与键盘焦点样式。
 
+非交互区域共用 `surface-panel`（独立面板）、`surface-inset`（内嵌说明）与 `surface-popup`（浮动工具区）。内容决定内边距与布局，控件自身负责焦点、选中与禁用态。
+
 `ListButton variant="turn"` 用于宽聊天窗格的对话轮次刻度：`data-turn-role="user"` 使用前景色，`agent` 使用信息蓝；`aria-current="location"` 提高当前刻度的不透明度，不改变长度。导航按可用高度限制刻度数量，连续轮次聚合段使用中性色，并通过 Popover 与 ScrollArea 目录保留每条消息的精确跳转入口。
 用户刻度固定 12px；AI 通过 `data-turn-volume="single|few|several|many"` 将 1 / 2–3 / 4–7 / 8+ 条正文映射为 12 / 16 / 20 / 24px，长度有上限；`data-turn-role="group"` 的聚合段使用相同长度档位，计数包含段内用户和 AI 的所有正文。
 每条用户消息独立成项；同一用户消息后、下一条用户消息前的 AI 正文合并，思考、工具与系统项不打断分组，原始时间线不变。

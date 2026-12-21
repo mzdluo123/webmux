@@ -169,7 +169,7 @@
   <div
     class={[
       "flex min-w-0 flex-col gap-2",
-      (kind === "agent" || kind === "checklist") && "rounded-lg border p-2",
+      (kind === "agent" || kind === "checklist") && "surface-panel p-2",
       kind === "tool" && "gap-y-1",
       role === "welcome" && "mx-auto mt-4 w-full max-w-xl gap-4 py-4 sm:mt-12",
       kind === "section" && !thinkingHead && "mt-2 border-t pt-2",

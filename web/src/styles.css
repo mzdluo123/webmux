@@ -6,6 +6,19 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Shared chrome for non-interactive regions. Content owns spacing. */
+@utility surface-panel {
+  @apply rounded-lg border border-border bg-card;
+}
+
+@utility surface-inset {
+  @apply rounded-md bg-rail;
+}
+
+@utility surface-popup {
+  @apply rounded-lg border border-border bg-popover text-popover-foreground shadow-panel;
+}
+
 /* Phones keep low-frequency composer controls in a sheet, also in landscape. */
 @custom-variant composer-mobile {
   @media (width < 40rem), (any-pointer: coarse) and (height < 30rem) {

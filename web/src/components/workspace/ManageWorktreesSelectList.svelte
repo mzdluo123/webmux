@@ -114,9 +114,7 @@
 {/snippet}
 
 {#if filteredEntries.length === 0}
-  <p
-    class="rounded-lg border bg-muted/30 px-4 py-6 text-center text-sm text-muted-foreground"
-  >
+  <p class="surface-inset px-4 py-6 text-center text-sm text-muted-foreground">
     {entries.length === 0
       ? m.s8_batch_list_empty_repo()
       : m.s8_batch_list_empty_filtered()}
@@ -127,12 +125,7 @@
       {@const isProtected = entry.category === "protected"}
       {@const isChecked = !isProtected && selectedSet.has(entry.tree.id)}
       {#if stage === "select"}
-        <li
-          class={[
-            "rounded-lg border p-3 text-sm",
-            isProtected && "bg-muted/30",
-          ]}
-        >
+        <li class={["surface-panel p-3 text-sm", isProtected && "bg-rail"]}>
           <Label class="w-full items-start">
             <Checkbox
               data-worktree-checkbox={entry.tree.id}

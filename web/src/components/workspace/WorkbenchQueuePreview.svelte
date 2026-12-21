@@ -76,7 +76,7 @@
       <pre
         data-slot="terminal-preview"
         aria-label={m.s3_terminal_output_preview_label()}
-        class="max-h-72 overflow-auto rounded-md border bg-background p-3 font-mono text-xs text-foreground">{text ||
+        class="max-h-72 overflow-auto surface-inset p-3 font-mono text-xs text-foreground">{text ||
           (active.preview
             ? m.s3_preview_trailing_hidden()
             : m.s3_waiting_terminal_output())}</pre>
@@ -98,7 +98,7 @@
   {#if (open || moving) && session}
     <aside
       inert={!open}
-      class="sticky top-4 self-start rounded-lg border bg-card p-4"
+      class="surface-panel sticky top-4 self-start p-4"
       aria-label={m.s8_queue_preview({ title: session.title })}
     >
       <div class="mb-3 flex items-start justify-between gap-2">

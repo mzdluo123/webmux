@@ -18,7 +18,7 @@
         // Inherits the surrounding text, e.g. a breadcrumb segment.
         text: "",
         // A file or change in a navigation list.
-        row: "gap-1.5 rounded-sm px-2 py-1 text-left text-xs hover:bg-hover",
+        row: "relative gap-1.5 rounded-sm px-2 py-1 text-left text-xs outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:font-medium aria-pressed:before:absolute aria-pressed:before:inset-y-1 aria-pressed:before:left-0 aria-pressed:before:w-0.5 aria-pressed:before:rounded-full aria-pressed:before:bg-primary",
         // aria-pressed marks a chosen filter, aria-current the page shown.
         navigation,
         // A navigation row with a file-tree-action button over its end
@@ -57,15 +57,14 @@
           "flex min-h-(--control-touch) w-full items-center gap-3 rounded-md px-3 text-left text-base outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 data-[destructive=true]:text-destructive [&_svg]:size-5 [&_svg]:shrink-0",
         // The body of a list item whose actions sit beside it.
         content:
-          "gap-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        // A selectable card; aria-pressed marks the chosen one.
-        option:
-          "gap-0.5 rounded-md border px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-hover",
+          "gap-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        // A multiline choice with room for a label and supporting text.
+        option: `${compactRow} min-h-(--control-default) gap-2 rounded-md py-2 text-sm disabled:opacity-50 max-sm:min-h-(--control-touch) any-pointer-coarse:min-h-(--control-touch)`,
         // A suggestion under an input; aria-selected marks the highlighted one.
         suggestion:
           "gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-hover aria-selected:bg-hover",
         // A document tab and its close button.
-        tab: "px-2 py-1.5 text-xs whitespace-nowrap aria-selected:font-medium aria-selected:text-foreground",
+        tab: "relative px-2 py-1.5 text-xs whitespace-nowrap outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring aria-selected:font-medium aria-selected:text-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:after:absolute aria-[current=true]:after:inset-x-2 aria-[current=true]:after:bottom-0 aria-[current=true]:after:h-0.5 aria-[current=true]:after:bg-foreground",
         "tab-close": "px-2",
         // Inline-flowing link and monospace code-location link inside rows.
         link: "rounded-sm text-left break-all text-primary underline underline-offset-2 outline-none hover:opacity-80 focus-visible:ring-1 focus-visible:ring-ring",

@@ -117,6 +117,8 @@
         {#if hasWorktree}
           <SegmentedControl
             class="shrink-0"
+            size="form"
+            wrap
             value={targetKind}
             onValueChange={(val) => {
               if (val === "worktree" || val === "rev") onTargetKindChange(val);

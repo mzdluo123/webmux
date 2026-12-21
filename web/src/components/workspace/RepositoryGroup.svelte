@@ -161,7 +161,7 @@
       {#if !focused}
         <h2 class="min-w-0 sm:flex-1">
           <Collapsible.Trigger
-            class="group flex min-w-0 max-w-full items-center gap-2 text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="group flex min-w-0 max-w-full items-center gap-2 rounded-sm text-left font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <IconChevronDown
               class="size-4 shrink-0 -rotate-90 motion-safe:transition-transform group-data-[state=open]:rotate-0"

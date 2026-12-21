@@ -79,7 +79,7 @@
         {m.s6_branch_rename_validating()}
       </p>
     {:else if preview}
-      <div class="space-y-1.5 rounded-lg border bg-background p-3 text-xs">
+      <div class="space-y-1.5 surface-panel p-3 text-xs">
         <p class="wrap-anywhere">
           <span class="text-muted-foreground">
             {m.s6_branch_rename_change_label()}

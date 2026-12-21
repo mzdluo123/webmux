@@ -57,7 +57,7 @@
   <TernPicker {node} {view} {act} {children} />
 {:else}
   <div
-    class="pointer-events-auto flex max-h-[100cqh] min-h-0 flex-col overflow-auto overscroll-contain rounded-lg border bg-card text-card-foreground shadow-lg"
+    class="surface-panel pointer-events-auto flex max-h-[100cqh] min-h-0 flex-col overflow-auto overscroll-contain"
   >
     <PickerHeader
       {title}

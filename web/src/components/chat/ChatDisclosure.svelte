@@ -68,7 +68,7 @@
 
 <Collapsible.Root bind:open class="min-w-0">
   <Collapsible.Trigger
-    class="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm text-body hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none"
+    class="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm text-body hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
   >
     {@render summary()}
     <IconChevronRight

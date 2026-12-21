@@ -165,7 +165,7 @@
         {/if}
       </p>
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
         class="w-full justify-start"
         aria-pressed={cache.alertSubscribed}

@@ -119,7 +119,7 @@
 
 {#if showStatus}
   <div
-    class="space-y-2 rounded-lg border p-3 [overflow-anchor:none]"
+    class="surface-panel space-y-2 p-3 [overflow-anchor:none]"
     data-testid="add-repo-clone-status"
   >
     <ScrollArea

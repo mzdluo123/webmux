@@ -28,7 +28,7 @@
 </script>
 
 <div class="space-y-4">
-  <div class="rounded-lg border bg-muted/40 p-3 text-sm">
+  <div class="surface-inset p-3 text-sm">
     <div class="flex flex-wrap items-center gap-2 font-medium">
       <span
         >{m.s8_batch_prev_safe_count({
@@ -66,7 +66,7 @@
         <ul class="space-y-2">
           {#each groups.safe as item (item.worktree.id)}
             {@const retained = item.commit !== "" && item.archived.length > 0}
-            <li class="space-y-1.5 rounded-lg border p-3 text-sm">
+            <li class="surface-panel space-y-1.5 p-3 text-sm">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-medium break-all"
                   >{worktreeTitle(item.worktree)}</span
@@ -134,7 +134,7 @@
               (s) => s.status !== "exited",
             )}
             <li
-              class="space-y-1.5 rounded-lg border border-destructive/30 p-3 text-sm"
+              class="surface-panel space-y-1.5 border-destructive/30 p-3 text-sm"
             >
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-medium break-all"
@@ -164,7 +164,7 @@
             </li>
           {/each}
         </ul>
-        <div class="rounded-lg border border-destructive/40 bg-muted/30 p-3">
+        <div class="surface-inset border border-destructive/40 p-3">
           <Label class="items-start">
             <Checkbox
               bind:checked={includeForce}
@@ -193,7 +193,7 @@
         </h3>
         <ul class="space-y-2">
           {#each groups.unsupported as item (item.worktree.id)}
-            <li class="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
+            <li class="surface-inset space-y-1 p-3 text-sm">
               <p class="font-medium break-all">
                 {worktreeTitle(item.worktree)}
               </p>

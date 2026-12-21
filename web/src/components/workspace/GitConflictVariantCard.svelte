@@ -43,7 +43,7 @@
 
     <div class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
       <div
-        class="flex min-w-0 flex-col justify-between gap-3 rounded-lg border bg-background p-3"
+        class="flex min-w-0 flex-col justify-between gap-3 surface-panel p-3"
       >
         <div class="space-y-1.5">
           <div class="flex flex-wrap items-center gap-1.5">
@@ -83,7 +83,7 @@
       </div>
 
       <div
-        class="flex min-w-0 flex-col justify-between gap-3 rounded-lg border bg-background p-3"
+        class="flex min-w-0 flex-col justify-between gap-3 surface-panel p-3"
       >
         <div class="space-y-1.5">
           <div class="flex flex-wrap items-center gap-1.5">
@@ -124,7 +124,7 @@
     </div>
 
     <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-3"
+      class="flex flex-wrap items-center justify-between gap-2 surface-panel p-3"
     >
       <div class="min-w-0 space-y-0.5">
         <p class="font-medium text-foreground">

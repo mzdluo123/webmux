@@ -100,7 +100,7 @@
     {#if canStageLines}
       <Button
         size="sm"
-        variant="outline"
+        variant="ghost"
         aria-pressed={linePickerOpen}
         onclick={onToggleLinePicker}
         data-testid="git-toggle-line-selector"

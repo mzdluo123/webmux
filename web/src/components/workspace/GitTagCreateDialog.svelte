@@ -76,6 +76,7 @@
 
     <div class="mb-3">
       <SegmentedControl
+        size="form"
         wrap
         value={tagKind}
         onValueChange={(val) => {

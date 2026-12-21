@@ -317,7 +317,7 @@
         </span>
       </div>
 
-      <div class="rounded-lg border bg-background">
+      <div class="surface-panel">
         <ScrollArea viewportClasses="max-h-44">
           <div class="space-y-0.5 p-1.5">
             {#if model.stagedFiles.length === 0}
@@ -370,7 +370,7 @@
 
       {#if expandedFile}
         <div
-          class="code-panel flex h-52 min-w-0 flex-col overflow-hidden rounded-lg border bg-background"
+          class="code-panel flex h-52 min-w-0 flex-col overflow-hidden surface-panel"
           data-testid="git-commit-preview-diff"
         >
           {#if inspectState.phase === "loading"}
@@ -403,7 +403,7 @@
       {/if}
     </div>
 
-    <div class="rounded-lg border bg-background p-2.5">
+    <div class="surface-panel p-2.5">
       <span class="text-xs font-semibold text-muted-foreground">
         {m.s6_commit_preview_message_label()}
       </span>

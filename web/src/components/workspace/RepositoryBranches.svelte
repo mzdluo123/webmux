@@ -174,7 +174,7 @@
         <ul class="space-y-2">
           {#each localShown as branch (branch.name)}
             {@const offered = branchActions(branch)}
-            <li class="space-y-1 rounded-lg border p-3 text-xs">
+            <li class="surface-panel space-y-1 p-3 text-xs">
               <div class="flex min-w-0 items-start gap-1.5">
                 <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                   <span class="font-mono text-sm font-medium break-all"

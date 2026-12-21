@@ -68,8 +68,8 @@
       node.kind === "editor"
         ? "min-h-12"
         : picker
-          ? "rounded-md border bg-background py-2 pr-3 pl-9"
-          : "rounded-md border bg-background px-3 py-2",
+          ? "surface-inset py-2 pr-3 pl-9"
+          : "surface-inset px-3 py-2",
     ]}
     >{text.slice(
       0,

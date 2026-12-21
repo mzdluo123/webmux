@@ -204,7 +204,7 @@
         ><IconInbox aria-hidden="true" /><span class="sr-only"
           >{m.s4_scratch_title()}</span
         >{#if draft.scratch.length}<span
-            class="rounded-sm bg-muted px-1.5 text-xs tabular-nums"
+            class="rounded-sm bg-rail px-1.5 text-xs tabular-nums"
             aria-hidden="true">{draft.scratch.length}</span
           >{/if}</Button
       >

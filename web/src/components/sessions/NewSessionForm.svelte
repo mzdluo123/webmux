@@ -32,6 +32,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import ChoiceDetails from "../shared/ChoiceDetails.svelte";
   import { Button } from "$lib/components/ui/button";
+  import { ListButton } from "$lib/components/ui/list-button";
   import { Checkbox } from "$lib/components/ui/checkbox";
   import { Label } from "$lib/components/ui/label";
   import SplitDirectionChoice from "../terminal/SplitDirectionChoice.svelte";
@@ -214,20 +215,19 @@
       >
         {#if project}
           <div class="min-w-0 space-y-2">
-            {#if onprojectchange}<Button
-                variant="outline"
-                class="w-full min-w-0 justify-start"
+            {#if onprojectchange}
+              <ListButton
+                variant="option"
                 aria-label={m.s3_change_project_label()}
                 title={project.path}
                 onclick={onprojectchange}
-                ><IconFolder aria-hidden="true" /><span class="truncate"
-                  >{project.name}</span
-                >
-                <span
-                  class="min-w-0 truncate font-mono text-xs text-muted-foreground"
-                  >{project.path}</span
-                ></Button
               >
+                <IconFolder aria-hidden="true" />
+                <ChoiceDetails
+                  primary={project.name}
+                  secondary={project.path}
+                />
+              </ListButton>
             {:else}<div class="flex min-w-0 items-center gap-2">
                 <IconFolder aria-hidden="true" /><ChoiceDetails
                   primary={project.name}

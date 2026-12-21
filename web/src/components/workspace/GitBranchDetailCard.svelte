@@ -81,7 +81,7 @@
     </div>
 
     {#if activeBranch.kind === "tag"}
-      <div class="space-y-1.5 rounded-md border bg-background p-2.5 text-xs">
+      <div class="space-y-1.5 surface-panel p-2.5 text-xs">
         <p class="font-mono break-all text-muted-foreground">
           {m.s6_tag_target_commit_oid({ oid: activeBranch.head })}
         </p>
@@ -108,7 +108,7 @@
         {/if}
       </div>
     {:else if activeBranch.kind === "local" && activeUpstream}
-      <div class="rounded-md border bg-background p-2.5 text-xs">
+      <div class="surface-panel p-2.5 text-xs">
         <p class="wrap-anywhere">{activeUpstream.detailText}</p>
       </div>
     {/if}

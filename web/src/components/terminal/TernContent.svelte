@@ -48,9 +48,7 @@
 {:else if k === "shell"}
   <TernShell {node} />
 {:else if k === "code" || k === "diff" || k === "ansi" || k === "rows"}
-  <div
-    class="min-w-0 overflow-hidden rounded-md border bg-muted/50 font-mono text-xs"
-  >
+  <div class="surface-inset min-w-0 overflow-hidden font-mono text-xs">
     {#if p.path || p.lang}
       <div class="border-b px-3 py-1 text-muted-foreground">
         {label(p.path ?? p.lang)}
@@ -97,9 +95,7 @@
     {/each}
   </dl>
 {:else if k === "image"}
-  <span
-    class="inline-flex items-center gap-2 rounded-lg border bg-muted p-3 text-primary"
-  >
+  <span class="surface-panel inline-flex items-center gap-2 p-3 text-primary">
     <TernIcon name={label(p.builtin) || "image"} />
     {label(imageLabel(node))}
   </span>

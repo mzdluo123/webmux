@@ -85,9 +85,8 @@
 <li
   class={[
     "group/row relative flex min-w-0 items-start gap-1 border-b border-border/70 transition-colors",
-    needsAttention &&
-      "rounded-lg border border-border bg-card hover:border-input",
-    previewing && "bg-muted/70",
+    needsAttention && "surface-panel hover:border-input",
+    previewing && "bg-hover",
   ]}
   data-session-id={session.id}
   data-status={session.status}
@@ -103,7 +102,7 @@
   }}
 >
   <a
-    class="group/link grid min-h-13 min-w-0 flex-1 grid-cols-1 items-center gap-1 rounded-sm px-3 py-2 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+    class="group/link grid min-h-13 min-w-0 flex-1 grid-cols-1 items-center gap-1 rounded-sm px-3 py-2 transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
     data-session-link
     aria-label={session.title}
     href={`/s/${session.id}`}

@@ -55,7 +55,8 @@
       ? done !== rows.length
       : !phase.collapsed}
   >
-    <summary class="cursor-pointer font-semibold hover:text-primary"
+    <summary
+      class="cursor-pointer rounded-sm px-1 font-semibold hover:bg-hover hover:text-primary focus-visible:ring-1 focus-visible:ring-ring"
       ><TernText value={phase.title} />
       <span class="font-mono text-xs text-muted-foreground"
         >{done}/{rows.length}</span

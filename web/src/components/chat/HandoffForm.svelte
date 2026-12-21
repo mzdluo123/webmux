@@ -256,7 +256,8 @@
           </div>
 
           <details bind:open={locationOpen}>
-            <summary class="cursor-pointer break-all text-sm hover:underline"
+            <summary
+              class="cursor-pointer rounded-sm px-2 py-1 text-sm hover:bg-hover hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >{m.s3_working_directory()} · {destination} · {m.handoff_change()}</summary
             >
             <div class="mt-3 space-y-3">
@@ -350,7 +351,8 @@
           />
         </div>
         <details bind:open={more}>
-          <summary class="cursor-pointer text-sm hover:underline"
+          <summary
+            class="cursor-pointer rounded-sm px-2 py-1 text-sm hover:bg-hover hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >{m.handoff_more()}</summary
           >
           <div class="mt-3 space-y-3">

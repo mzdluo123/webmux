@@ -192,8 +192,8 @@
       aria-label={m.s1_view_host_status({ status: statusLabel })}
       title={statusLabel}
       class={rail
-        ? "flex size-11 cursor-pointer items-center justify-center rounded-sm text-body outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring sm:size-8"
-        : "@container/footer-trigger flex h-8 min-w-5 flex-1 cursor-pointer items-center gap-2 rounded-sm px-1 text-xs text-body outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring"}
+        ? "flex size-11 cursor-pointer items-center justify-center rounded-sm text-body outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:size-8"
+        : "@container/footer-trigger flex h-8 min-w-5 flex-1 cursor-pointer items-center gap-2 rounded-sm px-1 text-xs text-body outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"}
     >
       <!-- min-h-4 is the text line: the hostname arriving later must not move the dot. -->
       <span

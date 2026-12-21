@@ -122,7 +122,7 @@
     bind:this={form}
     role="search"
     aria-label={m.s4_find_terminal_output()}
-    class="pointer-events-auto absolute inset-x-2 top-2 z-20 max-h-[calc(100%-1rem)] overflow-y-auto overscroll-contain rounded-md border bg-popover p-2 text-popover-foreground shadow-md"
+    class="surface-popup pointer-events-auto absolute inset-x-2 top-2 z-20 max-h-[calc(100%-1rem)] overflow-y-auto overscroll-contain p-2"
     onsubmit={(event) => event.preventDefault()}
     use:findKeys
   >

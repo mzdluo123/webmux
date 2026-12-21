@@ -344,6 +344,8 @@
         onValueChange={(view) =>
           onshowsvg(view === "source" ? "source" : "preview")}
         aria-label={m.s5_svg_display_mode()}
+        size="form"
+        wrap
         class="shrink-0"
       >
         <SegmentedControlItem value="preview"

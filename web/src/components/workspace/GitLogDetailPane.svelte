@@ -195,6 +195,7 @@
               >{m.s6_log_detail_merge_parent_label()}</span
             >
             <SegmentedControl
+              size="form"
               wrap
               value={resolvedParent.selectedParent}
               onValueChange={(val) => {

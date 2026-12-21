@@ -48,6 +48,8 @@
   <SegmentedControl
     aria-label={name}
     {disabled}
+    size="form"
+    wrap
     bind:value={() => selected, change}
     class={rail
       ? "h-auto min-w-full @max-3xs/rail:w-full @max-3xs/rail:flex-col"

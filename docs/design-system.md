@@ -36,6 +36,7 @@ WebMux V2 用中性色区分工作区和辅助面板，绿色标出主操作与�
 | Component | control-xs/sm/default/lg/touch，Tailwind radius-sm/md/lg/xl                                | 控件直接消费尺寸和圆角，页面只控制布局 |
 
 - 主区用 `background`，侧栏和辅助面板用 `rail`，悬停用 `accent`。正文、补充文字和元数据分别使用 `foreground`、`body`、`muted-foreground`。列表用左侧细线标记当前项，面板切换用下划线。
+- 同组信息共享外框，内层说明用中性底色。多行选项按行排列，悬停高亮当前行，键盘聚焦时显示单层细线。浮层用阴影区分层级。
 - `shell` 与 `shell-foreground` 配对显示命令预览和工具输出。状态文字与同名 `-soft` 浅底成对使用。两种主题下，常规文字与底色的对比度至少为 4.5:1。
 - 菜单和弹出框使用 `shadow-panel`，对话框和抽屉使用 `shadow-dialog`。正文与工具列表用间距分组。
 - 布局按 8px 排列，图文间距和紧凑控件按 4px 调整：4 / 8 / 12 / 16 / 24 / 32。

@@ -84,7 +84,7 @@
         <ul class="flex flex-wrap gap-1" aria-label={m.s3_attachments_label()}>
           {#each entry.attachments as attachment (attachment.path)}
             <li
-              class="flex max-w-full min-w-0 items-center gap-1.5 rounded-sm border bg-background/60 px-1.5 py-1 text-xs"
+              class="flex max-w-full min-w-0 items-center gap-2 surface-inset px-2 py-1 text-xs"
             >
               {#if attachment.kind === "image"}
                 <ChatAttachmentImage

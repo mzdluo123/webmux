@@ -16,7 +16,7 @@
 <div class="grid min-w-0 gap-4 sm:grid-cols-2">
   {#each pages as page (page.index)}
     <Button
-      variant="outline"
+      variant="ghost"
       class="h-auto min-w-0 flex-col items-stretch"
       aria-label={m.handoff_image_zoom({ page: page.index + 1 })}
       onclick={(event) => {

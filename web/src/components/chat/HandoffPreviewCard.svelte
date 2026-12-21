@@ -63,7 +63,8 @@
       </p>
     </div>
     <details>
-      <summary class="cursor-pointer text-sm hover:underline"
+      <summary
+        class="cursor-pointer rounded-sm px-2 py-1 text-sm hover:bg-hover hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >{m.handoff_details()}</summary
       >
       <div class="mt-3 space-y-3">
@@ -106,7 +107,8 @@
         {/if}
         <p class="text-xs text-body">{m.handoff_image_cost()}</p>
         <details>
-          <summary class="cursor-pointer text-sm hover:underline"
+          <summary
+            class="cursor-pointer rounded-sm px-2 py-1 text-sm hover:bg-hover hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >{m.handoff_prompt_preview()}</summary
           >
           <Textarea
@@ -117,7 +119,8 @@
           />
         </details>
         <details>
-          <summary class="cursor-pointer text-sm hover:underline"
+          <summary
+            class="cursor-pointer rounded-sm px-2 py-1 text-sm hover:bg-hover hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >{m.handoff_text_auxiliary()}</summary
           >
           <Textarea

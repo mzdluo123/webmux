@@ -98,7 +98,7 @@
           </div>
         {:else if seg.kind === "conflict"}
           <div
-            class="space-y-1.5 rounded-md border border-destructive/40 bg-destructive/5 p-2"
+            class="space-y-1.5 surface-panel border-destructive/40 bg-destructive/5 p-2"
             data-conflict-segment={isLeft ? seg.id : undefined}
             data-active-conflict={isLeft
               ? activeConflictSegmentId === seg.id

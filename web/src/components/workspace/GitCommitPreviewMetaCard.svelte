@@ -29,7 +29,7 @@
 
 <div class="space-y-2.5">
   <div
-    class="grid min-w-0 grid-cols-1 gap-1.5 rounded-lg border bg-background p-3 text-xs sm:grid-cols-2"
+    class="grid min-w-0 grid-cols-1 gap-1.5 surface-panel p-3 text-xs sm:grid-cols-2"
   >
     <p class="wrap-anywhere">
       <span class="text-muted-foreground">{m.s6_meta_target_branch()}</span>
@@ -85,7 +85,7 @@
 
   {#if model.amend && model.amendPushed}
     <div
-      class="space-y-2 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-xs"
+      class="space-y-2 surface-panel border-destructive/50 bg-destructive/5 p-3 text-xs"
       data-testid="git-preview-pushed-amend-guard"
     >
       <InlineNotice tone="danger">

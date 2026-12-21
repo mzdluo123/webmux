@@ -83,7 +83,7 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-2.5">
-  <div class="rounded-lg border bg-background p-2">
+  <div class="surface-panel p-2">
     <div
       class="flex min-h-9 flex-wrap items-center justify-between gap-2 px-1 pb-1"
     >
@@ -158,7 +158,7 @@
 
   {#if activeFile || detailLoading}
     <div
-      class="code-panel flex h-44 min-w-0 flex-col overflow-hidden rounded-lg border bg-background sm:h-52"
+      class="code-panel flex h-44 min-w-0 flex-col overflow-hidden surface-panel sm:h-52"
       data-testid="git-push-file-diff"
     >
       {#if activePath}
@@ -201,10 +201,7 @@
   {/if}
 
   {#if detail}
-    <div
-      class="rounded-lg border bg-background p-2.5 text-xs"
-      data-testid="git-push-commit-meta"
-    >
+    <div class="surface-panel p-2.5 text-xs" data-testid="git-push-commit-meta">
       <div
         class="flex flex-wrap items-center justify-between gap-1.5 text-muted-foreground"
       >

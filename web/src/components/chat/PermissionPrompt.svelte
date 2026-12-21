@@ -70,7 +70,6 @@
       <li>
         <ListButton
           variant="option"
-          class="flex w-full items-center any-pointer-coarse:min-h-11"
           {disabled}
           aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
           onclick={() =>
@@ -78,7 +77,7 @@
         >
           <span class="flex min-w-0 items-center gap-3">
             <span
-              class="flex size-5 shrink-0 items-center justify-center rounded-sm border text-xs text-body tabular-nums"
+              class="flex size-5 shrink-0 items-center justify-center rounded-sm bg-layer text-xs text-body tabular-nums"
               aria-hidden="true">{i + 1}</span
             >
             <span

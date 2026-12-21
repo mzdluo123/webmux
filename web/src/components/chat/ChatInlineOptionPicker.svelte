@@ -58,7 +58,7 @@
       aria-label={name}
       title={currentName}
       {disabled}
-      class="flex h-(--control-default) w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-1 text-left text-base outline-none select-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-ring md:text-sm dark:bg-input/30 dark:hover:bg-input/50"
+      class="flex h-(--control-default) w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-layer px-3 py-1 text-left text-base outline-none select-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-ring md:text-sm"
     >
       <span class="min-w-0 flex-1 truncate">{currentName}</span>
       <IconSelector class="size-4 shrink-0 text-body" aria-hidden="true" />
@@ -72,7 +72,7 @@
     oninput={settle}
   >
     <div class="pt-2">
-      <div class="overflow-hidden rounded-lg border" data-vaul-no-drag>
+      <div class="surface-popup overflow-hidden p-0" data-vaul-no-drag>
         <ChatChoiceCommandList
           {name}
           {value}

@@ -54,7 +54,7 @@
 
 <div
   class={compact
-    ? "space-y-2 rounded-md border bg-background p-2.5 text-xs"
+    ? "space-y-2 surface-inset p-3 text-xs"
     : "shrink-0 space-y-2 border-t bg-background px-3 py-2.5 text-xs"}
   data-testid="git-task-delivery-summary"
 >
