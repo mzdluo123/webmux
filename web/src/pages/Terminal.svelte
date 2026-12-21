@@ -73,9 +73,10 @@
     onJoinSession?: (sessionId: string) => void;
     onEvict?: () => void;
     drafts: TerminalDrafts;
-    onUploadNotice: (message: string) => void;
+    onUploadNotice: (sessionId: string, message: string) => void;
   } = $props();
   const shell = findShell();
+  const reportUpload = untrack(() => onUploadNotice);
   const key = untrack(() => `layout.${id}`);
   let layout = $state<PaneLayout | undefined>(
     untrack(() => restoreLayout(stored(key), id)),
@@ -437,7 +438,7 @@
               desktop={desktop.current}
               onactivate={() => ((active = sessionId), (prefix = false))}
               {drafts}
-              {onUploadNotice}
+              onUploadNotice={(message) => reportUpload(sessionId, message)}
               visible={pageActive &&
                 (dock?.isAnyVisible((panel) =>
                   ownsSessionPanel(sessionId, panel),

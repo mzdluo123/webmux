@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/rainchan/webmux/internal/agentguide"
@@ -10,6 +11,7 @@ import (
 	"github.com/rainchan/webmux/internal/featureapi"
 	"github.com/rainchan/webmux/internal/featurewire"
 	"github.com/rainchan/webmux/internal/hub"
+	"github.com/rainchan/webmux/internal/push"
 	"github.com/rainchan/webmux/internal/session"
 	"github.com/rainchan/webmux/internal/settings"
 	"github.com/rainchan/webmux/internal/transport"
@@ -21,6 +23,13 @@ func (p *featureServices) bind(c config.Config, manager *session.Manager, prefer
 		Capabilities:      func() contract.Capabilities { return p.capabilities(c) },
 		ProjectSession:    projection.Session,
 		SessionProjection: hub.Options{Project: projection.Session, Terminal: projection.Terminal, SubscribeForwards: projection.SubscribeForwards, Forwards: projection.Forwards},
+	}
+	if p.push != nil {
+		deps.RevokePush = func(kind, id string) {
+			if err := p.push.RevokeOwner(push.Owner{Kind: kind, ID: id}); err != nil {
+				slog.Warn("push subscription cleanup failed", "owner_kind", kind)
+			}
+		}
 	}
 	if len(c.Features.Enabled) == 0 && c.Features.Enabled != nil {
 		return deps

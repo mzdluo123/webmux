@@ -135,6 +135,45 @@ func compareRFC3339Desc(a, b string) int {
 	}
 }
 
+// SessionActive reports whether a browser session is still valid.
+func (s *Service) SessionActive(sessionID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.storageFailedLocked() || sessionID == "" {
+		return false
+	}
+	now := s.now().UTC()
+	for _, sess := range s.doc.Sessions {
+		if sess.ID != sessionID {
+			continue
+		}
+		exp, err := time.Parse(time.RFC3339Nano, sess.ExpiresAt)
+		return err == nil && exp.After(now)
+	}
+	return false
+}
+
+// APITokenActive reports whether a named API token is still valid.
+func (s *Service) APITokenActive(tokenID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.storageFailedLocked() || tokenID == "" {
+		return false
+	}
+	now := s.now().UTC()
+	for _, tok := range s.doc.APITokens {
+		if tok.ID != tokenID {
+			continue
+		}
+		if tok.ExpiresAt == "" {
+			return true
+		}
+		exp, err := time.Parse(time.RFC3339Nano, tok.ExpiresAt)
+		return err == nil && exp.After(now)
+	}
+	return false
+}
+
 // Logout revokes the caller's own session token.
 func (s *Service) Logout(sessionID string) error {
 	if sessionID == "" {

@@ -22,6 +22,10 @@ import {
   pickBatchSound,
   prepareCustomSoundFile,
   resolveSoundForGroup,
+  customSoundMeta,
+  type CustomSoundUploadResult,
+  type CustomSoundRemoveResult,
+  type CustomSoundMeta,
   type AttentionSoundGroup,
   type AttentionSoundSettings,
   type PendingSoundEvent,
@@ -33,30 +37,6 @@ type Attention = NonNullable<SessionInfo["attention"]>;
 
 const SETTINGS_KEY = "attentionSound";
 const PLAYED_KEY = "attentionSound.played";
-
-export interface CustomSoundMeta {
-  readonly name: string;
-  readonly type: string;
-  readonly size: number;
-  readonly savedAt: number;
-}
-
-export type CustomSoundUploadResult =
-  | { readonly ok: true; readonly meta: CustomSoundMeta }
-  | {
-      readonly ok: false;
-      readonly reason:
-        | "empty"
-        | "too-large"
-        | "decode-failed"
-        | "too-long"
-        | "storage-failed";
-      readonly detail?: string;
-    };
-
-export type CustomSoundRemoveResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly detail: string };
 
 interface AttentionSoundRuntimeDeps {
   player: AttentionAudioPlayer;
@@ -86,15 +66,6 @@ function readSettings(): AttentionSoundSettings {
 
 function usesCustom(current: AttentionSoundSettings): boolean {
   return current.urgent === "custom" || current.normal === "custom";
-}
-
-function toMeta(record: StoredCustomSound): CustomSoundMeta {
-  return {
-    name: record.name,
-    type: record.type,
-    size: record.size,
-    savedAt: record.savedAt,
-  };
 }
 
 let settings = $state<AttentionSoundSettings>(readSettings());
@@ -157,7 +128,7 @@ async function resolveCustomBuffer(
     if (expectedMetadataId !== metadataRequestId) return { status: "stale" };
     cachedBuffer = { savedAt: record.savedAt, buffer: decoded };
     failedCustomSavedAt = null;
-    customMeta = toMeta(record);
+    customMeta = customSoundMeta(record);
     customLoaded = true;
     customAvailable = true;
     return { status: "ok", buffer: decoded };
@@ -224,45 +195,55 @@ function flushBatch(): void {
   );
   if (matching.length === 0) return;
 
-  const current = readSettings();
-  settings = current;
-
-  if (
-    !pickBatchSound(
-      matching.map((item) => item.kind),
-      current,
-    )
-  ) {
-    return;
-  }
-
   // Do not claim cross-tab dedup keys while this tab cannot play yet, so an
   // already-interacted sibling tab remains free to sound the alert.
   if (!deps.player.isUnlocked()) return;
 
-  const existing = parsePlayedSoundTable(stored(PLAYED_KEY));
-  const { claimed, nextTable } = claimUnplayedSoundEvents(
-    existing,
-    matching,
-    deps.now(),
-  );
-  if (claimed.length === 0) return;
+  void sync.withPlaybackLock(host, async () => {
+    // The lock can be queued behind another tab; re-check host and remote
+    // claims after acquiring it rather than relying on the pre-lock snapshot.
+    if (activeHostId() !== host) return;
+    const lockedMatching = matching.filter(
+      (item) => !sync.isRemotelyClaimed(item.eventKey),
+    );
+    if (lockedMatching.length === 0 || !deps.player.isUnlocked()) return;
 
-  // Verify a sound will actually play for the newly claimed subset before
-  // persisting and broadcasting claims.
-  const picked = pickBatchSound(
-    claimed.map((item) => item.kind),
-    current,
-  );
-  if (!picked) return;
+    const current = readSettings();
+    settings = current;
+    if (
+      !pickBatchSound(
+        lockedMatching.map((item) => item.kind),
+        current,
+      )
+    ) {
+      return;
+    }
 
-  store(PLAYED_KEY, JSON.stringify(nextTable));
-  const broadcastKeys = claimed
-    .map((item) => item.eventKey)
-    .slice(-MAX_PLAYED_SOUND_ENTRIES);
-  sync.broadcast({ type: "claim", hostId: host, keys: broadcastKeys });
+    const existing = parsePlayedSoundTable(stored(PLAYED_KEY));
+    const { claimed, nextTable } = claimUnplayedSoundEvents(
+      existing,
+      lockedMatching,
+      deps.now(),
+    );
+    if (claimed.length === 0) return;
 
-  void playChoice(picked.choice, current.volume, false);
+    const picked = pickBatchSound(
+      claimed.map((item) => item.kind),
+      current,
+    );
+    if (!picked) return;
+
+    // Hold the cross-tab lock until playback is accepted. This keeps another
+    // unlocked tab from racing ahead while this tab resolves custom audio.
+    const didPlay = await playChoice(picked.choice, current.volume, false);
+    if (!didPlay) return;
+
+    store(PLAYED_KEY, JSON.stringify(nextTable));
+    const broadcastKeys = claimed
+      .map((item) => item.eventKey)
+      .slice(-MAX_PLAYED_SOUND_ENTRIES);
+    sync.broadcast({ type: "claim", hostId: host, keys: broadcastKeys });
+  });
 }
 
 export const attentionSound = {
@@ -311,11 +292,26 @@ export function notifyAttentionSound(
   sessionId: string,
   attention: Pick<Attention, "kind" | "since">,
   eventSuffix?: string,
+  hostScope?: string | null,
 ): void {
+  // An alert observed before this tab has unlocked must not remain queued for
+  // the first later gesture. An already-unlocked sibling tab can still claim
+  // and play the event.
+  if (!deps.player.isUnlocked()) return;
+
+  const playbackHostId = activeHostId();
+  const scopeId = hostScope === undefined ? playbackHostId : hostScope;
+  const scopedSuffix =
+    hostScope === undefined
+      ? eventSuffix
+      : [eventSuffix, `scope:${scopeId ?? "default"}`]
+          .filter((part): part is string => Boolean(part))
+          .join("\u0000");
   pendingBatch.push({
     sessionId,
-    hostId: activeHostId(),
-    eventKey: buildAttentionSoundEventKey(sessionId, attention, eventSuffix),
+    hostId: playbackHostId,
+    scopeId,
+    eventKey: buildAttentionSoundEventKey(sessionId, attention, scopedSuffix),
     kind: attention.kind,
   });
   if (batchTimer === null) {
@@ -323,10 +319,20 @@ export function notifyAttentionSound(
   }
 }
 
-/** Drops any queued, unplayed alert sounds for a session that resolved, exited, or snoozed. */
-export function cancelAttentionSound(sessionId: string): void {
+/**
+ * Drops queued, unplayed alert sounds for a session that resolved, exited, or
+ * snoozed. Pass the notification host scope when session IDs can overlap.
+ */
+export function cancelAttentionSound(
+  sessionId: string,
+  hostScope: string | null = activeHostId(),
+): void {
   if (pendingBatch.length === 0) return;
-  pendingBatch = pendingBatch.filter((item) => item.sessionId !== sessionId);
+  pendingBatch = pendingBatch.filter(
+    (item) =>
+      item.sessionId !== sessionId ||
+      (item.scopeId ?? item.hostId) !== hostScope,
+  );
   if (pendingBatch.length === 0 && batchTimer !== null) {
     clearTimeout(batchTimer);
     batchTimer = null;
@@ -356,7 +362,7 @@ export async function loadCustomSoundMetadata(): Promise<CustomSoundMeta | null>
   if (cachedBuffer && cachedBuffer.savedAt !== record.savedAt) {
     cachedBuffer = null;
   }
-  const meta = toMeta(record);
+  const meta = customSoundMeta(record);
   customMeta = meta;
   customAvailable = true;
   return meta;
@@ -432,7 +438,7 @@ export async function uploadCustomAttentionSound(
   metadataRequestId++;
   cachedBuffer = { savedAt: prepared.record.savedAt, buffer: prepared.buffer };
   failedCustomSavedAt = null;
-  const meta = toMeta(prepared.record);
+  const meta = customSoundMeta(prepared.record);
   customMeta = meta;
   customLoaded = true;
   customAvailable = true;

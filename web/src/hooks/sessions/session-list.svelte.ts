@@ -32,10 +32,12 @@ export interface SessionList {
 export function createSessionList({
   drafts,
   onreconnect,
+  ondisconnect,
   onEvent,
 }: {
   drafts: TerminalDrafts;
   onreconnect?: () => void;
+  ondisconnect?: () => void;
   onEvent?: (event: SessionEvent, previous: readonly SessionInfo[]) => void;
 }): SessionList {
   let sessions = $state.raw<SessionInfo[]>(cachedSessions ?? []);
@@ -76,6 +78,7 @@ export function createSessionList({
       const reconnected =
         state === "connected" && connection === "reconnecting";
       connection = state;
+      if (state !== "connected") ondisconnect?.();
       if (reconnected) onreconnect?.();
     },
     (message) => {

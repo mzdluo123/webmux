@@ -1,5 +1,5 @@
 export async function copyText(text: string): Promise<boolean> {
-  if (navigator.clipboard?.writeText) {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
@@ -7,6 +7,7 @@ export async function copyText(text: string): Promise<boolean> {
       // Fall through to the legacy path used by insecure LAN deployments.
     }
   }
+  if (typeof document === "undefined") return false;
   // The temporary textarea takes focus to select its contents. Restore the
   // previous element so a terminal keeps receiving keys after a copy.
   const focused = document.activeElement;

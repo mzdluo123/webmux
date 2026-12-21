@@ -144,8 +144,6 @@
     () => edits,
     () => direct,
   );
-  const probing = $derived(agentOptions.probing);
-  const options = $derived(agentOptions.options);
   function setOption(id: string, value: ConfigValue) {
     if (!agent) return;
     edits = { ...edits, [agent.id]: { ...edits[agent.id], [id]: value } };
@@ -188,7 +186,7 @@
       },
     },
   );
-  const locked = $derived(sending || (acp && probing));
+  const locked = $derived(sending || (acp && agentOptions.probing));
   const copy = $derived(quickStartCopy(direct, targetMode, chat));
   const hasTarget = $derived(
     direct
@@ -252,7 +250,7 @@
         text,
         useInstruction,
         attachments: staged,
-        options,
+        options: agentOptions.options,
         permissionMode,
         targetMode: direct ? "direct" : targetMode,
         selectedWorktree,
@@ -300,9 +298,9 @@
       {startSide}
       {acp}
       {permissionMode}
-      {options}
+      options={agentOptions.options}
       {locked}
-      {probing}
+      probing={agentOptions.probing}
       {sending}
       onagentchange={(id) => {
         agentChoice = id;
@@ -347,6 +345,7 @@
             {direct}
             agentName={agent?.name ?? ""}
             featureErrors={features.errors}
+            connectorMissing={agentOptions.connectorMissing}
             task={text}
             {missing}
             {targetMode}

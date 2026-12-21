@@ -16,7 +16,7 @@
   import { buildSettingsHref } from "../../platform/host-path";
   import { errorMessage } from "../../platform/error";
   import { primaryFeatureEnabled } from "../../platform/feature-host.svelte";
-  import { pushStatus } from "../../platform/push";
+  import { hasLocalSubscription, pushStatus } from "../../platform/push";
 
   let {
     cache,
@@ -41,8 +41,11 @@
     if (!primaryFeatureEnabled("notifications") || pushChecking) return;
     pushChecking = true;
     try {
-      const status = await pushStatus();
-      pushReady = status.available && status.subscriptions > 0;
+      const [status, localSubscription] = await Promise.all([
+        pushStatus(),
+        hasLocalSubscription(),
+      ]);
+      pushReady = status.available && localSubscription;
     } catch {
       pushReady = false;
     } finally {

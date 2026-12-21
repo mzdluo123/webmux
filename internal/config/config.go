@@ -249,6 +249,15 @@ type PushConfig struct {
 	TTLSeconds   int      `toml:"ttl_seconds"`
 	Kinds        []string `toml:"kinds"`
 	IncludeTitle bool     `toml:"include_title"`
+	// Omitted values inherit the original title privacy setting.
+	IncludeMessage *bool `toml:"include_message"`
+}
+
+func (p PushConfig) AllowMessage() bool {
+	if p.IncludeMessage == nil {
+		return p.IncludeTitle
+	}
+	return *p.IncludeMessage
 }
 
 const (

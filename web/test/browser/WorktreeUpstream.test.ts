@@ -14,6 +14,7 @@ import {
 } from "../../src/contracts/worktree-upstream-schemas";
 import { worktreeUpstreamConfirmation } from "../../src/platform/worktree-upstream";
 import AppOverlays from "../../src/components/shell/AppOverlays.svelte";
+import { createUploadFailures } from "../../src/components/shell/upload-failures";
 import WorktreeUpstreamDialog from "../../src/components/shared/WorktreeUpstreamDialog.svelte";
 import type { HandoffEditor } from "../../src/hooks/sessions/handoff.svelte";
 import Harness from "./WorktreeUpstreamHarness.svelte";
@@ -130,7 +131,7 @@ test("peer session precheck resumes on the same host and returns session info", 
           { status: 201 },
         );
   });
-  render(AppOverlays, { ready: true });
+  render(AppOverlays, { ready: true, uploads: createUploadFailures() });
   const result = hostApi(
     "/hosts/peer",
     "/sessions",

@@ -6,6 +6,11 @@
   import ConnectionGate from "./components/shell/ConnectionGate.svelte";
   import RelayAccessOverlay from "./components/shell/RelayAccessOverlay.svelte";
   import AppOverlays from "./components/shell/AppOverlays.svelte";
+  import { createUploadFailures } from "./components/shell/upload-failures";
+  import RenderBoundary from "./components/shared/RenderBoundary.svelte";
+  import NoticeStack from "./components/shared/NoticeStack.svelte";
+  import FloatingNotice from "./components/shared/FloatingNotice.svelte";
+  import { provideNoticeStack } from "./components/shared/notice-stack";
   import { onMount, untrack } from "svelte";
   import { navigate } from "./platform/api";
   import { Button } from "$lib/components/ui/button";
@@ -75,7 +80,8 @@
     standalone: standaloneView,
     leaveShell: () => manager.clear(),
   });
-  let uploadNotice = $state("");
+  const notices = provideNoticeStack();
+  let uploads = $state.raw(createUploadFailures());
 
   let path = $state(normalizeLegacyNewPath(location.pathname));
   let search = $state(location.search);
@@ -110,6 +116,15 @@
   let switcherInvoker: HTMLElement | null = null;
   let pendingSessionOpen = $state("");
 
+  function clearWorkspace() {
+    manager.clear();
+    drafts.clearAll();
+    sessionUnread.clearAll();
+    uploads = createUploadFailures();
+    pendingSessionOpen = "";
+    switcherInvoker = null;
+  }
+
   const boot = createAppBootstrap({
     route: () => route,
     preloadSessionPage: () => {
@@ -121,21 +136,11 @@
     onClearUiForAuth: (relay) => {
       switcherOpen = false;
       if (relay) return;
-      manager.clear();
-      drafts.clearAll();
-      sessionUnread.clearAll();
-      uploadNotice = "";
-      pendingSessionOpen = "";
-      switcherInvoker = null;
+      clearWorkspace();
     },
     onHostSwitched: () => {
       switcherOpen = false;
-      manager.clear();
-      drafts.clearAll();
-      sessionUnread.clearAll();
-      uploadNotice = "";
-      pendingSessionOpen = "";
-      switcherInvoker = null;
+      clearWorkspace();
       resetTerminalFeaturesCache();
     },
     onRebuilding: (value) => {
@@ -170,21 +175,17 @@
 
   function selectSession(id: string, messageId?: string, hostId?: string) {
     switcherInvoker = null;
+    const query = messageId
+      ? `?${new URLSearchParams({ message: messageId, messageSession: id })}`
+      : "";
     if (hostId && hostId !== hostCatalog.activeId) {
-      const target = messageId
-        ? `/s/${id}?${new URLSearchParams({ message: messageId, messageSession: id })}`
-        : `/s/${id}`;
       pendingSessionOpen = id;
-      selectHostPath(hostId, target);
+      selectHostPath(hostId, `/s/${id}${query}`);
       return;
     }
     if (messageId) {
       const anchor = terminal?.activateSession(id) ? sessionId : id;
-      const query = new URLSearchParams({
-        message: messageId,
-        messageSession: id,
-      });
-      navigate(`/s/${anchor}?${query}`);
+      navigate(`/s/${anchor}${query}`);
       return;
     }
     if (terminal?.activateSession(id)) return;
@@ -271,7 +272,7 @@
   });
 </script>
 
-<AppOverlays ready={boot.ready} bind:uploadNotice />
+<AppOverlays ready={boot.ready} {uploads} />
 
 <RelayAccessOverlay
   checking={boot.reconnectChecking}
@@ -406,54 +407,59 @@
         : undefined}
     >
       {#key activeHostKey}
-        {#if boot.switchingHost}
-          <main class="mx-auto max-w-xl p-6" aria-busy="true">
-            <InlineNotice>{m.s1_reconnecting_capabilities()}</InlineNotice>
-          </main>
-        {:else if boot.remoteHostError}
-          <HostOfflineNotice
-            name={activeHostName}
-            onretry={boot.retryConnection}
-            onlocal={() => selectHost(null)}
-          />
-        {:else}
-          <SessionHost
-            {manager}
-            {sessionId}
-            {pageLabel}
-            loader={sessionPageLoader}
-            renderPage={cachedSession}
-          />
-          {#if !sessionId}
-            {#if route.name !== "sessions" || contributions.workspace}
-              <FeaturePage {route} {search} />
-            {:else}
-              <LazyPage
-                load={() => import("./pages/SessionList.svelte")}
-                label={m.s1_sessions()}
-                >{#snippet children(page)}<page.default />{/snippet}</LazyPage
-              >
+        <RenderBoundary>
+          {#if boot.switchingHost}
+            <main class="mx-auto max-w-xl p-6" aria-busy="true">
+              <InlineNotice>{m.s1_reconnecting_capabilities()}</InlineNotice>
+            </main>
+          {:else if boot.remoteHostError}
+            <HostOfflineNotice
+              name={activeHostName}
+              onretry={boot.retryConnection}
+              onlocal={() => selectHost(null)}
+            />
+          {:else}
+            <SessionHost
+              {manager}
+              {sessionId}
+              {pageLabel}
+              loader={sessionPageLoader}
+              renderPage={cachedSession}
+            />
+            {#if !sessionId}
+              {#if route.name !== "sessions" || contributions.workspace}
+                <FeaturePage {route} {search} />
+              {:else}
+                <LazyPage
+                  load={() => import("./pages/SessionList.svelte")}
+                  label={m.s1_sessions()}
+                  >{#snippet children(page)}<page.default />{/snippet}</LazyPage
+                >
+              {/if}
             {/if}
           {/if}
-        {/if}
+        </RenderBoundary>
       {/key}
     </AppShell>
   {/if}
 {/snippet}
 
 {#if boot.ready && (boot.discoveryError || boot.discoveryFailureCause)}
-  <div class="fixed inset-x-2 bottom-2 z-50">
+  <FloatingNotice>
     <InlineNotice tone="warning" surface="floating"
       >{boot.discoveryError ||
         m.s1_discovery_failed({
           error: boot.discoveryFailureCause,
         })}</InlineNotice
     >
-  </div>
+  </FloatingNotice>
 {/if}
 
 {#if boot.ready}
   <FeatureLoadNotices errors={featureContributions.errors} />
+{/if}
+{#if !relayGate()}
+  <NoticeStack items={notices} />
 {/if}
 
 {#snippet cachedSession(
@@ -476,9 +482,7 @@
     }}
     onEvict={() => manager.evict(id)}
     {drafts}
-    onUploadNotice={(message: string) => {
-      if (boot.ready) uploadNotice = message;
-    }}
+    onUploadNotice={uploads.report}
   />
 {/snippet}
 

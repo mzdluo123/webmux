@@ -57,7 +57,7 @@ test("PromptCacheControl toggles subscription and guides push setup when unconfi
         enabled: true,
         available: true,
         publicKey: "test-key",
-        subscriptions: 0,
+        subscriptions: 2,
       }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     ),

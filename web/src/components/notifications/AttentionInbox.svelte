@@ -13,12 +13,19 @@
   } from "../../domains/notifications/attention-toast.svelte";
   import { hasUrgentAttention } from "../../domains/sessions/session-status";
   import type { SessionInfo } from "../../contracts/schemas";
-  import { openSession } from "../../hooks/shared/shell.svelte";
+  import { openHostSession } from "../../hooks/shared/shell.svelte";
 
   let {
     sessions,
     triggerLabel,
-  }: { sessions: readonly SessionInfo[]; triggerLabel?: string } = $props();
+    hostId = "local",
+    hostLabel,
+  }: {
+    sessions: readonly SessionInfo[];
+    triggerLabel?: string;
+    hostId?: string;
+    hostLabel?: string;
+  } = $props();
   let open = $state(false);
   let container = $state<HTMLDivElement | null>(null);
   let sidebarNav: HTMLElement | null = null;
@@ -37,8 +44,8 @@
         return [
           {
             session,
-            alert: buildAttentionToast(session, attention),
-            deferred: attentionDeferred(session),
+            alert: buildAttentionToast(session, attention, hostId),
+            deferred: attentionDeferred(session, hostId),
           },
         ];
       })
@@ -85,6 +92,10 @@
             <span class="min-w-0 truncate"
               >{triggerLabel ?? m.s2_inbox_title()}</span
             >
+            {#if hostLabel}<span
+                class="max-w-[42%] truncate text-xs text-muted-foreground"
+                >({hostLabel})</span
+              >{/if}
             {#if pending}<Badge variant="warning" class="ml-auto"
                 >{pending}</Badge
               >{/if}
@@ -125,7 +136,7 @@
                   onclick={() => {
                     suppressSidebarFallback = true;
                     open = false;
-                    openSession(session);
+                    openHostSession(hostId, session);
                   }}
                 >
                   <span class="truncate">{alert.title}</span>
@@ -137,7 +148,9 @@
                   variant="outline"
                   size="sm"
                   onclick={() =>
-                    deferred ? wakeAttention(session) : deferAttention(session)}
+                    deferred
+                      ? wakeAttention(session, false, hostId)
+                      : deferAttention(session, 15 * 60_000, hostId)}
                   aria-label={deferred
                     ? m.s2_inbox_wake_aria({ title: alert.title })
                     : m.s2_inbox_defer_aria({ title: alert.title })}

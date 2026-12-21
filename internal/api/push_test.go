@@ -52,7 +52,7 @@ func TestPushAPI(t *testing.T) {
 	m := session.NewManager(session.Options{})
 	defer m.Shutdown(context.Background())
 	cfg := config.Config{Listen: "127.0.0.1:7681", Token: "secret", Push: config.PushConfig{Enabled: true, Subject: config.DefaultPushSubject, Kinds: config.DefaultPushKinds()}}
-	pushes := push.New(cfg.Push, t.TempDir(), m, slog.New(slog.NewTextHandler(io.Discard, nil)), pushService.Client().Transport)
+	pushes := push.New(cfg.Push, t.TempDir(), m, slog.New(slog.NewTextHandler(io.Discard, nil)), pushService.Client().Transport, nil)
 	defer pushes.Close()
 	public := &transport.PublicOrigins{}
 	const (
@@ -204,7 +204,7 @@ func TestPushStorageFailuresAreLoggedWithoutSubscriptionSecrets(t *testing.T) {
 	defer m.Shutdown(context.Background())
 	dir := t.TempDir()
 	cfg := config.PushConfig{Enabled: true, Subject: config.DefaultPushSubject, Kinds: config.DefaultPushKinds()}
-	pushes := push.New(cfg, dir, m, slog.Default(), nil)
+	pushes := push.New(cfg, dir, m, slog.Default(), nil, nil)
 	defer pushes.Close()
 	if err := pushes.Unavailable(); err != nil {
 		t.Fatal(err)
@@ -215,7 +215,7 @@ func TestPushStorageFailuresAreLoggedWithoutSubscriptionSecrets(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &subscription); err != nil {
 		t.Fatal(err)
 	}
-	id, err := pushes.Register(endpoint, subscription.Keys.P256dh, subscription.Keys.Auth, "http://localhost")
+	id, err := pushes.Register(endpoint, subscription.Keys.P256dh, subscription.Keys.Auth, "http://localhost", push.Owner{})
 	if err != nil {
 		t.Fatal(err)
 	}

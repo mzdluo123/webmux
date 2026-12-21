@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import IconCheck from "~icons/tabler/check";
   import IconCopy from "~icons/tabler/copy";
@@ -13,7 +12,7 @@
     launchConfigIcon,
     launchConfigSummary,
   } from "../../domains/settings/launch-configs";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import type {
     AgentConnectorStatus,
     AgentToolStatus,
@@ -41,26 +40,10 @@
     ondelete?: () => void;
   } = $props();
 
-  let copiedKey = $state<string | null>(null);
-  let failedKey = $state<string | null>(null);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  const copyFeedback = useCopied({ expireFailure: true });
 
   async function handleCopy(key: string, command: string) {
-    const ok = await copyText(command);
-    clearTimeout(copyTimer);
-    if (ok) {
-      copiedKey = key;
-      failedKey = null;
-      copyTimer = setTimeout(() => {
-        copiedKey = null;
-      }, 2000);
-    } else {
-      copiedKey = null;
-      failedKey = key;
-      copyTimer = setTimeout(() => {
-        failedKey = null;
-      }, 2500);
-    }
+    await copyFeedback.copy(command, key);
   }
 
   function copyActionLabel(
@@ -68,8 +51,8 @@
     title: string,
     isUpgrade: boolean,
   ): string {
-    if (copiedKey === key) return m.agent_tools_copied_cmd();
-    if (failedKey === key) return m.s3_copy_failed_manual();
+    if (copyFeedback.copiedFor(key)) return m.agent_tools_copied_cmd();
+    if (copyFeedback.failedFor(key)) return m.s3_copy_failed_manual();
     return isUpgrade
       ? m.agent_tools_copy_upgrade({ title })
       : m.agent_tools_copy_install({ title });
@@ -131,10 +114,6 @@
   const hasToolBadges = $derived(
     Boolean(tool && (showToolDetails || !tool.installed)),
   );
-
-  onDestroy(() => {
-    clearTimeout(copyTimer);
-  });
 </script>
 
 {#snippet statusDisplay(entry: AgentToolStatus | AgentConnectorStatus)}
@@ -178,7 +157,7 @@
     title={copyActionLabel(key, title, isUpgrade)}
     onclick={() => void handleCopy(key, command)}
   >
-    {#if copiedKey === key}
+    {#if copyFeedback.copiedFor(key)}
       <IconCheck aria-hidden="true" />
     {:else}
       <IconCopy aria-hidden="true" />

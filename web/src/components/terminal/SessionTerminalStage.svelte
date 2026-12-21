@@ -46,7 +46,7 @@
     drafts,
     draftSaved,
     scratchSaved,
-    error,
+    error = $bindable(),
     pendingCopy,
     copyPending,
     dismissCopy,
@@ -228,7 +228,7 @@
       {features}
       {draft}
       {draftSaved}
-      {error}
+      bind:error
       {pendingCopy}
       {copyPending}
       {dismissCopy}
@@ -346,6 +346,7 @@
         bind:this={chatView}
         sessionId={id}
         visible={chatVisible}
+        active={active && chatVisible}
         model={hybrid.chat.model}
         chat={hybrid.chat.state}
         connection={hybrid.chat.connection}

@@ -287,7 +287,7 @@ interface SessionInfo {
 - `kind` 取 `notify`、`done`、`error`、`question`；`message` 可选，去掉首尾空白后最多 200 个字符且不含控制字符，否则 400。
 - 提醒来源记为 `cli`，覆盖当前锁存的提醒而不受来源分层限制；之后按原有规则清除：用户输入、程序的下一次状态报告，或 `DELETE`。
 - 会话在聊天视图时，提醒保留到 agent 报告新的状态（新的提醒或开始新一轮）。
-- `message` 只保存在内存中，用作推送正文（受 `include_title` 控制）和提醒提示；服务重启后消失。
+- `message` 只保存在内存中，用作推送正文（受 `include_message` 控制，默认跟随 `include_title`）和提醒提示；服务重启后消失。
 - 已退出的会话 409，不存在 404。
 
 `DELETE /api/sessions/{id}/attention` 不论提醒来源都清除它，经 `/ws/sessions` 同步到所有设备；没有提醒时同样返回 204。

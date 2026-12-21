@@ -322,6 +322,9 @@
             aria-label={m.s3_launch_extra_args()}
             placeholder={m.s3_launch_extra_args()}
             aria-invalid={invalidArgs}
+            aria-describedby={invalidArgs
+              ? "launch-extra-args-error"
+              : undefined}
             autocomplete="off"
             autocorrect="off"
             autocapitalize="off"
@@ -341,7 +344,11 @@
           </InputGroup.Addon>
         {/if}
       </InputGroup.Root>
-      {#if invalidArgs}<p role="alert" class="text-xs text-destructive">
+      {#if invalidArgs}<p
+          id="launch-extra-args-error"
+          role="alert"
+          class="text-xs text-destructive"
+        >
           {m.s3_invalid_agent_args()}
         </p>{/if}
     {/if}

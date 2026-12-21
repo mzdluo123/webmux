@@ -70,7 +70,7 @@ export function createShellHostFleet(
   const peers = createPeerHostsPool();
   let currentHostId = $state(untrack(() => hostCatalog.activeId));
   let active = $state.raw<ShellSessionResources>(
-    createShellSessionResources(drafts, currentSession),
+    createShellSessionResources(drafts, currentSession, currentHostId),
   );
   let disposed = false;
 
@@ -187,7 +187,7 @@ export function createShellHostFleet(
       // Dispose the previous active host's streams before connecting the next
       // active host so global registries stay clean.
       previous.dispose();
-      active = createShellSessionResources(drafts, currentSession);
+      active = createShellSessionResources(drafts, currentSession, activeId);
       peers.sync(hosts, activeId, outgoing);
       return;
     }

@@ -5,7 +5,7 @@
   import { locale } from "$lib/locale";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import { relativeTime } from "../../domains/workspace/commit-choices";
   import type { Worktree } from "../../contracts/schemas";
   import {
@@ -35,6 +35,7 @@
     /** The branch's sync actions, at the end of `full`'s branch section. */
     actions?: Snippet;
   } = $props();
+  const copyFeedback = useCopied({ expireFailure: true });
   const upstream = $derived(worktreeUpstream(worktree));
   const operation = $derived(
     worktree.operation ? operationLabels[worktree.operation] : "",
@@ -135,9 +136,17 @@
             <Button
               size="icon-xs"
               variant="ghost"
-              aria-label={m.s8_copy_commit_hash()}
-              title={m.s8_copy_commit_hash()}
-              onclick={() => void copyText(commit.hash)}
+              aria-label={copyFeedback.copiedFor("commit")
+                ? m.s1_copied()
+                : copyFeedback.failedFor("commit")
+                  ? m.s1_copy_failed_clipboard()
+                  : m.s8_copy_commit_hash()}
+              title={copyFeedback.copiedFor("commit")
+                ? m.s1_copied()
+                : copyFeedback.failedFor("commit")
+                  ? m.s1_copy_failed_clipboard()
+                  : m.s8_copy_commit_hash()}
+              onclick={() => void copyFeedback.copy(commit.hash, "commit")}
               ><IconCopy aria-hidden="true" /></Button
             >
           </dd>

@@ -184,11 +184,18 @@
             placeholder="Name <email@example.com>"
             disabled={readonlyMode}
             aria-invalid={!authorValidation.valid}
+            aria-describedby={!authorValidation.valid
+              ? "git-commit-author-error"
+              : undefined}
             oninput={(e) => onAuthorOverrideChange(e.currentTarget.value)}
             data-testid="git-commit-author-input"
           />
           {#if !authorValidation.valid}
-            <p class="text-destructive" role="alert">
+            <p
+              id="git-commit-author-error"
+              class="text-destructive"
+              role="alert"
+            >
               {authorValidation.error}
             </p>
           {/if}

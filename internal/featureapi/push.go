@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/rainchan/webmux/internal/auth"
 	"github.com/rainchan/webmux/internal/contract"
 	wire "github.com/rainchan/webmux/internal/featurewire"
 	"github.com/rainchan/webmux/internal/push"
@@ -130,6 +131,27 @@ func allowedHTTPSAuthority(origins []string, host string) (string, bool) {
 	return fallback, fallback != ""
 }
 
+func pushOwner(r *http.Request) push.Owner {
+	p, ok := transport.PrincipalFrom(r.Context())
+	if !ok {
+		return push.Owner{}
+	}
+	switch p.Kind {
+	case auth.PrincipalSession:
+		return push.Owner{Kind: p.Kind, ID: p.SessionID}
+	case auth.PrincipalAPIToken:
+		return push.Owner{Kind: p.Kind, ID: p.TokenID}
+	case auth.PrincipalLegacyToken:
+		return push.Owner{Kind: p.Kind, ID: "legacy"}
+	case auth.PrincipalAccessKey:
+		return push.Owner{Kind: p.Kind, ID: "access_key"}
+	case auth.PrincipalDisabled:
+		return push.Owner{Kind: p.Kind, ID: "disabled"}
+	default:
+		return push.Owner{}
+	}
+}
+
 func pushUnavailableReason(err error) string {
 	if errors.Is(err, push.ErrStorage) {
 		return pushStorage
@@ -175,7 +197,8 @@ func (s *Server) pushRoutes(mux transport.Registrar) {
 			pushConflict(w, reason, pushOriginErrors[reason])
 			return
 		}
-		id, err := s.Push.Register(req.Endpoint, req.Keys.P256dh, req.Keys.Auth, origin)
+		owner := pushOwner(r)
+		id, err := s.Push.Register(req.Endpoint, req.Keys.P256dh, req.Keys.Auth, origin, owner)
 		switch {
 		case err != nil && pushStatus(err) != http.StatusInternalServerError:
 			failure(w, pushStatus(err), err)

@@ -238,6 +238,8 @@
   {/if}
   {#if notifications}<notifications.Inbox
       sessions={live}
+      hostId={shell.activeHostId}
+      hostLabel={setup.hostname || shell.activeHostId}
       triggerLabel={workspace ? m.s8_queue_notifications() : undefined}
     />{/if}
   <ScrollArea
@@ -354,7 +356,8 @@
   title={m.s1_delete_record_confirm_title({
     title: archive.removing ? archive.recordTitle(archive.removing.record) : "",
   })}
-  onconfirm={() => void archive.confirmRemove()}
+  destructive
+  onconfirm={archive.confirmRemove}
 >
   {m.s1_delete_record_confirm_body()}
 </ConfirmDialog>

@@ -113,6 +113,7 @@ func TestPushConfiguration(t *testing.T) {
 		{name: "absent", want: PushConfig{Enabled: true, Subject: DefaultPushSubject, TTLSeconds: 86400, Kinds: DefaultPushKinds(), IncludeTitle: true}},
 		{name: "custom", body: "enabled = false\nsubject = 'mailto:me@example.com'\nttl_seconds = 0\nkinds = ['question', 'bell']\ninclude_title = false\n",
 			want: PushConfig{Subject: "mailto:me@example.com", Kinds: []string{"question", "bell"}}},
+		{name: "private message", body: "include_message = false\n", want: PushConfig{Enabled: true, Subject: DefaultPushSubject, TTLSeconds: 86400, Kinds: DefaultPushKinds(), IncludeTitle: true, IncludeMessage: new(false)}},
 		{name: "no kinds", body: "kinds = []\n", want: PushConfig{Enabled: true, Subject: DefaultPushSubject, TTLSeconds: 86400, Kinds: []string{}, IncludeTitle: true}},
 		{name: "max ttl", body: "ttl_seconds = 2419200\n", want: PushConfig{Enabled: true, Subject: DefaultPushSubject, TTLSeconds: MaxPushTTLSeconds, Kinds: DefaultPushKinds(), IncludeTitle: true}},
 		{name: "heuristic waiting", body: "kinds = ['question', 'waiting']\n", err: `push.kinds: "waiting" is not supported`},

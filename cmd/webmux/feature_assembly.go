@@ -45,6 +45,7 @@ type featureServices struct {
 	nativeRoot        func(agent string, env map[string]string) string
 	handoff           *handoff.Service
 	push              *push.Service
+	pushOwnerActive   func(push.Owner) bool
 	forward           *forward.Service
 	voice             *voice.Service
 	voiceStore        *voicesettings.Service

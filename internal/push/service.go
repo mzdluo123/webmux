@@ -26,9 +26,11 @@ const (
 )
 
 var (
-	ErrDisabled = errors.New("推送已在配置中停用（[push] enabled = false）")
-	ErrStorage  = errors.New("服务端推送存储不可用，请查看服务日志")
-	ErrGone     = errors.New("订阅已失效，请重新开启")
+	ErrDisabled       = errors.New("推送已在配置中停用（[push] enabled = false）")
+	ErrStorage        = errors.New("服务端推送存储不可用，请查看服务日志")
+	ErrGone           = errors.New("订阅已失效，请重新开启")
+	errExpiredCleanup = errors.New("endpoint expired; local cleanup failed")
+	errRevoked        = errors.New("subscription revoked")
 )
 
 // Status is what local clients see; it never carries endpoints or keys.
@@ -53,12 +55,14 @@ type Service struct {
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 	closeOnce sync.Once
+
+	ownerActive func(Owner) bool
 }
 
 // New returns nil when push is disabled, without touching stateDir. Storage
 // failures leave a Service that reports ErrStorage and sends nothing.
 // transport reaches push services; nil uses a clone of the default one.
-func New(cfg config.PushConfig, stateDir string, m *session.Manager, log *slog.Logger, transport http.RoundTripper) *Service {
+func New(cfg config.PushConfig, stateDir string, m *session.Manager, log *slog.Logger, transport http.RoundTripper, ownerActive func(Owner) bool) *Service {
 	if !cfg.Enabled {
 		return nil
 	}
@@ -74,7 +78,7 @@ func New(cfg config.PushConfig, stateDir string, m *session.Manager, log *slog.L
 		Timeout:       sendTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	s := &Service{cfg: cfg, log: log, client: client, queue: make(chan Alert, queueSize)}
+	s := &Service{cfg: cfg, log: log, client: client, ownerActive: ownerActive, queue: make(chan Alert, queueSize)}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	store, err := OpenStore(stateDir, log)
 	if err != nil {
@@ -126,7 +130,7 @@ func (s *Service) Status() Status {
 	if err := s.store.Unavailable(); err != nil {
 		return Status{Enabled: true, Error: err.Error()}
 	}
-	return Status{Enabled: true, Available: true, Subscriptions: s.store.Count()}
+	return Status{Enabled: true, Available: true, Subscriptions: s.Subscriptions()}
 }
 
 // Subscriptions is the number of registered devices; 0 when unavailable.
@@ -134,7 +138,16 @@ func (s *Service) Subscriptions() int {
 	if s.Unavailable() != nil {
 		return 0
 	}
-	return s.store.Count()
+	if s.ownerActive == nil {
+		return s.store.Count()
+	}
+	active := 0
+	for _, sub := range s.store.List() {
+		if s.ownerIsActive(sub) {
+			active++
+		}
+	}
+	return active
 }
 
 // PublicKey is the VAPID application server key, or "" when unavailable.
@@ -143,6 +156,12 @@ func (s *Service) PublicKey() string {
 		return ""
 	}
 	return s.store.PublicKey()
+}
+
+// Existing subscriptions without a binding must re-register before delivery.
+func (s *Service) ownerIsActive(sub Subscription) bool {
+	return s.ownerActive == nil || (sub.OwnerKind != "" && sub.OwnerID != "" &&
+		s.ownerActive(Owner{Kind: sub.OwnerKind, ID: sub.OwnerID}))
 }
 
 // Validate checks a browser subscription without service state or I/O,
@@ -155,15 +174,25 @@ func Validate(endpoint, p256dh, auth string) error {
 	return err
 }
 
-// Register stores a validated subscription made from origin.
-func (s *Service) Register(endpoint, p256dh, auth, origin string) (string, error) {
+// Register binds the subscription to the authenticated client owner.
+func (s *Service) Register(endpoint, p256dh, auth, origin string, owner Owner) (string, error) {
 	if err := s.Unavailable(); err != nil {
 		return "", err
 	}
 	if err := Validate(endpoint, p256dh, auth); err != nil {
 		return "", err
 	}
-	return s.store.Add(Subscription{Endpoint: endpoint, P256dh: p256dh, Auth: auth, Origin: origin})
+	return s.store.Add(Subscription{
+		Endpoint: endpoint, P256dh: p256dh, Auth: auth, Origin: origin,
+		OwnerKind: owner.Kind, OwnerID: owner.ID,
+	})
+}
+
+func (s *Service) RevokeOwner(owner Owner) error {
+	if err := s.Unavailable(); err != nil {
+		return err
+	}
+	return s.store.RemoveOwner(owner)
 }
 
 func (s *Service) Unregister(id string) error {
@@ -202,6 +231,8 @@ func (s *Service) SendTestAll(ctx context.Context) (TestReport, error) {
 			switch {
 			case err == nil:
 				report.Accepted++
+			case errors.Is(err, errRevoked):
+				report.Devices--
 			case errors.Is(err, ErrGone):
 				report.Removed = append(report.Removed, sub.ID)
 			default:
@@ -301,29 +332,62 @@ func (s *Service) work() {
 				if s.ctx.Err() != nil {
 					return
 				}
-				body, err := payload(alert, sub.Origin, s.cfg.IncludeTitle)
+				if !s.ownerIsActive(sub) {
+					continue
+				}
+				ttl, valid := cacheDeliveryTTL(alert, time.Now(), s.cfg.TTLSeconds)
+				if !valid {
+					s.log.Debug("cache push expired before delivery", "session", alert.SessionID)
+					break
+				}
+				body, err := payload(alert, sub.Origin, &s.cfg)
 				if err != nil {
 					s.log.Error("push payload", "error", err)
 					continue
 				}
-				_ = s.deliver(s.ctx, sub, body, urgency(alert.Kind))
+				_ = s.deliverWithTTL(s.ctx, sub, body, urgency(alert.Kind), ttl)
 			}
 		}
 	}
+}
+
+// cacheDeliveryTTL bounds a cache-expiry notification by the cache's remaining
+// lifetime. A zero TTL is valid and asks the push service not to retain it.
+func cacheDeliveryTTL(alert Alert, now time.Time, configured int) (int, bool) {
+	if alert.Kind != CacheExpiringKind || alert.Since.IsZero() {
+		return configured, true
+	}
+	remaining := alert.Since.Sub(now)
+	if remaining <= 0 {
+		return 0, false
+	}
+	remainingSeconds := int(remaining / time.Second)
+	return min(configured, remainingSeconds), true
 }
 
 // deliver encrypts and posts one message. 404/410 delete the subscription;
 // other failures keep it and are not retried. Errors and logs name only the
 // subscription ID and the push service host, never the endpoint.
 func (s *Service) deliver(ctx context.Context, sub Subscription, payload []byte, urgency string) error {
+	return s.deliverWithTTL(ctx, sub, payload, urgency, s.cfg.TTLSeconds)
+}
+
+func (s *Service) deliverWithTTL(ctx context.Context, sub Subscription, payload []byte, urgency string, ttl int) error {
+	if !s.ownerIsActive(sub) {
+		return errRevoked
+	}
+	if current, ok := s.store.Get(sub.ID); !ok || current != sub {
+		return errRevoked
+	}
 	host := endpointHost(sub.Endpoint)
-	err := s.post(ctx, sub, payload, urgency)
+	err := s.postWithTTL(ctx, sub, payload, urgency, ttl)
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrGone):
 		if removeErr := s.store.Remove(sub.ID); removeErr != nil {
 			s.log.Warn("push subscription expired but could not be removed", "subscription", sub.ID, "error", removeErr)
+			return errExpiredCleanup
 		} else {
 			s.log.Info("push subscription expired; removed", "subscription", sub.ID, "service", host)
 		}
@@ -335,7 +399,7 @@ func (s *Service) deliver(ctx context.Context, sub Subscription, payload []byte,
 	return err
 }
 
-func (s *Service) post(ctx context.Context, sub Subscription, payload []byte, urgency string) error {
+func (s *Service) postWithTTL(ctx context.Context, sub Subscription, payload []byte, urgency string, ttl int) error {
 	body, err := encryptFresh(payload, sub)
 	if err != nil {
 		return err
@@ -351,7 +415,7 @@ func (s *Service) post(ctx context.Context, sub Subscription, payload []byte, ur
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("Content-Encoding", "aes128gcm")
-	req.Header.Set("TTL", strconv.Itoa(s.cfg.TTLSeconds))
+	req.Header.Set("TTL", strconv.Itoa(ttl))
 	req.Header.Set("Urgency", urgency)
 	req.Header.Set("Authorization", auth)
 	resp, err := s.client.Do(req)

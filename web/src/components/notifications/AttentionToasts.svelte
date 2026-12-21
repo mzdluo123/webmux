@@ -7,10 +7,9 @@
   import {
     attentionToasts,
     dismissAttentionToast,
-    pauseAttentionToast,
-    resumeAttentionToast,
+    setAttentionToastInteraction,
   } from "../../domains/notifications/attention-toast.svelte";
-  import { openSession } from "../../hooks/shared/shell.svelte";
+  import { openHostSession } from "../../hooks/shared/shell.svelte";
 </script>
 
 {#if attentionToasts.list.length > 0}
@@ -18,10 +17,9 @@
     class="pointer-events-none fixed top-12 right-3 z-50 flex w-[min(calc(100vw-1.5rem),22rem)] flex-col gap-2"
     role="region"
     aria-label={m.s2_toasts_region()}
-    aria-live="polite"
     data-slot="attention-toasts"
   >
-    {#each attentionToasts.list as toast (toast.sessionId)}
+    {#each attentionToasts.list as toast (`${toast.hostId}:${toast.kind === "done" ? "group:done" : toast.sessionId}`)}
       <div
         class="pointer-events-auto flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground shadow-panel"
         role="status"
@@ -29,10 +27,34 @@
         data-toast-session-id={toast.sessionId}
         data-kind={toast.kind}
         data-tone={toast.urgent ? "destructive" : "warning"}
-        onpointerenter={() => pauseAttentionToast(toast.sessionId)}
-        onpointerleave={() => resumeAttentionToast(toast.sessionId)}
-        onfocusin={() => pauseAttentionToast(toast.sessionId)}
-        onfocusout={() => resumeAttentionToast(toast.sessionId)}
+        onpointerenter={() =>
+          setAttentionToastInteraction(
+            toast.sessionId,
+            "pointer",
+            true,
+            toast.hostId,
+          )}
+        onpointerleave={() =>
+          setAttentionToastInteraction(
+            toast.sessionId,
+            "pointer",
+            false,
+            toast.hostId,
+          )}
+        onfocusin={() =>
+          setAttentionToastInteraction(
+            toast.sessionId,
+            "focus",
+            true,
+            toast.hostId,
+          )}
+        onfocusout={() =>
+          setAttentionToastInteraction(
+            toast.sessionId,
+            "focus",
+            false,
+            toast.hostId,
+          )}
       >
         <ListButton
           variant="content"
@@ -43,8 +65,8 @@
             detail: toast.detail,
           })}
           onclick={() => {
-            dismissAttentionToast(toast.sessionId);
-            openSession({ id: toast.sessionId });
+            dismissAttentionToast(toast.sessionId, toast.hostId);
+            openHostSession(toast.hostId, { id: toast.sessionId });
           }}
         >
           <span class="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
@@ -57,6 +79,9 @@
                 aria-hidden="true"
               ></span>
               <span>{toast.label}</span>
+              {#if toast.count > 1}<span aria-label={`×${toast.count}`}
+                  >×{toast.count}</span
+                >{/if}
             </Badge>
             <span class="min-w-0 truncate font-medium">{toast.title}</span>
           </span>
@@ -68,7 +93,7 @@
           class="shrink-0"
           aria-label={m.s2_toast_dismiss_aria({ title: toast.title })}
           title={m.s2_toast_dismiss_title()}
-          onclick={() => dismissAttentionToast(toast.sessionId)}
+          onclick={() => dismissAttentionToast(toast.sessionId, toast.hostId)}
           ><IconX aria-hidden="true" /></Button
         >
       </div>

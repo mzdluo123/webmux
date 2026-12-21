@@ -10,6 +10,39 @@ import { hasUrgentAttention } from "../sessions/session-status";
 type Attention = NonNullable<SessionInfo["attention"]>;
 export type AttentionKind = Attention["kind"];
 
+export interface CustomSoundMeta {
+  readonly name: string;
+  readonly type: string;
+  readonly size: number;
+  readonly savedAt: number;
+}
+
+export type CustomSoundUploadResult =
+  | { readonly ok: true; readonly meta: CustomSoundMeta }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | "empty"
+        | "too-large"
+        | "decode-failed"
+        | "too-long"
+        | "storage-failed";
+      readonly detail?: string;
+    };
+
+export type CustomSoundRemoveResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly detail: string };
+
+export function customSoundMeta(record: StoredCustomSound): CustomSoundMeta {
+  return {
+    name: record.name,
+    type: record.type,
+    size: record.size,
+    savedAt: record.savedAt,
+  };
+}
+
 export type AttentionSoundGroup = "urgent" | "normal";
 
 export const DEFAULT_ATTENTION_SOUND_TONE: BuiltInSoundTone = "chime";
@@ -154,7 +187,10 @@ export function parsePlayedSoundTable(raw: string): PlayedSoundEntry[] {
 
 export interface PendingSoundEvent {
   readonly sessionId: string;
+  /** Storage/playback host namespace used for cross-tab claims. */
   readonly hostId: string | null;
+  /** Optional notification host scope used to cancel the right session. */
+  readonly scopeId?: string | null;
   readonly eventKey: string;
   readonly kind: AttentionKind;
 }

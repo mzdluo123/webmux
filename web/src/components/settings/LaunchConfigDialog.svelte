@@ -341,9 +341,10 @@
                 autocorrect="off"
                 spellcheck={false}
                 aria-invalid={!!command.trim() && !!draft.errors.command}
-                aria-describedby="launch-config-command-help"
+                aria-describedby={`launch-config-command-help${command.trim() && draft.errors.command ? " launch-config-command-error" : ""}`}
               />
               {#if command.trim() && draft.errors.command}<p
+                  id="launch-config-command-error"
                   class="text-xs text-destructive"
                 >
                   {draft.errors.command}
