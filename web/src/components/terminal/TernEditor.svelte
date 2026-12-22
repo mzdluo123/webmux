@@ -66,7 +66,9 @@
     class={[
       "block max-h-48 min-w-0 flex-1 cursor-text overflow-auto overscroll-contain text-base leading-6 wrap-anywhere whitespace-pre-wrap sm:text-sm",
       node.kind === "editor"
-        ? "min-h-12"
+        ? node.parent?.props.role === "omp.composer.line"
+          ? "min-h-8"
+          : "min-h-12"
         : picker
           ? "surface-inset py-2 pr-3 pl-9"
           : "surface-inset px-3 py-2",

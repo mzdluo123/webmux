@@ -60,6 +60,10 @@ export function flowLayout(node: TernNode) {
   if (gitApp(role))
     return "grid h-full grid-rows-[minmax(0,1fr)_auto] @4xl:grid-cols-[minmax(0,1fr)_clamp(18rem,30%,25rem)] @4xl:grid-rows-1";
   switch (role) {
+    case "omp.composer.bar":
+      return "flex gap-1 @md:gap-2";
+    case "omp.composer.model":
+      return "flex gap-1";
     case "omp.app.git.main":
       return "flex h-full gap-2 p-2 @4xl:p-3";
     case "omp.app.git.side":
@@ -75,6 +79,13 @@ export function flowLayout(node: TernNode) {
     case "omp.usage.provider":
       return "grid gap-2 border-t py-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] @2xl:gap-4";
   }
+}
+
+function composer(role: unknown) {
+  return (
+    role === "omp.editor" ||
+    (typeof role === "string" && role.startsWith("omp.editor."))
+  );
 }
 
 export function elementClasses(node: TernNode) {
@@ -132,6 +143,19 @@ export function elementClasses(node: TernNode) {
     node.parent?.props.role === "omp.working" &&
       k === "spinner" &&
       "flex items-center text-success",
+    composer(role) &&
+      node.children.some(
+        (child) =>
+          child.props.role === "omp.composer.context" &&
+          !child.props.hidden &&
+          !child.props.folded,
+      ) &&
+      "pt-8",
+    role === "omp.composer.context" &&
+      "absolute inset-x-5 -top-8 h-9 text-xs text-muted-foreground tabular-nums hover:text-foreground focus-within:text-foreground",
+    role === "omp.composer.extras" && "@container min-w-0",
+    role === "omp.composer.fact" && "truncate",
+    role === "omp.composer.usage" && "shrink-0 tabular-nums",
     role === "omp.hud.status" && "flex-1",
     role === "omp.working.label" && "text-sm font-medium",
     role === "omp.usage" && "text-xs text-muted-foreground tabular-nums",
@@ -143,7 +167,11 @@ export function elementClasses(node: TernNode) {
 
 export function flowClasses(role: unknown) {
   return [
-    role === "omp.editor" && "rounded-lg border bg-card p-3",
+    composer(role) &&
+      "relative @container rounded-lg border bg-card px-2 pt-3 pb-2 sm:px-3",
+    role === "omp.composer.line" && "px-2",
+    role === "omp.composer.model" &&
+      "min-h-(--control-sm) items-center rounded-full border px-2.5 font-medium text-foreground hover:bg-hover any-pointer-coarse:min-h-(--control-touch-compact)",
     role === "omp.approval" &&
       "rounded-lg border border-warning/50 bg-card p-3",
     role === "omp.approval.term" && "rounded-md bg-muted p-3",

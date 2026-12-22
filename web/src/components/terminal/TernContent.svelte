@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Badge } from "$lib/components/ui/badge";
+  import IconCircleDashed from "~icons/tabler/circle-dashed";
   import {
     entries,
     fields,
@@ -99,8 +100,14 @@
     <TernIcon name={label(p.builtin) || "image"} />
     {label(imageLabel(node))}
   </span>
+{:else if k === "icon" && p.name === "model" && node.parent?.props.role === "omp.composer.model"}
+  <IconCircleDashed class="size-4 text-muted-foreground" aria-hidden="true" />
 {:else if k === "icon"}
-  <TernIcon name={label(p.name)} />
+  <TernIcon
+    name={p.name === "chev" && node.parent?.props.role === "omp.composer.model"
+      ? "chev-down"
+      : label(p.name)}
+  />
 {:else if k === "rule"}
   {#if body}<TranscriptRule><TernText value={body} /></TranscriptRule>{:else}<hr
     />{/if}
@@ -224,14 +231,19 @@
 {:else}
   <span
     class={[
-      "whitespace-pre-wrap",
+      node.parent?.props.role === "omp.composer.model" ||
+      p.role === "omp.composer.fact"
+        ? "whitespace-nowrap"
+        : "whitespace-pre-wrap",
       tone(p.tone),
       k === "shimmer" && active && "motion-safe:animate-pulse",
       k === "seg" && "inline-flex items-center gap-1 text-xs",
       textClasses(p.role),
     ]}
-    >{#if p.icon}<TernIcon name={label(p.icon)} />{/if}<TernText
-      value={body}
-    /></span
+    >{#if p.icon}<TernIcon
+        name={label(p.icon)}
+      />{/if}{#if p.role === "omp.composer.fact" && p.icon}<span
+        class="truncate @max-[5rem]:sr-only"><TernText value={body} /></span
+      >{:else}<TernText value={body} />{/if}</span
   >
 {/if}

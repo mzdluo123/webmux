@@ -20,6 +20,8 @@
   } from "./omp-presentation";
   import TernContent from "./TernContent.svelte";
   import TernEditor from "./TernEditor.svelte";
+  import IconCornerDownLeft from "~icons/tabler/corner-down-left";
+  import TernContextRail from "./TernContextRail.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernPanel from "./TernPanel.svelte";
   import TernReport from "./TernReport.svelte";
@@ -41,7 +43,13 @@
   const actions = $derived(fields(p.actions));
   const clickable = $derived(!!actions.click || !!actions.dblclick);
   const disabled = $derived(!view.writable || !!p.disabled);
-  const title = $derived(label(p.title ?? p.aria) || undefined);
+  const title = $derived(
+    label(
+      p.title ??
+        p.aria ??
+        (role === "omp.composer.fact" ? (p.spans ?? p.text) : undefined),
+    ) || undefined,
+  );
   const name = $derived(
     label(p.aria ?? p.text ?? p.label ?? p.title ?? p.name ?? actions.click) ||
       k,
@@ -67,7 +75,11 @@
     presentation === "working"
       ? "flex-row items-center py-1"
       : horizontal
-        ? "flex-row flex-wrap"
+        ? role === "omp.composer.model" ||
+          role === "omp.composer.bar" ||
+          role === "omp.composer.extras"
+          ? "flex-row"
+          : "flex-row flex-wrap"
         : "flex-col",
     p.align === "center" || k === "status"
       ? "items-center"
@@ -104,7 +116,8 @@
     data-tern-kind={k}
     data-tern-role={typeof role === "string" ? role : undefined}
     class={[
-      "min-w-0 max-w-full",
+      "min-w-0",
+      role === "omp.composer.model" ? "max-w-1/2" : "max-w-full",
       (!!p.grow || k === "editor" || k === "input") && "flex-1",
       elementClasses(node),
       p.side === "right" && "ml-auto",
@@ -123,6 +136,21 @@
       <TernGitTools {node} {view} {tree} />
     {:else if k === "diff" && role === "omp.app.git.diff"}
       <TernGitDiff {node} />
+    {:else if k === "meter" && role === "omp.composer.context"}
+      <TernContextRail {node} {view} />
+    {:else if k === "kbd" && role === "omp.composer.send" && clickable}
+      <Button
+        size="icon-touch-sm"
+        variant="ghost"
+        {disabled}
+        title={title || name}
+        aria-label={title || name}
+        onclick={click}
+      >
+        <span class="grid size-full place-items-center rounded-full bg-muted"
+          ><IconCornerDownLeft aria-hidden="true" /></span
+        >
+      </Button>
     {:else if presentation === "stop" && clickable}
       <Button
         variant="outline"
@@ -150,7 +178,7 @@
         <div class={[flow, "relative"]}>
           <ListButton
             class="absolute inset-0 h-full w-full"
-            variant="row"
+            variant={role === "omp.composer.model" ? "content" : "row"}
             {disabled}
             {title}
             aria-label={title || name}
@@ -161,6 +189,8 @@
             <div
               class={[
                 "relative min-w-0 max-w-full",
+                role === "omp.composer.model" &&
+                  (child.kind === "text" ? "truncate" : "shrink-0"),
                 !fields(child.props.actions).click &&
                   child.kind !== "button" &&
                   "pointer-events-none",
