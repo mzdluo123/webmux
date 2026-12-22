@@ -44,7 +44,7 @@
           {...props}
           {disabled}
           variant="ghost"
-          size="icon-touch"
+          size="icon-touch-sm"
           aria-label={m.s4_more_actions()}
           title={m.s4_more_actions()}
         >

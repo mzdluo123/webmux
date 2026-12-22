@@ -6,6 +6,7 @@
   } from "../../hooks/terminal/tern-document.svelte";
   import { createTernSurface } from "../../hooks/terminal/tern-surface.svelte";
   import TernElement from "./TernElement.svelte";
+  import { gitApp } from "./omp-presentation";
 
   let {
     transport,
@@ -85,6 +86,7 @@
     {@const main = current.nodes.get("main")}
     {@const dock = current.nodes.get("dock")}
     {@const layer = current.nodes.get("layer")}
+    {@const git = gitApp(main?.children[0]?.props.role)}
     <div
       bind:this={root}
       data-tern-surface={current.id}
@@ -94,7 +96,11 @@
         {@attach follow}
         class="min-h-0 flex-1 overflow-auto overscroll-contain"
       >
-        <div class="mx-auto w-full max-w-4xl p-3 sm:p-6">
+        <div
+          class={git
+            ? "h-full [container-type:size]"
+            : "mx-auto w-full max-w-4xl p-3 sm:p-6"}
+        >
           {#if main}{@render tree(main)}{/if}
         </div>
       </div>

@@ -6,6 +6,10 @@
   import IconBug from "~icons/tabler/bug";
   import IconCheck from "~icons/tabler/check";
   import IconChevronRight from "~icons/tabler/chevron-right";
+  import IconChevronUp from "~icons/tabler/chevron-up";
+  import IconChevronDown from "~icons/tabler/chevron-down";
+  import IconTextWrap from "~icons/tabler/text-wrap";
+  import IconSpace from "~icons/tabler/space";
   import IconClipboard from "~icons/tabler/clipboard";
   import IconClock from "~icons/tabler/clock";
   import IconCode from "~icons/tabler/code";
@@ -48,6 +52,10 @@
     bug: IconBug,
     check: IconCheck,
     chev: IconChevronRight,
+    "chev-up": IconChevronUp,
+    "chev-down": IconChevronDown,
+    "corner-down-right": IconTextWrap,
+    type: IconSpace,
     clipboard: IconClipboard,
     clock: IconClock,
     close: IconX,

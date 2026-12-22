@@ -59,6 +59,7 @@ export function tone(value: unknown) {
   switch (value) {
     case "done":
     case "ok":
+    case "ins":
     case "success":
       return "text-success";
     case "warn":
@@ -68,6 +69,7 @@ export function tone(value: unknown) {
       return "text-warning";
     case "failed":
     case "error":
+    case "del":
     case "danger":
       return "text-destructive";
     case "accent":
