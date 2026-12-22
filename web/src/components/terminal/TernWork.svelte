@@ -96,6 +96,24 @@
     openItems.find((item) => item.status === "active") ?? openItems[0],
   );
   const disabled = $derived(!view.writable || !!p.disabled);
+  const menuActions = $derived.by(() => {
+    if (!user || !fields(p.actions).hold) return p.actions;
+    const tools = node.children.find(
+      (child) => child.props.role === "omp.user.tools",
+    );
+    if (!tools || tools.props.hidden || tools.props.folded) return p.actions;
+    const visible = tools.children.filter(
+      (child) => !child.props.hidden && !child.props.folded,
+    );
+    return {
+      hold: entries(fields(p.actions).hold).filter(
+        (action) =>
+          !visible.some(
+            (child) => fields(child.props.actions).click === action.id,
+          ),
+      ),
+    };
+  });
 </script>
 
 {#snippet heading()}
@@ -231,7 +249,9 @@
     {/if}
     {#if showChildren}
       {#each node.children as child (child)}
-        {#if child !== thinkingHead}{@render tree(child)}{/if}
+        {#if child !== thinkingHead && !(user && child.props.role === "omp.user.tools")}{@render tree(
+            child,
+          )}{/if}
       {/each}
       {#if p.foot}<div class="text-xs text-muted-foreground">
           <TernText value={p.foot} />
@@ -240,37 +260,48 @@
     {#if kind === "tool" && p.status === "ask"}
       <TernApproval {node} {view} />
     {/if}
-    {#if fields(p.actions).hold || p.tools}
-      <div
-        class={[
-          "flex flex-wrap items-center justify-end gap-1",
-          user && hasUserTools(node) && "absolute top-2 right-2",
-        ]}
+    {#if !user && (fields(p.actions).hold || p.tools)}
+      {@render controls()}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet controls()}
+  <div class="flex flex-wrap items-center justify-end gap-1">
+    {#each entries(p.tools) as action (action)}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={disabled || !!action.disabled}
+        onclick={() => view.send(node, { ev: "action", act: action.id })}
       >
-        {#each entries(p.tools) as action (action)}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={disabled || !!action.disabled}
-            onclick={() => view.send(node, { ev: "action", act: action.id })}
-          >
-            <TernText value={action.label ?? action.id} />
-          </Button>
-        {/each}
-        {#if fields(p.actions).hold}
-          <TernActions
-            actions={p.actions}
-            {disabled}
-            onaction={(act) => view.send(node, { ev: "action", act })}
-          />
-        {/if}
-      </div>
+        <TernText value={action.label ?? action.id} />
+      </Button>
+    {/each}
+    {#if fields(p.actions).hold}
+      <TernActions
+        actions={menuActions}
+        {disabled}
+        onaction={(act) => view.send(node, { ev: "action", act })}
+      />
     {/if}
   </div>
 {/snippet}
 
 {#if user}
-  <UserMessage>{@render body()}</UserMessage>
+  <div class="group/message flex min-w-0 flex-col items-end">
+    <UserMessage>{@render body()}</UserMessage>
+    {#if hasUserTools(node) || fields(p.actions).hold || p.tools}
+      <div
+        class="flex max-w-full flex-wrap items-center justify-end text-muted-foreground pointer-fine:opacity-0 pointer-fine:group-hover/message:opacity-100 pointer-fine:focus-within:opacity-100 any-pointer-coarse:opacity-100"
+      >
+        {#each node.children as child (child)}
+          {#if child.props.role === "omp.user.tools"}{@render tree(child)}{/if}
+        {/each}
+        {@render controls()}
+      </div>
+    {/if}
+  </div>
 {:else}
   {@render body()}
 {/if}

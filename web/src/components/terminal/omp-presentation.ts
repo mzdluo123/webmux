@@ -48,10 +48,94 @@ export function elementRole(role: unknown) {
   }
 }
 
+export function gitApp(role: unknown) {
+  return role === "omp.app.git" || role === "omp.app.git-narrow";
+}
+
+// The PTY column count and the pane's available CSS width can differ.
+export function flowLayout(node: TernNode) {
+  const role = node.props.role;
+  if (node.id === "main" && gitApp(node.children[0]?.props.role))
+    return "flex h-full";
+  if (gitApp(role))
+    return "grid h-full grid-rows-[minmax(0,1fr)_auto] @4xl:grid-cols-[minmax(0,1fr)_clamp(18rem,30%,25rem)] @4xl:grid-rows-1";
+  switch (role) {
+    case "omp.composer.bar":
+      return "flex gap-1 @md:gap-2";
+    case "omp.composer.model":
+      return "flex gap-1";
+    case "omp.app.git.main":
+      return "flex h-full gap-2 p-2 @4xl:p-3";
+    case "omp.app.git.side":
+      return "flex gap-3 p-3";
+    case "omp.app.git.where":
+      return "grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2";
+    case "omp.context.summary":
+      return "grid gap-1 @lg:grid-cols-[auto_1fr] @lg:gap-4";
+    case "omp.usage.stats":
+      return "surface-inset grid grid-cols-2 gap-y-4 py-3 @2xl:grid-cols-4";
+    case "omp.usage.window":
+      return "grid min-h-7 grid-cols-[minmax(0,1fr)_minmax(3rem,1.3fr)_auto] gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(6rem,1.3fr)_5rem_7rem]";
+    case "omp.usage.provider":
+      return "grid gap-2 border-t py-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] @2xl:gap-4";
+  }
+}
+
+function composer(role: unknown) {
+  return (
+    role === "omp.editor" ||
+    (typeof role === "string" && role.startsWith("omp.editor."))
+  );
+}
+
 export function elementClasses(node: TernNode) {
   const { props: p, kind: k } = node;
   const { role } = p;
+  const parent = node.parent?.props.role;
   return [
+    (gitApp(role) ||
+      (node.id === "main" && gitApp(node.children[0]?.props.role))) &&
+      "h-full min-h-0",
+    role === "omp.app.git.main" && "@container min-h-0",
+    role === "omp.app.git.diff" && "min-h-0 flex-1",
+    role === "omp.app.git.side" &&
+      "max-h-[38cqh] min-h-0 overflow-auto overscroll-contain border-t bg-rail @4xl:max-h-full @4xl:border-t-0 @4xl:border-l",
+    role === "omp.app.git.avatar" &&
+      "grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold",
+    role === "omp.app.git.where" && "grow basis-64",
+    role === "omp.app.git.path" && "truncate text-xs @lg:text-sm",
+    role === "omp.app.git.stat" && "text-xs tabular-nums",
+    role === "omp.app.git.author" && "text-xs",
+    role === "omp.app.git.tools" && "min-w-0 @max-xl:w-full",
+    role === "omp.context.room" && "@lg:text-right",
+    role === "omp.usage.stat" &&
+      "px-3 even:border-l @2xl:not-first:border-l @2xl:px-4",
+    role === "omp.usage.stat.value" &&
+      "text-xl font-semibold tracking-tight tabular-nums",
+    (role === "omp.usage.stat.label" ||
+      role === "omp.usage.stat.sub" ||
+      role === "omp.usage.provider.meta" ||
+      role === "omp.usage.section.meta" ||
+      role === "omp.usage.activity.foot" ||
+      role === "omp.context.room") &&
+      "text-xs text-muted-foreground",
+    (role === "omp.usage.section.title" ||
+      role === "omp.usage.provider.name") &&
+      "font-semibold",
+    role === "omp.usage.reset" &&
+      "col-span-full text-xs text-muted-foreground @2xl:col-span-1",
+    role === "omp.usage.amount" && "col-span-2",
+    role === "omp.usage.pct" && "text-right text-xs tabular-nums",
+    role === "omp.context.used" && "text-base tabular-nums",
+    parent === "omp.usage.head" &&
+      k === "row" &&
+      "text-xs text-muted-foreground @max-lg:order-last @max-lg:w-full",
+    k === "spacer" && !!p.grow && "grow",
+    k === "chart" && p.kind === "spark" && "min-w-0 flex-1",
+    k === "text" &&
+      !role &&
+      node.parent?.parent?.props.role === "omp.context" &&
+      "mt-2 text-xs text-muted-foreground",
     node.parent?.props.role === "omp.working" &&
       role !== "omp.working.label" &&
       !p.grow &&
@@ -59,6 +143,19 @@ export function elementClasses(node: TernNode) {
     node.parent?.props.role === "omp.working" &&
       k === "spinner" &&
       "flex items-center text-success",
+    composer(role) &&
+      node.children.some(
+        (child) =>
+          child.props.role === "omp.composer.context" &&
+          !child.props.hidden &&
+          !child.props.folded,
+      ) &&
+      "pt-8",
+    role === "omp.composer.context" &&
+      "absolute inset-x-5 -top-8 h-9 text-xs text-muted-foreground tabular-nums hover:text-foreground focus-within:text-foreground",
+    role === "omp.composer.extras" && "@container min-w-0",
+    role === "omp.composer.fact" && "truncate",
+    role === "omp.composer.usage" && "shrink-0 tabular-nums",
     role === "omp.hud.status" && "flex-1",
     role === "omp.working.label" && "text-sm font-medium",
     role === "omp.usage" && "text-xs text-muted-foreground tabular-nums",
@@ -70,14 +167,20 @@ export function elementClasses(node: TernNode) {
 
 export function flowClasses(role: unknown) {
   return [
-    role === "omp.editor" && "rounded-lg border bg-card p-3",
+    composer(role) &&
+      "relative @container rounded-lg border bg-card px-2 pt-3 pb-2 sm:px-3",
+    role === "omp.composer.line" && "px-2",
+    role === "omp.composer.model" &&
+      "min-h-(--control-sm) items-center rounded-full border px-2.5 font-medium text-foreground hover:bg-hover any-pointer-coarse:min-h-(--control-touch-compact)",
     role === "omp.approval" &&
       "rounded-lg border border-warning/50 bg-card p-3",
     role === "omp.approval.term" && "rounded-md bg-muted p-3",
     role === "omp.approval.bar" && "font-semibold",
     role === "omp.composer.bar" && "text-xs text-muted-foreground",
     role === "omp.user.tools" &&
-      "min-h-9 justify-end pr-10 text-xs text-muted-foreground",
+      "justify-end text-xs text-muted-foreground tabular-nums",
+    role === "omp.usage.body" && "tabular-nums",
+    role === "omp.app.git.head" && "border-t pt-3",
     role === "omp.welcome.tip" && "border-t pt-3 text-sm",
     role === "omp.ask.card" && "rounded-lg border bg-card p-4",
     (role === "omp.working" || role === "omp.run.foot") &&

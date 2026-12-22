@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Badge } from "$lib/components/ui/badge";
+  import IconCircleDashed from "~icons/tabler/circle-dashed";
   import {
     entries,
     fields,
@@ -99,8 +100,14 @@
     <TernIcon name={label(p.builtin) || "image"} />
     {label(imageLabel(node))}
   </span>
+{:else if k === "icon" && p.name === "model" && node.parent?.props.role === "omp.composer.model"}
+  <IconCircleDashed class="size-4 text-muted-foreground" aria-hidden="true" />
 {:else if k === "icon"}
-  <TernIcon name={label(p.name)} />
+  <TernIcon
+    name={p.name === "chev" && node.parent?.props.role === "omp.composer.model"
+      ? "chev-down"
+      : label(p.name)}
+  />
 {:else if k === "rule"}
   {#if body}<TranscriptRule><TernText value={body} /></TranscriptRule>{:else}<hr
     />{/if}
@@ -143,6 +150,59 @@
         {p.unit}{/if}</span
     >
   {/if}
+{:else if k === "meter" && Array.isArray(p.parts) && p.parts.length}
+  <div
+    class="relative flex h-2.5 overflow-hidden rounded-full bg-muted"
+    role="img"
+    aria-label={label(p.aria ?? p.title ?? p.label) || k}
+  >
+    {#each entries(p.parts) as part (part)}
+      {#if typeof part.value === "number" && part.value > 0}
+        <span
+          class={[
+            "w-(--share) bg-current",
+            part.token === "track"
+              ? "text-muted-foreground/15"
+              : tone(part.token),
+            !!part.hatch && "opacity-40",
+          ]}
+          style:--share={`${Math.min(1, part.value) * 100}%`}
+          title={label(part.label)}
+        ></span>
+      {/if}
+    {/each}
+    {#each entries(p.marks) as mark (mark)}
+      {#if typeof mark.at === "number" && mark.at >= 0 && mark.at <= 1}
+        <span
+          class={[
+            "absolute inset-y-0 left-(--at) w-0.5 bg-current",
+            tone(mark.tone),
+          ]}
+          style:--at={`${mark.at * 100}%`}
+          title={label(mark.title)}
+        ></span>
+      {/if}
+    {/each}
+  </div>
+{:else if k === "meter" && node.parent?.props.role === "omp.usage.window" && typeof p.value === "number"}
+  <div
+    class="h-1.5 overflow-hidden rounded-full bg-muted-foreground/20"
+    role="meter"
+    aria-label={label(
+      p.aria ?? p.title ?? node.parent.children[0]?.props.spans,
+    ) || k}
+    aria-valuemin="0"
+    aria-valuemax="1"
+    aria-valuenow={p.value}
+  >
+    <div
+      class={[
+        "h-full w-(--share) rounded-full bg-current",
+        tone(p.tone) || "text-primary",
+      ]}
+      style:--share={`${Math.min(1, Math.max(0, p.value)) * 100}%`}
+    ></div>
+  </div>
 {:else if k === "progress" || k === "meter"}
   {@const value = typeof p.value === "number" ? p.value : undefined}
   {@const thresholds = fields(p.thresholds)}
@@ -171,14 +231,19 @@
 {:else}
   <span
     class={[
-      "whitespace-pre-wrap",
+      node.parent?.props.role === "omp.composer.model" ||
+      p.role === "omp.composer.fact"
+        ? "whitespace-nowrap"
+        : "whitespace-pre-wrap",
       tone(p.tone),
       k === "shimmer" && active && "motion-safe:animate-pulse",
       k === "seg" && "inline-flex items-center gap-1 text-xs",
       textClasses(p.role),
     ]}
-    >{#if p.icon}<TernIcon name={label(p.icon)} />{/if}<TernText
-      value={body}
-    /></span
+    >{#if p.icon}<TernIcon
+        name={label(p.icon)}
+      />{/if}{#if p.role === "omp.composer.fact" && p.icon}<span
+        class="truncate @max-[5rem]:sr-only"><TernText value={body} /></span
+      >{:else}<TernText value={body} />{/if}</span
   >
 {/if}

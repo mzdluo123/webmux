@@ -7,6 +7,7 @@
     type TernNode,
   } from "../../../hooks/terminal/tern-document.svelte";
   import type { TernView } from "../tern-view";
+  import TernUsageChart from "./TernUsageChart.svelte";
 
   let {
     node,
@@ -55,7 +56,9 @@
 </script>
 
 <figure class="min-w-0 w-full text-xs tabular-nums" bind:clientWidth={width}>
-  {#if chart.points.length}
+  {#if node.props.kind === "heatmap" || node.props.kind === "spark"}
+    <TernUsageChart props={node.props} {width} />
+  {:else if chart.points.length}
     <div
       class="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground"
     >

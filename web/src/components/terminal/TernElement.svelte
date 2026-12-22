@@ -15,12 +15,18 @@
     duplicateStop,
     elementRole,
     elementClasses,
+    flowLayout,
     flowClasses,
   } from "./omp-presentation";
   import TernContent from "./TernContent.svelte";
   import TernEditor from "./TernEditor.svelte";
+  import IconCornerDownLeft from "~icons/tabler/corner-down-left";
+  import TernContextRail from "./TernContextRail.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernPanel from "./TernPanel.svelte";
+  import TernReport from "./TernReport.svelte";
+  import TernGitDiff from "./TernGitDiff.svelte";
+  import TernGitTools from "./TernGitTools.svelte";
   import TernSteps from "./TernSteps.svelte";
   import TernUsage from "./TernUsage.svelte";
   import TernText from "./TernText.svelte";
@@ -37,7 +43,13 @@
   const actions = $derived(fields(p.actions));
   const clickable = $derived(!!actions.click || !!actions.dblclick);
   const disabled = $derived(!view.writable || !!p.disabled);
-  const title = $derived(label(p.title ?? p.aria) || undefined);
+  const title = $derived(
+    label(
+      p.title ??
+        p.aria ??
+        (role === "omp.composer.fact" ? (p.spans ?? p.text) : undefined),
+    ) || undefined,
+  );
   const name = $derived(
     label(p.aria ?? p.text ?? p.label ?? p.title ?? p.name ?? actions.click) ||
       k,
@@ -58,12 +70,16 @@
               : "gap-1",
   );
   const flow = $derived([
-    "flex min-w-0",
-    gap,
+    "min-w-0",
+    flowLayout(node) ?? ["flex", gap],
     presentation === "working"
       ? "flex-row items-center py-1"
       : horizontal
-        ? "flex-row flex-wrap"
+        ? role === "omp.composer.model" ||
+          role === "omp.composer.bar" ||
+          role === "omp.composer.extras"
+          ? "flex-row"
+          : "flex-row flex-wrap"
         : "flex-col",
     p.align === "center" || k === "status"
       ? "items-center"
@@ -100,7 +116,8 @@
     data-tern-kind={k}
     data-tern-role={typeof role === "string" ? role : undefined}
     class={[
-      "min-w-0 max-w-full",
+      "min-w-0",
+      role === "omp.composer.model" ? "max-w-1/2" : "max-w-full",
       (!!p.grow || k === "editor" || k === "input") && "flex-1",
       elementClasses(node),
       p.side === "right" && "ml-auto",
@@ -113,7 +130,28 @@
         : "",
     ]}
   >
-    {#if presentation === "stop" && clickable}
+    {#if k === "overlay" && (role === "omp.overlay.report" || role === "omp.overlay.usage")}
+      <TernReport {node} {view} {tree} />
+    {:else if k === "row" && role === "omp.app.git.tools"}
+      <TernGitTools {node} {view} {tree} />
+    {:else if k === "diff" && role === "omp.app.git.diff"}
+      <TernGitDiff {node} />
+    {:else if k === "meter" && role === "omp.composer.context"}
+      <TernContextRail {node} {view} />
+    {:else if k === "kbd" && role === "omp.composer.send" && clickable}
+      <Button
+        size="icon-touch-sm"
+        variant="ghost"
+        {disabled}
+        title={title || name}
+        aria-label={title || name}
+        onclick={click}
+      >
+        <span class="grid size-full place-items-center rounded-full bg-muted"
+          ><IconCornerDownLeft aria-hidden="true" /></span
+        >
+      </Button>
+    {:else if presentation === "stop" && clickable}
       <Button
         variant="outline"
         size="sm-touch"
@@ -140,7 +178,7 @@
         <div class={[flow, "relative"]}>
           <ListButton
             class="absolute inset-0 h-full w-full"
-            variant="row"
+            variant={role === "omp.composer.model" ? "content" : "row"}
             {disabled}
             {title}
             aria-label={title || name}
@@ -151,6 +189,8 @@
             <div
               class={[
                 "relative min-w-0 max-w-full",
+                role === "omp.composer.model" &&
+                  (child.kind === "text" ? "truncate" : "shrink-0"),
                 !fields(child.props.actions).click &&
                   child.kind !== "button" &&
                   "pointer-events-none",
@@ -183,7 +223,13 @@
       </div>
     {:else if k === "list"}
       <div
-        class="flex max-h-72 flex-col gap-1 overflow-auto overscroll-contain"
+        class={[
+          "flex flex-col",
+          node.parent?.parent?.props.role === "omp.context" ||
+          role === "omp.app.git.files"
+            ? "gap-0.5"
+            : "max-h-72 gap-1 overflow-auto overscroll-contain",
+        ]}
       >
         {#if node.children.length}{@render descendants()}{:else}<TernText
             value={p.empty}
@@ -213,21 +259,27 @@
         <span
           class="flex min-w-0 grow flex-wrap items-baseline gap-x-2 text-sm wrap-anywhere"
         >
-          <TernText value={p.label ?? p.text} />
+          <span class="min-w-0"><TernText value={p.label ?? p.text} /></span>
           {#if p.detail}<span class="text-xs text-muted-foreground"
               ><TernText value={p.detail} /></span
             >{/if}
         </span>
-        {#if selected}<TernIcon name="check" />{/if}
+        {#if p.value != null}
+          <span
+            class="max-w-1/2 shrink-0 text-right text-xs wrap-anywhere text-muted-foreground tabular-nums"
+            ><TernText value={p.value} /></span
+          >
+        {:else if selected}<TernIcon name="check" />{/if}
       </ListButton>
       {@render descendants()}
     {:else if k === "tabs"}
       <div class="flex max-w-full gap-1 overflow-x-auto border-b">
         {#each entries(p.items) as tab (tab)}
+          {@const current = tab.id === (p.active ?? p.selected)}
           <ListButton
             variant="tab"
             disabled={disabled || !!tab.disabled}
-            aria-current={tab.id === p.selected ? "true" : undefined}
+            aria-current={current ? "true" : undefined}
             onclick={() => {
               view.send(node, { ev: "select", item: tab.id });
               view.focusTerminal();
@@ -235,7 +287,7 @@
             ><span
               class={[
                 "block py-1 whitespace-nowrap",
-                tab.id === p.selected
+                current
                   ? "font-semibold text-primary"
                   : "text-muted-foreground hover:text-foreground",
               ]}><TernText value={tab.label ?? tab.id} /></span
@@ -246,6 +298,21 @@
       {@render descendants()}
     {:else if k === "input" || k === "editor"}
       <TernEditor {node} {view} />
+    {:else if k === "button" && p.icon && !p.text && !p.label}
+      <Button
+        {disabled}
+        title={title || name}
+        aria-label={name}
+        aria-pressed={role === "omp.app.ibtn.on" ? true : undefined}
+        variant="ghost"
+        size="icon-touch-sm"
+        onclick={click}
+        ondblclick={() => gesture(view, node, true)}
+      >
+        <TernIcon
+          name={actions.click === "next-hunk" ? "chev-down" : label(p.icon)}
+        />
+      </Button>
     {:else if k === "button"}
       <Button
         {disabled}
@@ -262,7 +329,7 @@
       {#if k === "icon"}
         <Button
           variant="ghost"
-          size="icon-sm"
+          size={role === "omp.user.tool" ? "icon-touch-sm" : "icon-sm"}
           {disabled}
           title={title ?? name}
           aria-label={name}
