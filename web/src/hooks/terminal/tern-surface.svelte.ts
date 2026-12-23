@@ -1,4 +1,5 @@
 import { tick, untrack } from "svelte";
+import { formValues } from "../../domains/terminal/tern-form.svelte";
 import { allowAutomaticInputFocus } from "../shared/input-focus";
 import {
   TernPane,
@@ -34,6 +35,15 @@ export function createTernSurface(options: {
   });
 
   const view = {
+    get blobs() {
+      return pane.blobs;
+    },
+    get history() {
+      return pane.history;
+    },
+    get sessionId() {
+      return transport.sessionId;
+    },
     get current() {
       return current;
     },
@@ -94,7 +104,21 @@ export function createTernSurface(options: {
       for (let n: typeof node | undefined = node; n; n = n.parent) {
         if (n.props.disabled || n.props.hidden || n.props.folded) return false;
       }
-      return transport.send(frame, { sf: current.id, id: node.id, ...event });
+      if (event.ev === "error" && event.sheet)
+        return transport.send(frame, { sf: current.id, ...event });
+      const form =
+        event.ev === "change" ||
+        event.ev === "action" ||
+        event.ev === "select" ||
+        event.ev === "activate"
+          ? formValues(node)
+          : undefined;
+      return transport.send(frame, {
+        sf: current.id,
+        id: node.id,
+        ...event,
+        ...form,
+      });
     },
   };
 
@@ -158,7 +182,9 @@ export function createTernSurface(options: {
       measured = undefined;
       return;
     }
-    const { cols, rows } = transport;
+    const { cols: fullCols, rows } = transport;
+    const content =
+      element.querySelector<HTMLElement>("[data-tern-content]") ?? element;
     const live = showing;
     const measure = () => {
       const frame = pane.frame;
@@ -170,8 +196,9 @@ export function createTernSurface(options: {
         shown = undefined;
       }
       const { clientWidth, clientHeight } = element;
-      if (cols && rows && clientWidth && clientHeight) {
-        const cell = { w: clientWidth / cols, h: clientHeight / rows };
+      if (fullCols && rows && clientWidth && clientHeight) {
+        const cell = { w: clientWidth / fullCols, h: clientHeight / rows };
+        const cols = Math.max(1, Math.round(content.clientWidth / cell.w));
         const key = `${cols}:${cell.w}:${cell.h}`;
         if (
           size !== key &&
@@ -190,6 +217,7 @@ export function createTernSurface(options: {
     untrack(measure);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    if (content !== element) observer.observe(content);
     return () => observer.disconnect();
   });
 

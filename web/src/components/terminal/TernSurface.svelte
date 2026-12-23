@@ -8,6 +8,11 @@
   } from "../../hooks/terminal/tern-document.svelte";
   import { createTernSurface } from "../../hooks/terminal/tern-surface.svelte";
   import TernElement from "./TernElement.svelte";
+  import TernStyles from "./TernStyles.svelte";
+  import TernHistory from "./TernHistory.svelte";
+  import { scrollSurface } from "./tern-scroll";
+  import { m } from "$lib/paraglide/messages.js";
+  import { ListButton } from "$lib/components/ui/list-button";
   import TernBackground from "./TernBackground.svelte";
   import { projectTray } from "./tern-tray";
   import { gitApp } from "./omp-presentation";
@@ -83,6 +88,11 @@
   }
 
   $effect(() => {
+    const op = current?.scroll;
+    if (view.active && current && op && root) scrollSurface(root, current, op);
+  });
+
+  $effect(() => {
     const reveal = current?.reveal;
     if (!view.active || !reveal || !root) return;
     const node = root.querySelector(
@@ -108,43 +118,67 @@
     {@const dock = current.nodes.get("dock")}
     {@const layer = current.nodes.get("layer")}
     {@const git = gitApp(main?.children[0]?.props.role)}
+    {@const prefs =
+      !current.screen && !current.flow
+        ? layer?.children.find(
+            (child) => child.kind === "prefs" && !child.props.hidden,
+          )
+        : undefined}
     <div
       bind:this={root}
       data-tern-surface={current.id}
-      class="absolute inset-0 z-10 flex min-w-0 flex-col overflow-hidden bg-background text-sm wrap-anywhere text-foreground"
+      class={[
+        "tern-surface z-10 flex min-h-0 min-w-0 flex-col overflow-hidden bg-background text-sm wrap-anywhere text-foreground",
+        current.flow ? "tern-flow relative max-h-3/5" : "absolute inset-0",
+        current.open.font === "sans" ? "font-sans" : "font-mono",
+        prefs && "has-aside",
+      ]}
     >
-      <ScrollArea
-        class="flex-1"
-        viewportProps={{ [createAttachmentKey()]: follow }}
-        viewportClasses={git
-          ? "overscroll-contain [&>[data-scroll-area-content]]:h-full"
-          : "overscroll-contain"}
-      >
-        <div
-          class={git
-            ? "h-full [container-type:size]"
-            : "mx-auto w-full max-w-4xl p-3 sm:p-6"}
-        >
-          {#if main}{@render tree(main)}{/if}
-        </div>
-      </ScrollArea>
-      {#if tray && (tray.tasks.size || (dock && !current.closed && !tray.moved.has(dock)))}
+      <TernStyles sheets={current.sheets} {view} />
+      <div data-tern-content class="flex min-h-0 flex-1 flex-col">
         <ScrollArea
-          class="mx-auto max-h-2/3 w-full max-w-4xl shrink-0"
-          viewportClasses="overscroll-contain px-2 pb-2 sm:px-6 sm:pb-4"
+          class="flex-1"
+          viewportProps={{
+            [createAttachmentKey()]: follow,
+            "data-transcript": "",
+          }}
+          viewportClasses={git
+            ? "overscroll-contain [&>[data-scroll-area-content]]:h-full"
+            : "overscroll-contain"}
         >
-          {#if tray.tasks.size}
-            <TernBackground
-              bind:this={background}
-              tasks={tray.tasks}
-              peek={tray.peek}
-              {view}
-              tree={trayTree}
-            />
-          {/if}
-          {#if dock && !current.closed}{@render tree(dock)}{/if}
+          <div
+            class={git
+              ? "h-full [container-type:size]"
+              : current.flow
+                ? "w-full p-2"
+                : "mx-auto w-full max-w-4xl p-3 sm:p-6"}
+          >
+            {#if current.flow}
+              {#each view.history as prior (prior)}
+                <TernHistory doc={prior} {view} />
+              {/each}
+            {/if}
+            {#if main}{@render tree(main)}{/if}
+          </div>
         </ScrollArea>
-      {/if}
+        {#if tray && (tray.tasks.size || (dock && !current.closed && !tray.moved.has(dock)))}
+          <ScrollArea
+            class="mx-auto max-h-2/3 w-full max-w-4xl shrink-0"
+            viewportClasses="overscroll-contain px-2 pb-2 sm:px-6 sm:pb-4"
+          >
+            {#if tray.tasks.size}
+              <TernBackground
+                bind:this={background}
+                tasks={tray.tasks}
+                peek={tray.peek}
+                {view}
+                tree={trayTree}
+              />
+            {/if}
+            {#if dock && !current.closed}{@render tree(dock)}{/if}
+          </ScrollArea>
+        {/if}
+      </div>
       {#if layer?.children.length && !current.closed}
         {@const modal = layer.children.some(
           (item) =>
@@ -163,6 +197,16 @@
             modal ? "bg-background/80" : "pointer-events-none",
           ]}
         >
+          {#if prefs}
+            <ListButton
+              variant="content"
+              class="absolute inset-0 size-full"
+              aria-label={m.s4_close()}
+              title={m.s4_close()}
+              disabled={!view.writable}
+              onclick={() => view.send(prefs, { ev: "action", act: "close" })}
+            />
+          {/if}
           <ScrollArea
             class="max-h-full w-full max-w-4xl has-[[data-tern-kind=chart]]:max-w-6xl @max-3xl:has-[[data-tern-kind=picker]]:self-end"
             viewportClasses="overscroll-contain"
@@ -176,6 +220,43 @@
 {/if}
 
 <style>
+  .tern-surface {
+    container: tern-surface / inline-size;
+  }
+  .tern-surface :global([data-tern-settled]) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 4rem;
+  }
+  .tern-surface
+    :global(
+      :is(
+        [data-tern-kind="json"],
+        [data-tern-kind="math"],
+        [data-tern-kind="rows"],
+        [data-tern-kind="ansi"],
+        [data-tern-kind="code"],
+        [data-tern-kind="diff"],
+        [data-tern-kind="input"],
+        [data-tern-kind="editor"]
+      )
+    ) {
+    font-family: var(--font-mono);
+  }
+  @container tern-surface (min-width: 56rem) {
+    .has-aside > [data-tern-content] {
+      margin-right: 440px;
+    }
+    .has-aside > .tern-layer {
+      left: auto;
+      width: 440px;
+      align-items: start;
+      padding: 0;
+      background: var(--background);
+    }
+    .has-aside > .tern-layer > :global(button) {
+      display: none;
+    }
+  }
   .tern-layer {
     container-type: size;
   }

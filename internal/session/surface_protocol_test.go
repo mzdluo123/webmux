@@ -157,7 +157,7 @@ func TestTernAtomicSubtreesAndPartialFrames(t *testing.T) {
 		["add","a","main",null,{"id":"a","k":"row","c":[{"id":"b","k":"md"}]}],
 		["move","a","b",null], ["move","main","a",null],
 		["splice","ed",2,0,"BAD"], ["splice","ed",1,1,"BAD"], ["splice","ed",1,2,"ok"],
-		["add","x","main",null,{"id":"x","k":"web"}], ["text","b","append","first"],
+		["add","x","main",null,{"id":"x","k":"unknown"}], ["text","b","append","first"],
 		["set","b",{"hidden":true}], ["set","b",{"hidden":null}], ["settle","a"],
 		["move","b","main","a"], ["del","a"], ["text","b","append"," last"], ["suspend"]]}`)
 	if len(p.replies) != 7 || p.revision != 3 || len(p.published) != 3 {
@@ -169,7 +169,7 @@ func TestTernAtomicSubtreesAndPartialFrames(t *testing.T) {
 		}
 	}
 	delta := string(p.published[2][0].Body)
-	if strings.Contains(delta, "BAD") || strings.Contains(delta, `"web"`) || strings.Contains(delta, "first last") {
+	if strings.Contains(delta, "BAD") || strings.Contains(delta, `"unknown"`) || strings.Contains(delta, "first last") {
 		t.Fatalf("rejected ops or post-mutation add leaked into delta: %s", delta)
 	}
 	snapshot := p.snapshot()

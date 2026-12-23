@@ -46,6 +46,16 @@ const kinds = new Set([
   "shell",
   "kv",
   "prefs",
+  "math",
+  "media",
+  "web",
+  "attachment",
+  "table",
+  "tree",
+  "json",
+  "buttons",
+  "doc",
+  "el",
 ]);
 
 export function record(value: unknown): value is Props {
@@ -91,6 +101,12 @@ export class TernNode {
   parent: TernNode | undefined;
   ageBase = $state(performance.now());
   folded = $state<boolean>();
+  settled = $state(false);
+
+  wake() {
+    this.settled = false;
+    for (let node = this.parent; node; node = node.parent) node.settled = false;
+  }
 
   constructor(id: string, kind: string, props: Props, parent?: TernNode) {
     this.id = id;
@@ -141,6 +157,10 @@ function fits(node: TernNode, level: number): boolean {
 export class TernDocument {
   readonly id: string;
   readonly screen: boolean;
+  readonly flow: boolean;
+  readonly open: Props;
+  readonly sheets = new SvelteMap<string, string>();
+  scroll = $state.raw<{ node: TernNode; direction: string }>();
   readonly listen: boolean;
   readonly nodes = new SvelteMap<string, TernNode>();
   // A new focus operation can target the same editor after a task. Retain
@@ -154,6 +174,8 @@ export class TernDocument {
   constructor(id: string, open: Props) {
     this.id = id;
     this.screen = open.mode === "screen";
+    this.open = open;
+    this.flow = open.mode === "flow";
     this.listen = open.listen !== false;
     this.nodes.set(id, new TernNode(id, "col", {}));
   }
@@ -162,6 +184,7 @@ export class TernDocument {
     for (const child of node.children) this.remove(child);
     if (this.focus?.node === node) this.focus = null;
     if (this.reveal?.node === node) this.reveal = undefined;
+    if (this.scroll?.node === node) this.scroll = undefined;
     this.nodes.delete(node.id);
   }
 
@@ -221,11 +244,13 @@ export class TernDocument {
           ? parent.children.length
           : parent.children.findIndex((item) => item.id === b);
       if (before < 0 || id === b) return;
+      parent.wake();
       if (verb === "add") {
         if (!record(c) || c.id !== id) return;
         const child = this.add(c, parent, depth(parent));
         if (child) parent.children.splice(before, 0, child);
       } else if (node?.parent && fits(node, depth(parent, node))) {
+        node.wake();
         const old = node.parent.children;
         const index = old.indexOf(node);
         old.splice(index, 1);
@@ -239,7 +264,15 @@ export class TernDocument {
       return;
     }
     if (!node) return;
+    if (verb === "settle") {
+      node.settled = true;
+      return;
+    }
+    node.wake();
     switch (verb) {
+      case "scroll":
+        if (typeof a === "string") this.scroll = { node, direction: a };
+        break;
       case "del":
         if (node.parent) {
           const list = node.parent.children;
@@ -282,6 +315,16 @@ export class TernDocument {
     }
   }
 
+  close() {
+    this.closed = true;
+    this.suspended = false;
+    this.pending = undefined;
+    this.focus = null;
+    this.reveal = undefined;
+    this.scroll = undefined;
+    for (const id of ["dock", "layer"]) this.apply(["del", id]);
+  }
+
   update(body: Props) {
     if (
       this.closed ||
@@ -297,41 +340,68 @@ export class TernDocument {
 
 export class TernPane {
   readonly surfaces = new SvelteMap<string, TernDocument>();
+  readonly blobs = new SvelteMap<string, string>();
+  history = $state.raw<TernDocument[]>([]);
   frame = $state.raw<TernFrame>();
 
   get current() {
     let inline: TernDocument | undefined;
+    let flow: TernDocument | undefined;
     for (const surface of this.surfaces.values()) {
       if (surface.suspended) continue;
       if (surface.screen) return surface;
-      inline = surface;
+      if (surface.flow) flow = surface;
+      else inline = surface;
     }
-    return inline;
+    if (inline && !inline.closed) return inline;
+    if (flow && !flow.closed) return flow;
+    return inline ?? flow;
   }
 
   receive(frame: TernFrame) {
-    if (frame.kind === "snapshot" || !frame.messages.length)
+    if (frame.kind === "snapshot" || !frame.messages.length) {
       this.surfaces.clear();
+      this.history = [];
+      this.blobs.clear();
+    }
     for (const { verb, body } of frame.messages) {
+      if (verb === "clear") {
+        this.history = [];
+        continue;
+      }
+      if (verb === "b") {
+        if (body.data === null) this.blobs.delete(body.id);
+        else this.blobs.set(body.id, body.data);
+        continue;
+      }
+      if (verb === "s") {
+        const sheets = this.surfaces.get(body.sf)?.sheets;
+        if (body.css) sheets?.set(body.name, body.css);
+        else sheets?.delete(body.name);
+        continue;
+      }
       const id = verb === "f" ? body.sf : body.id;
       if (!id || typeof id !== "string") continue;
       const surface = this.surfaces.get(id);
       if (verb === "o") {
         const next = new TernDocument(id, body);
-        if (!next.screen) this.surfaces.clear();
-        else {
-          for (const previous of this.surfaces.values()) {
-            if (previous.screen) this.surfaces.delete(previous.id);
-          }
+        for (const previous of this.surfaces.values()) {
+          if (previous.flow && next.flow) {
+            previous.close();
+            this.history = [...this.history, previous].slice(
+              -(body.history ?? 32),
+            );
+          } else if (
+            previous.flow !== next.flow ||
+            (next.screen && !previous.screen)
+          )
+            continue;
+          this.surfaces.delete(previous.id);
         }
         this.surfaces.set(id, next);
       } else if (verb === "x" && surface) {
         if (surface.screen || body.keep === false) this.surfaces.delete(id);
-        else {
-          surface.closed = true;
-          surface.pending = undefined;
-          surface.focus = null;
-        }
+        else surface.close();
       } else if (verb === "f") surface?.update(body);
     }
     this.frame = frame;

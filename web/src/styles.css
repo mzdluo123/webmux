@@ -610,6 +610,17 @@
   touch-action: none;
   overflow: hidden;
 }
+.terminal-area:has(> .tern-flow) {
+  display: flex;
+  flex-direction: column;
+}
+.terminal-area:has(> .tern-flow) > .terminal-host {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+  margin: 8px 4px 4px 8px;
+}
 .terminal-host .xterm {
   height: 100%;
 }

@@ -3,8 +3,10 @@ import type { TernFrame } from "../../contracts/tern-schemas";
 
 export type { TernFrame } from "../../contracts/tern-schemas";
 type Listener = (frame: TernFrame) => void;
+const encoder = new TextEncoder();
 
 export interface TernTransport {
+  readonly sessionId?: string;
   readonly writable: boolean;
   readonly cols: number;
   readonly rows: number;
@@ -16,9 +18,10 @@ export interface TernTransport {
 // snapshot. The snapshot can precede SessionInfo (and therefore the renderer).
 // Keep at most that one frame, never a second history of the program's output.
 export function createTernTransport(options: {
+  sessionId?: string;
   controlling(): boolean;
   replay(): void;
-  send(event: string): boolean;
+  send(event: Uint8Array): boolean;
 }) {
   let listener: Listener | undefined;
   let generation: string | undefined;
@@ -38,6 +41,7 @@ export function createTernTransport(options: {
   }
 
   const transport: TernTransport = {
+    sessionId: options.sessionId,
     get writable() {
       return ready && options.controlling();
     },
@@ -62,8 +66,19 @@ export function createTernTransport(options: {
       // Identity also fences stale DOM handlers after a same-revision replay.
       if (!listener || frame !== latest || !transport.writable) return false;
       const { generation, revision } = frame;
-      if (options.send(JSON.stringify({ generation, revision, event })))
-        return true;
+      const bytes = encoder.encode(
+        JSON.stringify({ generation, revision, event }),
+      );
+      // The PTY event budget excludes the WebSocket envelope. Only measure
+      // that envelope for payloads close to the boundary.
+      const limit = event.ev === "change" ? 900 << 10 : 65536;
+      if (bytes.length > limit) {
+        const overhead =
+          encoder.encode(JSON.stringify({ generation, revision, event: null }))
+            .length - 4;
+        if (bytes.length - overhead > limit) return false;
+      }
+      if (options.send(bytes)) return true;
       // Do not retry interactions. Recover unsent credits from the server's
       // pending set, otherwise a saturated socket could permanently stall omp.
       if (event.ev === "ack") replay();

@@ -5,7 +5,8 @@
   import {
     pickerFact,
     pickerHighlights,
-    type pickerRows,
+    type PickerCatalogue,
+    type PickerWindow,
   } from "../../../domains/terminal/tern-picker";
   import {
     entries,
@@ -17,17 +18,22 @@
   import TernIcon from "../TernIcon.svelte";
   import TernText from "../TernText.svelte";
   import PickerMark from "./PickerMark.svelte";
+  import WindowRows from "./WindowRows.svelte";
 
   let {
     p,
     catalogue,
+    slice,
+    request,
     disabled,
     active,
     select,
     activate,
   }: {
     p: Props;
-    catalogue: ReturnType<typeof pickerRows>;
+    catalogue: PickerCatalogue;
+    slice: PickerWindow | undefined;
+    request: (from: number, to: number) => boolean;
     disabled: boolean;
     active: boolean;
     select: (item: Props) => void;
@@ -42,10 +48,12 @@
   );
   const hits = $derived(fields(p.hits));
   const selected = $derived(p.selected);
+  const count = $derived(catalogue.visible.size);
   let list = $state<HTMLDivElement>();
   $effect(() => {
     if (
       !active ||
+      slice ||
       !list ||
       !selected ||
       !catalogue.visible.has(label(selected))
@@ -84,13 +92,12 @@
   class="@container/list flex min-h-0 min-w-0 flex-1 flex-col"
   bind:this={list}
 >
-  {#if columns.length && (!agents || (typeof p.total === "number" && p.total !== catalogue.visible.size))}
+  {#if slice || (columns.length && (!agents || (typeof p.total === "number" && p.total !== count)))}
     <div
       class="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs font-medium text-muted-foreground"
     >
       <span class="min-w-0 flex-1 truncate tabular-nums"
-        >{catalogue.visible.size}{typeof p.total === "number" &&
-        p.total !== catalogue.visible.size
+        >{count}{typeof p.total === "number" && p.total !== count
           ? ` / ${p.total}`
           : ""}
         {label(p.noun)}</span
@@ -98,129 +105,141 @@
       {#if !agents}{@render facts()}{/if}
     </div>
   {/if}
-  <ScrollArea
-    class="flex-1"
-    orientation="both"
-    viewportClasses="overscroll-contain [&>div]:min-w-0!"
-  >
-    {#if catalogue.visible.size}
-      {#each catalogue.rows as row (row.key)}
-        {@const item = row.item}
-        {#if row.group}
-          <div
-            class="flex items-center gap-2 px-3 pt-3 pb-1 text-xs font-semibold text-muted-foreground"
+  {#snippet choice(item: Props)}
+    {@const name = label(item.label ?? item.id)}
+    {@const isCurrent = checked.has(item.id)}
+    {@const highlight = hits[label(item.id)] ?? item.hits}
+    <ListButton
+      variant="navigation"
+      {disabled}
+      aria-label={name}
+      aria-pressed={item.id === selected}
+      aria-current={isCurrent ? "true" : undefined}
+      title={label(item.disabled) || label(item.title) || name}
+      onclick={(event) => {
+        if (event.detail < 2) select(item);
+      }}
+      ondblclick={() => activate(item)}
+    >
+      {#if item.icon || item.mark}<span class="hidden @xs/list:block"
+          ><PickerMark {item} /></span
+        >{/if}
+      <span
+        class={[
+          "flex min-w-0 flex-1 flex-col gap-0.5",
+          !!item.disabled && "text-muted-foreground",
+        ]}
+      >
+        <span class="flex min-w-0 items-center gap-1">
+          <span
+            class={[
+              "min-w-0 truncate",
+              !!item.mono && p.noun !== "models" && "font-mono",
+            ]}
           >
-            {#if item.group === "recent"}<TernIcon name="history" />{/if}
-            <TernText value={item.label ?? item.group} />
-            {#if typeof item.count === "number"}<span
-                class="font-normal tabular-nums">{item.count}</span
-              >{/if}
-          </div>
-        {:else}
-          {@const name = label(item.label ?? item.id)}
-          {@const isCurrent = checked.has(item.id)}
-          {@const highlight = hits[label(item.id)]}
-          <ListButton
-            variant="navigation"
-            {disabled}
-            aria-label={name}
-            aria-pressed={item.id === selected}
-            aria-current={isCurrent ? "true" : undefined}
-            title={label(item.disabled) || label(item.title) || name}
-            onclick={(event) => {
-              if (event.detail < 2) select(item);
-            }}
-            ondblclick={() => activate(item)}
+            <TernText
+              value={pickerHighlights(name, highlight) ?? item.label ?? item.id}
+            />
+          </span>
+          {#if isCurrent}<span
+              class="shrink-0 text-success"
+              title={m.s3_tern_picker_current()}><TernIcon name="check" /></span
+            >{/if}
+        </span>
+        {#if item.detail}<span
+            class={[
+              "text-xs font-normal wrap-anywhere text-muted-foreground",
+              slice ? "truncate" : agents && "line-clamp-2",
+            ]}
+            title={agents || slice ? label(item.detail) : undefined}
+            ><TernText value={item.detail} /></span
+          >{/if}
+        {#if item.badges || item.chips}
+          <span
+            class="flex min-w-0 items-center gap-1 overflow-hidden text-xs font-normal text-muted-foreground"
           >
-            {#if item.icon || item.mark}<span class="hidden @xs/list:block"
-                ><PickerMark {item} /></span
-              >{/if}
-            <span
-              class={[
-                "flex min-w-0 flex-1 flex-col gap-0.5",
-                !!item.disabled && "text-muted-foreground",
-              ]}
-            >
-              <span class="flex min-w-0 items-center gap-1">
-                <span
-                  class={[
-                    "min-w-0 truncate",
-                    !!item.mono && p.noun !== "models" && "font-mono",
-                  ]}
-                >
-                  <TernText
-                    value={pickerHighlights(name, highlight) ??
-                      item.label ??
-                      item.id}
-                  />
-                </span>
-                {#if isCurrent}<span
-                    class="shrink-0 text-success"
-                    title={m.s3_tern_picker_current()}
-                    ><TernIcon name="check" /></span
-                  >{/if}
-              </span>
-              {#if item.detail}<span
-                  class={[
-                    "text-xs font-normal wrap-anywhere text-muted-foreground",
-                    agents && "line-clamp-2",
-                  ]}
-                  title={agents ? label(item.detail) : undefined}
-                  ><TernText value={item.detail} /></span
-                >{/if}
-              {#if item.badges || item.chips}
-                <span
-                  class="flex min-w-0 items-center gap-1 overflow-hidden text-xs font-normal text-muted-foreground"
-                >
-                  {#each entries(item.badges) as badge (badge)}
-                    <span
-                      class={["rounded-sm border px-1", tone(badge.tone)]}
-                      title={label(badge.title)}
-                      ><TernText value={badge.text} /></span
-                    >
-                  {/each}
-                  {#each entries(item.chips) as chip (chip)}
-                    <span
-                      class={[
-                        "rounded-sm bg-muted px-1",
-                        !!chip.on && "font-medium text-foreground",
-                        !!chip.auto && "hidden italic @lg/list:inline",
-                      ]}
-                      title={label(chip.title ?? chip.dot)}
-                      ><TernText value={chip.text} /></span
-                    >
-                  {/each}
-                </span>
-              {/if}
-              {#if agents && columns.length}
-                <span
-                  class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-normal tabular-nums"
-                >
-                  {#each columns as column (column)}
-                    {@const value = fields(item.facts)[label(column.id)]}
-                    {#if value != null}
-                      <span class="inline-flex gap-1">
-                        <span class="text-muted-foreground"
-                          ><TernText value={column.head} /></span
-                        >
-                        <TernText value={pickerFact(value, column.format)} />
-                      </span>
-                    {/if}
-                  {/each}
-                </span>
-              {/if}
-              {#if typeof item.disabled === "string"}<span
-                  class="text-xs text-warning">{item.disabled}</span
-                >{/if}
-            </span>
-            {#if !agents}{@render facts(item)}{/if}
-          </ListButton>
+            {#each entries(item.badges) as badge (badge)}
+              <span
+                class={["rounded-sm border px-1", tone(badge.tone)]}
+                title={label(badge.title)}><TernText value={badge.text} /></span
+              >
+            {/each}
+            {#each entries(item.chips) as chip (chip)}
+              <span
+                class={[
+                  "rounded-sm bg-muted px-1",
+                  !!chip.on && "font-medium text-foreground",
+                  !!chip.auto && "hidden italic @lg/list:inline",
+                ]}
+                title={label(chip.title ?? chip.dot)}
+                ><TernText value={chip.text} /></span
+              >
+            {/each}
+          </span>
         {/if}
-      {/each}
-    {:else}
-      <div class="p-4 text-sm text-muted-foreground">
-        <TernText value={p.empty} />
-      </div>
-    {/if}
-  </ScrollArea>
+        {#if agents && columns.length}
+          <span
+            class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-normal tabular-nums"
+          >
+            {#each columns as column (column)}
+              {@const value = fields(item.facts)[label(column.id)]}
+              {#if value != null}
+                <span class="inline-flex gap-1">
+                  <span class="text-muted-foreground"
+                    ><TernText value={column.head} /></span
+                  >
+                  <TernText value={pickerFact(value, column.format)} />
+                </span>
+              {/if}
+            {/each}
+          </span>
+        {/if}
+        {#if typeof item.disabled === "string"}<span
+            class="text-xs text-warning">{item.disabled}</span
+          >{/if}
+      </span>
+      {#if !agents}{@render facts(item)}{/if}
+    </ListButton>
+  {/snippet}
+  {#if slice && count}
+    <WindowRows
+      {slice}
+      index={catalogue.index}
+      {active}
+      {disabled}
+      {request}
+      {choice}
+      selected={label(selected)}
+      showFacts={agents && columns.length > 0}
+    />
+  {:else}
+    <ScrollArea
+      class="flex-1"
+      orientation="both"
+      viewportClasses="overscroll-contain [&>div]:min-w-0!"
+    >
+      {#if catalogue.visible.size}
+        {#each catalogue.rows as row (row.key)}
+          {@const item = row.item}
+          {#if row.group}
+            <div
+              class="flex items-center gap-2 px-3 pt-3 pb-1 text-xs font-semibold text-muted-foreground"
+            >
+              {#if item.group === "recent"}<TernIcon name="history" />{/if}
+              <TernText value={item.label ?? item.group} />
+              {#if typeof item.count === "number"}<span
+                  class="font-normal tabular-nums">{item.count}</span
+                >{/if}
+            </div>
+          {:else}
+            {@render choice(item)}
+          {/if}
+        {/each}
+      {:else}
+        <div class="p-4 text-sm text-muted-foreground">
+          <TernText value={p.empty} />
+        </div>
+      {/if}
+    </ScrollArea>
+  {/if}
 </div>

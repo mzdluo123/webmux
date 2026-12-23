@@ -50,10 +50,11 @@ export function createTerminalSocket(
   const controlling = () =>
     !!control && control.controller?.clientId === identity.id;
   const tern = createTernTransport({
+    sessionId: id,
     controlling: () =>
       connection === "connected" && exitCode === null && controlling(),
     replay: () => socket?.send(2, new Uint8Array()),
-    send: (event) => socket?.send(8, encoder.encode(event)) ?? false,
+    send: (event) => socket?.send(8, event) ?? false,
   });
   const accepting = () =>
     connection === "connected" &&

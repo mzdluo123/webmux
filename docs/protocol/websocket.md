@@ -66,8 +66,14 @@
 增强聊天客户端在终端连接上带 `tsp=1`，缺少该能力的连接以 1003 关闭。网格输出的 offset 不包含已摘出的 TSP 消息。每次重连先按位置帧恢复网格，再在状态帧前收到 `kind: "snapshot"`，替换全部界面。实时 `delta` 按 revision 连续应用，缺号时发送 `0x02` 重新同步。
 `messages` 为 `{verb, body}` 数组，按顺序打开（`o`）、更新（`f`）或关闭（`x`）界面。空数组清空界面。控制端仅对待确认的帧回传累计 `ack`，点击事件针对当前节点，重连后不重发点击。
 
-增强聊天协商 `dock`、`tray`、`jobs`。后台任务的 `action` 使用当前界面节点和任务引用。服务端校验托盘卡片、状态与操作，取消命令须匹配当前任务的菜单项。查看回执与重试沿用程序下发的按钮动作。
-切换后台命令的输出来源时，`omp.jobs.source` 行中的 `menu` 节点接收 `action`。`act` 须匹配当前可见且已启用的 `source:<id>` 菜单项，事件省略 `value`。
+增强聊天按 [Tern 握手](https://docs.stencil.so/tern/protocol/handshake.html) 协商 `blobs`、`settle`、`adopt`、`dock`、`aside`、`scroll`、`styles`、`flow`、`font`、`pace`、`tray`、`annotate`、`window` 和 `jobs`。
+后台任务的 `action` 使用当前界面节点和任务引用。服务端校验托盘卡片、状态与操作，取消命令须匹配当前任务的菜单项。查看回执与重试沿用程序下发的按钮动作。
+
+- `s` 按名称安装或替换该界面的样式表，空字符串删除；每个界面的样式正文合计最多 256 KiB。
+- `b` 传递已校验资源的 `id` 和 `data`（数据 URL，清除时为 `null`）。单个资源解码后最多 16 MiB，按运行实例缓存最近使用的最多 512 个资源，编码后合计最多 32 MiB。切换屏幕时 `clear` 清空此前投影的流式输出历史。
+- `change` 事件上限为 900 KiB，其他事件为 64 KiB。图片标注仅在原图提供标注动作时可提交，回传 PNG 或 JPEG，宽高分别最多 4096 像素，Base64 正文最多 880 KiB。
+- `flow` 输出与 `inline` 对话分别保留先前关闭的最多 32 份、合计最多各 4 MiB。新 `flow` 消息的 `history` 指定仍保留的先前输出数。`adopt` 重新打开最近同名的已关闭对话，缺失时返回 `gone`。到达 shell 提示符后只保留流式输出。
+  切换后台命令的输出来源时，`omp.jobs.source` 行中的 `menu` 节点接收 `action`。`act` 须匹配当前可见且已启用的 `source:<id>` 菜单项，事件省略 `value`。
 
 选择器用 `items` 传完整条目，`itemsAdd`、`itemsDel` 更新条目，`order` 决定当前可选行及分组。图表 `select` 携带该图的点 ID，由程序映射到列表条目。只有列表 `activate` 确认候选。重连快照包含合并后的条目，观察端只读。
 

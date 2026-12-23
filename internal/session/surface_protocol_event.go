@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -12,11 +13,11 @@ import (
 // validate runs with the PTY input gate held. Only re-encoded, allowlisted
 // events reach the PTY: no copied JSON bytes or unvalidated extra fields.
 func (h *surfaceHost) validate(event json.RawMessage, revision uint64) ([]byte, bool) {
-	if !h.negotiated || h.quiet || revision > h.revision || len(event) > 65536 || !utf8.Valid(event) {
+	if !h.negotiated || h.quiet || revision > h.revision || len(event) > 900<<10 || !utf8.Valid(event) {
 		return nil, false
 	}
 	var e surfaceEvent
-	if json.Unmarshal(event, &e) != nil {
+	if json.Unmarshal(event, &e) != nil || (len(event) > 65536 && e["ev"] != "change") {
 		return nil, false
 	}
 	if e["ev"] == "theme" {
@@ -101,13 +102,16 @@ func (n *surfaceNode) interactive() bool {
 }
 
 func (d *surfaceDocument) interaction(e surfaceEvent) bool {
+	if e["ev"] == "error" {
+		return d.diagnostic(e)
+	}
 	n := d.index[surfaceString(e["id"])]
 	if !n.interactive() {
 		return false
 	}
 	if layer := d.index["layer"]; layer != nil && layer != d.root {
 		for _, top := range layer.Children {
-			if top.Props["hidden"] != true && (top.Kind == "picker" || top.Kind == "prefs" || top.Kind == "overlay" && (top.Props["modal"] == true || top.Props["size"] == "full")) {
+			if top.Props["hidden"] != true && (top.Kind == "picker" || top.Kind == "prefs" && d.open.Mode != "inline" || top.Kind == "overlay" && (top.Props["modal"] == true || top.Props["size"] == "full")) {
 				p := n
 				for p != nil && p != top {
 					p = p.parent
@@ -118,7 +122,38 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 			}
 		}
 	}
+	if values, present := e["values"]; present {
+		if !n.validForm(e, surfaceObject(values)) {
+			return false
+		}
+		e = maps.Clone(e)
+		delete(e, "values")
+	}
 	item := surfaceString(e["item"])
+	switch n.Kind {
+	case "doc":
+		return n.documentEvent(e)
+	case "table":
+		return n.tableEvent(e)
+	case "tree":
+		_, ok := e["collapsed"].(bool)
+		return e["ev"] == "toggle" && len(e) == 5 && ok && treeBranch(n.Props["nodes"], surfaceString(e["key"]))
+	case "image":
+		if e["ev"] == "change" {
+			return len(e) == 4 && n.annotation(surfaceObject(e["value"]))
+		}
+	case "attachment":
+		act := surfaceString(e["act"])
+		return e["ev"] == "action" && len(e) == 4 && act != "" && ((act == "remove" && n.Props["removable"] == true) || (act == "retry" && n.Props["state"] == "error") || surfaceOption(n.Props["actions"], "act", act))
+	case "el":
+		if e["ev"] == "change" {
+			return n.inputChange(e)
+		}
+	case "picker":
+		if e["ev"] == "range" {
+			return n.validRange(e)
+		}
+	}
 	switch e["ev"] {
 	case "focus":
 		return len(e) == 3 && (n.Kind == "input" || n.Kind == "editor" || n.Kind == "prefs")
@@ -229,6 +264,9 @@ func (d *surfaceDocument) selectable(n *surfaceNode, item, ev string) bool {
 }
 
 func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
+	if n.Kind == "button" && n.Props["busy"] == true {
+		return false
+	}
 	if n.Kind == "menu" {
 		source, ok := strings.CutPrefix(act, "source:")
 		return ok && source != "" && value == "" && n.parent.Kind == "row" &&
@@ -250,6 +288,16 @@ func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
 		return n.pickerAction(act, value)
 	}
 	actions := surfaceObject(n.Props["actions"])
+	if (n.Kind == "el" || n.Kind == "image") && act != "-" {
+		menu, _ := actions["menu"].([]any)
+		binding := act
+		if value != "" {
+			binding += "=" + value
+		}
+		if slices.Contains(menu, any(binding)) || surfaceOption(menu, "id", binding) {
+			return true
+		}
+	}
 	if n.Kind == "card" && value == "" && surfaceOption(actions["hold"], "id", act) {
 		return true
 	}

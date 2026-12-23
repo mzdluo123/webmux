@@ -8,6 +8,8 @@ import {
 import { copyText } from "../../platform/clipboard";
 
 export interface TernView {
+  readonly blobs: ReadonlyMap<string, string>;
+  readonly sessionId: string | undefined;
   readonly current: TernDocument | undefined;
   readonly active: boolean;
   readonly writable: boolean;
