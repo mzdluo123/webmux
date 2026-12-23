@@ -32,7 +32,7 @@
   );
   const rev = $derived(label(p.rev));
   const src = $derived(
-    p.builtin === "omp" ? undefined : imageBlob(view.blobs.get(label(p.blob))),
+    p.builtin ? undefined : imageBlob(view.blobs.get(label(p.blob))),
   );
 </script>
 

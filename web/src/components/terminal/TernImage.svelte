@@ -25,7 +25,8 @@
   import TernPicture from "./TernPicture.svelte";
   import TernAnnotator from "./TernAnnotator.svelte";
   import TernFile from "./TernFile.svelte";
-  import Logo from "~icons/tabler/math-pi";
+  import { launchConfigIcon } from "../../domains/settings/launch-configs";
+  import LaunchConfigIcon from "../settings/LaunchConfigIcon.svelte";
   let {
     node,
     view,
@@ -60,7 +61,7 @@
       (child) =>
         child.kind === "image" &&
         !child.props.hidden &&
-        child.props.builtin !== "omp" &&
+        !child.props.builtin &&
         imageBlob(view.blobs.get(label(child.props.blob))),
     );
   });
@@ -117,12 +118,12 @@
   style:--image-width={mediaBound(max.w, true) ?? "100%"}
   style:--image-height={mediaBound(max.h) ?? "none"}
 >
-  {#if p.builtin === "omp"}
+  {#if typeof p.builtin === "string" && p.builtin}
     <span
       role="img"
-      aria-label={label(p.alt) || "omp"}
+      aria-label={label(p.alt) || p.builtin}
       class="inline-flex text-primary"
-      ><Logo class="size-10" aria-hidden="true" /></span
+      ><LaunchConfigIcon icon={launchConfigIcon({ cmd: [p.builtin] })} /></span
     >
   {:else}
     <ListButton

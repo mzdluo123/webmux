@@ -35,15 +35,15 @@
     close: () => void;
   } = $props();
   const tools = [
-    ["pen", Pen, m.s4_tern_pen],
-    ["highlight", Highlight, m.s4_tern_highlight],
-    ["arrow", Arrow, m.s4_tern_arrow],
-    ["box", Box, m.s4_tern_box],
-    ["ellipse", Ellipse, m.s4_tern_ellipse],
-    ["number", NumberIcon, m.s4_tern_number],
-    ["text", TextIcon, m.s4_tern_text],
-    ["redact", Redact, m.s4_tern_redact],
-    ["crop", Crop, m.s4_tern_crop],
+    ["pen", Pen, () => m.s4_tern_pen()],
+    ["highlight", Highlight, () => m.s4_tern_highlight()],
+    ["arrow", Arrow, () => m.s4_tern_arrow()],
+    ["box", Box, () => m.s4_tern_box()],
+    ["ellipse", Ellipse, () => m.s4_tern_ellipse()],
+    ["number", NumberIcon, () => m.s4_tern_number()],
+    ["text", TextIcon, () => m.s4_tern_text()],
+    ["redact", Redact, () => m.s4_tern_redact()],
+    ["crop", Crop, () => m.s4_tern_crop()],
   ] as const;
   let tool = $state<Mark["tool"]>("pen");
   let text = $state("");

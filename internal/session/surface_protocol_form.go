@@ -55,7 +55,8 @@ func (n *surfaceNode) controlValue() string {
 
 func (n *surfaceNode) inputChange(e surfaceEvent) bool {
 	checked, ok := e["checked"].(bool)
-	if !ok || n.Props["tag"] != "input" || (n.Props["type"] != "checkbox" && !(n.Props["type"] == "radio" && checked)) || e["value"] != n.controlValue() {
+	validToggle := n.Props["type"] == "checkbox" || (n.Props["type"] == "radio" && checked)
+	if !ok || n.Props["tag"] != "input" || !validToggle || e["value"] != n.controlValue() {
 		return false
 	}
 	name := surfaceString(n.Props["name"])
@@ -122,7 +123,7 @@ func (n *surfaceNode) validForm(e surfaceEvent, values map[string]any) bool {
 	default:
 		return false
 	}
-	for n != nil && !(n.Kind == "el" && n.Props["tag"] == "form") {
+	for n != nil && (n.Kind != "el" || n.Props["tag"] != "form") {
 		n = n.parent
 	}
 	if n == nil || values == nil {
