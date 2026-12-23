@@ -123,7 +123,13 @@ export default mergeConfig(
   sharedConfig,
   defineConfig({
     optimizeDeps: {
-      include: ["@xterm/xterm", "@xterm/addon-fit", "@xterm/addon-webgl"],
+      // Discovering KaTeX on the first formula reloads unrelated test frames.
+      include: [
+        "@xterm/xterm",
+        "@xterm/addon-fit",
+        "@xterm/addon-webgl",
+        "katex",
+      ],
     },
     test: {
       maxWorkers: process.env.CI
