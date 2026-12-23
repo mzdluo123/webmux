@@ -52,10 +52,14 @@ export function setSvgSource(image: HTMLImageElement, svg: string) {
     const theme = getComputedStyle(document.documentElement);
     const color = (name: string) => theme.getPropertyValue(`--${name}`);
     const defaults = `<style>:where(:root) {
-      color: ${color("foreground")}; --foreground: currentColor;
+      --fg: ${color("foreground")}; color: var(--fg); --foreground: currentColor;
       --background: ${color("background")}; --surface: ${color("card")};
       --muted: ${color("muted-foreground")}; --accent: ${color("primary")};
-      --border: ${color("border")};
+      --border: ${color("border")}; --success: ${color("success")};
+      --warning: ${color("warning")}; --error: ${color("destructive")};
+      --c1: ${color("info")}; --c2: var(--success); --c3: var(--warning);
+      --c4: ${color("terminal-magenta")}; --c5: ${color("terminal-cyan")};
+      --c6: var(--error);
     } :where(text:not([fill])) { fill: currentColor }</style>`;
     const themed = svg.slice(0, -6) + defaults + "</svg>";
     image.src = `data:image/svg+xml,${encodeURIComponent(themed)}`;

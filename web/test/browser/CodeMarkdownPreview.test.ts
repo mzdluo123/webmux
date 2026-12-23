@@ -89,6 +89,35 @@ test.each(["message", "document"] as const)(
   },
 );
 
+test("SVG foreground follows the page theme without recoloring explicit fills", async () => {
+  const text = [
+    '<svg width="3" height="1">',
+    '<rect width="1" height="1" fill="var(--fg)"/>',
+    '<rect x="1" width="1" height="1" fill="currentColor"/>',
+    '<rect x="2" width="1" height="1" fill="black"/>',
+    "</svg>",
+  ].join("");
+  await render(CodeMarkdownPreview, { variant: "message", text });
+  const ctx = new OffscreenCanvas(3, 1).getContext("2d")!;
+  for (const dark of [false, true]) {
+    document.documentElement.classList.toggle("dark", dark);
+    await expect
+      .poll(async () => {
+        const image = document.querySelector<HTMLImageElement>(".markdown-svg");
+        if (!image) return;
+        await image.decode();
+        ctx.drawImage(image, 0, 0);
+        const pixels = ctx.getImageData(0, 0, 3, 1).data;
+        expect(pixels.slice(0, 4)).toEqual(pixels.slice(4, 8));
+        expect(pixels.subarray(8)).toEqual(
+          new Uint8ClampedArray([0, 0, 0, 255]),
+        );
+        return pixels[0] > 128;
+      })
+      .toBe(dark);
+  }
+});
+
 test.each(["```svg\n", "```\n", ""])(
   "live SVG %j draws complete children and copies the unfinished path",
   async (fence) => {

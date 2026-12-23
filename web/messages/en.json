@@ -1645,6 +1645,7 @@
   "s3_status_completed": "Done",
   "s3_status_in_progress": "In progress",
   "s3_status_summary": "Active {active} · Waiting {waiting} · Exited {exited}",
+  "s3_status_blocked": "Blocked",
   "s3_status_todo": "Pending",
   "s3_stop_and_archive": "Stop & archive",
   "s3_submit": "Submit",

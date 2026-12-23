@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
-import { mount } from "./tern-fixture";
+import { mount, open } from "./tern-fixture";
 
 afterEach(async () => {
   await page.viewport(1024, 900);
@@ -62,6 +62,39 @@ test("the checklist wraps before it can squeeze the working label into a column"
     if (width < 1024) expect(button.top).toBeGreaterThanOrEqual(bounds.bottom);
     else expect(button.top).toBeLessThan(bounds.bottom);
   }
+});
+
+test("checklist progress and accessible states agree across task formats", async () => {
+  await page.viewport(320, 568);
+  const { update } = mount();
+  const items = [
+    { text: "math", state: "active" },
+    { text: "attachment".repeat(6), status: "pending" },
+    { text: "styles", status: "blocked", note: "等待主题确认" },
+    { text: "scroll", done: true },
+    { text: "window", status: "dropped" },
+  ];
+  await update(
+    ...open("chat", [
+      {
+        id: "todo",
+        k: "checklist",
+        p: { title: "计划", phases: [{ title: "组件", items }] },
+      },
+    ]),
+  );
+  await expect
+    .element(page.getByRole("button", { name: /计划.*2\/5/ }))
+    .toBeVisible();
+  const group = document.querySelector("details")!;
+  expect(group.querySelector("summary")?.textContent).toContain("2/5");
+  expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth);
+  for (const status of ["进行中", "待办", "受阻", "完成", "已取消"]) {
+    await expect
+      .element(page.getByLabelText(status, { exact: true }))
+      .toBeVisible();
+  }
+  await expect.element(page.getByText("等待主题确认")).toBeVisible();
 });
 
 async function composer(writable = true) {
