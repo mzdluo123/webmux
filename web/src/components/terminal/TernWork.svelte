@@ -7,7 +7,10 @@
   import UserMessage from "../shared/UserMessage.svelte";
   import TernAgent from "./TernAgent.svelte";
   import TernApproval from "./TernApproval.svelte";
-  import TernChecklist from "./TernChecklist.svelte";
+  import TernChecklist, {
+    taskClosed,
+    taskStatus,
+  } from "./TernChecklist.svelte";
   import { hasUserTools, workRole, runDetails } from "./omp-work";
   import { m } from "$lib/paraglide/messages.js";
   import {
@@ -126,11 +129,9 @@
   });
   const phases = $derived(entries(p.phases));
   const items = $derived(phases.flatMap((phase) => entries(phase.items)));
-  const openItems = $derived(
-    items.filter((item) => item.status !== "done" && item.status !== "dropped"),
-  );
+  const openItems = $derived(items.filter((item) => !taskClosed(item)));
   const currentTask = $derived(
-    openItems.find((item) => item.status === "active") ?? openItems[0],
+    openItems.find((item) => taskStatus(item) === "active") ?? openItems[0],
   );
   const disabled = $derived(!view.writable || !!p.disabled);
   const menuActions = $derived.by(() => {
@@ -162,7 +163,8 @@
   {/if}
   {#if tool || p.icon}<span class={["shrink-0", tone(p.status)]}
       ><TernIcon
-        name={label(p.icon) || (p.name === "bash" ? "bash" : "tool")}
+        name={label(p.icon) ||
+          (kind === "checklist" ? "list" : p.name === "bash" ? "bash" : "tool")}
       /></span
     >{/if}
   {#if thinkingHead}

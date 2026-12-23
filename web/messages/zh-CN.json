@@ -1546,6 +1546,7 @@
   "s3_status_completed": "完成",
   "s3_status_in_progress": "进行中",
   "s3_status_summary": "运行 {active} · 等待 {waiting} · 退出 {exited}",
+  "s3_status_blocked": "受阻",
   "s3_status_todo": "待办",
   "s3_stop_and_archive": "停止并归档",
   "s3_submit": "提交",
