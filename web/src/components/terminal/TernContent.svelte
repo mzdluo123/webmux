@@ -45,7 +45,13 @@
 </script>
 
 {#if k === "md"}
-  <CodeMarkdownPreview variant="message" {text} {active} />
+  <CodeMarkdownPreview
+    variant="message"
+    {text}
+    {active}
+    streaming={node.parent?.props.role === "omp.assistant" &&
+      !node.parent.props.interrupted}
+  />
 {:else if k === "shell"}
   <TernShell {node} />
 {:else if k === "code" || k === "diff" || k === "ansi" || k === "rows"}

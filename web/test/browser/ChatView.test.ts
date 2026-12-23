@@ -80,6 +80,29 @@ test("a hidden chat retains its message jump until the owning pane is visible", 
   }
 });
 
+test("a running agent reply draws SVG across message appends and restores truncated source on stop", async () => {
+  const socket = await open();
+  socket.frame(snapshot(chatState({ turn: { running: true } })));
+  for (const text of ["```svg\n<svg><g>", '<circle r="8"/><path d="M5']) {
+    socket.frame({
+      type: "events",
+      generation: "g1",
+      items: events({
+        kind: "message.append",
+        message: { messageId: "diagram", role: "agent", text },
+      }),
+    });
+  }
+  await expect.element(page.getByRole("img", { name: "SVG" })).toBeVisible();
+  socket.frame({
+    type: "state",
+    state: chatState({ turn: { running: false, stopReason: "cancelled" } }),
+  });
+  await expect
+    .element(page.getByText('<svg><g><circle r="8"/><path d="M5'))
+    .toBeVisible();
+});
+
 test("renders the snapshot's timeline and updates a tool row in place", async () => {
   const socket = await open();
   socket.frame(

@@ -89,6 +89,60 @@ test.each(["message", "document"] as const)(
   },
 );
 
+test.each(["```svg\n", "```\n", ""])(
+  "live SVG %j draws complete children and copies the unfinished path",
+  async (fence) => {
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    const start =
+      '<svg viewBox="0 0 100 40" onload="window.mdScript = true">\n<g>';
+    const source = start + '\n<text y="16">A &amp; B</text>\n\n<path d="M5 5';
+    const view = await render(CodeMarkdownPreview, {
+      variant: "message",
+      streaming: true,
+      text: fence + start,
+    });
+    const image = page.getByRole("img", { name: "SVG" });
+    expect(document.querySelector(".markdown-svg")).toBeNull();
+    await view.rerender({ text: fence + source });
+    await expect.element(image).toBeVisible();
+    const data = () => decodeURIComponent(image.element().getAttribute("src")!);
+    expect(data()).toContain("A &amp; B</text></g>");
+    expect(data()).not.toContain("<path");
+    expect("mdScript" in window).toBe(false);
+    await page.getByRole("button", { name: "复制代码" }).click();
+    expect(write).toHaveBeenCalledWith(source);
+    const next = source + 'h50"/><text>wait &am';
+    await view.rerender({ text: fence + next });
+    await expect.poll(data).toContain('<path d="M5 5h50"/></g>');
+    const end = next + "p; see</text></g></svg>";
+    await view.rerender({
+      text: fence + end + (fence ? "\n```" : ""),
+      streaming: false,
+    });
+    await expect.poll(data).toContain("wait &amp; see</text>");
+    await expect.element(page.getByText(end)).not.toBeVisible();
+  },
+);
+
+test("an incomplete SVG returns to source when the stream or fence ends", async () => {
+  const source = '<svg><g><circle r="5"/>';
+  const text = "```svg\n" + source;
+  const view = await render(CodeMarkdownPreview, {
+    variant: "message",
+    text,
+    streaming: true,
+  });
+  const image = page.getByRole("img", { name: "SVG" });
+  await expect.element(image).toBeVisible();
+  await view.rerender({ streaming: false });
+  await expect.element(page.getByText(source)).toBeVisible();
+  await view.rerender({ streaming: true, text: text + "\n```" });
+  await expect.element(page.getByText(source)).toBeVisible();
+  expect(document.querySelector(".markdown-svg")).toBeNull();
+});
+
 test("scripts, frames, external images, unsafe links and author ids stay inert", async () => {
   const requests = watchFetch();
   const markdown = [

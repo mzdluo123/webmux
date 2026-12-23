@@ -1,15 +1,70 @@
 import { observeDarkTheme } from "./code-pierre";
 
-// Decode only as an image: SVG scripts and external resources are disabled,
-// and diagram IDs, styles and <use> references stay local to the image.
-function previewSvg(pre: HTMLPreElement, source: string, alt = "SVG") {
-  const text = source.trim();
-  if (!text.endsWith("</svg>") || /\p{Surrogate}/u.test(text)) return;
+// Stop at the last complete child. Never guess the rest of an attribute,
+// entity or path, and close open groups only in the image copy.
+function svgPrefix(text: string) {
+  const tags =
+    /<!--[\s\S]*?-->|<\?xml\s[^?]*\?>|<(\/?)([\w:.-]+)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/gy;
+  const stack: string[] = [];
+  let end = 0;
+  let depth = 0;
+  let offset = 0;
+  while ((offset = text.indexOf("<", offset)) !== -1) {
+    tags.lastIndex = offset;
+    const tag = tags.exec(text);
+    if (!tag) break;
+    offset = tags.lastIndex;
+    const name = tag[2];
+    if (!name) continue;
+    if (tag[1]) {
+      if (stack.pop() !== name || !stack.length) return;
+    } else if (!tag[0].endsWith("/>")) {
+      stack.push(name);
+      continue;
+    }
+    end = offset;
+    depth = stack.length;
+  }
+  if (!depth) return;
+  let prefix = text.slice(0, end);
+  while (depth) prefix += `</${stack[--depth]}>`;
+  return prefix;
+}
+
+export function svgPreview(source: string, streaming = false) {
+  let text = source.trim();
+  if (!text.endsWith("</svg>")) {
+    if (!streaming || !/^(?:<\?xml\s[^?]*\?>\s*)?<svg[\s>]/.test(text)) return;
+    text = svgPrefix(text) ?? "";
+  }
+  if (!text || /\p{Surrogate}/u.test(text)) return;
   const opening = /^(?:<\?xml\s[^?]*\?>\s*)?<svg(?=[\s>])[^>]*>/.exec(text);
   if (!opening) return;
-  const svg = /\sxmlns\s*=/.test(opening[0])
+  return /\sxmlns\s*=/.test(opening[0])
     ? text
     : text.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+}
+
+// Decode only as an image: SVG scripts and external resources are disabled,
+// and diagram IDs, styles and <use> references stay local to the image.
+export function setSvgSource(image: HTMLImageElement, svg: string) {
+  return observeDarkTheme(() => {
+    const theme = getComputedStyle(document.documentElement);
+    const color = (name: string) => theme.getPropertyValue(`--${name}`);
+    const defaults = `<style>:where(:root) {
+      color: ${color("foreground")}; --foreground: currentColor;
+      --background: ${color("background")}; --surface: ${color("card")};
+      --muted: ${color("muted-foreground")}; --accent: ${color("primary")};
+      --border: ${color("border")};
+    } :where(text:not([fill])) { fill: currentColor }</style>`;
+    const themed = svg.slice(0, -6) + defaults + "</svg>";
+    image.src = `data:image/svg+xml,${encodeURIComponent(themed)}`;
+  });
+}
+
+function previewSvg(pre: HTMLPreElement, source: string, alt = "SVG") {
+  const svg = svgPreview(source);
+  if (!svg) return;
   const image = new Image();
   image.className = "markdown-svg";
   image.alt = alt;
@@ -26,18 +81,7 @@ function previewSvg(pre: HTMLPreElement, source: string, alt = "SVG") {
     container.remove();
     pre.hidden = false;
   };
-  const stop = observeDarkTheme(() => {
-    const theme = getComputedStyle(document.documentElement);
-    const color = (name: string) => theme.getPropertyValue(`--${name}`);
-    const defaults = `<style>:where(:root) {
-      color: ${color("foreground")}; --foreground: currentColor;
-      --background: ${color("background")}; --surface: ${color("card")};
-      --muted: ${color("muted-foreground")}; --accent: ${color("primary")};
-      --border: ${color("border")};
-    } :where(text:not([fill])) { fill: currentColor }</style>`;
-    const themed = svg.slice(0, -6) + defaults + "</svg>";
-    image.src = `data:image/svg+xml,${encodeURIComponent(themed)}`;
-  });
+  const stop = setSvgSource(image, svg);
   return () => {
     stop();
     image.onload = image.onerror = null;
