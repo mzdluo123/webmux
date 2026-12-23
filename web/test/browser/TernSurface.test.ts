@@ -85,6 +85,102 @@ test("tool details disclose the original command and output, and confirmed scope
   ]);
 });
 
+test("work folds keep five steps, tuck in notes and leading thoughts, and leave the answer outside", async () => {
+  const { update, sent } = mount(false);
+  await update(
+    ...open("history", [
+      ...Array.from({ length: 5 }, (_, index) => ({
+        id: `tool${index}`,
+        k: "tool",
+        p: {
+          status: "done",
+          intent: `Inspect ${index}`,
+          at: 1000 + index * 100,
+          took: 50,
+          collapsed: true,
+        },
+        c: [{ id: `out${index}`, k: "text", p: { text: `Result ${index}` } }],
+      })),
+      {
+        id: "note",
+        k: "text",
+        p: { chatPart: "notice", text: "Applied rule" },
+      },
+      {
+        id: "answer",
+        k: "col",
+        p: { chatPart: "reply", at: 3000 },
+        c: [
+          {
+            id: "thought",
+            k: "section",
+            p: { chatPart: "thought", head: "Reasoning", took: 500 },
+            c: [{ id: "body", k: "md", p: { text: "Thinking detail" } }],
+          },
+          { id: "text", k: "md", p: { text: "All clear" } },
+        ],
+      },
+    ]),
+  );
+  const head = page.getByText("处理用时 2.5s");
+  await expect.element(page.getByText("Inspect 0")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Inspect 1")).toBeVisible();
+  await expect.element(page.getByText("All clear")).toBeVisible();
+  await expect
+    .element(page.getByText("Thinking detail"))
+    .not.toBeInTheDocument();
+  await head.click();
+  await page.getByText("Inspect 0").click();
+  await expect.element(page.getByText("Result 0")).toBeVisible();
+  await page.getByText("Inspect 4").click();
+  await expect.element(page.getByText("Applied rule")).toBeVisible();
+  await page.getByText("思考用时 500ms").click();
+  await expect.element(page.getByText("Thinking detail")).toBeVisible();
+  await head.click();
+  await expect.element(page.getByText("Result 0")).not.toBeInTheDocument();
+  expect(sent).toEqual([]);
+});
+
+test("a lone tool folds on the next prompt, not when its done flag arrives", async () => {
+  const { update } = mount();
+  await update(
+    ...open("one", [
+      {
+        id: "tool",
+        k: "tool",
+        p: { title: "Check", status: "done" },
+        c: [{ id: "out", k: "text", p: { text: "Command output" } }],
+      },
+    ]),
+  );
+  await expect.element(page.getByText("Command output")).toBeVisible();
+  await update({
+    verb: "f",
+    body: {
+      sf: "one",
+      s: 2,
+      ops: [
+        [
+          "add",
+          "prompt",
+          "main",
+          null,
+          {
+            id: "prompt",
+            k: "text",
+            p: { chatPart: "prompt", text: "Next task" },
+          },
+        ],
+      ],
+    },
+  });
+  await expect
+    .element(page.getByText("Command output"))
+    .not.toBeInTheDocument();
+  await page.getByText("Check").click();
+  await expect.element(page.getByText("Command output")).toBeVisible();
+});
+
 test("a shell trace moves the current fragment, keeps mixed outcomes and follows the executing row", async () => {
   const { update } = mount();
   const first = {

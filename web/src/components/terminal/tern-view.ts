@@ -7,6 +7,7 @@ import {
 import { copyText } from "../../platform/clipboard";
 
 export interface TernView {
+  readonly current: { readonly closed: boolean } | undefined;
   readonly active: boolean;
   readonly writable: boolean;
   readonly focus: string | undefined | null;

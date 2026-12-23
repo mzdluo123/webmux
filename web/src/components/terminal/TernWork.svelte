@@ -25,7 +25,13 @@
     node,
     view,
     tree,
-  }: { node: TernNode; view: TernView; tree: Snippet<[TernNode]> } = $props();
+    inStep = false,
+  }: {
+    node: TernNode;
+    view: TernView;
+    tree: Snippet<[TernNode]>;
+    inStep?: boolean;
+  } = $props();
   const p = $derived(node.props);
   const kind = $derived(node.kind);
   const role = $derived(workRole(p.role));
@@ -50,11 +56,20 @@
     kind === "checklist" && (p.mode === "hud" || p.hud === true),
   );
   let hudOpen = $state(false);
-  const collapsed = $derived(hud ? !hudOpen : collapsible && node.collapsed);
+  const collapsed = $derived(
+    hud ? !hudOpen : !inStep && collapsible && node.collapsed,
+  );
   // With preview=children the run stays visible; its own command/output
   // nodes apply their preview limits. Prefer the run's more precise foot.
+  let contentHeight = $state(0);
+  let previewHeight = $state(0);
+  const preview = $derived(fields(p.preview));
+  const lines = $derived(preview.tail ?? preview.lines);
+  const clamp = $derived(
+    collapsed && typeof lines === "number" && lines > 0 ? lines : 0,
+  );
   const showChildren = $derived(
-    !collapsed || (kind === "tool" && p.preview === "children"),
+    !collapsed || (kind === "tool" && (p.preview === "children" || clamp > 0)),
   );
   const details = $derived(
     kind === "tool" && showChildren ? runDetails(node) : undefined,
@@ -193,42 +208,47 @@
       kind === "section" && !thinkingHead && "mt-2 border-t pt-2",
     ]}
   >
-    {#if thinkingHead && collapsible}
-      <div
-        class="relative flex min-h-9 items-center gap-1.5 px-2 any-pointer-coarse:min-h-11"
-      >
+    {#if !inStep}
+      {#if thinkingHead && collapsible}
+        <div
+          class="relative flex min-h-9 items-center gap-1.5 px-2 any-pointer-coarse:min-h-11"
+        >
+          <ListButton
+            variant="compact-row"
+            class="absolute inset-0 h-full"
+            {disabled}
+            aria-label={m.s3_tool_thought()}
+            aria-expanded={!collapsed}
+            onclick={() => fold(view, node)}
+          />
+          <div
+            class="pointer-events-none relative flex min-w-0 items-center gap-1.5"
+          >
+            {@render heading()}
+          </div>
+        </div>
+      {:else if collapsible}
         <ListButton
           variant="compact-row"
-          class="absolute inset-0 h-full"
+          title={intent || undefined}
           {disabled}
-          aria-label={m.s3_tool_thought()}
           aria-expanded={!collapsed}
-          onclick={() => fold(view, node)}
-        />
+          onclick={() => {
+            if (!hud) fold(view, node);
+            else if (view.send(node, { ev: "activate", item: "hud" }))
+              hudOpen = !hudOpen;
+          }}
+        >
+          {@render heading()}
+        </ListButton>
+      {:else if header || thinkingHead}
         <div
-          class="pointer-events-none relative flex min-w-0 items-center gap-1.5"
+          class="flex min-w-0 items-center gap-2"
+          title={intent || undefined}
         >
           {@render heading()}
         </div>
-      </div>
-    {:else if collapsible}
-      <ListButton
-        variant="compact-row"
-        title={intent || undefined}
-        {disabled}
-        aria-expanded={!collapsed}
-        onclick={() => {
-          if (!hud) fold(view, node);
-          else if (view.send(node, { ev: "activate", item: "hud" }))
-            hudOpen = !hudOpen;
-        }}
-      >
-        {@render heading()}
-      </ListButton>
-    {:else if header || thinkingHead}
-      <div class="flex min-w-0 items-center gap-2" title={intent || undefined}>
-        {@render heading()}
-      </div>
+      {/if}
     {/if}
     {#if showCommand}
       <pre
@@ -248,14 +268,47 @@
       {/if}
     {/if}
     {#if showChildren}
-      {#each node.children as child (child)}
-        {#if child !== thinkingHead && !(user && child.props.role === "omp.user.tools")}{@render tree(
-            child,
-          )}{/if}
-      {/each}
-      {#if p.foot}<div class="text-xs text-muted-foreground">
-          <TernText value={p.foot} />
-        </div>{/if}
+      {#snippet contents()}
+        {#each node.children as child (child)}
+          {#if child !== thinkingHead && !(user && child.props.role === "omp.user.tools")}{@render tree(
+              child,
+            )}{/if}
+        {/each}
+        {#if p.foot}<div class="text-xs text-muted-foreground">
+            <TernText value={p.foot} />
+          </div>{/if}
+      {/snippet}
+      {#if clamp}
+        <div
+          class={[
+            "flex min-w-0",
+            preview.tail ? "flex-col-reverse" : "flex-col",
+          ]}
+        >
+          <div
+            bind:clientHeight={previewHeight}
+            class={[
+              "flex max-h-(--preview-height) flex-col overflow-hidden",
+              preview.tail && "justify-end",
+            ]}
+            style:--preview-height={`${clamp}lh`}
+          >
+            <div bind:clientHeight={contentHeight} class="shrink-0">
+              {@render contents()}
+            </div>
+          </div>
+          {#if contentHeight > previewHeight}
+            <ListButton
+              variant="compact-row"
+              {disabled}
+              onclick={() => fold(view, node)}
+              >{m.s5_diff_expand_all()}</ListButton
+            >
+          {/if}
+        </div>
+      {:else}
+        {@render contents()}
+      {/if}
     {/if}
     {#if kind === "tool" && p.status === "ask"}
       <TernApproval {node} {view} />

@@ -178,7 +178,7 @@ function operations(socket: FixtureSocket, s: number, ops: unknown[]) {
   );
 }
 
-test("live tools preview the current step until an answer arrives, without hiding the next decision", async () => {
+test("the current step stays whole through streaming, then folds without hiding the next decision", async () => {
   const { socket } = await openSurface();
   operations(socket, 2, [
     [
@@ -246,9 +246,20 @@ test("live tools preview the current step until an answer arrives, without hidin
         id: "answer",
         k: "col",
         p: { role: "omp.assistant" },
-        c: [{ id: "message", k: "md", p: { text: "Build finished" } }],
+        c: [
+          {
+            id: "message",
+            k: "md",
+            p: { text: "Build finished", stream: true },
+          },
+        ],
       },
     ],
+    ["set", "read", { took: 250 }],
+  ]);
+  await expect.element(page.getByText("go build")).toBeVisible();
+  operations(socket, 4, [
+    ["set", "message", { stream: false }],
     [
       "add",
       "ask",
@@ -262,15 +273,20 @@ test("live tools preview the current step until an answer arrives, without hidin
     ],
   ]);
   await expect.element(page.getByText("Build finished")).toBeVisible();
-  await expect.element(page.getByText("Review notes")).not.toBeVisible();
+  await expect.element(page.getByText("Review notes")).toBeVisible();
+  await expect.element(page.getByText("处理用时 1.7s")).toBeVisible();
+  await expect.element(page.getByText("go build")).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "Publish once" }))
     .toBeVisible();
-  await page.getByText("Build project").first().click();
-  operations(socket, 4, [["set", "bash", { collapsed: false }]]);
+  const line = page.getByRole("button", { name: "Build project", exact: true });
+  await line.click();
   await expect.element(page.getByText("go build")).toBeVisible();
   await expect.element(page.getByText("Review notes")).toBeVisible();
+  await line.click();
+  await expect.element(page.getByText("go build")).not.toBeInTheDocument();
   expect(events(socket, "action")).toEqual([]);
+  expect(events(socket, "toggle")).toEqual([]);
 });
 
 test("a streaming rate updates in place and opening usage details never triggers the adjacent copy action", async () => {
