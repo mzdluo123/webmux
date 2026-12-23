@@ -37,11 +37,11 @@
   const countsId = $props.id();
   const states = ["failed", "running", "queued", "done", "stopped"] as const;
   const labels = {
-    failed: m.s3_tool_status_failed,
-    running: m.s1_status_running,
-    queued: m.tern_tray_queued,
-    done: m.tern_tray_done,
-    stopped: m.tern_tray_stopped,
+    failed: () => m.s3_tool_status_failed(),
+    running: () => m.s1_status_running(),
+    queued: () => m.tern_tray_queued(),
+    done: () => m.tern_tray_done(),
+    stopped: () => m.tern_tray_stopped(),
   };
   const colors = {
     failed: "text-destructive",
