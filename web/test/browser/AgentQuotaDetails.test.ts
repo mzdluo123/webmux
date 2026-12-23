@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
+import { AgentQuotaReportSchema } from "../../src/contracts/schemas";
 import AgentQuotaDetailsHarness from "./AgentQuotaDetailsHarness.svelte";
 
 afterEach(async () => {
@@ -69,6 +70,49 @@ test("renders exact quota and local usage details inside secondary menu with man
     page.getByRole("button", { name: /立即刷新|Refresh now/i }),
   );
   expect(onrefresh).toHaveBeenCalledWith(true);
+});
+
+test("groups quota windows by account and shows each limit's own label", async () => {
+  const nowIso = new Date().toISOString();
+  const quota = (group: string, id: string, label: string, used: number) => ({
+    id: `${group}/${id}`,
+    group,
+    label,
+    windowMinutes: id === "monthly" ? 0 : 10080,
+    usedPercent: used,
+    remainingPercent: 100 - used,
+  });
+  const report = AgentQuotaReportSchema.parse({
+    checkedAt: nowIso,
+    agents: [
+      {
+        id: "omp",
+        title: "omp",
+        icon: "pi",
+        mode: "exact_quota",
+        status: "available",
+        sampledAt: nowIso,
+        windows: [
+          quota("anthropic", "7d", "Claude 7 Day", 27),
+          quota("anthropic", "7d-opus", "Claude 7 Day (Opus)", 2),
+          quota("cursor", "monthly", "Cursor Models", 40),
+        ],
+      },
+    ],
+  });
+  render(AgentQuotaDetailsHarness, { report });
+
+  await expect.element(page.getByText("Claude 7 Day (Opus)")).toBeVisible();
+  await expect.element(page.getByText("Cursor Models")).toBeVisible();
+  await expect.element(page.getByText(/60%/)).toBeVisible();
+  // One heading per account; a labelled window never shows its bare length.
+  await expect
+    .element(page.getByText("anthropic", { exact: true }))
+    .toBeVisible();
+  expect(page.getByText("anthropic", { exact: true }).elements()).toHaveLength(
+    1,
+  );
+  expect(page.getByText(/^\d+[mhd]$/).elements()).toHaveLength(0);
 });
 
 test("degrades gracefully with retry button when quota fetch fails", async () => {

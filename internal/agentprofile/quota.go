@@ -29,9 +29,14 @@ type QuotaEnv struct {
 	Now      func() time.Time
 }
 
-// QuotaWindow is one rate-limit or rolling-usage window.
+// QuotaWindow is one rate-limit or rolling-usage window. Group and Label are
+// set by agents that track several accounts or limits of the same length: Group
+// names the account the window belongs to and Label the limit. WindowMinutes is
+// 0 when the provider does not state a length; such a window has a Label.
 type QuotaWindow struct {
 	ID               string
+	Group            string
+	Label            string
 	WindowMinutes    int
 	UsedPercent      *float64
 	RemainingPercent *float64

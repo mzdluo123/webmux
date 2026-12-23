@@ -7,7 +7,9 @@ const AgentQuotaStatusSchema = z.enum(["available", "unavailable"]);
 
 const AgentQuotaWindowSchema = z.object({
   id: z.string(),
-  windowMinutes: z.number().int().positive(),
+  group: z.string().optional(),
+  label: z.string().optional(),
+  windowMinutes: z.number().int().nonnegative(),
   usedPercent: z.number().min(0).max(100).optional(),
   remainingPercent: z.number().min(0).max(100).optional(),
   resetsAt: datetime.optional(),
