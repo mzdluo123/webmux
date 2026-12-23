@@ -231,10 +231,18 @@ func (b *binding) sourceFile(ctx context.Context, p, source string) (Document, e
 	if _, e := nodePath(nodeID(p)); e != nil {
 		return Document{}, e
 	}
+	return b.gitFile(ctx, p, source)
+}
+
+// gitFile takes a validated path and either a named snapshot side or a
+// commit resolved by the service. No client expression reaches ls-tree.
+func (b *binding) gitFile(ctx context.Context, p, source string) (Document, error) {
 	resolve := func() (string, string, error) {
 		args := []string{"ls-files", "--stage", "-z", "--", p}
 		if source == "head" {
 			args = []string{"ls-tree", "-z", "HEAD", "--", p}
+		} else if oid, ok := strings.CutPrefix(source, commitSourcePrefix); ok {
+			args = []string{"ls-tree", "-z", oid, "--", p}
 		}
 		raw, e := git(ctx, b.Root, args...)
 		if e != nil {
@@ -266,6 +274,9 @@ func (b *binding) sourceFile(ctx context.Context, p, source string) (Document, e
 	d, e := b.blob(ctx, p, source, oid, mode)
 	if e != nil {
 		return d, e
+	}
+	if isCommitSource(source) {
+		return d, nil
 	}
 	nextMode, nextOID, e := resolve()
 	if e != nil || nextMode != mode || nextOID != oid {

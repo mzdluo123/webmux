@@ -16,9 +16,27 @@ export const TernFrameSchema = z.object({
         verb: z.literal("o"),
         body: z.looseObject({
           id,
-          mode: z.enum(["inline", "screen"]).optional(),
+          mode: z.enum(["inline", "screen", "flow"]).optional(),
+          history: sequence.max(32).optional(),
+          font: z.string().optional(),
           listen: z.boolean().optional(),
         }),
+      }),
+      z.object({
+        verb: z.literal("clear"),
+        body: z.object({}),
+      }),
+      z.object({
+        verb: z.literal("s"),
+        body: z.object({
+          sf: id,
+          name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+          css: z.string().max(262144),
+        }),
+      }),
+      z.object({
+        verb: z.literal("b"),
+        body: z.object({ id, data: z.string().nullable() }),
       }),
       z.object({
         verb: z.literal("f"),

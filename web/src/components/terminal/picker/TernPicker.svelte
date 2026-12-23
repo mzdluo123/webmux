@@ -11,6 +11,7 @@
   import {
     pickerIndex,
     pickerRows,
+    pickerWindow,
   } from "../../../domains/terminal/tern-picker";
   import {
     entries,
@@ -52,7 +53,8 @@
   const items = $derived(p.items);
   const order = $derived(p.order);
   const index = $derived(pickerIndex(entries(items)));
-  const catalogue = $derived(pickerRows(index, order));
+  const slice = $derived(pickerWindow(p));
+  const catalogue = $derived(pickerRows(index, order, slice));
   const selected = $derived(label(p.selected));
   const row = $derived(
     catalogue.visible.has(selected) ? index.get(selected) : undefined,
@@ -201,6 +203,8 @@
             <PickerList
               {p}
               {catalogue}
+              {slice}
+              request={(from, to) => view.send(node, { ev: "range", from, to })}
               {disabled}
               active={view.active}
               {select}

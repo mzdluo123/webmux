@@ -101,6 +101,46 @@ func TestRawSourcesMatchSnapshotBytes(t *testing.T) {
 	}
 }
 
+func TestRevisionRawPinsHistoryWithoutWorktreeFile(t *testing.T) {
+	t.Parallel()
+	s, id, root := setup(t)
+	gitTest(t, root, "init", "-q")
+	writeBytes(t, root, "sample.png", pngBytes(t, 1))
+	gitTest(t, root, "add", ".")
+	gitTest(t, root, "commit", "-qm", "original")
+	gitTest(t, root, "commit", "--allow-empty", "-qm", "next")
+	writeBytes(t, root, "sample.png", pngBytes(t, 2))
+	gitTest(t, root, "add", ".")
+	if err := os.Remove(filepath.Join(root, "sample.png")); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	c, err := s.Context(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rev, want := range map[string][]byte{"HEAD~1": pngBytes(t, 1), ":0": pngBytes(t, 2)} {
+		tr, err := s.RevisionRaw(ctx, id, c.ID, nodeID("sample.png"), rev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		err = tr.WriteTo(ctx, &out)
+		tr.Close()
+		if err != nil || !bytes.Equal(out.Bytes(), want) {
+			t.Fatalf("wrong media for %s: %v", rev, err)
+		}
+	}
+	for _, rev := range []string{"--all", "HEAD:other", "HEAD..HEAD", "@{1}", ""} {
+		if _, err := s.RevisionRaw(ctx, id, c.ID, nodeID("sample.png"), rev); errorKind(err) != ErrInvalid {
+			t.Fatalf("invalid rev %q: %v", rev, err)
+		}
+	}
+	if _, err := s.RevisionRaw(ctx, id, c.ID, nodeID("../sample.png"), "HEAD"); errorKind(err) != ErrInvalid {
+		t.Fatalf("escaping path: %v", err)
+	}
+}
+
 func TestRawRejectsChangesAndInvalidReferences(t *testing.T) {
 	t.Parallel()
 	s, id, root := setup(t)

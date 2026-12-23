@@ -267,3 +267,10 @@
 - 配额契约单测、`AgentQuotaDetails` 与 `MultiHostStatusPopover` 浏览器单测通过，覆盖按账号分组和未知时长的限额。
 - 在本机 omp 19.8.9 的数据目录上只读运行探针：限额读取约 2 毫秒，约 35 MB 近期会话的用量聚合约 0.27 秒。
 - 用隔离 HOME 和合成数据启动真实服务，在 1280×900、768×800、390×844 的明暗主题及 320×568 浅色主题下打开弹窗，页面无横向溢出；删除 `agent.db` 后刷新，卡片改为本地统计。手机视口为 Chromium 模拟，未在真机验证。
+
+## 2026-12-23 Tern 增强聊天组件和终端能力（US-Q05）
+
+- `go test -race` 在 `internal/session`、`codeview`、`featureapi`、`api` 中筛选 Tern、文件版本、原始内容和协议快照用例，均通过。覆盖资源分片和查询、保留与接管、容量回收、控件事件和 Git 文件读取。
+- `pnpm --dir web exec vp test run` 使用 `vitest.config.ts` 运行 `tern-*.test.ts`，15 项通过；使用 `vitest.browser.config.ts` 运行 Tern 组件、传输与终端切换测试，79 项通过。覆盖表单、样式隔离、文档编辑、批注、滚动与窗口请求。
+- `pnpm --dir web exec playwright test test/e2e/tern-chat.spec.ts` 通过 2 项。使用隔离服务验证浏览器刷新和终端、聊天之间切换。
+- Chromium 用同一组构建报告数据对比修改前后的真实组件。在 1280×900、768×800、390×844、375×667、320×568、667×375、1280×720 下检查明暗主题，页面均无横向溢出。用键盘折叠目录并点击展开。手机和平板为浏览器模拟，未在真机验证。

@@ -22,6 +22,7 @@ type surfaceScanner struct {
 }
 
 type surfaceChunk struct {
+	mime    string
 	verb    byte
 	id      string
 	body    []byte
@@ -75,7 +76,7 @@ func (h *surfaceHost) feed(p []byte, grid func([]byte), reply func([]byte), publ
 				if s.outer == ']' && (bytes.Equal(s.args, osc133Prompt) || bytes.HasPrefix(s.args, osc133PromptPrefix)) {
 					grid(p[start : i+1])
 					start = i + 1
-					h.reset(publish)
+					h.prompt(publish)
 				}
 				s.outer, s.escape = 0, false
 			} else {
@@ -160,7 +161,7 @@ func surfaceParameter(segment []byte) (string, string, bool) {
 
 func (h *surfaceHost) command(p []byte, reply func([]byte), publish func([]surfaceMessage)) {
 	var verb byte
-	var id string
+	var id, mime string
 	var more bool
 	if len(p) >= 2 && p[1] == ';' {
 		verb, p = p[0], p[2:]
@@ -174,6 +175,8 @@ func (h *surfaceHost) command(p []byte, reply func([]byte), publish func([]surfa
 				break
 			}
 			switch key {
+			case "mime":
+				mime = value
 			case "c":
 				id = value
 			case "m":
@@ -189,7 +192,7 @@ func (h *surfaceHost) command(p []byte, reply func([]byte), publish func([]surfa
 		}
 		*c = surfaceChunk{}
 	}
-	if !strings.ContainsRune("qofx", rune(verb)) {
+	if !strings.ContainsRune("qofxsb", rune(verb)) {
 		return
 	}
 	if more && id == "" {
@@ -197,7 +200,11 @@ func (h *surfaceHost) command(p []byte, reply func([]byte), publish func([]surfa
 		return
 	}
 	if more || c.id != "" {
-		if !c.dropped && len(c.body)+len(p) > tspMessageLimit {
+		limit := tspMessageLimit
+		if verb == 'b' {
+			limit = surfaceBlobEncodedLimit
+		}
+		if !c.dropped && len(c.body)+len(p) > limit {
 			h.failure(reply, "chunked message too long")
 			c.body, c.dropped = nil, true
 		}
@@ -205,15 +212,24 @@ func (h *surfaceHost) command(p []byte, reply func([]byte), publish func([]surfa
 			c.body = append(c.body, p...)
 		}
 		if more {
+			if c.id == "" {
+				c.mime = mime
+			}
 			c.verb, c.id = verb, id
 			return
 		}
-		p = c.body
+		p, mime = c.body, c.mime
 		dropped := c.dropped
 		*c = surfaceChunk{}
 		if dropped {
 			return
 		}
+	}
+	if verb == 'b' {
+		if h.negotiated {
+			h.addBlob(p, mime, reply, publish)
+		}
+		return
 	}
 	h.message(verb, p, reply, publish)
 }

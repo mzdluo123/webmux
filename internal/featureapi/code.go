@@ -180,7 +180,13 @@ func (s *Server) codeRaw(w http.ResponseWriter, r *http.Request) {
 func (s *Server) codeNodeRaw(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ctx, cancel := context.WithTimeout(r.Context(), rawLookupTimeout)
-	t, err := s.Code.NodeRaw(ctx, r.PathValue("id"), q.Get("contextId"), q.Get("nodeId"))
+	var t *codeview.Transfer
+	var err error
+	if q.Has("rev") {
+		t, err = s.Code.RevisionRaw(ctx, r.PathValue("id"), q.Get("contextId"), q.Get("nodeId"), q.Get("rev"))
+	} else {
+		t, err = s.Code.NodeRaw(ctx, r.PathValue("id"), q.Get("contextId"), q.Get("nodeId"))
+	}
 	cancel()
 	sendTransfer(w, r, t, err, true)
 }

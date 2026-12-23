@@ -22,6 +22,7 @@ type surfaceNode struct {
 	stream    *strings.Builder
 	size      int            // This node's encoded fields, excluding descendants.
 	itemIndex map[string]int // Picker catalog id to position in Props["items"].
+	settled   bool
 }
 
 type surfaceCredit struct {
@@ -30,6 +31,9 @@ type surfaceCredit struct {
 }
 
 type surfaceDocument struct {
+	sheets    []surfaceSheet
+	cssBytes  int
+	evicted   []string
 	open      surfaceOpen
 	opened    uint64
 	root      *surfaceNode
@@ -67,31 +71,6 @@ func (d *surfaceDocument) close() {
 	d.closed, d.suspended, d.focus = true, false, ""
 }
 
-func (d *surfaceDocument) snapshot(messages []surfaceMessage) []surfaceMessage {
-	messages = append(messages, surfaceMessage{Verb: "o", Body: contract.SurfaceBody(d.open)})
-	if d.framed {
-		ops := make([]any, 0, len(d.root.Children)+2)
-		for _, n := range d.root.Children {
-			ops = append(ops, []any{"add", n.ID, d.open.ID, nil, n})
-		}
-		if d.focus != "" {
-			ops = append(ops, []any{"focus", d.focus})
-		}
-		if d.suspended {
-			ops = append(ops, []any{"suspend"})
-		}
-		body := map[string]any{"sf": d.open.ID, "s": d.seq, "ops": ops}
-		if d.pending[1].revision == 0 {
-			body["acked"] = true
-		}
-		messages = append(messages, surfaceMessage{Verb: "f", Body: contract.SurfaceBody(body)})
-	}
-	if d.closed {
-		messages = append(messages, d.closeMessage(true))
-	}
-	return messages
-}
-
 func (h *surfaceHost) frame(p []byte, reply func([]byte), publish func([]surfaceMessage)) {
 	var f struct {
 		SF  string            `json:"sf"`
@@ -119,6 +98,7 @@ func (h *surfaceHost) frame(p []byte, reply func([]byte), publish func([]surface
 		return
 	}
 	accepted := f.Ops[:0]
+	var evicted []string
 	for i, raw := range f.Ops {
 		var op []any
 		reason := "invalid op"
@@ -131,11 +111,30 @@ func (h *surfaceHost) frame(p []byte, reply func([]byte), publish func([]surface
 			}
 			continue
 		}
+		if len(d.evicted) != 0 {
+			// Synthetic deletes can make the output longer than the source.
+			if len(evicted) == 0 {
+				accepted = slices.Clip(accepted)
+			}
+			for _, id := range d.evicted {
+				accepted = append(accepted, contract.SurfaceBody([]string{"del", id}))
+			}
+			evicted = append(evicted, d.evicted...)
+			d.evicted = nil
+		}
+		if op[0] != "settle" && len(op) > 1 {
+			for n := d.index[surfaceString(op[1])]; n != nil; n = n.parent {
+				n.settled = false
+			}
+		}
 		if op[0] == "add" {
 			// A subsequent op may edit this subtree in the same frame.
 			raw = contract.SurfaceBody(op)
 		}
 		accepted = append(accepted, raw)
+	}
+	if listening && len(evicted) != 0 {
+		reply(surfaceAPC('e', map[string]any{"ev": "gone", "sf": f.SF, "ids": evicted}))
 	}
 	d.framed, d.seq = true, *f.Seq
 	if d.open.Listen {
@@ -185,7 +184,15 @@ func (h *surfaceHost) apply(d *surfaceDocument, op []any) string {
 		}
 	case "settle":
 		if len(op) == 2 {
+			n.settled = true
 			return ""
+		}
+	case "scroll":
+		if len(op) == 3 {
+			switch op[2] {
+			case "line-up", "line-down", "page-up", "page-down", "start", "end":
+				return ""
+			}
 		}
 	case "reveal":
 		if len(op) == 3 && (op[2] == "start" || op[2] == "end" || op[2] == "nearest") {
@@ -199,7 +206,7 @@ func (h *surfaceHost) apply(d *surfaceDocument, op []any) string {
 		}
 	case "text", "splice":
 		switch n.Kind {
-		case "text", "md", "code", "ansi", "editor", "input", "shimmer":
+		case "text", "md", "code", "ansi", "editor", "input", "shimmer", "el", "math", "doc":
 			return h.editText(d, n, op)
 		}
 	}
@@ -229,7 +236,7 @@ func (h *surfaceHost) setProps(d *surfaceDocument, n *surfaceNode, patch map[str
 	for key, v := range patch {
 		delta += surfacePropSize(key, v) - surfacePropSize(key, n.Props[key])
 	}
-	if !h.fits(delta, 0) {
+	if !h.reserve(d, n, nil, delta, 0) {
 		return "document limit"
 	}
 	if catalog != nil {
@@ -261,7 +268,7 @@ func (h *surfaceHost) editText(d *surfaceDocument, n *surfaceNode, op []any) str
 		if exists {
 			// Charge and copy only the fragment on the hot streaming path.
 			delta := len(contract.SurfaceBody(text)) - 2
-			if !h.fits(delta, 0) {
+			if !h.reserve(d, n, nil, delta, 0) {
 				return "document limit"
 			}
 			if n.stream == nil {
@@ -349,7 +356,7 @@ func (h *surfaceHost) insert(d *surfaceDocument, op []any, id string, n *surface
 		if n == nil || n.ID != id {
 			return "invalid subtree"
 		}
-		if !h.fits(size, len(staged)) {
+		if !h.reserve(d, parent, before, size, len(staged)) {
 			return "document limit"
 		}
 		maps.Copy(d.index, staged)
@@ -358,6 +365,9 @@ func (h *surfaceHost) insert(d *surfaceDocument, op []any, id string, n *surface
 	} else {
 		if parent != n.parent && !n.fitsDepth(depth) {
 			return "depth limit"
+		}
+		for p := n.parent; p != nil; p = p.parent {
+			p.settled = false
 		}
 		n.detach()
 		n.parent = parent
@@ -451,6 +461,9 @@ func (n *surfaceNode) detach() {
 }
 
 func (d *surfaceDocument) remove(n *surfaceNode) {
+	for p := n.parent; p != nil; p = p.parent {
+		p.settled = false
+	}
 	n.detach()
 	d.forget(n)
 }

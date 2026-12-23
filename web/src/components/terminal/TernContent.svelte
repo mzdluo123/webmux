@@ -9,8 +9,8 @@
     label,
     type TernNode,
   } from "../../hooks/terminal/tern-document.svelte";
-  import CodeMarkdownPreview from "../code/CodeMarkdownPreview.svelte";
-  import { textClasses, imageLabel } from "./omp-presentation";
+  import TernMarkdown from "./TernMarkdown.svelte";
+  import { textClasses } from "./omp-presentation";
   import TranscriptRule from "../shared/TranscriptRule.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernAnsi from "./TernAnsi.svelte";
@@ -45,13 +45,7 @@
 </script>
 
 {#if k === "md"}
-  <CodeMarkdownPreview
-    variant="message"
-    {text}
-    {active}
-    streaming={node.parent?.props.role === "omp.assistant" &&
-      !node.parent.props.interrupted}
-  />
+  <TernMarkdown {node} {text} {active} />
 {:else if k === "shell"}
   <TernShell {node} />
 {:else if k === "code" || k === "diff" || k === "ansi" || k === "rows"}
@@ -101,11 +95,6 @@
       <dd><TernText value={item.v} /></dd>
     {/each}
   </dl>
-{:else if k === "image"}
-  <span class="surface-panel inline-flex items-center gap-2 p-3 text-primary">
-    <TernIcon name={label(p.builtin) || "image"} />
-    {label(imageLabel(node))}
-  </span>
 {:else if k === "icon" && p.name === "model" && node.parent?.props.role === "omp.composer.model"}
   <IconCircleDashed class="size-4 text-muted-foreground" aria-hidden="true" />
 {:else if k === "icon"}

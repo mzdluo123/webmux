@@ -201,9 +201,3 @@ export function textClasses(role: unknown) {
       "font-mono",
   ];
 }
-
-export function imageLabel(node: TernNode) {
-  return node.props.role === "omp.welcome.logo"
-    ? undefined
-    : (node.props.alt ?? node.props.builtin);
-}

@@ -112,6 +112,64 @@ afterEach(async () => {
   await page.viewport(1024, 900);
 });
 
+test("windowed pickers request mounted spans without jumping back to selection on arrival", async () => {
+  const { patch, sent } = await show();
+  const size = 1_048_576;
+  const ranges = () => sent.filter(({ ev }) => ev === "range");
+  await patch([
+    "set",
+    "picker",
+    {
+      order: [first.id],
+      window: { at: 0, size },
+      preview: "none",
+    },
+  ]);
+  const atlas = page.getByRole("button", { name: "Atlas", exact: true });
+  await expect.element(atlas).toBeVisible();
+  await expect.poll(ranges).toHaveLength(1);
+  expect(ranges()[0]).toMatchObject({ sf, id: "picker", from: 0 });
+  expect(ranges()[0]?.to).toBeLessThan(100);
+  const pane = atlas
+    .element()
+    .closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  pane.scrollTop = pane.scrollHeight;
+  await expect.poll(() => ranges().at(-1)?.to).toBe(size);
+  const from = Number(ranges().at(-1)?.from);
+  expect(from).toBeGreaterThan(size - 100);
+  const order = Array.from(
+    { length: size - from },
+    (_, i) => `result:${from + i}`,
+  );
+  await patch([
+    "set",
+    "picker",
+    {
+      order,
+      itemsAdd: order.map((id) => ({ id })),
+      window: { at: from, size },
+    },
+  ]);
+  const last = page.getByRole("button", { name: order.at(-1)!, exact: true });
+  await expect.element(last).toBeVisible();
+  expect(pane.scrollTop + pane.clientHeight).toBe(pane.scrollHeight);
+  await last.click();
+  expect(sent).toContainEqual({
+    sf,
+    ev: "select",
+    id: "picker",
+    item: order.at(-1),
+  });
+  expect(ranges()).toHaveLength(2);
+});
+
+test("observers show a window's full count without requesting missing entries", async () => {
+  const { patch, sent } = await show(false);
+  await patch(["set", "picker", { order: [], window: { at: 0, size: 100 } }]);
+  await expect.element(page.getByText("100 models")).toBeVisible();
+  expect(sent.some((event) => event.ev === "range")).toBe(false);
+});
+
 test("the chart sends a logical model ID, not a route or an activation", async () => {
   const { patch, sent } = await show();
   await patch([

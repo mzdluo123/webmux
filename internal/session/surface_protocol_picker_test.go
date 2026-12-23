@@ -7,6 +7,35 @@ import (
 	"testing"
 )
 
+func TestTernPickerRange(t *testing.T) {
+	p := newTernPeer()
+	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[["add","pick","layer",null,{"id":"pick","k":"picker","p":{
+		"items":[{"id":"a"},{"id":"b"}],"order":["a","b"],"window":{"at":4,"size":10}
+	}}]]}`)
+	check := func(fields string, want bool) {
+		t.Helper()
+		p.event(t, p.revision, `{"sf":"s:1","id":"pick","ev":"range",`+fields+`}`, want)
+	}
+	check(`"from":0,"to":5`, true)
+	check(`"from":5,"to":10`, true)
+	check(`"from":6,"to":7`, true)
+	for _, fields := range []string{
+		`"from":4,"to":6`, `"from":-1,"to":1`, `"from":0,"to":11`, `"from":0,"to":0`,
+		`"from":2,"to":1`, `"from":0.5,"to":1`, `"from":0,"to":1.5`, `"to":1`,
+		`"from":0,"to":1,"item":"a"`,
+	} {
+		check(fields, false)
+	}
+	for i, patch := range []string{
+		`{"layout":"tiles"}`, `{"layout":"rows","flow":"up"}`,
+		`{"flow":null,"window":{"at":4,"size":5}}`,
+		`{"window":{"at":0,"size":1048577}}`, `{"window":null}`,
+	} {
+		p.send(fmt.Sprintf(`f;{"sf":"s:1","s":%d,"ops":[["set","pick",%s]]}`, i+3, patch))
+		check(`"from":0,"to":3`, false)
+	}
+}
+
 func TestTernPickerItemAndScopeGuards(t *testing.T) {
 	p := newTernPeer()
 	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[["add","pick","layer",null,{"id":"pick","k":"picker","p":{

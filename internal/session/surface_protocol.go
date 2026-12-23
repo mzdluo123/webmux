@@ -15,10 +15,12 @@ var surfaceKinds = []string{
 	"list", "item", "tabs", "menu", "editor", "input", "button", "status", "seg", "overlay", "toast",
 	"picker", "tool", "checklist", "agent", "effort", "image", "meter",
 	"shell", "kv", "prefs", "rate", "chart",
+	"math", "media", "web", "attachment", "table", "tree", "json", "buttons", "doc", "el",
 }
 
 const (
-	surfaceInline = iota
+	surfaceFlow = iota
+	surfaceInline
 	surfaceScreen
 	surfaceAlternate
 	surfaceSlots
@@ -27,14 +29,17 @@ const (
 // A host lives on exactly one run. The reader, replay and event writer share
 // the session lock; a revision names the state after a complete publication.
 type surfaceHost struct {
-	app        string
-	cols       uint16
-	revision   uint64
-	scan       surfaceScanner
-	negotiated bool
-	quiet      bool
-	alternate  bool
-	docs       [surfaceSlots]*surfaceDocument
+	surfaceBlobs
+	transcripts []*surfaceDocument
+	output      []*surfaceDocument
+	app         string
+	cols        uint16
+	revision    uint64
+	scan        surfaceScanner
+	negotiated  bool
+	quiet       bool
+	alternate   bool
+	docs        [surfaceSlots]*surfaceDocument
 }
 
 func newSurfaceHost(cols uint16, app string) *surfaceHost {
@@ -68,17 +73,28 @@ func (h *surfaceHost) message(verb byte, p []byte, reply func([]byte), publish f
 	}
 	if verb == 'q' {
 		var q struct {
-			Query    string `json:"q"`
-			Versions []int  `json:"v"`
-			App      string `json:"app"`
+			IDs      []string `json:"ids"`
+			Query    string   `json:"q"`
+			Versions []int    `json:"v"`
+			App      string   `json:"app"`
 		}
-		if json.Unmarshal(p, &q) != nil || q.Query != "hello" || q.App != h.app || !slices.Contains(q.Versions, 1) {
+		if json.Unmarshal(p, &q) != nil {
+			h.failure(reply, "malformed q body")
+			return
+		}
+		if q.Query == "blobs" && h.negotiated {
+			h.quiet = false
+			h.queryBlobs(q.IDs, reply)
+			return
+		}
+		if q.Query != "hello" || q.App != h.app || !slices.Contains(q.Versions, 1) {
 			return
 		}
 		h.negotiated, h.quiet = true, false
 		reply(surfaceAPC('r', map[string]any{
 			"r": "hello", "v": 1, "term": "webmux", "cols": h.cols,
-			"kinds": surfaceKinds, "features": []string{"dock", "tray", "jobs"}, "apc": 65536, "credits": 2,
+			"kinds": surfaceKinds, "apc": 65536, "credits": 2,
+			"features": []string{"dock", "tray", "jobs", "blobs", "settle", "adopt", "aside", "scroll", "styles", "flow", "font", "pace", "annotate", "window"},
 		}))
 		return
 	}
@@ -90,6 +106,8 @@ func (h *surfaceHost) message(verb byte, p []byte, reply func([]byte), publish f
 		h.open(p, reply, publish)
 	case 'f':
 		h.frame(p, reply, publish)
+	case 's':
+		h.stylesheet(p, reply, publish)
 	case 'x':
 		var x struct {
 			ID   string `json:"id"`
@@ -105,7 +123,7 @@ func (h *surfaceHost) message(verb byte, p []byte, reply func([]byte), publish f
 			h.failure(reply, "unknown surface")
 			return
 		}
-		x.Keep = x.Keep && slot == surfaceInline
+		x.Keep = x.Keep && (slot == surfaceInline || slot == surfaceFlow)
 		if x.Keep {
 			doc.close()
 		} else {
@@ -118,13 +136,15 @@ func (h *surfaceHost) message(verb byte, p []byte, reply func([]byte), publish f
 }
 
 type surfaceOpen struct {
-	ID     string `json:"id"`
-	Mode   string `json:"mode"`
-	Title  string `json:"title,omitempty"`
-	Role   string `json:"role,omitempty"`
-	Listen bool   `json:"listen"`
-	Adopt  bool   `json:"adopt,omitempty"`
-	Chat   bool   `json:"chat,omitempty"`
+	ID      string `json:"id"`
+	Mode    string `json:"mode"`
+	Title   string `json:"title,omitempty"`
+	Role    string `json:"role,omitempty"`
+	Listen  bool   `json:"listen"`
+	Adopt   bool   `json:"adopt,omitempty"`
+	Chat    bool   `json:"chat,omitempty"`
+	Font    string `json:"font,omitempty"`
+	History int    `json:"history,omitempty"`
 }
 
 func (h *surfaceHost) open(p []byte, reply func([]byte), publish func([]surfaceMessage)) {
@@ -134,6 +154,11 @@ func (h *surfaceHost) open(p []byte, reply func([]byte), publish func([]surfaceM
 		return
 	}
 	h.quiet = !o.Listen
+	o.History = 0
+	if o.Adopt && o.ID != "" && !h.alternate {
+		h.adopt(o, p, reply, publish)
+		return
+	}
 	slot := surfaceInline
 	switch {
 	case o.ID == "" || o.Adopt:
@@ -144,6 +169,8 @@ func (h *surfaceHost) open(p []byte, reply func([]byte), publish func([]surfaceM
 		if h.alternate {
 			slot = surfaceAlternate
 		}
+	case o.Mode == "flow" && !h.alternate:
+		slot = surfaceFlow
 	case o.Mode != "inline" || h.alternate:
 		h.failure(reply, "invalid surface mode")
 		return
@@ -164,6 +191,13 @@ func (h *surfaceHost) open(p []byte, reply func([]byte), publish func([]surfaceM
 		h.docs = old
 		h.failure(reply, "document limit")
 		return
+	}
+	if previous := old[slot]; previous != nil {
+		h.retain(slot, previous)
+	}
+	if slot == surfaceFlow && len(h.output) > 0 {
+		o.History = len(h.output)
+		body = contract.SurfaceBody(o)
 	}
 	h.emit([]surfaceMessage{{Verb: "o", Body: body}}, publish)
 }
@@ -192,7 +226,15 @@ func (h *surfaceHost) fits(size, nodes int) bool {
 }
 
 func (h *surfaceHost) snapshot() []surfaceMessage {
-	var messages []surfaceMessage
+	return h.projectDocuments(h.blobSnapshot())
+}
+
+func (h *surfaceHost) projectDocuments(messages []surfaceMessage) []surfaceMessage {
+	if !h.alternate {
+		for _, d := range h.output {
+			messages = d.snapshot(messages)
+		}
+	}
 	for slot, doc := range h.docs {
 		if doc != nil && h.projected(slot) {
 			messages = doc.snapshot(messages)
@@ -202,7 +244,7 @@ func (h *surfaceHost) snapshot() []surfaceMessage {
 }
 
 func (h *surfaceHost) reset(publish func([]surfaceMessage)) {
-	active := h.negotiated
+	active := h.negotiated || h.docs[surfaceFlow] != nil || len(h.output) > 0
 	*h = surfaceHost{app: h.app, cols: h.cols, revision: h.revision}
 	if active {
 		h.emit(nil, publish)
@@ -216,16 +258,17 @@ func (h *surfaceHost) finish(publish func([]surfaceMessage)) {
 		if d := h.docs[surfaceAlternate]; d != nil {
 			messages = append(messages, d.closeMessage(false))
 		}
-		if d := h.docs[surfaceInline]; d != nil {
-			messages = d.snapshot(messages)
-		}
+		h.docs[surfaceScreen] = nil
+		messages = h.projectDocuments(messages)
 	} else if d := h.docs[surfaceScreen]; d != nil {
 		messages = append(messages, d.closeMessage(false))
 	}
 	h.docs[surfaceScreen], h.docs[surfaceAlternate] = nil, nil
-	if d := h.docs[surfaceInline]; d != nil && !d.closed {
-		d.close()
-		messages = append(messages, d.closeMessage(true))
+	for _, d := range h.docs[:surfaceScreen] {
+		if d != nil && !d.closed {
+			d.close()
+			messages = append(messages, d.closeMessage(true))
+		}
 	}
 	h.scan, h.negotiated = surfaceScanner{}, false
 	if len(messages) > 0 {
@@ -261,8 +304,11 @@ func (h *surfaceHost) screenControl(args string, final byte, reply func([]byte),
 			reply(surfaceAPC('e', map[string]any{"ev": "gone", "sf": d.open.ID, "ids": []string{d.open.ID}}))
 		}
 	}
+	if len(h.output) != 0 && !h.alternate {
+		messages = append(messages, surfaceMessage{Verb: "clear", Body: contract.SurfaceBody(struct{}{})})
+	}
 	h.alternate = final != 'l'
-	messages = append(messages, h.snapshot()...)
+	messages = h.projectDocuments(messages)
 	if len(messages) > 0 {
 		h.emit(messages, publish)
 	}

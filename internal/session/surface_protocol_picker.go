@@ -1,6 +1,7 @@
 package session
 
 import (
+	"math"
 	"slices"
 
 	"github.com/rainchan/webmux/internal/contract"
@@ -137,6 +138,39 @@ func (c *surfaceCatalogPatch) apply(n *surfaceNode) {
 	} else {
 		n.Props["items"] = c.rows
 	}
+}
+
+// A range covers the entire mounted span (including overscan), but at least
+// one entry must fall outside the slice the program has already supplied.
+func (n *surfaceNode) validRange(e surfaceEvent) bool {
+	if len(e) != 5 || n.Props["flow"] == "up" || n.Props["layout"] == "tiles" {
+		return false
+	}
+	w := surfaceObject(n.Props["window"])
+	at, aok := w["at"].(float64)
+	size, sok := w["size"].(float64)
+	from, fok := e["from"].(float64)
+	to, tok := e["to"].(float64)
+	if !aok || !sok || !fok || !tok || at != math.Trunc(at) || size != math.Trunc(size) ||
+		from != math.Trunc(from) || to != math.Trunc(to) || at < 0 || size > 1<<20 ||
+		from < 0 || to <= from || to > size {
+		return false
+	}
+	order, ordered := n.Props["order"].([]any)
+	count := len(n.itemIndex)
+	if ordered {
+		count = len(order)
+	}
+	end := at + float64(count)
+	if end > size || (from >= at && to <= end) {
+		return false
+	}
+	for _, id := range order {
+		if surfaceString(id) == "" {
+			return false
+		}
+	}
+	return true
 }
 
 func (n *surfaceNode) pickerAction(act, value string) bool {
