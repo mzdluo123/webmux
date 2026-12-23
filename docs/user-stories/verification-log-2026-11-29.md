@@ -260,3 +260,10 @@
 - `pnpm --dir web exec vp test run --config vitest.config.ts` 指定运行模式、终端协议、聊天与图表等 7 个测试文件，55 项通过。浏览器配置 `vitest.browser.config.ts` 下，终端、Tern、时间线、会话恢复等 15 个文件通过 186 项；QuickStart、AppShell、TerminalDraft 与 TerminalViewport 通过 78 项。
 - `pnpm --dir web exec playwright test` 在 `tern-chat.spec.ts`、`hybrid.spec.ts` 中选取重连、切换、首选输入视图与重启恢复场景，10 项通过、2 项按项目条件跳过。
 - 隔离 HOME 中以 `omp 19.8.6 --offline` 运行内置目录，通过 Chromium 打开模型栏、切换供应商、点选图表、修改思考档位、重载、搜索 `sonnet` 与 `@`，在 320 × 568 窗口确认切换后输入区显示 `medium` 和 `Haiku 5.5`。另核对 `Alt+P` 和 `/model` 两个入口。未向外部模型发起推理请求，价格与评分为目录数据。
+
+## 2026-12-23 omp 配额与用量（US-C21）
+
+- `go test -race ./internal/agent/... ./internal/agentquota ./internal/featureapi ./internal/featurewire ./internal/jsonutil ./internal/archtest ./internal/docguard` 通过，覆盖多账号编号、旧格式缓存、过期与损坏记录、用量回退、分叉去重、子 Agent 归属和符号链接。
+- 配额契约单测、`AgentQuotaDetails` 与 `MultiHostStatusPopover` 浏览器单测通过，覆盖按账号分组和未知时长的限额。
+- 在本机 omp 19.8.9 的数据目录上只读运行探针：限额读取约 2 毫秒，约 35 MB 近期会话的用量聚合约 0.27 秒。
+- 用隔离 HOME 和合成数据启动真实服务，在 1280×900、768×800、390×844 的明暗主题及 320×568 浅色主题下打开弹窗，页面无横向溢出；删除 `agent.db` 后刷新，卡片改为本地统计。手机视口为 Chromium 模拟，未在真机验证。

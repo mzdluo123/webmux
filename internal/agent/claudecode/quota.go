@@ -14,6 +14,7 @@ import (
 
 	"github.com/rainchan/webmux/internal/agent/claudecode/history"
 	ap "github.com/rainchan/webmux/internal/agentprofile"
+	"github.com/rainchan/webmux/internal/jsonutil"
 )
 
 const (
@@ -207,7 +208,7 @@ func scanClaudeFile(ctx context.Context, path string, fileIndex int, minTime, ma
 		if ctx.Err() != nil {
 			return true
 		}
-		line, err := readBoundedLine(reader, maxClaudeLineBytes)
+		line, err := jsonutil.ReadLine(reader, maxClaudeLineBytes)
 		*remaining -= int64(len(line))
 		if len(line) > 0 {
 			lineNo++
@@ -227,25 +228,6 @@ func scanClaudeFile(ctx context.Context, path string, fileIndex int, minTime, ma
 		}
 	}
 	return truncated
-}
-
-func readBoundedLine(r *bufio.Reader, maxBytes int) ([]byte, error) {
-	var buf []byte
-	discarding := false
-	for {
-		frag, err := r.ReadSlice('\n')
-		if !discarding {
-			if len(buf)+len(frag) > maxBytes {
-				buf = nil
-				discarding = true
-			} else {
-				buf = append(buf, frag...)
-			}
-		}
-		if !errors.Is(err, bufio.ErrBufferFull) {
-			return buf, err
-		}
-	}
 }
 
 func parseClaudeUsageLine(line []byte, fileIndex, lineNo int, minTime, maxTime time.Time, dedup map[string]claudeDedupUsage) {

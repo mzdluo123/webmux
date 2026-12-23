@@ -30,6 +30,8 @@ func agentQuotaEntry(e agentquota.Entry) contract.AgentQuotaEntry {
 func agentQuotaWindow(w agentprofile.QuotaWindow) contract.AgentQuotaWindow {
 	return contract.AgentQuotaWindow{
 		ID:               w.ID,
+		Group:            w.Group,
+		Label:            w.Label,
 		WindowMinutes:    w.WindowMinutes,
 		UsedPercent:      w.UsedPercent,
 		RemainingPercent: w.RemainingPercent,

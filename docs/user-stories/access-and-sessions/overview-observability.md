@@ -12,6 +12,9 @@
   - `launch` 功能启用时加载 `GET /api/agent-quotas`（禁用 `launch` 时服务端返回 404 且前端不加载配额逻辑）；接口严格离线只读，不发起出站网络请求、不读取账号凭据或外传对话正文与路径；
   - Codex CLI 解析本地 rollout 最新非空 `token_count.rate_limits`（支持可变窗口时长与可空次窗口），标注 `exact_quota` 并展示剩余百分比进度条与重置倒计时，过期重置窗口提示待新会话刷新；
   - Claude Code（按 `message.id` 去重多块 `message.usage`）与 Antigravity CLI（复用只读 SQLite 与 `max(mtime(.db), mtime(.db-wal))` 解码 `steps.metadata` protobuf）标注 `local_usage` 并聚合 5 小时与 7 天本地消耗，明确区别于官方套餐百分比；
+  - omp 优先展示它缓存在 `agent.db` 的供应商限额，标注 `exact_quota`，按供应商分组并保留各限额名称；同一供应商登录多个账号时以 `#1`、`#2` 区分，不返回邮箱和账号 ID；
+  - omp 的缓存在最近一次获取后保留 24 小时，过期、缺失或只使用 API Key 时改为按会话文件聚合 5 小时与 7 天本地消耗，标注 `local_usage`；子 Agent 计入所属会话，分叉会话中重复的记录只计一次；
+  - omp 数据目录默认为 `~/.omp/agent`，服务环境设置了 `PI_CODING_AGENT_DIR` 时读取该目录；命名 profile 和 XDG 目录暂不读取；
   - 共享健康态、从主机健康态与配额状态均在卸载、重刷或断线/Relay 阻塞期间中止或跳过在途请求；单主机配额接口超时或失败时宿主机状态详情与其他主机配额正常展示，仅失败主机提供可重试提示。
 
 依据：
@@ -19,6 +22,7 @@
 - [宿主机指标](../../../internal/hoststat/hoststat.go)、[Windows 指标采集](../../../internal/hoststat/windows.go)、[Windows 指标解析](../../../internal/hoststat/windows_parse.go)
 - [配额探测服务](../../../internal/agentquota/service.go)、[配额契约](../../../internal/contract/agent_quotas.go)、[配额路由](../../../internal/featureapi/agent_quotas.go)
 - [Codex 离线探针](../../../internal/agent/codex/quota.go)、[Claude Code 离线探针](../../../internal/agent/claudecode/quota.go)、[Antigravity 离线探针](../../../internal/agent/agy/quota.go)
+- [omp 限额探针](../../../internal/agent/omp/quota.go)、[omp 本地用量](../../../internal/agent/omp/usage.go)、[omp 探针测试](../../../internal/agent/omp/quota_test.go)
 - [共享主机健康态](../../../web/src/hooks/shared/host-health.svelte.ts)、[从主机客户端](../../../web/src/hooks/shared/peer-host-client.svelte.ts)、[配额状态](../../../web/src/hooks/settings/agent-quotas.svelte.ts)
 - [侧栏底部弹窗](../../../web/src/components/shell/SidebarFooter.svelte)、[多主机状态弹窗](../../../web/src/components/shared/MultiHostStatusPopover.svelte)、[宿主机指标列表](../../../web/src/components/shared/HostMetricsList.svelte)
 - [Agent 配额详情](../../../web/src/components/shared/AgentQuotaDetails.svelte)、[宿主机详情](../../../web/src/components/shared/HostStatusDetails.svelte)

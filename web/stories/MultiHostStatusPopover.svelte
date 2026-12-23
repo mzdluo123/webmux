@@ -116,6 +116,43 @@
           },
         ],
       },
+      {
+        id: "omp",
+        title: "omp",
+        icon: "pi",
+        mode: "exact_quota",
+        status: "available",
+        sampledAt: nowIso,
+        windows: [
+          {
+            id: "openai-codex/openai-codex:primary",
+            group: "openai-codex",
+            label: "30 days",
+            windowMinutes: 43_200,
+            usedPercent: 4,
+            remainingPercent: 96,
+            resetsAt: "2027-01-03T17:03:00Z",
+          },
+          {
+            id: "anthropic/anthropic:7d",
+            group: "anthropic",
+            label: "Claude 7 Day",
+            windowMinutes: 10_080,
+            usedPercent: 27,
+            remainingPercent: 73,
+            resetsAt: "2026-12-16T04:00:00Z",
+          },
+          {
+            id: "anthropic/anthropic:7d:opus",
+            group: "anthropic",
+            label: "Claude 7 Day (Opus)",
+            windowMinutes: 10_080,
+            usedPercent: 85,
+            remainingPercent: 15,
+            resetsAt: "2026-12-16T04:00:00Z",
+          },
+        ],
+      },
     ],
   };
 
