@@ -73,11 +73,7 @@ export function useTerminal(
   );
   const fontSize = $derived(terminalFont.size);
   const setFontSize = terminalFont.set;
-  let modifiers = $state<Modifiers>({
-    ctrl: false,
-    alt: false,
-    shift: false,
-  });
+  let modifiers: Modifiers = $state({ ctrl: false, alt: false, shift: false });
   let shiftLocked = $state(false);
   let selection = $state("");
   let search: SearchAddon | undefined;
@@ -202,7 +198,7 @@ export function useTerminal(
   }
   function clearModifiers() {
     shiftLocked = false;
-    modifiers = { ctrl: false, alt: false, shift: false };
+    releaseModifiers();
   }
   function consumeInput(input: string) {
     const value = pasting ? input : modifiedInput(input, modifiers);
@@ -310,9 +306,13 @@ export function useTerminal(
         hostScrolled: () => updateBottom(true),
       });
       safeFit();
-      // A delayed font load must not take focus from sidebar controls.
-      const sidebarFocused = document.activeElement?.closest("nav");
-      if (!hasTouchInput() && isVisible() && isActive() && !sidebarFocused)
+      // A delayed font load must not take focus from another editor or menu.
+      if (
+        !hasTouchInput() &&
+        isVisible() &&
+        isActive() &&
+        document.activeElement === document.body
+      )
         term.focus();
       return () => {
         if (bottomFrame) {

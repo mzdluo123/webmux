@@ -98,8 +98,11 @@ export function previewDiagram(
 ) {
   const text = source.trim();
   const mermaid = language?.toLowerCase() === "mermaid";
-  if (!mermaid && (language || !/^sequenceDiagram\s*\n/i.test(text))) {
-    return previewSvg(pre, source);
+  if (!mermaid) {
+    if (language) return previewSvg(pre, source);
+    const flow = /^(?:flowchart|graph)[ \t]+(?:TD|TB|BT|RL|LR)\s*[\n;]/i;
+    if (!/^sequenceDiagram\s*\n/i.test(text) && !flow.test(text))
+      return previewSvg(pre, source);
   }
   if (text.length > 32768 || !/[\n;]\s*\S/.test(text)) return;
   if (/^sequenceDiagram\b/i.test(text) && !/->|-[x)]/.test(text)) return;

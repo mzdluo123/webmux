@@ -12,7 +12,7 @@ import (
 var surfaceKinds = []string{
 	"col", "row", "text", "rows", "ansi", "md", "code", "diff", "card", "section",
 	"rule", "spacer", "badge", "kbd", "icon", "spinner", "shimmer", "elapsed", "progress",
-	"list", "item", "tabs", "editor", "input", "button", "status", "seg", "overlay", "toast",
+	"list", "item", "tabs", "menu", "editor", "input", "button", "status", "seg", "overlay", "toast",
 	"picker", "tool", "checklist", "agent", "effort", "image", "meter",
 	"shell", "kv", "prefs", "rate", "chart",
 }

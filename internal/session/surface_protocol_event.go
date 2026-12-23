@@ -229,6 +229,11 @@ func (d *surfaceDocument) selectable(n *surfaceNode, item, ev string) bool {
 }
 
 func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
+	if n.Kind == "menu" {
+		source, ok := strings.CutPrefix(act, "source:")
+		return ok && source != "" && value == "" && n.parent.Kind == "row" &&
+			n.parent.Props["role"] == "omp.jobs.source" && surfaceOption(n.Props["items"], "id", act)
+	}
 	switch act {
 	case "toggle", "select", "activate", "copy", "open", "zoom", "annotate":
 		return false

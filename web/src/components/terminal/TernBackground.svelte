@@ -92,7 +92,10 @@
     if (!target || !view.writable) return;
     const { node, ...event } = target;
     if (!view.send(node, { ev: "action", ...event })) return;
-    if (kind !== "stop" && target.act !== "tray.peek") toggle(false);
+    if (kind !== "stop" && target.act !== "tray.peek") {
+      toggle(false);
+      view.restoreFocus();
+    }
   }
 </script>
 
@@ -104,6 +107,7 @@
     writable={view.writable}
     onaction={action}
     onclear={clear}
+    onrestore={(trigger) => view.restoreFocus(undefined, trigger)}
     {tree}
     {peek}
   />

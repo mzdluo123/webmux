@@ -28,7 +28,11 @@ export function shellContext(node: TernNode) {
   return {
     approval: parent?.props.role === "omp.approval.cmd",
     output: parent?.children.some(
-      (s) => s.props.role === "omp.tool.bash.output",
+      (s) =>
+        !s.props.hidden &&
+        !s.props.folded &&
+        (s.props.role === "omp.tool.bash.output" ||
+          s.props.role === "omp.jobs.out"),
     ),
     time: parent?.children.some(
       (s) =>

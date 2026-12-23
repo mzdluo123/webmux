@@ -10,8 +10,15 @@
     type TernNode,
   } from "../../hooks/terminal/tern-document.svelte";
   import TernText from "./TernText.svelte";
+  import type { TernView } from "./tern-view";
 
-  let { node, tree }: { node: TernNode; tree: Snippet<[TernNode]> } = $props();
+  let {
+    node,
+    tree,
+    view,
+  }: { node: TernNode; tree: Snippet<[TernNode]>; view: TernView } = $props();
+  let trigger = $state<HTMLButtonElement | null>(null);
+  let popup = $state<HTMLDivElement | null>(null);
   const details = $derived(label(node.props.title));
   const summary = $derived(node.children.at(-1));
 </script>
@@ -26,6 +33,7 @@
           {#snippet child({ props })}
             <ListButton
               {...props}
+              bind:ref={trigger}
               variant="row"
               class="flex min-h-9 min-w-0 max-w-full items-center sm:min-h-7"
             >
@@ -37,6 +45,8 @@
           {/snippet}
         </Popover.Trigger>
         <Popover.Content
+          bind:ref={popup}
+          onCloseAutoFocus={(event) => view.restoreFocus(event, trigger, popup)}
           align="start"
           class="flex max-h-(--bits-popover-content-available-height) max-w-[calc(100vw-1rem)] flex-col"
         >

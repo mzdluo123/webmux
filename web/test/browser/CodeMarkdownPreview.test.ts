@@ -695,6 +695,57 @@ test("captured reading position restores at the same heading, also when mounted 
   expect(second.component.capture().offset).toBeCloseTo(30, 0);
 });
 
+test("streamed flowcharts replace the previous layout and keep the final source", async () => {
+  const start = "```mermaid\nflowchart TD\nA --> B";
+  const view = await render(CodeMarkdownPreview, {
+    variant: "message",
+    streaming: true,
+    text: start,
+  });
+  const image = page.getByAltText("Mermaid");
+  await expect.element(image).toBeVisible();
+  await view.rerender({ text: start + "\nB --> C[更新可见输入框]" });
+  await view.rerender({
+    text: start + "\nB --> C[更新可见输入框]\n```",
+    streaming: false,
+  });
+  await expect.element(image).toBeVisible();
+  expect(
+    decodeURIComponent((image.element() as HTMLImageElement).src),
+  ).toContain("更新可见输入框");
+  expect(document.querySelector("pre")?.textContent).toContain(
+    "B --> C[更新可见输入框]",
+  );
+});
+
+test.each(["message", "document"] as const)(
+  "%s renders labelled and unlabelled flowcharts in the browser worker",
+  async (variant) => {
+    const source = `flowchart TD
+    A[点击可见输入框] --> B[TernEditor]
+    B --> C[通知 omp 切换焦点]
+    B --> D[xterm 隐藏输入框获取焦点]
+    D --> E[键盘输入]
+    E --> F[PTY → omp]
+    F --> G[更新可见输入框]`;
+    const view = await render(CodeMarkdownPreview, { variant, text: "" });
+    for (const [lang, graph] of [
+      ["mermaid", source],
+      ["", source],
+      ["", "graph LR\nA --> B"],
+    ] as const) {
+      await view.rerender({ text: `\`\`\`${lang}\n${graph}\n\`\`\`` });
+      const image = page.getByAltText("Mermaid");
+      await expect.element(image).toBeVisible();
+      const svg = decodeURIComponent((image.element() as HTMLImageElement).src);
+      expect(svg).toContain(graph === source ? "更新可见输入框" : ">B</text>");
+    }
+    await view.rerender({ text: `\`\`\`text\n${source}\n\`\`\`` });
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("pre")?.hidden).toBe(false);
+  },
+);
+
 test.each(["message", "document"] as const)(
   "%s previews Mermaid locally and preserves other code fences",
   async (variant) => {

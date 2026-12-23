@@ -39,6 +39,7 @@ test("Markdown preview opens relative links, finds headings and loads workspace 
       "![外部](https://markdown-leak.invalid/x.png)",
       "[部署](docs/deploy.md#systemd) [缺失](docs/missing.md)",
       "```mermaid\nsequenceDiagram\nU->>T: 打开工作区\n```",
+      "```mermaid\nflowchart TD\nA[输入] --> B[更新可见输入框]\n```",
     ].join("\n\n"),
   );
   // Any request for the document's images outside the authenticated raw
@@ -73,10 +74,15 @@ test("Markdown preview opens relative links, finds headings and loads workspace 
     preview.getByText("图片：外部（https://markdown-leak.invalid/x.png）"),
   ).toBeVisible();
 
-  await preview.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  await expect(preview.getByAltText("Mermaid")).toBeVisible();
+  for (const diagram of ["sequenceDiagram", "flowchart TD"]) {
+    const source = preview.locator("pre").filter({ hasText: diagram });
+    await source.evaluate((pre) => pre.scrollIntoView({ block: "center" }));
+    await expect(source).toBeHidden();
+  }
+  const diagrams = preview.getByAltText("Mermaid");
+  await expect(diagrams).toHaveCount(2);
+  await expect(diagrams.first()).toBeVisible();
+  await expect(diagrams.last()).toBeVisible();
   await preview.getByText("缺失").click();
   await expect(page.getByText("链接目标不存在")).toBeVisible();
   const before = page.url();

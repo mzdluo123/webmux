@@ -102,7 +102,7 @@ async function composer(writable = true) {
 
 test("context follows the fill along the top edge without stealing clicks in the draft", async () => {
   await page.viewport(320, 568);
-  const { sent, update } = await composer();
+  const { sent, update, focusTerminal } = await composer();
   const rail = page.getByRole("button", { name: "Context window" });
   const draft = page.getByText("draft");
   const before = draft.element().getBoundingClientRect();
@@ -140,9 +140,8 @@ test("context follows the fill along the top edge without stealing clicks in the
       );
   }
   await draft.click();
-  expect(sent).not.toContainEqual(
-    expect.objectContaining({ act: "status.context" }),
-  );
+  expect(sent).toContainEqual({ sf: "chat", id: "text", ev: "focus" });
+  expect(focusTerminal).toHaveBeenCalledOnce();
   await rail.click();
   expect(sent.filter((event) => event.ev === "action")).toEqual([
     { sf: "chat", id: "context", ev: "action", act: "status.context" },
@@ -150,7 +149,11 @@ test("context follows the fill along the top edge without stealing clicks in the
 });
 
 test("the rail stays readable but inactive when observing", async () => {
-  await composer(false);
+  const { focusTerminal } = await composer(false);
+  await expect
+    .element(page.getByRole("button", { name: "editor" }))
+    .toBeDisabled();
+  expect(focusTerminal).not.toHaveBeenCalled();
   await expect
     .element(page.getByRole("button", { name: "Context window" }))
     .toBeDisabled();

@@ -11,6 +11,7 @@
 
   type Props = Pick<
     SessionTerminalStageProps,
+    | "active"
     | "features"
     | "hybrid"
     | "terminal"
@@ -29,6 +30,7 @@
     draftPane: Snippet;
   };
   let {
+    active,
     features,
     hybrid,
     terminal,
@@ -111,6 +113,8 @@
           <features.chat.TernSurface
             bind:this={surfacePanel}
             transport={terminal.tern}
+            {active}
+            escape={() => terminal.send("\x1b")}
             visible={pty.visible}
             focusTerminal={terminal.focus}
           />

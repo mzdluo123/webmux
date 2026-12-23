@@ -3,6 +3,7 @@
     label,
     type TernNode,
   } from "../../hooks/terminal/tern-document.svelte";
+  import { hasTouchInput } from "../../platform/touch-input";
   import type { TernView } from "./tern-view";
   import TernText from "./TernText.svelte";
   import { ListButton } from "$lib/components/ui/list-button";
@@ -12,7 +13,7 @@
   let { node, view }: { node: TernNode; view: TernView } = $props();
   const p = $derived(node.props);
   const picker = $derived(node.kind === "picker");
-  const focused = $derived(picker || view.focus === node.id);
+  const focused = $derived(picker || view.focus?.node === node);
   const disabled = $derived(!view.writable || !!p.readonly || !!p.disabled);
   const text = $derived(label(picker ? p.query : p.text));
   const cursor = $derived(
@@ -35,6 +36,15 @@
     caret.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
+  // Follow the program's focus when an editor returns after a task or a
+  // switch, not on every keystroke, cursor move or streaming update.
+  $effect(() => {
+    if (!focused || disabled) return;
+    // A new focus command can target the already-selected editor.
+    void view.focus;
+    view.restoreFocus();
+  });
+
   // This is only a projection. The single xterm textarea still owns composition,
   // paste and keyboard input, including Return and shortcuts while a picker is up.
   function focus() {
@@ -53,9 +63,13 @@
 <ScrollArea viewportClasses="max-h-48 overscroll-contain">
   <ListButton
     variant="content"
-    class="relative flex w-full min-w-0"
+    class="pointer-events-auto relative flex w-full min-w-0"
     {disabled}
     aria-label={label(p.aria ?? p.placeholder ?? p.title) || node.kind}
+    onmousedown={(event) => {
+      // Moving focus to the projection even briefly cancels composition.
+      if (event.button === 0 && !hasTouchInput()) event.preventDefault();
+    }}
     onclick={focus}
   >
     {#if picker}

@@ -20,6 +20,7 @@
   import TernElapsed from "./TernElapsed.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernText from "./TernText.svelte";
+  import TernTaskDetail from "./TernTaskDetail.svelte";
   import { fold, tone, type TernView } from "./tern-view";
 
   let {
@@ -50,6 +51,26 @@
   const intent = $derived(label(p.intent));
   const target = $derived(label(p.target));
   const command = $derived(label(p.command));
+  const task = $derived.by(() => {
+    if (kind !== "tool" || p.status === "ask") return;
+    const run =
+      node.children.find(
+        (part) =>
+          part.props.role === "omp.run" &&
+          !part.props.hidden &&
+          !part.props.folded,
+      ) ?? node;
+    if (
+      run.children.some(
+        (part) =>
+          (part.kind === "shell" ||
+            part.props.role === "omp.tool.bash.command") &&
+          !part.props.hidden &&
+          !part.props.folded,
+      )
+    )
+      return run;
+  });
   const collapsible = $derived(
     !!p.collapsible || (tool && p.collapsible !== false),
   );
@@ -228,6 +249,31 @@
             {@render heading()}
           </div>
         </div>
+      {:else if task}
+        <div class="flex min-w-0 items-center gap-1">
+          {#if collapsible}
+            <ListButton
+              variant="compact-row"
+              class="min-w-0 flex-1"
+              {disabled}
+              aria-expanded={!collapsed}
+              onclick={() => fold(view, node)}
+            >
+              {@render heading()}
+            </ListButton>
+          {:else}
+            <div class="flex min-w-0 flex-1 items-center gap-2">
+              {@render heading()}
+            </div>
+          {/if}
+          <TernTaskDetail
+            {node}
+            run={task}
+            title={intent || label(header) || command}
+            {view}
+            {tree}
+          />
+        </div>
       {:else if collapsible}
         <ListButton
           variant="compact-row"
@@ -337,6 +383,7 @@
     {#if fields(p.actions).hold}
       <TernActions
         actions={menuActions}
+        {view}
         {disabled}
         onaction={(act) => view.send(node, { ev: "action", act })}
       />

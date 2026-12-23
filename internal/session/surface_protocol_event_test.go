@@ -286,6 +286,23 @@ func TestTernJobCancelRequiresMatchingMenu(t *testing.T) {
 	}
 }
 
+func TestTernJobOutputSource(t *testing.T) {
+	p := newTernPeer()
+	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[
+		["add","sources","main",null,{"id":"sources","k":"row","p":{"role":"omp.jobs.source"},"c":[
+			{"id":"menu","k":"menu","p":{"items":[{"id":"source:stdout"},{"id":"source:hidden","hidden":true},
+				{"id":"source:disabled","disabled":true},{"id":"jobs.cancel"}]}}
+		]}]]}`)
+	const selectOutput = `{"ev":"action","sf":"s:1","id":"menu","act":"source:stdout"}`
+	p.event(t, p.revision, selectOutput, true)
+	for _, act := range []string{"source:stderr", "source:hidden", "source:disabled", "jobs.cancel"} {
+		p.event(t, p.revision, `{"ev":"action","sf":"s:1","id":"menu","act":"`+act+`"}`, false)
+	}
+	p.event(t, p.revision, `{"ev":"action","sf":"s:1","id":"menu","act":"source:stdout","value":"other"}`, false)
+	p.send(`f;{"sf":"s:1","s":3,"ops":[["set","sources",{"role":"other"}]]}`)
+	p.event(t, p.revision, selectOutput, false)
+}
+
 func TestTernMessageMenu(t *testing.T) {
 	p := newTernPeer()
 	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[["add","main/3","main",null,{"id":"main/3","k":"card","p":{"actions":{"hold":[{"id":"edit-turn","label":"Edit & resend"},{"id":"fork-turn","label":"Fork from here","disabled":true}]}}}]]}`)
