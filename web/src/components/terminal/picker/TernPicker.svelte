@@ -67,6 +67,7 @@
   const strip = $derived(fields(p.strip));
   const level = $derived(fields(p.level));
   const rail = $derived(p.scopeStyle === "rail");
+  const agents = $derived(p.noun === "agents");
   const scopes = $derived.by(() => {
     const options = entries(p.scopes);
     if (
@@ -145,7 +146,7 @@
           showPreview ? "hidden" : "flex",
         ]}
       >
-        {#if scopes.some((item) => !item.hidden)}
+        {#if !agents && scopes.some((item) => !item.hidden)}
           <PickerChoices
             name={m.s3_tern_picker_providers()}
             items={scopes}
@@ -174,6 +175,16 @@
               change={(value) => act("tab", value)}
             />
           {/if}
+          {#if agents && scopes.some((item) => !item.hidden)}
+            <PickerChoices
+              name={m.s3_tern_picker_status()}
+              items={scopes}
+              value={p.scope ?? "all"}
+              {disabled}
+              change={(value) => act("scope", value)}
+              filters
+            />
+          {/if}
           {#if p.message}
             <div
               class={[
@@ -200,12 +211,20 @@
       </div>
       {#if preview}
         <div
-          class={showPreview
-            ? "min-w-0 flex-1 @3xl:w-2/5 @3xl:flex-none @3xl:border-l"
-            : "hidden min-w-0 @3xl:block @3xl:w-2/5 @3xl:border-l"}
+          class={[
+            "min-w-0 @3xl:border-l",
+            showPreview ? "flex-1 @3xl:flex-none" : "hidden @3xl:block",
+            agents ? "@3xl:w-1/2" : "@3xl:w-2/5",
+          ]}
         >
           <ScrollArea class="h-full" viewportClasses="overscroll-contain">
-            <div class="flex flex-col gap-2 p-3 @3xl:p-4">
+            <div
+              class={[
+                "flex flex-col gap-2 p-3 @3xl:p-4",
+                agents &&
+                  "[&_dl]:grid-cols-1 [&_dd]:mb-2 [&_dd]:text-sm [&_dd]:font-normal [&_dd]:whitespace-pre-wrap",
+              ]}
+            >
               {@render children()}
             </div>
           </ScrollArea>

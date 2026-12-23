@@ -20,6 +20,7 @@
     disabled,
     change,
     rail = false,
+    filters = false,
   }: {
     items: Props[];
     value: unknown;
@@ -27,6 +28,7 @@
     disabled: boolean;
     change: (next: string) => void;
     rail?: boolean;
+    filters?: boolean;
   } = $props();
   let scroller = $state<HTMLElement | null>(null);
   const selected = $derived(label(value));
@@ -53,7 +55,7 @@
     <SegmentedControl
       aria-label={name}
       {disabled}
-      size="form"
+      size={filters ? "navigation" : "form"}
       wrap
       bind:value={() => selected, change}
       class={rail
@@ -72,9 +74,11 @@
               : "h-auto min-h-8 any-pointer-coarse:min-h-10"}
             disabled={!!item.disabled}
           >
-            {#if rail}<PickerMark {item} />{:else if item.icon}<TernIcon
-                name={label(item.icon)}
-              />{/if}
+            {#if rail}
+              <PickerMark {item} />
+            {:else if item.icon && !filters}
+              <TernIcon name={label(item.icon)} />
+            {/if}
             <span
               class={[
                 "flex items-center gap-1",
