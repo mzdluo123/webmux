@@ -21,6 +21,7 @@ export interface AttentionSoundSyncCallbacks {
   readonly onSettingsStorageChange: () => void;
   readonly onHostChange: () => void;
   readonly onCustomChanged: () => void;
+  readonly playbackLockManager?: Pick<LockManager, "request">;
 }
 
 export interface AttentionSoundCrossTabSync {
@@ -29,6 +30,10 @@ export interface AttentionSoundCrossTabSync {
   isRemotelyClaimed(eventKey: string): boolean;
   clearRemoteClaims(): void;
   broadcast(message: OutboundSyncMessage): void;
+  withPlaybackLock<T>(
+    hostId: string | null,
+    task: () => Promise<T>,
+  ): Promise<T | null>;
 }
 
 /**
@@ -131,11 +136,44 @@ export function createAttentionSoundSync(
     }
   }
 
+  async function withPlaybackLock<T>(
+    hostId: string | null,
+    task: () => Promise<T>,
+  ): Promise<T | null> {
+    const lockManager =
+      callbacks.playbackLockManager ??
+      (typeof navigator === "undefined"
+        ? undefined
+        : (
+            navigator as Navigator & {
+              locks?: Pick<LockManager, "request">;
+            }
+          ).locks);
+    if (!lockManager) return await task();
+
+    const lockName = `webmux.attentionSound.playback.${hostId ?? "default"}`;
+    try {
+      return await lockManager.request(
+        lockName,
+        { mode: "exclusive" },
+        async (lock) => {
+          if (!lock) return null;
+          return await task();
+        },
+      );
+    } catch {
+      // Treat a failed lock request as unavailable instead of risking duplicate
+      // playback when the browser's lock service is transiently unavailable.
+      return null;
+    }
+  }
+
   return {
     attach,
     detach,
     isRemotelyClaimed,
     clearRemoteClaims,
     broadcast,
+    withPlaybackLock,
   };
 }

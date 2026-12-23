@@ -14,7 +14,7 @@
 </script>
 
 {#if e.operation || e.uncertain}
-  <div class="space-y-3" role="status">
+  <div class="space-y-3">
     <InlineNotice tone={e.operation?.state === "succeeded" ? "success" : "info"}
       >{e.operation?.state === "succeeded"
         ? m.handoff_sent({ name })

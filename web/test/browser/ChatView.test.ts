@@ -825,6 +825,41 @@ test("answering a permission request posts the chosen option", async () => {
   ]);
 });
 
+test("only the active visible chat pane answers a permission shortcut once", async () => {
+  const inactiveId = "hybrid-inactive";
+  const activeId = "hybrid-active";
+  render(Harness, { id: inactiveId, active: false });
+  render(Harness, { id: activeId, active: true });
+  const inactiveSocket = await socketAt(`/ws/s/${inactiveId}/chat`);
+  const activeSocket = await socketAt(`/ws/s/${activeId}/chat`);
+  const inactiveRequest = { ...permission, requestId: "perm-inactive" };
+  const activeRequest = { ...permission, requestId: "perm-active" };
+  for (const [socket, request] of [
+    [inactiveSocket, inactiveRequest],
+    [activeSocket, activeRequest],
+  ] as const) {
+    socket.frame(
+      snapshot(chatState({ turn: { running: true }, requests: [request] })),
+    );
+  }
+
+  await expect
+    .element(page.getByRole("region", { name: "等待授权" }).last())
+    .toBeVisible();
+  await userEvent.keyboard("1");
+  await expect.poll(commands).toEqual([
+    {
+      method: "POST",
+      path: `/api/sessions/${activeId}/chat/requests/perm-active`,
+      body: {
+        clientRequestId: expect.any(String),
+        outcome: "selected",
+        optionId: "once",
+      },
+    },
+  ]);
+});
+
 test("a request answered on another device closes with the next state", async () => {
   const { socket, prompt } = await awaitingPermission();
   socket.frame({
@@ -2277,6 +2312,65 @@ test("a form request highlights the prompt in destructive red", async () => {
   expect(form.element().querySelector("svg.text-destructive")).not.toBeNull();
 });
 
+test("explains terminal cancellation for unsupported form requests", async () => {
+  const socket = await open();
+  const formRequest = {
+    requestId: "form-unsupported",
+    kind: "form" as const,
+    form: {
+      message: "This form needs terminal-only controls.",
+      fields: [
+        {
+          name: "path",
+          title: "Path",
+          type: "unsupported" as const,
+          required: false,
+        },
+      ],
+      supported: false,
+    },
+  };
+  socket.frame(
+    snapshot(chatState({ turn: { running: true }, requests: [formRequest] })),
+  );
+  const form = page.getByRole("form", { name: "Agent 的表单" });
+  await expect.element(form).toMatchTextContent(/该表单需要在终端中完成/);
+  await expect.element(form).toMatchTextContent(/取消这次表单请求/);
+});
+
+test("labels a form request as waiting for input in its tool summary", async () => {
+  const socket = await open();
+  const formRequest = {
+    requestId: "form-tool",
+    kind: "form" as const,
+    toolCallId: "tool-form",
+    form: {
+      message: "Provide deployment settings.",
+      fields: [],
+      supported: true,
+    },
+  };
+  socket.frame(
+    snapshot(chatState({ turn: { running: true }, requests: [formRequest] })),
+  );
+  socket.frame({
+    type: "events",
+    generation: "g1",
+    items: events({
+      kind: "tool.upsert",
+      tool: {
+        toolCallId: "tool-form",
+        kind: "execute",
+        title: "deploy",
+        status: "pending",
+      },
+    }),
+  });
+  await expect
+    .element(page.getByRole("button", { name: /deploy/ }))
+    .toMatchTextContent(/等待填写/);
+});
+
 test("submits multi-select array fields in a form elicitation", async () => {
   const socket = await open();
   const formRequest = {
@@ -2328,6 +2422,63 @@ test("submits multi-select array fields in a form elicitation", async () => {
         clientRequestId: expect.stringMatching(/\S/),
         outcome: "accept",
         content: { q1: ["auth", "logs"], q1_other: "metrics" },
+      },
+    },
+  ]);
+});
+
+test("keeps optional enum fields unselected and omits them from form answers", async () => {
+  const socket = await open();
+  const formRequest = {
+    requestId: "form-enum",
+    kind: "form" as const,
+    form: {
+      message: "Choose the required target.",
+      fields: [
+        {
+          name: "optional",
+          title: "Optional mode",
+          type: "enum" as const,
+          required: false,
+          enum: ["fast", "safe"],
+        },
+        {
+          name: "required",
+          title: "Required target",
+          type: "enum" as const,
+          required: true,
+          enum: ["prod", "staging"],
+        },
+      ],
+      supported: true,
+    },
+  };
+  socket.frame(
+    snapshot(chatState({ turn: { running: true }, requests: [formRequest] })),
+  );
+  const form = page.getByRole("form", { name: "Agent 的表单" });
+  const submit = form.getByRole("button", { name: "提交" });
+  await expect.element(submit).toBeDisabled();
+  expect(
+    (
+      form
+        .getByRole("combobox", { name: "Optional mode" })
+        .element() as HTMLSelectElement
+    ).value,
+  ).toBe("");
+  await form
+    .getByRole("combobox", { name: "Required target *" })
+    .selectOptions("prod");
+  await expect.element(submit).toBeEnabled();
+  await submit.click();
+  await expect.poll(commands).toEqual([
+    {
+      method: "POST",
+      path: `${base}/requests/form-enum`,
+      body: {
+        clientRequestId: expect.any(String),
+        outcome: "accept",
+        content: { required: "prod" },
       },
     },
   ]);

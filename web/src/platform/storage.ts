@@ -26,6 +26,7 @@ export const deviceScopedKeys: ReadonlySet<string> = new Set([
   "draftPersistence",
   "voiceInput",
   "push.subscriptionId",
+  "push.pendingUnsubscribeId",
   "unifiedWorkbenchTree",
   "unifiedCollapsedProjects",
 ]);

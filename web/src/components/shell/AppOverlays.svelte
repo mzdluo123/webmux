@@ -3,14 +3,19 @@
   import { m } from "$lib/paraglide/messages.js";
   import { worktreeUpstreamConfirmation as confirmation } from "../../platform/worktree-upstream";
   import LazyDialog from "../shared/LazyDialog.svelte";
+  import { InlineNotice } from "$lib/components/ui/inline-notice";
+  import FloatingNotice from "../shared/FloatingNotice.svelte";
+  import { openSession } from "../../hooks/shared/shell.svelte";
+  import type { createUploadFailures } from "./upload-failures";
 
   const loadWorktreeUpstreamDialog = () =>
     import("../shared/WorktreeUpstreamDialog.svelte");
 
   let {
     ready,
-    uploadNotice = $bindable(""),
-  }: { ready: boolean; uploadNotice?: string } = $props();
+    uploads,
+  }: { ready: boolean; uploads: ReturnType<typeof createUploadFailures> } =
+    $props();
 </script>
 
 {#if $confirmation}
@@ -23,14 +28,31 @@
   </LazyDialog>
 {/if}
 
-{#if ready && uploadNotice}
-  <div
-    class="fixed inset-x-2 top-2 z-50 flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-sm shadow-panel"
-    role="alert"
-  >
-    <p class="min-w-0 flex-1 break-all">{uploadNotice}</p>
-    <Button variant="outline" size="sm" onclick={() => (uploadNotice = "")}
-      >{m.s1_close()}</Button
-    >
-  </div>
+{#if ready}
+  {#each uploads.items as [id, messages] (id)}
+    <FloatingNotice>
+      <InlineNotice tone="danger" surface="floating">
+        <p class="font-medium">
+          {m.feedback_upload_failed({ id, count: String(messages.length) })}
+        </p>
+        {#each messages as message, index (index)}
+          <p>{message}</p>
+        {/each}
+        {#snippet actions()}
+          <Button
+            size="sm-touch"
+            variant="outline"
+            onclick={() => openSession({ id })}
+            >{m.s3_qs_enter_session()}</Button
+          >
+          <Button
+            size="sm-touch"
+            variant="ghost"
+            aria-label={m.feedback_upload_close({ id })}
+            onclick={() => uploads.items.delete(id)}>{m.s1_close()}</Button
+          >
+        {/snippet}
+      </InlineNotice>
+    </FloatingNotice>
+  {/each}
 {/if}

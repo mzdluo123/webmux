@@ -6,7 +6,7 @@
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import type { DisplayEntry } from "../../domains/chat/chat-model";
   import type { ChatCodeLinkHandler } from "../../domains/code/markdown-link";
-  import type { StopReason } from "../../contracts/schemas";
+  import type { ChatRequest, StopReason } from "../../contracts/schemas";
   import { sessionReferenceParts } from "../../domains/sessions/session-reference";
   import UserMessage from "../shared/UserMessage.svelte";
   import TranscriptRule from "../shared/TranscriptRule.svelte";
@@ -30,8 +30,8 @@
     entry: DisplayEntry;
     sessionId?: string;
     preview?: (path: string) => string | undefined;
-    /** Tool calls whose permission request waits for an answer. */
-    waiting: readonly string[];
+    /** Tool calls with a request waiting for an answer. */
+    waiting: readonly { id: string; kind: ChatRequest["kind"] }[];
     /** The agent reply still streaming; its new text fades in. */
     live?: boolean;
     onreview?: (path: string) => void;

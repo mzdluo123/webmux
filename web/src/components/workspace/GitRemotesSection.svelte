@@ -7,7 +7,7 @@
   import { Button } from "$lib/components/ui/button";
   import * as Empty from "$lib/components/ui/empty";
   import { m } from "$lib/paraglide/messages.js";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import type { Remote } from "../../contracts/schemas";
   import type { GitRemotesController } from "../../hooks/workspace/git-remotes-controller.svelte";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
@@ -25,6 +25,8 @@
     compact?: boolean;
     onretry?: () => void;
   } = $props();
+
+  const copyFeedback = useCopied({ expireFailure: true });
 </script>
 
 {#snippet urlRow(label: string, copyLabel: string, value: string)}
@@ -34,9 +36,17 @@
     <Button
       size="icon-sm"
       variant="ghost"
-      aria-label={copyLabel}
-      title={copyLabel}
-      onclick={() => void copyText(value)}
+      aria-label={copyFeedback.copiedFor(value)
+        ? m.s1_copied()
+        : copyFeedback.failedFor(value)
+          ? m.s1_copy_failed_clipboard()
+          : copyLabel}
+      title={copyFeedback.copiedFor(value)
+        ? m.s1_copied()
+        : copyFeedback.failedFor(value)
+          ? m.s1_copy_failed_clipboard()
+          : copyLabel}
+      onclick={() => void copyFeedback.copy(value, value)}
     >
       <IconCopy aria-hidden="true" />
     </Button>

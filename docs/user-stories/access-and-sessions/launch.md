@@ -14,6 +14,7 @@
   - 本机 Agent 工具扫描就绪后，新建会话“运行”选择器、快速开始聊天与交接新建目标自动隐藏对应主 CLI 未安装的受检 Agent 启动配置：
     - `Shell` 等非 Agent 配置、显式路径（含 `/` 或 `\`）、携带自定义 `PATH` 环境变量的配置，以及主 CLI 已安装仅缺少外部 ACP 连接器的配置保留显示；
     - 扫描未完成或读取失败时保留全部已保存配置；
+  - 快速开始确认缺少连接器时给出安装方法；探测网络失败时保留已有选项。命令参数错误关联到对应字段。
   - 默认启动配置自动跳过已隐藏的未安装 Agent 配置；浏览器记住的配置对应本机未安装 Agent 时置为待选状态并要求重新选择；服务端存在已保存配置且全部因未安装而隐藏时，选择器展示前往 `/settings#launch-configs` 管理的提示并默认选中“自定义命令…”；
   - Claude Code、Codex CLI、Antigravity CLI、Open Code、Qoder、QoderCN、Kimi、Devin 与 omp 的预置配置默认自动批准工具调用：
     - Claude Code `--dangerously-skip-permissions`；

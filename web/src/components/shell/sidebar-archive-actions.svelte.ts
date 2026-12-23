@@ -93,7 +93,6 @@ export function createSidebarArchiveActions(options: {
   async function confirmRemove() {
     const bridge = chat();
     const target = removing;
-    removeOpen = false;
     if (!target || !bridge) return;
     const { record, hostId } = target;
     const baseUrl = hostBaseUrl(hostId);
@@ -106,12 +105,12 @@ export function createSidebarArchiveActions(options: {
       }
       await shell.refreshHostArchived(hostId ?? shell.activeHostId);
     } catch (err) {
-      const cause = errorMessage(err);
-      resumeErrorFn = () =>
+      throw new Error(
         m.s1_record_delete_failed({
           title: recordTitle(record),
-          error: cause,
-        });
+          error: errorMessage(err),
+        }),
+      );
     }
   }
 

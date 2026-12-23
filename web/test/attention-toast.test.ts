@@ -72,7 +72,10 @@ test("buildAttentionToast maps every attention kind to its label, actionable det
         attention,
       ),
     ).toEqual({
+      hostId: "local",
       sessionId: "sessaaaa",
+      sessionIds: ["sessaaaa"],
+      count: 1,
       title: "测试会话",
       kind: row.kind,
       source: row.source,

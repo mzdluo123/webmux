@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { advanceSoundBatch } from "./advance-sound-batch";
 import { page } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
 import { resetAttentionSound } from "../../src/domains/notifications/attention-sound.svelte";
@@ -14,6 +15,7 @@ import {
   pauseAttentionToast,
   resetAttentionToasts,
   resumeAttentionToast,
+  setAttentionToastInteraction,
   setToastNotificationsEnabled,
   wakeAttention,
 } from "../../src/domains/notifications/attention-toast.svelte";
@@ -324,12 +326,12 @@ test("attention sound follows new attention rules independently of toast switch"
     },
   });
   observeAttentionSnapshot([initial]);
-  await vi.advanceTimersByTimeAsync(1_000);
+  await advanceSoundBatch();
   expect(playTone).not.toHaveBeenCalled();
 
   // Duplicate attention key does not trigger sound.
   observeAttentionSession({ ...initial, preview: "spinner" });
-  await vi.advanceTimersByTimeAsync(1_000);
+  await advanceSoundBatch();
   expect(playTone).not.toHaveBeenCalled();
 
   // Reconnect snapshot with a brand-new attention triggers sound once even when toasts are disabled.
@@ -346,7 +348,7 @@ test("attention sound follows new attention rules independently of toast switch"
       },
     }),
   ]);
-  await vi.advanceTimersByTimeAsync(1_000);
+  await advanceSoundBatch();
   expect(attentionToasts.list).toEqual([]);
   expect(playTone).toHaveBeenCalledTimes(1);
   expect(playTone).toHaveBeenCalledWith("chime", 70, {
@@ -365,13 +367,13 @@ test("attention sound follows new attention rules independently of toast switch"
   });
   deferAttention(snoozed, 5_000);
   await vi.advanceTimersByTimeAsync(5_000);
-  await vi.advanceTimersByTimeAsync(1_000);
+  await advanceSoundBatch();
   expect(playTone).toHaveBeenCalledTimes(2);
 
   // Manual wakeAttention does not play sound.
   deferAttention(snoozed, 5_000);
   wakeAttention(snoozed);
-  await vi.advanceTimersByTimeAsync(1_000);
+  await advanceSoundBatch();
   expect(playTone).toHaveBeenCalledTimes(2);
 
   // Exited session with stale attention does not play sound.
@@ -386,7 +388,7 @@ test("attention sound follows new attention rules independently of toast switch"
       },
     }),
   );
-  await vi.advanceTimersByTimeAsync(1_000);
+  await advanceSoundBatch();
   expect(playTone).toHaveBeenCalledTimes(2);
 
   // Resolving attention before the 1s batch settles cancels the queued sound.
@@ -408,6 +410,168 @@ test("attention sound follows new attention rules independently of toast switch"
       attention: null,
     }),
   );
-  await vi.advanceTimersByTimeAsync(1_000);
+  await advanceSoundBatch();
   expect(playTone).toHaveBeenCalledTimes(2);
+});
+test("host scopes baselines and keeps cross-host toast navigation metadata", () => {
+  observeAttentionSnapshot(
+    [
+      makeSession({
+        id: "shared",
+        status: "waiting",
+        attention: {
+          kind: "question",
+          source: "agent",
+          since: "2026-11-05T11:00:00Z",
+        },
+      }),
+    ],
+    "host-a",
+  );
+  observeAttentionSnapshot(
+    [
+      makeSession({
+        id: "shared",
+        status: "waiting",
+        attention: {
+          kind: "question",
+          source: "agent",
+          since: "2026-11-05T11:00:00Z",
+        },
+      }),
+    ],
+    "host-b",
+  );
+  observeAttentionSession(
+    makeSession({
+      id: "shared",
+      status: "waiting",
+      attention: {
+        kind: "error",
+        source: "agent",
+        since: "2026-11-05T11:01:00Z",
+      },
+    }),
+    "host-a",
+  );
+  expect(attentionToasts.list[0]).toMatchObject({
+    hostId: "host-a",
+    sessionId: "shared",
+    urgent: true,
+  });
+});
+
+test("deferred attention waits for a fresh host snapshot before waking", () => {
+  vi.useFakeTimers();
+  const session = makeSession({
+    id: "deferred",
+    status: "waiting",
+    attention: {
+      kind: "question",
+      source: "agent",
+      since: "2026-11-05T11:02:00Z",
+    },
+  });
+  observeAttentionSession(session, "host-a");
+  deferAttention(session, 100, "host-a");
+  vi.advanceTimersByTime(100);
+  expect(attentionToasts.list).toEqual([]);
+  observeAttentionSnapshot([session], "host-a");
+  vi.advanceTimersByTime(1_000);
+  expect(attentionToasts.list).toMatchObject([
+    { hostId: "host-a", sessionId: "deferred" },
+  ]);
+});
+
+test("merges ordinary completions and keeps urgent attention visible", () => {
+  observeAttentionSnapshot([], "host-a");
+  for (const [id, since] of [
+    ["done-a", "2026-11-05T11:03:00Z"],
+    ["done-b", "2026-11-05T11:04:00Z"],
+  ]) {
+    observeAttentionSession(
+      makeSession({
+        id,
+        status: "waiting",
+        attention: { kind: "done", source: "agent", since },
+      }),
+      "host-a",
+    );
+  }
+  expect(attentionToasts.list).toMatchObject([
+    { kind: "done", count: 2, sessionIds: ["done-a", "done-b"] },
+  ]);
+  observeAttentionSession(
+    makeSession({
+      id: "urgent",
+      status: "waiting",
+      attention: {
+        kind: "permission",
+        source: "agent",
+        since: "2026-11-05T11:05:00Z",
+      },
+    }),
+    "host-a",
+  );
+  expect(attentionToasts.list.map((toast) => toast.sessionId)).toEqual([
+    "urgent",
+    "done-b",
+  ]);
+});
+
+test("pointer and focus holds both pause dismissal, and preference changes clear toasts", () => {
+  vi.useFakeTimers();
+  resetAttentionToasts(100);
+  observeAttentionSnapshot([], "host-a");
+  const session = makeSession({
+    id: "held",
+    status: "waiting",
+    attention: {
+      kind: "question",
+      source: "agent",
+      since: "2026-11-05T11:06:00Z",
+    },
+  });
+  observeAttentionSession(session, "host-a");
+  setAttentionToastInteraction("held", "pointer", true, "host-a");
+  setAttentionToastInteraction("held", "focus", true, "host-a");
+  observeAttentionSession(
+    {
+      ...session,
+      attention: {
+        kind: "permission",
+        source: "agent",
+        since: "2026-11-05T11:06:30Z",
+      },
+    },
+    "host-a",
+  );
+  setAttentionToastInteraction("held", "pointer", false, "host-a");
+  vi.advanceTimersByTime(500);
+  expect(attentionToasts.list).toHaveLength(1);
+  setAttentionToastInteraction("held", "focus", false, "host-a");
+  vi.advanceTimersByTime(100);
+  expect(attentionToasts.list).toEqual([]);
+
+  observeAttentionSession(
+    {
+      ...session,
+      id: "preference",
+      attention: {
+        kind: "question",
+        source: "agent",
+        since: "2026-11-05T11:07:00Z",
+      },
+    },
+    "host-a",
+  );
+  localStorage.setItem("webmux.toastNotifications", "0");
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: "webmux.toastNotifications",
+      newValue: "0",
+    }),
+  );
+  expect(attentionToasts.enabled).toBe(false);
+  expect(attentionToasts.list).toEqual([]);
 });

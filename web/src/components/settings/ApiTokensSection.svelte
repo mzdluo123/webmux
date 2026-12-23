@@ -1,5 +1,5 @@
 <script lang="ts">
-  import IconCopy from "~icons/tabler/copy";
+  import CredentialCopyButton from "./CredentialCopyButton.svelte";
   import IconKey from "~icons/tabler/key";
   import IconPlus from "~icons/tabler/plus";
   import { Button } from "$lib/components/ui/button";
@@ -7,7 +7,6 @@
   import { Input } from "$lib/components/ui/input";
   import type { AuthAPIToken } from "../../contracts/auth-schemas";
   import { createAPIToken, revokeAPIToken } from "../../platform/auth-api";
-  import { copyText } from "../../platform/clipboard";
   import { errorMessage } from "../../platform/error";
   import { m } from "$lib/paraglide/messages.js";
   import SecurityListRow from "./SecurityListRow.svelte";
@@ -101,25 +100,25 @@
     </Button>
   </form>
   {#if createdToken}
-    <InlineNotice tone="warning">
+    <InlineNotice tone="warning" live="off">
       <div class="space-y-2">
         <p class="text-xs">{m.settings_token_created_notice()}</p>
         <div class="flex flex-wrap items-center gap-2">
           <code class="break-all text-xs font-mono select-all flex-1">
             {createdToken}
           </code>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onclick={() => void copyText(createdToken)}
-          >
-            <IconCopy class="size-4" aria-hidden="true" />
-            {m.settings_pair_copy_code()}
-          </Button>
+          {#key createdToken}
+            <CredentialCopyButton
+              text={createdToken}
+              label={m.feedback_copy_token()}
+            />
+          {/key}
         </div>
       </div>
     </InlineNotice>
+    <span class="sr-only" role="status"
+      >{m.settings_token_created_notice()}</span
+    >
   {/if}
   {#if tokens.length === 0}
     <p class="text-xs text-muted-foreground">{m.settings_token_empty()}</p>

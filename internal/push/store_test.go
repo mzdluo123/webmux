@@ -45,11 +45,13 @@ func TestStorePersistsKeyAndSubscriptions(t *testing.T) {
 		}
 	}
 	first := testSubscription(t, "https://push.example/a")
+	first.OwnerKind, first.OwnerID = "session", "device-1"
 	id, err := s.Add(first)
 	if err != nil {
 		t.Fatal(err)
 	}
 	refreshed := testSubscription(t, "https://push.example/a")
+	refreshed.OwnerKind, refreshed.OwnerID = "session", "device-1"
 	again, err := s.Add(refreshed)
 	if err != nil || again != id {
 		t.Fatalf("re-registration id %q, %v; want %q", again, err, id)
@@ -64,7 +66,8 @@ func TestStorePersistsKeyAndSubscriptions(t *testing.T) {
 		t.Fatalf("public key changed across restart: %q vs %q", reopened.PublicKey(), s.PublicKey())
 	}
 	subs := reopened.List()
-	if len(subs) != 1 || subs[0].ID != id || subs[0].P256dh != refreshed.P256dh || subs[0].Origin != "https://term.example.com" {
+	if len(subs) != 1 || subs[0].ID != id || subs[0].P256dh != refreshed.P256dh || subs[0].Origin != "https://term.example.com" ||
+		subs[0].OwnerKind != "session" || subs[0].OwnerID != "device-1" {
 		t.Fatalf("subscriptions after restart: %+v", subs)
 	}
 	if err := reopened.Remove(id); err != nil {
@@ -90,6 +93,34 @@ func TestStoreLimitsSubscriptions(t *testing.T) {
 	}
 	if _, err := s.Add(testSubscription(t, "https://push.example/0")); err != nil {
 		t.Fatalf("known endpoint refused at the limit: %v", err)
+	}
+}
+
+func TestStoreRevokesSubscriptionsByOwner(t *testing.T) {
+	s, err := OpenStore(t.TempDir(), discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	first := testSubscription(t, "https://push.example/first")
+	first.OwnerKind, first.OwnerID = "session", "one"
+	second := testSubscription(t, "https://push.example/second")
+	second.OwnerKind, second.OwnerID = "session", "two"
+	if _, err := s.Add(first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveOwner(Owner{Kind: "session", ID: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	subs := s.List()
+	if len(subs) != 1 || subs[0].OwnerID != "two" {
+		t.Fatalf("remaining subscriptions: %+v", subs)
+	}
+	if err := s.RemoveOwner(Owner{Kind: "session", ID: "missing"}); err != nil {
+		t.Fatal(err)
 	}
 }
 

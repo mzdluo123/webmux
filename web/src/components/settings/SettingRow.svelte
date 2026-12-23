@@ -47,7 +47,13 @@
       </p>
     {/if}
     {#if error}
-      <p role="alert" class="text-xs text-destructive">{error}</p>
+      <p
+        id={forId ? `${forId}-error` : undefined}
+        role="alert"
+        class="text-xs text-destructive"
+      >
+        {error}
+      </p>
     {/if}
   </div>
   <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">

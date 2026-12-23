@@ -30,7 +30,7 @@ func TestServicePushesChatPermission(t *testing.T) {
 	server := newPushServer(t, nil)
 	s := startService(t, m, server, nil)
 	p256dh, auth, ua := browserKeys(t)
-	if _, err := s.Register(server.URL+"/device", p256dh, auth, "https://term.example.com"); err != nil {
+	if _, err := s.Register(server.URL+"/device", p256dh, auth, "https://term.example.com", Owner{}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

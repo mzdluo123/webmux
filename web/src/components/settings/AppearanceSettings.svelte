@@ -93,6 +93,7 @@
           }}
           onblur={() => (fontDraft = undefined)}
           aria-invalid={!validFont}
+          aria-describedby={!validFont ? "settings-font-error" : undefined}
         />
       {/snippet}
     </SettingRow>

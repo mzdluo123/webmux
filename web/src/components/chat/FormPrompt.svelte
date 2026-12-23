@@ -36,10 +36,13 @@
                 (field.enum?.includes(item) ?? false),
             )
           : []
-        : typeof field.default === "string"
-          ? field.default
-          : field.type === "enum"
-            ? (field.enum?.[0] ?? "")
+        : field.type === "enum"
+          ? typeof field.default === "string" &&
+            (field.enum?.includes(field.default) ?? false)
+            ? field.default
+            : ""
+          : typeof field.default === "string"
+            ? field.default
             : "";
   let values = $state<Record<string, string | boolean | string[]>>(
     untrack(() =>
@@ -69,9 +72,26 @@
       (field) =>
         field.required &&
         ((field.type === "string" && !values[field.name]) ||
+          (field.type === "enum" && !values[field.name]) ||
           (field.type === "array" && selected(field).length === 0)),
     ),
   );
+  const content = () =>
+    Object.fromEntries(
+      form.fields.flatMap((field) => {
+        const value = values[field.name];
+        const include =
+          field.required ||
+          (field.type === "string" && value !== "") ||
+          (field.type === "enum" && value !== "") ||
+          (field.type === "array" && selected(field).length > 0) ||
+          (field.type === "boolean" &&
+            (value === true || field.default !== undefined));
+        return include && value !== undefined
+          ? [[field.name, value] as const]
+          : [];
+      }),
+    );
   const fieldId = (field: ChatFormField) =>
     `form-${request.requestId}-${field.name}`;
 </script>
@@ -82,7 +102,7 @@
   onsubmit={(event) => {
     event.preventDefault();
     if (form.supported && !missing)
-      onanswer({ outcome: "accept", content: { ...values } });
+      onanswer({ outcome: "accept", content: content() });
   }}
 >
   <p class="flex items-center gap-1.5 text-sm font-medium">
@@ -135,6 +155,9 @@
                 (value) => (values[field.name] = value)
               }
             >
+              <NativeSelect.Option value="">
+                {m.s3_form_select_placeholder()}
+              </NativeSelect.Option>
               {#each field.enum ?? [] as choice, i (choice)}
                 <NativeSelect.Option value={choice}
                   >{field.enumNames?.[i] || choice}</NativeSelect.Option
@@ -161,6 +184,9 @@
   {:else}
     <p class="text-sm text-body">
       {m.s3_form_complete_in_terminal()}
+    </p>
+    <p class="text-sm text-body">
+      {m.s3_form_terminal_switch_warning()}
     </p>
   {/if}
   <div class="flex flex-wrap justify-end gap-2">

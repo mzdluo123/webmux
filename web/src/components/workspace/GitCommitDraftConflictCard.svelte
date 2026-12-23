@@ -23,7 +23,6 @@
 
 <div
   class="space-y-2.5 surface-panel border-warning/40 p-2.5 text-xs"
-  role="alert"
   data-testid="git-commit-draft-conflict"
 >
   <InlineNotice tone="warning">

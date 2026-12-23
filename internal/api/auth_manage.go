@@ -71,11 +71,14 @@ func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthService(w) {
 		return
 	}
-	if p, ok := principalFrom(r); ok && p.SessionID != "" {
-		if err := s.Auth.Logout(p.SessionID); err != nil && !errors.Is(err, auth.ErrNotFound) {
-			authFailure(w, err)
-			return
+	if p, ok := principalFrom(r); ok {
+		if p.SessionID != "" {
+			if err := s.Auth.Logout(p.SessionID); err != nil && !errors.Is(err, auth.ErrNotFound) {
+				authFailure(w, err)
+				return
+			}
 		}
+		s.revokePush(p)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -397,10 +400,12 @@ func (s *Server) authRevokeSession(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthService(w) {
 		return
 	}
-	if err := s.Auth.RevokeSession(r.PathValue("id")); err != nil {
+	sessionID := r.PathValue("id")
+	if err := s.Auth.RevokeSession(sessionID); err != nil {
 		authFailure(w, err)
 		return
 	}
+	s.revokePush(auth.Principal{Kind: auth.PrincipalSession, SessionID: sessionID})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -413,10 +418,20 @@ func (s *Server) authRevokeOtherSessions(w http.ResponseWriter, r *http.Request)
 	if p, ok := principalFrom(r); ok {
 		currentID = p.SessionID
 	}
+	sessions, err := s.Auth.ListSessions(currentID)
+	if err != nil {
+		authFailure(w, err)
+		return
+	}
 	removed, err := s.Auth.RevokeOtherSessions(currentID)
 	if err != nil {
 		authFailure(w, err)
 		return
+	}
+	for _, sess := range sessions {
+		if !sess.Current {
+			s.revokePush(auth.Principal{Kind: auth.PrincipalSession, SessionID: sess.ID})
+		}
 	}
 	reply(w, http.StatusOK, contract.RevokeOthersResponse{Revoked: removed})
 }
@@ -463,6 +478,7 @@ func (s *Server) authRevokeAPIToken(w http.ResponseWriter, r *http.Request) {
 		authFailure(w, err)
 		return
 	}
+	s.revokePush(auth.Principal{Kind: auth.PrincipalAPIToken, TokenID: r.PathValue("id")})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -90,6 +90,7 @@ program_status = true
 # ttl_seconds = 86400                                 # 0..2419200
 # kinds = ["question", "permission", "error", "done", "notify"]  # also "bell"
 # include_title = true                                # false: title "WebMux"
+# include_message = false                             # script body; inherits include_title if omitted
 
 # External speech recognition (ASR) driven over STDIN/STDOUT:
 # WebMux sends 16kHz 16-bit signed little-endian mono PCM to STDIN, closes

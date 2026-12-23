@@ -386,10 +386,7 @@ export function createSessionUploadHandlers(options: {
     },
     notifyUploadError(message: string) {
       if (options.isMounted()) options.setError(message);
-      else if (message)
-        options.onUploadNotice(
-          m.s4_session_upload_notice({ id: options.id, message }),
-        );
+      else if (message) options.onUploadNotice(message);
     },
     draftBridge: {
       begin: () => options.drafts.begin(options.draft),

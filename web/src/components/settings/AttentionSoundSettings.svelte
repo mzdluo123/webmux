@@ -19,12 +19,12 @@
     removeCustomAttentionSound,
     updateAttentionSoundSettings,
     uploadCustomAttentionSound,
-    type CustomSoundUploadResult,
   } from "../../domains/notifications/attention-sound.svelte";
   import {
     parseSoundChoice,
     type AttentionSoundChoice,
     type AttentionSoundGroup,
+    type CustomSoundUploadResult,
   } from "../../domains/notifications/attention-sound";
 
   let fileInput = $state<HTMLInputElement | null>(null);

@@ -184,6 +184,22 @@ func serve(parent context.Context, c serverRun, out io.Writer) error {
 	}
 	preferences := settings.Open(c.StateDir)
 	features := &featureServices{agents: registry, authReady: authSvc.Ready}
+	features.pushOwnerActive = func(owner push.Owner) bool {
+		switch owner.Kind {
+		case auth.PrincipalSession:
+			return authSvc.SessionActive(owner.ID)
+		case auth.PrincipalAPIToken:
+			return authSvc.APITokenActive(owner.ID)
+		case auth.PrincipalLegacyToken:
+			return authSvc.State() == auth.StateLegacyToken
+		case auth.PrincipalAccessKey:
+			return authSvc.State() == auth.StateAccessKey
+		case auth.PrincipalDisabled:
+			return authSvc.State() == auth.StateDisabled
+		default:
+			return false
+		}
+	}
 	var server *http.Server
 	var killSessions atomic.Bool
 	// Route signals through the same shutdown path as local stop. A direct

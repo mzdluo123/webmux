@@ -835,7 +835,7 @@ func newWireFixture(t *testing.T, rec *wireRecorder) *wireFixture {
 		Push: config.PushConfig{Enabled: true, Subject: config.DefaultPushSubject, Kinds: config.DefaultPushKinds()},
 	}
 	m := session.NewManager(testSessionOptions(c))
-	pushes := push.New(c.Push, t.TempDir(), m, slog.New(slog.NewTextHandler(io.Discard, nil)), pushService.Client().Transport)
+	pushes := push.New(c.Push, t.TempDir(), m, slog.New(slog.NewTextHandler(io.Discard, nil)), pushService.Client().Transport, nil)
 	launches := launch.Open(t.TempDir(), agents.Default())
 	agentBinDir := filepath.Join(tmp, "agent-bin")
 	if err := os.MkdirAll(agentBinDir, 0o755); err != nil {

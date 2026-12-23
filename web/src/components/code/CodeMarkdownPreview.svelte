@@ -11,7 +11,7 @@
   import IconCopy from "~icons/tabler/copy";
   import { Button } from "$lib/components/ui/button";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import {
     parseChatCodeLink,
     resolveMarkdownReference,
@@ -63,10 +63,7 @@
   const parts = $derived(
     variant === "message" ? renderMessageBlocks(text, Boolean(onopenlink)) : [],
   );
-  let copied = $state(-1);
-  async function copy(index: number, code: string) {
-    if (await copyText(code)) copied = index;
-  }
+  const copyFeedback = useCopied({ expireFailure: true });
 
   let messageRoot = $state<HTMLDivElement>();
   let region = $state<HTMLDivElement>();
@@ -292,6 +289,11 @@
       {:else}
         {@const source = part.code}
         {@const language = part.language}
+        {@const copied = copyFeedback.copiedFor(String(i))}
+        {@const failed = copyFeedback.failedFor(String(i))}
+        {@const copyLabel = failed
+          ? m.s1_copy_failed_clipboard()
+          : m.s5_copy_code()}
         <div class="relative">
           <pre
             {@attach (node) => renderMessageCode(node, source, language)}><code
@@ -300,13 +302,19 @@
             variant="ghost"
             size="icon-xs"
             class="absolute top-1 right-1"
-            aria-label={copied === i ? m.s5_copied_code() : m.s5_copy_code()}
-            title={copied === i ? m.s5_copied() : m.s5_copy_code()}
-            onclick={() => copy(i, part.code)}
-            >{#if copied === i}<IconCheck aria-hidden="true" />{:else}<IconCopy
-                aria-hidden="true"
-              />{/if}</Button
+            aria-label={copied ? m.s5_copied_code() : copyLabel}
+            title={copied ? m.s5_copied() : copyLabel}
+            onclick={() => void copyFeedback.copy(source, String(i))}
           >
+            {#if copied}<IconCheck aria-hidden="true" />{:else}<IconCopy
+                aria-hidden="true"
+              />{/if}
+          </Button>
+          {#if failed}
+            <p role="status" class="text-xs text-warning">
+              {m.s3_copy_failed_manual()}
+            </p>
+          {/if}
         </div>
       {/if}
     {/each}

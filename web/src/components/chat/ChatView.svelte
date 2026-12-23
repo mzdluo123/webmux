@@ -13,7 +13,11 @@
   import type { ChatUploads } from "../../hooks/shared/upload.svelte";
   import { observeTranscriptResize } from "../../hooks/chat/transcript-resize";
   import type { ChatCodeLinkHandler } from "../../domains/code/markdown-link";
-  import type { ChatState, SessionInfo } from "../../contracts/schemas";
+  import type {
+    ChatRequest,
+    ChatState,
+    SessionInfo,
+  } from "../../contracts/schemas";
   import type {
     TerminalDraft,
     TerminalDrafts,
@@ -32,6 +36,7 @@
   let {
     sessionId,
     visible = true,
+    active = true,
     model,
     chat,
     connection,
@@ -51,6 +56,7 @@
   }: {
     sessionId?: string;
     visible?: boolean;
+    active?: boolean;
     model: ChatModel;
     chat: ChatState | undefined;
     connection: Connection;
@@ -120,12 +126,15 @@
     const entry = at === undefined ? undefined : model.entries[at];
     return entry?.type === "tool" ? entry : undefined;
   });
-  const emptyWaiting: readonly string[] = [];
+  const emptyWaiting: readonly {
+    id: string;
+    kind: ChatRequest["kind"];
+  }[] = [];
   const waiting = $derived.by(() => {
     const requests = chat?.requests;
     if (!requests?.length) return emptyWaiting;
     const ids = requests.flatMap((item) =>
-      item.toolCallId ? [item.toolCallId] : [],
+      item.toolCallId ? [{ id: item.toolCallId, kind: item.kind }] : [],
     );
     return ids.length ? ids : emptyWaiting;
   });
@@ -451,6 +460,8 @@
             {request}
             tool={requestTool}
             disabled={!!blocked || answering}
+            {active}
+            {visible}
             onanswer={(reply) => answer(request.requestId, reply)}
           />
         {:else}

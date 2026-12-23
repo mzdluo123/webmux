@@ -6,7 +6,7 @@
   import { SvelteSet, SvelteMap } from "svelte/reactivity";
   import { Button } from "$lib/components/ui/button";
   import { m } from "$lib/paraglide/messages.js";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import { errorMessage } from "../../platform/error";
   import {
     addForward,
@@ -65,7 +65,7 @@
   // Forwards made with "转发", announced until "知道了"; in memory only.
   let announced = $state.raw<{ port: number; path: string }[]>([]);
   let failed = $state<Record<number, string>>({});
-  let copied = $state<number | null>(null);
+  const copyFeedback = useCopied({ expireFailure: true });
   const busy = new SvelteSet<number>();
 
   // A port that stops listening leaves the ignore set, so a restarted server
@@ -169,7 +169,7 @@
     }
   }
   async function copy(port: number, path: string) {
-    copied = (await copyText(forwardLink(path))) ? port : null;
+    await copyFeedback.copy(forwardLink(path), String(port));
   }
 </script>
 
@@ -193,7 +193,11 @@
       size="sm"
       class="any-pointer-coarse:min-h-11"
       onclick={() => void copy(item.port, item.path)}
-      >{copied === item.port ? m.s4_copied() : m.s4_copy_link()}</Button
+      >{copyFeedback.copiedFor(String(item.port))
+        ? m.s4_copied()
+        : copyFeedback.failedFor(String(item.port))
+          ? m.s1_copy_failed_clipboard()
+          : m.s4_copy_link()}</Button
     >
     <Button
       variant="ghost"

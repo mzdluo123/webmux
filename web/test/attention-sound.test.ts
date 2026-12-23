@@ -20,6 +20,7 @@ import {
   validateCustomSoundDuration,
   validateCustomSoundSize,
 } from "../src/domains/notifications/attention-sound";
+import { createAttentionSoundSync } from "../src/domains/notifications/attention-sound-sync";
 
 describe("attention sound pure rules", () => {
   test("maps urgent and normal attention kinds", () => {
@@ -161,6 +162,46 @@ describe("attention sound pure rules", () => {
     expect(parsePlayedSoundTable(JSON.stringify(overflow.nextTable))).toEqual(
       overflow.nextTable,
     );
+  });
+
+  test("serializes cross-tab playback through the Web Lock when tabs race", async () => {
+    const entered: string[] = [];
+    let tail = Promise.resolve();
+    const lockManager = {
+      request: (
+        _name: string,
+        options: LockOptions,
+        callback: (lock: Lock | null) => Promise<string | null>,
+      ) => {
+        const run = tail.then(() =>
+          callback(options.ifAvailable ? null : ({} as Lock)),
+        );
+        tail = run.then(() => undefined);
+        return run;
+      },
+    } as unknown as Pick<LockManager, "request">;
+    const createSync = () =>
+      createAttentionSoundSync({
+        settingsKey: "attentionSound",
+        onSettingsStorageChange: () => undefined,
+        onHostChange: () => undefined,
+        onCustomChanged: () => undefined,
+        playbackLockManager: lockManager,
+      });
+
+    const first = createSync().withPlaybackLock(null, async () => {
+      entered.push("first");
+      await Promise.resolve();
+      return "first";
+    });
+    const second = createSync().withPlaybackLock(null, async () => {
+      entered.push("second");
+      return "second";
+    });
+
+    await expect(first).resolves.toBe("first");
+    await expect(second).resolves.toBe("second");
+    expect(entered).toEqual(["first", "second"]);
   });
 
   test("validates custom audio size and duration boundaries", () => {

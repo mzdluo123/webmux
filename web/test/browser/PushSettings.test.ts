@@ -14,6 +14,7 @@ afterEach(async () => {
   localStorage.removeItem("webmux.attentionSound");
   localStorage.removeItem("webmux.attentionSound.played");
   localStorage.removeItem("webmux.push.subscriptionId");
+  localStorage.removeItem("webmux.push.pendingUnsubscribeId");
   resetAttentionToasts();
   resetAttentionSound();
   vi.restoreAllMocks();
@@ -45,7 +46,12 @@ const cases: {
 }[] = [
   {
     name: "ready",
-    shows: ["本设备未开启", "服务端共有 2 台设备开启"],
+    shows: [
+      "本设备未开启",
+      "服务端共有 2 台设备开启",
+      "开启前请确认锁屏可见内容",
+      "锁屏可能显示",
+    ],
     toggle: true,
   },
   {
@@ -102,6 +108,10 @@ for (const row of cases) {
       support: { ...capable, ...row.support },
       loadStatus: async () => ({ ...available, ...row.status }),
     });
+    if (row.toggle) {
+      await page.getByRole("button", { name: /隐藏内容预览/ }).click();
+      await expect.element(page.getByText("标题：WebMux")).toBeVisible();
+    }
     for (const text of row.shows)
       await expect
         .element(page.getByText(text, { exact: false }).first())
@@ -270,4 +280,101 @@ test("keeps push switch above test button, stable across 1->0 subscriptions, and
   expect(
     Math.abs(toggle.element().getBoundingClientRect().top - toggleRect.top),
   ).toBeLessThanOrEqual(0.5);
+});
+
+test("keeps the switch on and retries a failed unsubscribe after reload", async () => {
+  localStorage.setItem("webmux.push.subscriptionId", "sub-1");
+  let activeSub = true;
+  let failUnsubscribe = true;
+  vi.stubGlobal("Notification", { permission: "granted" });
+  vi.spyOn(navigator.serviceWorker, "getRegistration").mockImplementation(
+    async () =>
+      (activeSub
+        ? {
+            pushManager: {
+              getSubscription: async () => ({
+                unsubscribe: async () => {
+                  if (failUnsubscribe) throw new Error("browser refused");
+                  activeSub = false;
+                  return true;
+                },
+                options: { applicationServerKey: null },
+              }),
+            },
+          }
+        : undefined) as ServiceWorkerRegistration | undefined,
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => new Response(null, { status: 204 })),
+  );
+
+  render(PushSettings, {
+    support: capable,
+    loadStatus: async () => ({
+      ...available,
+      subscriptions: activeSub ? 1 : 0,
+    }),
+  });
+  const toggle = page.getByRole("switch", { name: "在本设备开启推送" });
+  await expect.element(toggle).toBeChecked();
+  await toggle.click();
+  await expect
+    .element(page.getByText("browser refused", { exact: false }))
+    .toBeVisible();
+  await expect.element(toggle).toBeChecked();
+  expect(localStorage.getItem("webmux.push.pendingUnsubscribeId")).toBe(
+    "sub-1",
+  );
+
+  await cleanup();
+  failUnsubscribe = false;
+  render(PushSettings, {
+    support: capable,
+    loadStatus: async () => ({
+      ...available,
+      subscriptions: activeSub ? 1 : 0,
+    }),
+  });
+  await expect.element(toggle).not.toBeChecked();
+  expect(localStorage.getItem("webmux.push.pendingUnsubscribeId")).toBe("");
+});
+
+test("testing does not temporarily flip an enabled switch off", async () => {
+  localStorage.setItem("webmux.push.subscriptionId", "sub-1");
+  vi.stubGlobal("Notification", { permission: "default" });
+  vi.spyOn(navigator.serviceWorker, "getRegistration").mockImplementation(
+    async () =>
+      ({
+        pushManager: {
+          getSubscription: async () => ({
+            options: { applicationServerKey: null },
+          }),
+        },
+      }) as ServiceWorkerRegistration,
+  );
+  const gate = Promise.withResolvers<Response>();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => gate.promise),
+  );
+
+  render(PushSettings, {
+    support: capable,
+    loadStatus: async () => available,
+  });
+  const toggle = page.getByRole("switch", { name: "在本设备开启推送" });
+  const testAction = page.getByRole("button", { name: /发送测试通知/ });
+  await expect.element(toggle).toBeChecked();
+  await testAction.click();
+  await expect.element(toggle).toBeChecked();
+  await expect.element(toggle).toBeDisabled();
+
+  gate.resolve(
+    new Response(
+      JSON.stringify({ devices: 2, accepted: 2, removed: [], errors: [] }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  await expect.element(toggle).toBeEnabled();
 });

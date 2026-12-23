@@ -32,3 +32,12 @@ test("legacy copy works without the Clipboard API and restores focus", async () 
     if (previous instanceof HTMLElement) previous.focus();
   }
 });
+test("reports failure when both clipboard paths are unavailable", async () => {
+  if (navigator.clipboard?.writeText)
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
+      new Error("denied"),
+    );
+  vi.spyOn(document, "execCommand").mockReturnValue(false);
+
+  await expect(copyText("copyable")).resolves.toBe(false);
+});

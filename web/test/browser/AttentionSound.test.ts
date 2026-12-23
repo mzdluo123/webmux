@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { advanceSoundBatch } from "./advance-sound-batch";
 import {
   createAttentionAudioPlayer,
   type AttentionAudioPlayer,
@@ -356,17 +357,45 @@ test("skips playback before user interaction without claiming cross-tab key, and
     kind: "permission",
     since: "2026-12-10T10:00:00Z",
   });
-  await vi.advanceTimersByTimeAsync(1000);
+  // Unlocking during the coalescing window must not replay the pre-gesture
+  // alert; it was rejected when first observed.
+  fake.setUnlocked(true);
+  await advanceSoundBatch();
   expect(fake.calls).toEqual([]);
   expect(localStorage.getItem("webmux.attentionSound.played")).toBeNull();
 
-  // After interaction unlocks AudioContext, a new attention plays once.
-  fake.setUnlocked(true);
+  // An attention observed after interaction unlocks AudioContext and plays once.
   notifyAttentionSound("sess1", {
     kind: "question",
     since: "2026-12-10T10:01:00Z",
   });
-  await vi.advanceTimersByTimeAsync(1000);
+  await advanceSoundBatch();
+  expect(fake.calls).toEqual([
+    { kind: "tone", tone: "chime", volume: 70, fromUserGesture: false },
+  ]);
+});
+
+test("cancels only the matching host-scoped sound when session IDs overlap", async () => {
+  vi.useFakeTimers();
+  const fake = createFakePlayer({ unlocked: true });
+  const store = createMemoryStore();
+  resetAttentionSound({
+    player: fake.player,
+    loadCustom: store.loadCustom,
+    saveCustom: store.saveCustom,
+    deleteCustom: store.deleteCustom,
+    batchMs: 1000,
+  });
+
+  const attention = {
+    kind: "permission" as const,
+    since: "2026-12-10T10:02:00Z",
+  };
+  notifyAttentionSound("shared-session", attention, undefined, "host-a");
+  notifyAttentionSound("shared-session", attention, undefined, "host-b");
+  cancelAttentionSound("shared-session", "host-a");
+
+  await advanceSoundBatch();
   expect(fake.calls).toEqual([
     { kind: "tone", tone: "chime", volume: 70, fromUserGesture: false },
   ]);
@@ -392,7 +421,7 @@ test("coalesces 1s batch, cancels resolved sessions, prefers urgent, and dedupli
     since: "2026-12-10T10:01:30Z",
   });
   cancelAttentionSound("sess-cancel");
-  await vi.advanceTimersByTimeAsync(1000);
+  await advanceSoundBatch();
   expect(fake.calls).toEqual([]);
 
   notifyAttentionSound("sess1", {
@@ -403,7 +432,7 @@ test("coalesces 1s batch, cancels resolved sessions, prefers urgent, and dedupli
     kind: "error",
     since: "2026-12-10T10:02:00Z",
   });
-  await vi.advanceTimersByTimeAsync(1000);
+  await advanceSoundBatch();
   expect(fake.calls).toEqual([
     { kind: "tone", tone: "pulse", volume: 85, fromUserGesture: false },
   ]);
@@ -413,7 +442,7 @@ test("coalesces 1s batch, cancels resolved sessions, prefers urgent, and dedupli
     kind: "error",
     since: "2026-12-10T10:02:00Z",
   });
-  await vi.advanceTimersByTimeAsync(1000);
+  await advanceSoundBatch();
   expect(fake.calls).toHaveLength(1);
 
   // Switching to an aggregated remote host shares device preferences but isolates played keys.
@@ -422,7 +451,7 @@ test("coalesces 1s batch, cancels resolved sessions, prefers urgent, and dedupli
     kind: "error",
     since: "2026-12-10T10:02:00Z",
   });
-  await vi.advanceTimersByTimeAsync(1000);
+  await advanceSoundBatch();
   expect(fake.calls).toHaveLength(2);
   expect(
     localStorage.getItem("webmux.host.remote-a.attentionSound.played"),
@@ -533,7 +562,7 @@ test("falls back to default tone and keeps customAvailable=false across Settings
     kind: "question",
     since: "2026-12-10T10:05:00Z",
   });
-  await vi.advanceTimersByTimeAsync(1000);
+  await advanceSoundBatch();
   vi.useRealTimers();
   await vi.waitFor(() => {
     expect(fake.calls).toEqual([

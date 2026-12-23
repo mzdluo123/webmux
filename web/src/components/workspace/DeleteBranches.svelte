@@ -14,7 +14,7 @@
     branchOperations,
     type BranchFlowProps,
   } from "../../domains/workspace/branch-operations";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import { PreviewFlow } from "../../hooks/workspace/preview-flow.svelte";
   import {
     MAX_BRANCH_DELETE,
@@ -80,7 +80,7 @@
   );
 
   let result = $state<BranchDeleteResult | null>(null);
-  let copied = $state("");
+  const copyFeedback = useCopied({ expireFailure: true });
 
   // The server deletes all of a preview's contained branches and, when
   // acknowledged, all of its unmerged ones. Another selection is previewed
@@ -125,7 +125,7 @@
   }
 
   async function copyRestore(branch: string, commit: string) {
-    if (await copyText(restoreCommand(branch, commit))) copied = branch;
+    await copyFeedback.copy(restoreCommand(branch, commit), branch);
   }
   const statusLabels = $derived({
     deleted: { text: m.s8_status_deleted(), variant: "success" },
@@ -173,15 +173,20 @@
                 size="icon-xs"
                 variant="ghost"
                 aria-label={m.s8_copy_restore_cmd_for({ branch: entry.branch })}
-                title={copied === entry.branch
+                title={copyFeedback.copiedFor(entry.branch)
                   ? m.s8_copied()
                   : m.s8_copy_restore_cmd()}
                 onclick={() => void copyRestore(entry.branch, entry.commit)}
-                >{#if copied === entry.branch}<IconCheck
+                >{#if copyFeedback.copiedFor(entry.branch)}<IconCheck
                     aria-hidden="true"
                   />{:else}<IconCopy aria-hidden="true" />{/if}</Button
               >
             </div>
+            {#if copyFeedback.failedFor(entry.branch)}
+              <p class="text-warning" role="status">
+                {m.s3_copy_failed_manual()}
+              </p>
+            {/if}
           {:else if entry.message}
             <p class="break-all text-muted-foreground">{entry.message}</p>
           {/if}

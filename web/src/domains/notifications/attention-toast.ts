@@ -6,7 +6,10 @@ type Attention = NonNullable<SessionInfo["attention"]>;
 type AttentionKind = Attention["kind"];
 
 export interface AttentionToast {
+  readonly hostId: string;
   readonly sessionId: string;
+  readonly sessionIds: readonly string[];
+  readonly count: number;
   readonly title: string;
   readonly kind: AttentionKind;
   readonly source: Attention["source"];
@@ -77,9 +80,13 @@ export function attentionKey(attention: Attention): string {
 export function buildAttentionToast(
   session: Pick<SessionInfo, "id" | "title" | "attention">,
   attention: Attention,
+  hostId = "local",
 ): AttentionToast {
   return {
+    hostId,
     sessionId: session.id,
+    sessionIds: [session.id],
+    count: 1,
     title: cleanAttentionTitle(session.title),
     kind: attention.kind,
     source: attention.source,

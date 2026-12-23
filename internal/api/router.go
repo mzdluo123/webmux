@@ -28,8 +28,11 @@ import (
 // Deps contains only terminal-host infrastructure and prebound extension ports.
 // Optional controllers and business services are constructed by cmd, not here.
 type Deps struct {
-	Config            config.Config
-	Auth              *auth.Service
+	Config config.Config
+	Auth   *auth.Service
+	// RevokePush removes push subscriptions owned by an auth identity.
+	// It is optional when the notifications feature is disabled.
+	RevokePush        func(kind, id string)
 	Manager           *session.Manager
 	Create            *sessioncreate.Service
 	Settings          *settings.Service

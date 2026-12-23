@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { cleanup, render } from "vitest-browser-svelte/pure";
 import App from "../../src/App.svelte";
+import AppLayoutHarness from "./AppLayoutHarness.svelte";
 import LazyPageHarness from "./LazyPageHarness.svelte";
 import { FeatureIDSchema } from "../../src/contracts/feature-schemas";
 import { emptySettings } from "../../src/domains/settings/settings-intent";
@@ -85,7 +86,7 @@ test("first visit hides login card while probing and shows quiet splash only aft
   respond(/^GET \/api\/health$/, () => health.promise);
   respond(/^GET \/api\/capabilities$/, () => Response.json(capabilitiesBody()));
 
-  await render(App, { target: root });
+  await render(AppLayoutHarness, { target: root });
 
   // Within the initial grace period, neither the login headline nor connecting text flashes.
   await expect
@@ -106,6 +107,20 @@ test("first visit hides login card while probing and shows quiet splash only aft
     .element(page.getByRole("searchbox", { name: "搜索会话", exact: true }))
     .toBeVisible();
   expect(localStorage.getItem("webmux.connected")).toBe("1");
+});
+
+test("opening settings directly renders the standalone view without a leaf component", async () => {
+  history.replaceState(null, "", "/settings");
+  respond(/^GET \/api\/health$/, () =>
+    Response.json({ ok: true, sessions: 0 }),
+  );
+  respond(/^GET \/api\/capabilities$/, () => Response.json(capabilitiesBody()));
+
+  await render(AppLayoutHarness, { target: root, props: { standalone: true } });
+
+  await expect
+    .element(page.getByRole("radiogroup", { name: "主题", exact: true }))
+    .toBeVisible();
 });
 
 test("returning session renders optimistic shell skeleton and probes health and capabilities in parallel", async () => {

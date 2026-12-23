@@ -15,6 +15,7 @@
   } from "$lib/components/ui/segmented-control";
   import { m } from "$lib/paraglide/messages.js";
   import { resolveCommitParentFiles } from "../../domains/workspace/git-workbench-state";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
   import { tick, untrack } from "svelte";
   import type {
     GitCommitDetail,
@@ -48,7 +49,7 @@
     afterDetails?: Snippet;
   } = $props();
 
-  let copiedOid = $state<string | null>(null);
+  const copyFeedback = useCopied();
   let detailViewport = $state<HTMLElement | null>(null);
   const comparing = $derived(Boolean(compareMode));
   let previousMode: boolean | undefined;
@@ -94,15 +95,18 @@
   );
 
   function copyOid(oid: string) {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(oid);
-    }
-    copiedOid = oid;
-    setTimeout(() => {
-      if (copiedOid === oid) copiedOid = null;
-    }, 1500);
+    void copyFeedback.copy(oid, oid);
   }
 </script>
+
+{#snippet copyFailure(oid: string, reveal = false)}
+  {#if copyFeedback.failedFor(oid)}
+    <p role="status" class="text-xs text-warning">
+      {m.s3_copy_failed_manual()}
+    </p>
+    {#if reveal}<code class="select-all break-all">{oid}</code>{/if}
+  {/if}
+{/snippet}
 
 <section
   class="flex h-full min-h-0 min-w-0 flex-col bg-background"
@@ -130,7 +134,7 @@
                 title={m.s6_log_detail_copy_base_oid_tooltip()}
                 onclick={() => copyOid(compareMode.baseOid)}
               >
-                {#if copiedOid === compareMode.baseOid}
+                {#if copyFeedback.copiedFor(compareMode.baseOid)}
                   <IconCheck class="text-success" aria-hidden="true" />
                 {:else}
                   <IconCopy aria-hidden="true" />
@@ -140,6 +144,7 @@
             <p class="mt-1 font-mono break-all text-foreground">
               {compareMode.baseOid}
             </p>
+            {@render copyFailure(compareMode.baseOid)}
             {#if compareBaseRow}
               <p class="mt-1 wrap-anywhere text-muted-foreground">
                 {compareBaseRow.subject}
@@ -159,7 +164,7 @@
                 title={m.s6_log_detail_copy_target_oid_tooltip()}
                 onclick={() => copyOid(compareMode.targetOid)}
               >
-                {#if copiedOid === compareMode.targetOid}
+                {#if copyFeedback.copiedFor(compareMode.targetOid)}
                   <IconCheck class="text-success" aria-hidden="true" />
                 {:else}
                   <IconCopy aria-hidden="true" />
@@ -169,6 +174,7 @@
             <p class="mt-1 font-mono break-all text-foreground">
               {compareMode.targetOid}
             </p>
+            {@render copyFailure(compareMode.targetOid)}
             {#if compareTargetRow}
               <p class="mt-1 wrap-anywhere text-muted-foreground">
                 {compareTargetRow.subject}
@@ -230,12 +236,13 @@
             onclick={() => copyOid(detail.oid)}
           >
             <span class="font-mono text-xs">{detail.shortOid}</span>
-            {#if copiedOid === detail.oid}
+            {#if copyFeedback.copiedFor(detail.oid)}
               <IconCheck aria-hidden="true" />
             {:else}
               <IconCopy aria-hidden="true" />
             {/if}
           </Button>
+          {@render copyFailure(detail.oid, true)}
           {#each detail.refs as refBadge (`${refBadge.kind}:${refBadge.name}`)}
             <Badge
               variant={refBadge.kind === "head"

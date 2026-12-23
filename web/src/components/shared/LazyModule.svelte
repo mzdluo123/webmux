@@ -4,6 +4,7 @@
 
 <script lang="ts" generics="T">
   import { untrack, type Snippet } from "svelte";
+  import FloatingNotice from "./FloatingNotice.svelte";
   import { Button } from "$lib/components/ui/button";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
   import { m } from "$lib/paraglide/messages.js";
@@ -57,19 +58,21 @@
 {#if resolved !== undefined}
   {@render children(resolved)}
 {:else if failed}
-  <div class={floating ? "fixed inset-x-4 bottom-4 z-50" : "p-4"}>
-    <InlineNotice tone="danger" surface={floating ? "floating" : undefined}>
-      {m.s1_load_target_failed_retry({ label })}
-      {#snippet actions()}
-        <Button variant="outline" size="sm" onclick={() => (attempt += 1)}
-          >{m.host_retry()}</Button
-        >
-        {#if onclose}
-          <Button variant="outline" size="sm" onclick={onclose}
-            >{m.s1_close()}</Button
+  <FloatingNotice {floating}>
+    <div class:p-4={!floating}>
+      <InlineNotice tone="danger" surface={floating ? "floating" : undefined}>
+        {m.s1_load_target_failed_retry({ label })}
+        {#snippet actions()}
+          <Button variant="outline" size="sm" onclick={() => (attempt += 1)}
+            >{m.host_retry()}</Button
           >
-        {/if}
-      {/snippet}
-    </InlineNotice>
-  </div>
+          {#if onclose}
+            <Button variant="outline" size="sm" onclick={onclose}
+              >{m.s1_close()}</Button
+            >
+          {/if}
+        {/snippet}
+      </InlineNotice>
+    </div>
+  </FloatingNotice>
 {/if}

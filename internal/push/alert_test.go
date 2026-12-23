@@ -123,7 +123,7 @@ func TestPayload(t *testing.T) {
 			Since     time.Time
 		} `json:"webmux"`
 	}
-	raw, err := payload(alert, "https://term.example.com", true)
+	raw, err := payload(alert, "https://term.example.com", &config.PushConfig{IncludeTitle: true})
 	if err != nil || json.Unmarshal(raw, &got) != nil {
 		t.Fatalf("payload %s: %v", raw, err)
 	}
@@ -145,7 +145,7 @@ func TestPayload(t *testing.T) {
 		{"control characters", "a\x1b[31mb\x07\nc", true, "a[31mbc"},
 		{"truncated", strings.Repeat("长", 100), true, strings.Repeat("长", 80)},
 	} {
-		raw, err := payload(Alert{SessionID: "abcdefgh", Kind: attentionkind.Done, Title: row.title}, "http://127.0.0.1:7681", row.include)
+		raw, err := payload(Alert{SessionID: "abcdefgh", Kind: attentionkind.Done, Title: row.title}, "http://127.0.0.1:7681", &config.PushConfig{IncludeTitle: row.include})
 		if err != nil || json.Unmarshal(raw, &got) != nil {
 			t.Fatalf("%s: %v", row.name, err)
 		}
@@ -169,7 +169,7 @@ func TestPayloadOmitsTerminalContent(t *testing.T) {
 	if len(alerts) != 1 {
 		t.Fatalf("alerts %v", alerts)
 	}
-	raw, err := payload(alerts[0], "https://term.example.com", true)
+	raw, err := payload(alerts[0], "https://term.example.com", &config.PushConfig{IncludeTitle: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,8 +190,17 @@ func TestPayloadUsesTheScriptMessage(t *testing.T) {
 	if len(alerts) != 1 {
 		t.Fatalf("alerts %v", alerts)
 	}
-	for _, include := range []bool{true, false} {
-		raw, err := payload(alerts[0], "https://term.example.com", include)
+	alerts[0].Title = "Build"
+	for _, tc := range []struct {
+		cfg         config.PushConfig
+		title, body string
+	}{
+		{config.PushConfig{IncludeTitle: true}, "Build", i.Attention.Message},
+		{config.PushConfig{}, fallbackTitle, kindBodies[attentionkind.Done]},
+		{config.PushConfig{IncludeTitle: true, IncludeMessage: new(false)}, "Build", kindBodies[attentionkind.Done]},
+		{config.PushConfig{IncludeMessage: new(true)}, fallbackTitle, i.Attention.Message},
+	} {
+		raw, err := payload(alerts[0], "https://term.example.com", &tc.cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,12 +210,8 @@ func TestPayloadUsesTheScriptMessage(t *testing.T) {
 		if json.Unmarshal(raw, &n) != nil {
 			t.Fatal(string(raw))
 		}
-		want := kindBodies[attentionkind.Done]
-		if include {
-			want = "release 构建完成"
-		}
-		if n.Notification.Body != want {
-			t.Errorf("include=%v: body %q, want %q", include, n.Notification.Body, want)
+		if n.Notification.Title != tc.title || n.Notification.Body != tc.body {
+			t.Errorf("notification %q / %q, want %q / %q", n.Notification.Title, n.Notification.Body, tc.title, tc.body)
 		}
 	}
 }
@@ -242,7 +247,7 @@ func TestPayloadWithHostID(t *testing.T) {
 		Since:     time.Unix(1700000000, 0).UTC(),
 		Title:     "agent task",
 	}
-	raw, err := payload(a, "https://term.example.com", true)
+	raw, err := payload(a, "https://term.example.com", &config.PushConfig{IncludeTitle: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +274,7 @@ func TestPayloadWithHostID(t *testing.T) {
 		t.Fatalf("webmux meta = %+v", got.WebMux)
 	}
 
-	rawHidden, err := payload(a, "https://term.example.com", false)
+	rawHidden, err := payload(a, "https://term.example.com", &config.PushConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +339,7 @@ func TestCacheExpiringPayload(t *testing.T) {
 	if got := urgency(a.Kind); got != "normal" {
 		t.Fatalf("urgency = %q, want normal", got)
 	}
-	raw, err := payload(a, "https://term.example.com", true)
+	raw, err := payload(a, "https://term.example.com", &config.PushConfig{IncludeTitle: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +362,7 @@ func TestCacheExpiringPayload(t *testing.T) {
 	}
 	if got.WebPush != 8030 ||
 		got.Notification.Title != "GPU Box · claude refactor" ||
-		!strings.Contains(got.Notification.Body, "60") ||
+		!strings.Contains(got.Notification.Body, "2026-02-01 12:05:00 UTC") || strings.Contains(got.Notification.Body, "秒后") ||
 		got.Notification.Navigate != "https://term.example.com/h/gpu-1/s/abcd2345" ||
 		got.Notification.Tag != "webmux-cache-gpu-1-abcd2345" {
 		t.Fatalf("notification = %+v", got.Notification)
@@ -366,7 +371,7 @@ func TestCacheExpiringPayload(t *testing.T) {
 		t.Fatalf("webmux = %+v", got.WebMux)
 	}
 
-	localRaw, err := payload(Alert{SessionID: "abcd2345", Kind: CacheExpiringKind, Source: session.SourceAgent, Since: expires, Title: "local"}, "https://term.example.com", false)
+	localRaw, err := payload(Alert{SessionID: "abcd2345", Kind: CacheExpiringKind, Source: session.SourceAgent, Since: expires, Title: "local"}, "https://term.example.com", &config.PushConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

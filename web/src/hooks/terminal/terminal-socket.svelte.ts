@@ -202,10 +202,13 @@ export function createTerminalSocket(
           schemeReports = false;
           submissions.disconnected();
         }
+        if (state === "missing" || state === "exited") {
+          error = inputError.clearUncertain(error);
+        }
         if (state === "missing") replay.restoring = false;
       },
       (message) => {
-        error = inputError.capture(message);
+        error = inputError.capture(message, error);
       },
       {
         resume(send) {
@@ -258,7 +261,7 @@ export function createTerminalSocket(
 
   const dismissError = () => {
     socket?.clearUncertainty();
-    error = inputError.clearUncertain(error);
+    error = inputError.capture("");
   };
   // Reattaches after a hybrid 4409 switch from a fresh snapshot.
   const reconnect = () => {

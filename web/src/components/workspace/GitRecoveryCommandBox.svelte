@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { m } from "$lib/paraglide/messages.js";
   import IconCheck from "~icons/tabler/check";
   import IconCopy from "~icons/tabler/copy";
   import { Button } from "$lib/components/ui/button";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
-  import { copyText } from "../../platform/clipboard";
+  import { useCopied } from "../../hooks/shared/copied.svelte";
 
   let {
     label,
@@ -21,15 +22,11 @@
     bounded?: boolean;
   } = $props();
 
-  let copied = $state(false);
+  const copyFeedback = useCopied();
 
   function handleCopy() {
     if (!command) return;
-    void copyText(command);
-    copied = true;
-    setTimeout(() => {
-      copied = false;
-    }, 1500);
+    void copyFeedback.copy(command);
   }
 </script>
 
@@ -40,17 +37,24 @@
       bind:ref={copyButton}
       size="icon-sm"
       variant="ghost"
-      aria-label={copyLabel}
-      title={copyLabel}
+      aria-label={copyFeedback.failed
+        ? `${copyLabel}: ${m.s1_copy_failed_clipboard()}`
+        : copyLabel}
+      title={copyFeedback.failed
+        ? `${copyLabel}: ${m.s1_copy_failed_clipboard()}`
+        : copyLabel}
       onclick={handleCopy}
     >
-      {#if copied}
+      {#if copyFeedback.copied}
         <IconCheck class="text-success" aria-hidden="true" />
       {:else}
         <IconCopy aria-hidden="true" />
       {/if}
     </Button>
   </div>
+  {#if copyFeedback.failed}<p class="text-warning" role="status">
+      {m.s3_copy_failed_manual()}
+    </p>{/if}
   {#if bounded}
     <ScrollArea
       viewportClasses="max-h-20 overscroll-contain"
@@ -64,7 +68,8 @@
 </div>
 
 {#snippet recoveryCommand()}
-  <code class="block font-mono break-all text-foreground" data-testid={testId}
-    >{command}</code
+  <code
+    class="block font-mono break-all text-foreground select-all"
+    data-testid={testId}>{command}</code
   >
 {/snippet}

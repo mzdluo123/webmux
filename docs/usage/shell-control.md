@@ -150,7 +150,7 @@ make release; webmux notify --kind done "release 构建完成"
 webmux notify --clear --session <ID>
 ```
 
-- 会话显示提醒徽章，打开的浏览器弹出提示（消息作为说明行），订阅推送的设备收到以消息为正文的通知（`include_title = false` 时用固定正文）。
+- 会话显示提醒徽章，打开的浏览器弹出提示（消息作为说明行）。消息可能出现在设备锁屏；`[push] include_message = false` 时使用固定正文，省略时跟随 `include_title`。
 - `--kind` 取 `notify`（默认）、`done`、`error`、`question`；消息最多 200 个字符，只保存在内存中，服务重启后消失。
 - 提醒来源记为 `cli`，覆盖当前提醒；之后按原有规则清除。`--clear` 与 `send` 的输入都和用户输入一样清除提醒。
 

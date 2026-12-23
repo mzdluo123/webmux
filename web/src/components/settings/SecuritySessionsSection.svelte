@@ -1,12 +1,11 @@
 <script lang="ts">
-  import IconCopy from "~icons/tabler/copy";
+  import CredentialCopyButton from "./CredentialCopyButton.svelte";
   import IconLogout from "~icons/tabler/logout";
   import IconRefresh from "~icons/tabler/refresh";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import { Separator } from "$lib/components/ui/separator";
   import type { AuthSession } from "../../contracts/auth-schemas";
-  import { copyText } from "../../platform/clipboard";
   import { m } from "$lib/paraglide/messages.js";
   import SecurityListRow from "./SecurityListRow.svelte";
 
@@ -245,15 +244,12 @@
           <span class="select-all text-center">{code}</span>
         {/each}
       </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onclick={() => void copyText(newRecoveryCodes.join("\n"))}
-      >
-        <IconCopy class="size-4" aria-hidden="true" />
-        {m.onboarding_recovery_copy()}
-      </Button>
+      {#key newRecoveryCodes}
+        <CredentialCopyButton
+          text={newRecoveryCodes.join("\n")}
+          label={m.onboarding_recovery_copy()}
+        />
+      {/key}
     </div>
   {/if}
 </div>

@@ -253,11 +253,20 @@
 
   async function remove() {
     const node = removing?.node;
-    confirmOpen = false;
     if (!node) return;
-    await run(() =>
-      requestCodeRemove(base, context?.contextId ?? "", node, forget, changed),
-    );
+    error = "";
+    notice = "";
+    try {
+      await requestCodeRemove(
+        base,
+        context?.contextId ?? "",
+        node,
+        forget,
+        changed,
+      );
+    } catch (cause) {
+      throw new Error(errorMessage(cause));
+    }
   }
 
   export async function uploadSource(source: DroppedSource, into: FileTarget) {
@@ -469,7 +478,8 @@
 <ConfirmDialog
   bind:open={confirmOpen}
   title={m.s5_delete_target_title({ name: removing?.node.name ?? "" })}
-  onconfirm={() => void remove()}
+  destructive
+  onconfirm={remove}
 >
   {removing?.detail ?? ""}
 </ConfirmDialog>

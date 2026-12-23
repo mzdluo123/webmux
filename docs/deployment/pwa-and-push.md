@@ -29,6 +29,7 @@ subject = "https://github.com/mzdluo123/webmux" # VAPID 联系方式：https:// 
 ttl_seconds = 86400 # 推送服务为离线设备保留提醒的秒数，0..2419200
 kinds = ["question", "permission", "error", "done", "notify"] # 还可加 "bell"
 include_title = true # false 时通知标题固定为 WebMux
+# include_message = false # 隐藏脚本正文；省略时跟随 include_title
 ```
 
 - Web Push 只在安全上下文可用，可从以下入口开启：
@@ -39,6 +40,9 @@ include_title = true # false 时通知标题固定为 WebMux
 - 隧道或 Tailscale 入口关闭期间推送照常发出，但点开通知要等入口恢复后才能打开页面。修改 `tunnel.hostname` 或 Tailscale 入口端口后需在各设备重新开启。
 - 同一浏览器从多个不同地址分别开启推送会形成多条订阅，并可能收到重复的系统通知；建议只在常用的固定 HTTPS 入口开启。
 - 开启步骤：用 Named Tunnel、Tailscale Serve/Funnel 等 HTTPS 入口打开 WebMux → 设置 → 通知推送 → 开启。iOS / iPadOS 需要 16.4 以上，先在 Safari 中“分享 → 添加到主屏幕”，从主屏幕图标打开并重新输入 Token（主屏幕应用不共享 Safari 的登录）。
-- 通知只含会话标题、提醒种类与会话链接，不含工作目录、命令、预览或终端输出。同一信号只提醒一次，spinner 输出与重连不会重复提醒；启发式“可能在等你”和进程退出不推送。
+- 锁屏可能显示会话标题、远端主机名和 `webmux notify` 的消息。只想看到「WebMux · 等待授权」这类固定提示时，把 `include_title` 和 `include_message` 都设为 `false`，重启服务。只隐藏脚本正文时，单独设置 `include_message = false`。
+- 通知包含提醒种类和会话链接，不主动附加工作目录、命令、预览或终端输出。同一信号只提醒一次；启发式“可能在等你”和进程退出不推送。
+- 测试通知发往全部已登记设备。订阅总数与本机是否开启分别显示。关闭失败时，在原浏览器重试清理剩余订阅。
+- 在「安全与登录」撤销设备会话后，该会话登记的订阅停止投递。升级后，旧订阅需在原浏览器重新打开 WebMux 完成登记；共享密钥用户可在各浏览器分别关闭订阅。
 - VAPID 密钥与订阅保存在 `<state_dir>/push.json`（0600）。文件损坏时原文件保留原位并禁用推送（终端与其他功能不受影响），修复文件后重启；不会自动丢弃订阅或重建 VAPID 密钥。没有设备开启时不产生任何出站请求。
 - 推送是尽力送达：省电、勿扰或离线超过 `ttl_seconds` 时可能延迟或丢失；无 Google Play 服务的 Android 设备不支持；中国大陆网络通常无法访问 FCM；桌面 Chrome、Edge 与 Firefox 需要浏览器进程在运行。会话列表仍是唯一准确的状态来源。
