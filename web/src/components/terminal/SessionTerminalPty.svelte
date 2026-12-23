@@ -47,6 +47,10 @@
   }: Props = $props();
   const capabilities = $derived(hybrid.runtime.capabilities);
   let findPanel = $state<TerminalFindBar>();
+  let surfacePanel = $state<{ taskHistory(): (() => void) | undefined }>();
+  export function taskHistory() {
+    return surfacePanel?.taskHistory();
+  }
   export function focusFind() {
     findPanel?.focus();
   }
@@ -105,6 +109,7 @@
       {#snippet surface()}
         {#if capabilities.nativeSurface && features.chat}
           <features.chat.TernSurface
+            bind:this={surfacePanel}
             transport={terminal.tern}
             visible={pty.visible}
             focusTerminal={terminal.focus}

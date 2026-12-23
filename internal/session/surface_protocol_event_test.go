@@ -153,6 +153,139 @@ func TestTernInteractionsMustMatchRenderedTargets(t *testing.T) {
 	p.event(t, p.revision, approval, false)
 }
 
+func TestTernTrayActions(t *testing.T) {
+	p := newTernPeer()
+	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[
+		["add","tray","dock",null,{"id":"tray","k":"col","p":{"role":"omp.tray"},"c":[
+			{"id":"a","k":"col","p":{"role":"omp.tray.card","item":"agent","ref":"review","status":"queued"}},
+			{"id":"j","k":"col","p":{"role":"omp.tray.card","item":"job","ref":"build","status":"running"}},
+			{"id":"d","k":"col","p":{"role":"omp.tray.card","item":"done","ref":"past","status":"done","count":3}},
+			{"id":"peek","k":"col","p":{"role":"omp.tray.peek","ref":"review"},"c":[
+				{"id":"nested","k":"col","p":{"role":"omp.tray.card","item":"job","ref":"nested","status":"running"}}]}
+		]}],
+		["add","receipt","main",null,{"id":"receipt","k":"button","p":{"actions":{"click":"tray.open=other"}}}]
+	]}`)
+	const action = `{"ev":"action","sf":"s:1","id":"tray","act":"`
+	const stop = action + `tray.stop","value":"build"}`
+	const peek = action + `tray.peek","value":"past"}`
+	rev := p.revision
+	p.event(t, rev, stop, true)
+	p.event(t, rev, peek, true)
+	p.event(t, rev, action+`tray.open","value":"build"}`, true)
+	p.event(t, rev, action+`tray.open","value":"review"}`, true)
+	p.event(t, rev, action+`tray.stop","value":"review"}`, true)
+	p.event(t, rev, `{"ev":"action","sf":"s:1","id":"receipt","act":"tray.open","value":"other"}`, true)
+	for _, event := range []string{
+		action + `tray.stop"}`,
+		action + `tray.stop","value":"j"}`,
+		action + `tray.stop","value":"nested"}`,
+		action + `tray.stop","value":"past"}`,
+		action + `tray.open","value":"past"}`,
+		action + `tray.peek","value":"review"}`,
+		action + `tray.kill","value":"review"}`,
+		action + `tray.retry","value":"build"}`,
+		action + `tray.stop","value":"build","extra":true}`,
+		`{"ev":"action","sf":"s:1","id":"j","act":"tray.stop","value":"build"}`,
+		`{"ev":"action","sf":"s:1","id":"receipt","act":"tray.open","value":"build"}`,
+	} {
+		p.event(t, rev, event, false)
+	}
+	p.send(`f;{"sf":"s:1","s":3,"ops":[["set","j",{"status":"failed"}],["set","d",{"look":false}]]}`)
+	p.event(t, rev, stop, false)
+	p.event(t, p.revision, stop, false)
+	p.event(t, p.revision, peek, false)
+	p.event(t, p.revision, action+`tray.open","value":"build"}`, true)
+}
+
+func TestTernTrayActionRequiresVisibleDockCard(t *testing.T) {
+	const stop = `{"ev":"action","sf":"s:1","id":"tray","act":"tray.stop","value":"build"}`
+	for _, op := range []string{
+		`["move","tray","main",null]`,
+		`["set","dock",{"hidden":true}]`,
+		`["set","tray",{"role":"omp.tray.peek"}]`,
+		`["set","tray",{"disabled":true}]`,
+		`["set","tray",{"hidden":true}]`,
+		`["set","job",{"role":"omp.tray.peek"}]`,
+		`["set","job",{"disabled":"unavailable"}]`,
+		`["set","job",{"hidden":true}]`,
+		`["set","job",{"item":"unknown"}]`,
+		`["set","job",{"status":"waiting"}]`,
+		`["del","job"]`,
+	} {
+		t.Run(op, func(t *testing.T) {
+			p := newTernPeer()
+			p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[
+				["add","tray","dock",null,{"id":"tray","k":"col","p":{"role":"omp.tray"},"c":[
+					{"id":"job","k":"col","p":{"role":"omp.tray.card","item":"job","ref":"build","status":"running"}}
+				]}]]}`)
+			p.event(t, p.revision, stop, true)
+			p.send(`f;{"sf":"s:1","s":3,"ops":[` + op + `]}`)
+			p.event(t, p.revision, stop, false)
+		})
+	}
+}
+
+func TestTernTrayPeekClose(t *testing.T) {
+	p := newTernPeer()
+	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[
+		["add","tray","dock",null,{"id":"tray","k":"col","p":{"role":"omp.tray","peek":"past"},"c":[
+			{"id":"peek","k":"col","p":{"role":"omp.tray.peek","ref":"past"},"c":[
+				{"id":"head","k":"row","p":{"role":"omp.tray.peek.head"},"c":[
+					{"id":"close","k":"button","p":{"actions":{"click":"tray.peek="}}},
+					{"id":"other","k":"button","p":{"actions":{"dblclick":"tray.peek="}}}
+				]}
+			]}
+		]}],
+		["add","outside","main",null,{"id":"outside","k":"button","p":{"actions":{"click":"tray.peek="}}}]
+	]}`)
+	const closePeek = `{"ev":"action","sf":"s:1","id":"close","act":"tray.peek","value":""}`
+	p.event(t, p.revision, closePeek, true)
+	for _, event := range []string{
+		`{"ev":"action","sf":"s:1","id":"close","act":"tray.peek"}`,
+		`{"ev":"action","sf":"s:1","id":"close","act":"tray.peek","value":null}`,
+		`{"ev":"action","sf":"s:1","id":"close","act":"tray.peek","value":"","extra":true}`,
+		`{"ev":"action","sf":"s:1","id":"tray","act":"tray.peek","value":""}`,
+		`{"ev":"action","sf":"s:1","id":"other","act":"tray.peek","value":""}`,
+		`{"ev":"action","sf":"s:1","id":"outside","act":"tray.peek","value":""}`,
+	} {
+		p.event(t, p.revision, event, false)
+	}
+	p.send(`f;{"sf":"s:1","s":3,"ops":[["set","peek",{"hidden":true}]]}`)
+	p.event(t, p.revision, closePeek, false)
+}
+
+func TestTernJobCancelRequiresMatchingMenu(t *testing.T) {
+	const cancel = `{"ev":"action","sf":"s:1","id":"job","act":"jobs.cancel","value":"build"}`
+	for _, op := range []string{
+		`["move","jobs","main",null]`,
+		`["set","jobs",{"role":"other"}]`,
+		`["set","jobs",{"hidden":true}]`,
+		`["set","job",{"role":"omp.hud.job.more"}]`,
+		`["set","job",{"disabled":true}]`,
+		`["set","job",{"actions":{"click":"jobs.cancel=build"}}]`,
+		`["set","job",{"actions":{"click":"jobs.open=build"}}]`,
+		`["set","job",{"actions":{"click":"jobs.open=other","menu":[{"id":"jobs.cancel=build"}]}}]`,
+		`["set","job",{"actions":{"click":"jobs.open=build","menu":[{"id":"jobs.cancel=other"}]}}]`,
+		`["set","job",{"actions":{"click":"jobs.open=build","menu":[{"id":"jobs.cancel=build","disabled":true}]}}]`,
+		`["set","job",{"actions":{"click":"jobs.open=build","menu":[{"id":"jobs.cancel=build","hidden":true}]}}]`,
+	} {
+		t.Run(op, func(t *testing.T) {
+			p := newTernPeer()
+			p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[
+				["add","jobs","dock",null,{"id":"jobs","k":"col","p":{"role":"omp.hud.jobs"},"c":[
+					{"id":"job","k":"row","p":{"role":"omp.hud.job","status":"running","actions":{
+						"click":"jobs.open=build","menu":[{"id":"jobs.cancel=build","danger":true},{"id":"console.kill=build"}]
+					}}}
+				]}]]}`)
+			p.event(t, p.revision, cancel, true)
+			p.event(t, p.revision, `{"ev":"action","sf":"s:1","id":"job","act":"jobs.open","value":"build"}`, true)
+			p.event(t, p.revision, `{"ev":"action","sf":"s:1","id":"job","act":"console.kill","value":"build"}`, false)
+			p.send(`f;{"sf":"s:1","s":3,"ops":[` + op + `]}`)
+			p.event(t, p.revision, cancel, false)
+		})
+	}
+}
+
 func TestTernMessageMenu(t *testing.T) {
 	p := newTernPeer()
 	p.send(ternHello, ternOpenCommand, ternOpenFrame, `f;{"sf":"s:1","s":2,"ops":[["add","main/3","main",null,{"id":"main/3","k":"card","p":{"actions":{"hold":[{"id":"edit-turn","label":"Edit & resend"},{"id":"fork-turn","label":"Fork from here","disabled":true}]}}}]]}`)

@@ -211,7 +211,7 @@
       {:else if k === "row" && presentation === "usage"}
         <TernUsage {node} {tree} />
       {:else if node.id === "main" || presentation === "transcript"}
-        <div class={flow}><TernSteps {node} {tree} /></div>
+        <div class={flow}><TernSteps {node} {view} {tree} /></div>
       {:else}
         <div class={flow} {title}>{@render descendants()}</div>
       {/if}

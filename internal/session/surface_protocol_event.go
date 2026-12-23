@@ -144,6 +144,9 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 	case "action":
 		act := surfaceString(e["act"])
 		value, hasValue := e["value"]
+		if act == "tray.peek" && value == "" {
+			return len(e) == 5 && n.trayPeekClose()
+		}
 		if act == "" || (!hasValue && len(e) != 4) || (hasValue && (len(e) != 5 || surfaceString(value) == "")) {
 			return false
 		}
@@ -229,6 +232,8 @@ func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
 	switch act {
 	case "toggle", "select", "activate", "copy", "open", "zoom", "annotate":
 		return false
+	case "jobs.cancel":
+		return n.jobCancel(value)
 	}
 	if n.Kind == "tool" && (act == "allow" || act == "always" || act == "deny") {
 		return n.approval(act, value)
@@ -250,6 +255,8 @@ func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
 		}
 	}
 	switch n.Kind {
+	case "col":
+		return n.trayAction(act, value)
 	case "button":
 		return act == "click" && value == "" && actions["click"] == nil
 	case "tool":
@@ -262,6 +269,63 @@ func (n *surfaceNode) action(act, value string, e surfaceEvent) bool {
 			return surfaceOption(n.Props["pages"], "id", value)
 		default:
 			return n.preference(e, value)
+		}
+	}
+	return false
+}
+
+func (n *surfaceNode) inDock() bool {
+	for p := n.parent; p != nil && p.parent != nil; p = p.parent {
+		if p.ID == "dock" {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *surfaceNode) jobCancel(ref string) bool {
+	if ref == "" || n.Kind != "row" || n.Props["role"] != "omp.hud.job" ||
+		n.parent.Kind != "col" || n.parent.Props["role"] != "omp.hud.jobs" || !n.inDock() {
+		return false
+	}
+	actions := surfaceObject(n.Props["actions"])
+	id, ok := strings.CutPrefix(surfaceString(actions["click"]), "jobs.open=")
+	return ok && id == ref && surfaceOption(actions["menu"], "id", "jobs.cancel="+ref)
+}
+
+func (n *surfaceNode) trayPeekClose() bool {
+	if n.Kind != "button" || surfaceObject(n.Props["actions"])["click"] != "tray.peek=" {
+		return false
+	}
+	for p := n.parent; p != nil && p.parent != nil; p = p.parent {
+		if p.Kind == "col" && p.Props["role"] == "omp.tray.peek" {
+			return p.parent.Kind == "col" && p.parent.Props["role"] == "omp.tray" && p.parent.inDock()
+		}
+	}
+	return false
+}
+
+// Tray gestures target the dock's tray, not the card whose ref they carry.
+func (n *surfaceNode) trayAction(act, ref string) bool {
+	if n.Props["role"] != "omp.tray" || ref == "" || !n.inDock() {
+		return false
+	}
+	for _, card := range n.Children {
+		p := card.Props
+		if card.Kind != "col" || p["role"] != "omp.tray.card" || p["ref"] != ref || !card.interactive() {
+			continue
+		}
+		status := p["status"]
+		switch p["item"] {
+		case "done":
+			return act == "tray.peek" && status == "done" && p["look"] != false
+		case "agent", "job":
+			switch status {
+			case "queued", "running":
+				return act == "tray.open" || act == "tray.stop"
+			case "failed", "done", "stopped":
+				return act == "tray.open"
+			}
 		}
 	}
 	return false
