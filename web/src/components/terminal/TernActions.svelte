@@ -21,16 +21,21 @@
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
   import { m } from "$lib/paraglide/messages.js";
   import TernIcon from "./TernIcon.svelte";
+  import type { TernView } from "./tern-view";
 
   let {
     actions,
     disabled,
     onaction,
+    view,
   }: {
+    view: TernView;
     actions: unknown;
     disabled: boolean;
     onaction: (act: string) => void;
   } = $props();
+  let trigger = $state<HTMLButtonElement | null>(null);
+  let popup = $state<HTMLDivElement | null>(null);
   const menu = $derived(
     MenuSchema.safeParse(actions).data?.hold.filter((entry) => !entry.hidden),
   );
@@ -42,6 +47,7 @@
       {#snippet child({ props })}
         <Button
           {...props}
+          bind:ref={trigger}
           {disabled}
           variant="ghost"
           size="icon-touch-sm"
@@ -52,7 +58,12 @@
         </Button>
       {/snippet}
     </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" class="w-64 max-w-[calc(100vw-1rem)]">
+    <DropdownMenu.Content
+      align="end"
+      class="w-64 max-w-[calc(100vw-1rem)]"
+      bind:ref={popup}
+      onCloseAutoFocus={(event) => view.restoreFocus(event, trigger, popup)}
+    >
       {#each menu as item, index (index)}
         <DropdownMenu.Item
           class="min-h-11 sm:min-h-9"

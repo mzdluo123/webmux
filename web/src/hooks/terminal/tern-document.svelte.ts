@@ -27,6 +27,7 @@ const kinds = new Set([
   "list",
   "item",
   "tabs",
+  "menu",
   "editor",
   "input",
   "button",
@@ -142,7 +143,9 @@ export class TernDocument {
   readonly screen: boolean;
   readonly listen: boolean;
   readonly nodes = new SvelteMap<string, TernNode>();
-  focus = $state<string | null>(null);
+  // A new focus operation can target the same editor after a task. Retain
+  // its identity independently of later scroll-only reveals.
+  focus = $state.raw<{ node: TernNode } | null>(null);
   reveal = $state.raw<{ node: TernNode; block: ScrollLogicalPosition }>();
   suspended = $state(false);
   closed = $state(false);
@@ -157,7 +160,7 @@ export class TernDocument {
 
   private remove(node: TernNode) {
     for (const child of node.children) this.remove(child);
-    if (this.focus === node.id) this.focus = null;
+    if (this.focus?.node === node) this.focus = null;
     if (this.reveal?.node === node) this.reveal = undefined;
     this.nodes.delete(node.id);
   }
@@ -267,8 +270,8 @@ export class TernDocument {
         break;
       }
       case "focus":
-        this.focus = id;
         this.reveal = { node, block: "nearest" };
+        this.focus = this.reveal;
         break;
       case "reveal":
         this.reveal = {

@@ -24,6 +24,8 @@
   import IconCornerDownLeft from "~icons/tabler/corner-down-left";
   import TernContextRail from "./TernContextRail.svelte";
   import TernIcon from "./TernIcon.svelte";
+  import TernJobs from "./TernJobs.svelte";
+  import TernJobSource from "./TernJobSource.svelte";
   import TernPanel from "./TernPanel.svelte";
   import TernReport from "./TernReport.svelte";
   import TernGitDiff from "./TernGitDiff.svelte";
@@ -119,7 +121,13 @@
     class={[
       "min-w-0",
       role === "omp.composer.model" ? "max-w-1/2" : "max-w-full",
-      (!!p.grow || k === "editor" || k === "input") && "flex-1",
+      (!!p.grow ||
+        k === "editor" ||
+        k === "input" ||
+        role === "omp.jobs.tabs") &&
+        "flex-1",
+      role === "omp.job.widget.title" && "font-medium",
+      role === "omp.job.widget.stat" && "text-muted-foreground",
       elementClasses(node),
       p.side === "right" && "ml-auto",
       k === "overlay" ||
@@ -131,7 +139,11 @@
         : "",
     ]}
   >
-    {#if k === "overlay" && (role === "omp.overlay.report" || role === "omp.overlay.usage")}
+    {#if k === "overlay" && role === "omp.overlay.jobs"}
+      <TernJobs {node} {view} {tree} />
+    {:else if k === "menu" && node.parent?.props.role === "omp.jobs.source"}
+      <TernJobSource {node} {view} />
+    {:else if k === "overlay" && (role === "omp.overlay.report" || role === "omp.overlay.usage")}
       <TernReport {node} {view} {tree} />
     {:else if k === "row" && role === "omp.app.git.tools"}
       <TernGitTools {node} {view} {tree} />
@@ -209,7 +221,7 @@
           <div class={flow} {title}>{@render descendants()}</div>
         </ScrollArea>
       {:else if k === "row" && presentation === "usage"}
-        <TernUsage {node} {tree} />
+        <TernUsage {node} {tree} {view} />
       {:else if node.id === "main" || presentation === "transcript"}
         <div class={flow}><TernSteps {node} {view} {tree} /></div>
       {:else}
@@ -286,25 +298,35 @@
     {:else if k === "tabs"}
       <ScrollArea orientation="horizontal" class="max-w-full">
         <div class="flex gap-1 border-b">
-          {#each entries(p.items) as tab (tab)}
+          {#each entries(p.items).filter((tab) => !tab.hidden) as tab (tab.id)}
             {@const current = tab.id === (p.active ?? p.selected)}
             <ListButton
               variant="tab"
+              title={label(tab.title) || undefined}
+              aria-label={label(tab.aria) || undefined}
               disabled={disabled || !!tab.disabled}
               aria-current={current ? "true" : undefined}
               onclick={() => {
                 view.send(node, { ev: "select", item: tab.id });
                 view.focusTerminal();
               }}
-              ><span
-                class={[
-                  "block py-1 whitespace-nowrap",
-                  current
-                    ? "font-semibold text-primary"
-                    : "text-muted-foreground hover:text-foreground",
-                ]}><TernText value={tab.label ?? tab.id} /></span
-              ></ListButton
             >
+              <span class="flex items-center gap-1.5">
+                {#if tab.icon}<TernIcon name={label(tab.icon)} />{/if}
+                <span
+                  class={[
+                    "block py-1 whitespace-nowrap",
+                    current
+                      ? "font-semibold text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  ]}><TernText value={tab.label ?? tab.id} /></span
+                >
+                {#if tab.badge}<span
+                    class="text-xs text-muted-foreground tabular-nums"
+                    >{label(tab.badge)}</span
+                  >{/if}
+              </span>
+            </ListButton>
           {/each}
         </div>
       </ScrollArea>

@@ -64,6 +64,7 @@
   <div class="ml-auto @xl:hidden">
     <TernActions
       actions={menu}
+      {view}
       disabled={!view.writable || !!node.props.disabled}
       onaction={(id) => {
         const item = overflow.find((child) => child.id === id);

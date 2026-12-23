@@ -11,8 +11,14 @@ export interface TernView {
   readonly current: TernDocument | undefined;
   readonly active: boolean;
   readonly writable: boolean;
-  readonly focus: string | undefined | null;
+  readonly focus: TernDocument["focus"] | undefined;
   focusTerminal(): void;
+  restoreFocus(
+    event?: Event,
+    trigger?: HTMLElement | null,
+    popup?: HTMLElement | null,
+  ): void;
+  escape(): void;
   send(node: TernNode, event: Props): boolean;
 }
 

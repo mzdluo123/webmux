@@ -503,6 +503,16 @@ test("Tern chat keeps the PTY through both logical switch directions and has no 
   finish({ view: "chat", dropped: [], unsupported: [] });
 
   const enhanced = await socketAt(terminalPath, 1);
+  enhanced.binary(6, {
+    controller: {
+      clientId: new URL(enhanced.url).searchParams.get("client"),
+      label: "fixture",
+      since: info.createdAt,
+    },
+    cols: 80,
+    rows: 24,
+    colorSchemeReports: false,
+  });
   enhanced.binary(4, {
     generation,
     mode: "reset",
@@ -549,6 +559,18 @@ test("Tern chat keeps the PTY through both logical switch directions and has no 
                 ],
               },
             ],
+            [
+              "add",
+              "dock",
+              "s:1",
+              null,
+              {
+                id: "dock",
+                k: "col",
+                c: [{ id: "input", k: "editor", p: { text: "继续" } }],
+              },
+            ],
+            ["focus", "input"],
           ],
         },
       },
@@ -558,6 +580,9 @@ test("Tern chat keeps the PTY through both logical switch directions and has no 
   await expect.element(progress()).not.toBeInTheDocument();
   await expect.element(chatTab()).toHaveAttribute("aria-selected", "true");
   await expect.element(page.getByText("Native transcript")).toBeVisible();
+  await expect
+    .poll(() => document.activeElement)
+    .toBe(document.querySelector(".xterm-helper-textarea"));
   const tray = page.getByRole("button", { name: "后台任务", exact: true });
   await expect.element(tray).toBeVisible();
   await expect.element(tray).not.toBeInTheDocument();

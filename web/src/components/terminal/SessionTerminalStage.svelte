@@ -316,6 +316,7 @@
       {/if}
       <SessionTerminalPty
         bind:this={ptyPane}
+        {active}
         bind:container
         {features}
         {hybrid}

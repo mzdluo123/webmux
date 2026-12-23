@@ -17,6 +17,7 @@ export function mount(writable = true) {
   let revision = 0;
   const sent: Record<string, unknown>[] = [];
   const focusTerminal = vi.fn();
+  const escape = vi.fn();
   const transport: TernTransport = {
     cols: 80,
     rows: 24,
@@ -32,7 +33,7 @@ export function mount(writable = true) {
       return true;
     },
   };
-  render(TernSurface, { transport, focusTerminal, visible: true });
+  render(TernSurface, { transport, focusTerminal, escape, visible: true });
   async function update(...messages: TernFrame["messages"]) {
     await tick();
     if (!listener) throw new Error("Tern surface detached");
@@ -44,7 +45,7 @@ export function mount(writable = true) {
     });
     await tick();
   }
-  return { update, sent, focusTerminal };
+  return { update, sent, focusTerminal, escape };
 }
 
 export function open(

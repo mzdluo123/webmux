@@ -1,12 +1,19 @@
 <script lang="ts" module>
   // Only scroll this output pane, never the transcript or the page.
-  export function followTail(pane: HTMLElement) {
+  export function followTail(
+    pane: HTMLElement,
+    changed?: (pinned: boolean) => void,
+  ) {
     let pinned = true;
+    let height = pane.scrollHeight;
     function remember() {
+      if (pinned && height !== pane.scrollHeight) return;
       pinned = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 8;
+      changed?.(pinned);
     }
     const resize = new ResizeObserver(() => {
-      if (pinned && pane.clientHeight) pane.scrollTop = pane.scrollHeight;
+      height = pane.scrollHeight;
+      if (pinned && pane.clientHeight) pane.scrollTop = height;
     });
     pane.addEventListener("scroll", remember, { passive: true });
     resize.observe(pane);
@@ -38,7 +45,7 @@
   import TernAnsi from "./TernAnsi.svelte";
   import { shortDuration } from "./TernElapsed.svelte";
 
-  let { node }: { node: TernNode } = $props();
+  let { node, detail = false }: { node: TernNode; detail?: boolean } = $props();
   const p = $derived(node.props);
   const presentation = $derived(fields(p.presentation));
   const layers = $derived(fields(fields(presentation.preferences).layers));
@@ -46,11 +53,15 @@
   const approval = $derived(context.approval);
   const rows = $derived(entries(presentation.rows));
   const compact = $derived(
-    node.parent?.parent?.kind === "tool" && node.parent.parent.collapsed,
+    !detail &&
+      node.parent?.parent?.kind === "tool" &&
+      node.parent.parent.collapsed,
   );
   const preview = $derived(fields(p.preview).lines);
   const elapsed = $derived(fields(presentation.timeline).elapsedNs);
-  const output = $derived(context.output ? "" : label(presentation.output));
+  const output = $derived(
+    detail || context.output ? "" : label(presentation.output),
+  );
   const showTime = $derived(
     !approval && typeof elapsed === "number" && elapsed > 0 && !context.time,
   );

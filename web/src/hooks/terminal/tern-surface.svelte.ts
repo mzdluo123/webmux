@@ -1,4 +1,5 @@
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
+import { allowAutomaticInputFocus } from "../shared/input-focus";
 import {
   TernPane,
   type TernDocument,
@@ -14,6 +15,8 @@ export function createTernSurface(options: {
   visible(): boolean;
   root(): HTMLElement | undefined;
   focusTerminal(): void;
+  active(): boolean;
+  escape(): void;
 }) {
   const transport = $derived(options.transport());
   const pane = $derived.by(() => {
@@ -47,6 +50,42 @@ export function createTernSurface(options: {
     },
     focusTerminal() {
       if (view.writable) options.focusTerminal();
+    },
+    restoreFocus(
+      event?: Event,
+      trigger?: HTMLElement | null,
+      popup?: HTMLElement | null,
+    ) {
+      if (!view.writable || !options.active()) return;
+      // A closing focus scope otherwise restores its own trigger *after*
+      // the user clicked the editor. Never override a new destination.
+      event?.preventDefault();
+      if (!allowAutomaticInputFocus()) return;
+      const surface = current;
+      void tick().then(() => {
+        if (
+          !options.active() ||
+          !view.writable ||
+          current !== surface ||
+          !options.root()?.isConnected
+        )
+          return;
+        const owner = document.activeElement;
+        // Animated content can still be mounted after its focus trap closes.
+        if (
+          owner === document.body ||
+          owner === trigger ||
+          popup?.contains(owner)
+        )
+          options.focusTerminal();
+      });
+    },
+    escape() {
+      if (!view.writable) return;
+      options.escape();
+      const owner = document.activeElement;
+      if (owner instanceof HTMLElement && options.root()?.contains(owner))
+        view.restoreFocus(undefined, owner);
     },
     send(node: TernNode, event: Props) {
       const frame = pane.frame;

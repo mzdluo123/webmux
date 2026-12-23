@@ -1,6 +1,6 @@
 import "../../src/styles.css";
-import { expect, test } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { expect, test, vi } from "vite-plus/test";
+import { commands, page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-svelte/pure";
 import TernSurface from "../../src/components/terminal/TernSurface.svelte";
 import type { TernFrame } from "../../src/contracts/tern-schemas";
@@ -118,14 +118,30 @@ async function openSurface(visible = true) {
     transport: api.tern,
     visible,
     focusTerminal: api.focus,
+    escape: () => api.send("\x1b"),
   });
   await expect.element(page.getByText("First", { exact: true })).toBeVisible();
   await expect.poll(() => api.ready).toBe(true);
   return { socket, api };
 }
 
+const draft = "合并 然后更新本机的webmux 重启";
+const dock = {
+  id: "dock",
+  k: "col",
+  p: { role: "omp.editor" },
+  c: [
+    {
+      id: "line",
+      k: "row",
+      p: { role: "omp.composer.line", actions: { click: "line" } },
+      c: [{ id: "draft", k: "editor", p: { text: draft } }],
+    },
+  ],
+};
+
 test("Tern paints a replay before granting cumulative credit and uses only xterm for IME", async () => {
-  const { socket, api } = await openSurface();
+  const { socket } = await openSurface();
   expect(new URL(socket.url).searchParams.get("tsp")).toBe("1");
   delta(socket, 3, 2, "中文");
   delta(socket, 4, 3, " response");
@@ -142,14 +158,27 @@ test("Tern paints a replay before granting cumulative credit and uses only xterm
       event: { ev: "action", sf, id: "confirm", act: "run" },
     },
   ]);
-  api.focus();
+  operations(socket, 4, [["add", "dock", sf, null, dock]]);
+  const editor = page.getByText(draft);
+  await page.getByText("First中文 response").click();
+  await editor.click();
+  expect(events(socket, "focus").map(({ event }) => event)).toEqual([
+    { sf, id: "draft", ev: "focus" },
+  ]);
   const input = host().querySelector<HTMLTextAreaElement>(
     ".xterm-helper-textarea",
   )!;
   expect(document.activeElement).toBe(input);
+  operations(socket, 5, [["focus", "draft"]]);
+  await userEvent.keyboard("x");
   input.dispatchEvent(
     new CompositionEvent("compositionstart", { bubbles: true }),
   );
+  // A second click in the projected draft must not blur the real IME owner.
+  const blur = vi.fn();
+  input.addEventListener("blur", blur, { once: true });
+  await editor.click();
+  expect(blur).not.toHaveBeenCalled();
   input.value += "中文";
   input.dispatchEvent(
     new InputEvent("input", {
@@ -163,7 +192,19 @@ test("Tern paints a replay before granting cumulative credit and uses only xterm
   input.dispatchEvent(
     new CompositionEvent("compositionend", { data: "中文", bubbles: true }),
   );
-  await expect.poll(() => inputText(socket)).toBe("中文");
+  await expect.poll(() => inputText(socket)).toBe("x中文");
+  const clipboardData = new DataTransfer();
+  clipboardData.setData("text/plain", "粘贴");
+  input.dispatchEvent(
+    new ClipboardEvent("paste", {
+      clipboardData,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await userEvent.keyboard("{Enter}");
+  expect(inputText(socket)).toBe("x中文粘贴\r");
+  expect(events(socket, "focus")).toHaveLength(1);
 });
 
 function operations(socket: FixtureSocket, s: number, ops: unknown[]) {
@@ -177,6 +218,61 @@ function operations(socket: FixtureSocket, s: number, ops: unknown[]) {
     }),
   );
 }
+
+test("returning to the editor after a task restores typing unless another control owns focus", async () => {
+  const { socket } = await openSurface();
+  const input = host().querySelector(".xterm-helper-textarea");
+  operations(socket, 2, [
+    ["add", "dock", sf, null, dock],
+    ["focus", "draft"],
+  ]);
+  await page.getByText(draft).click();
+  operations(socket, 3, [
+    ["set", "dock", { folded: true }],
+    ["focus", null],
+  ]);
+  await expect.element(page.getByText(draft)).not.toBeInTheDocument();
+  await page.getByText("First").click();
+  operations(socket, 4, [
+    ["set", "dock", { folded: null }],
+    ["focus", "draft"],
+  ]);
+  await expect.poll(() => document.activeElement).toBe(input);
+  await userEvent.keyboard("a");
+  expect(inputText(socket)).toBe("a");
+  const other = page.getByRole("textbox", { name: "Fixture code pane" });
+  (other.element() as HTMLElement).focus();
+  operations(socket, 5, [["focus", "draft"]]);
+  await userEvent.keyboard("b");
+  await expect.element(other).toHaveValue("b");
+  expect(inputText(socket)).toBe("a");
+  await page.getByText("First").click();
+  operations(socket, 6, [["focus", "draft"]]);
+  await expect.poll(() => document.activeElement).toBe(input);
+  await userEvent.keyboard("c");
+  expect(inputText(socket)).toBe("ac");
+});
+
+test("a touch device waits for an explicit editor tap before focusing xterm", async () => {
+  const match = window.matchMedia.bind(window);
+  vi.stubGlobal("matchMedia", (query: string) =>
+    match(query === "(any-pointer: coarse)" ? "all" : query),
+  );
+  const { socket } = await openSurface();
+  operations(socket, 2, [
+    ["add", "dock", sf, null, dock],
+    ["focus", "draft"],
+  ]);
+  const editor = page.getByText(draft);
+  await expect.element(editor).toBeVisible();
+  const input = host().querySelector(".xterm-helper-textarea");
+  expect(document.activeElement).not.toBe(input);
+  const { x, y, width, height } = editor.element().getBoundingClientRect();
+  await commands.nativeTouchGesture([{ x: x + width / 2, y: y + height / 2 }]);
+  await expect.poll(() => document.activeElement).toBe(input);
+  await userEvent.keyboard("z");
+  expect(inputText(socket)).toBe("z");
+});
 
 test("the current step stays whole through streaming, then folds without hiding the next decision", async () => {
   const { socket } = await openSurface();
@@ -293,6 +389,8 @@ test("a streaming rate updates in place and opening usage details never triggers
   const { socket } = await openSurface();
   const emit = (s: number, ops: unknown[]) => operations(socket, s, ops);
   emit(2, [
+    ["add", "dock", sf, null, dock],
+    ["focus", "draft"],
     [
       "add",
       "speed",
@@ -336,6 +434,15 @@ test("a streaming rate updates in place and opening usage details never triggers
     .element(page.getByText("2,650 tokens (2,530 in · 120 out)"))
     .toBeVisible();
   expect(events(socket, "action")).toEqual([]);
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(page.getByText("2,650 tokens (2,530 in · 120 out)"))
+    .not.toBeInTheDocument();
+  expect(document.activeElement).toBe(
+    host().querySelector(".xterm-helper-textarea"),
+  );
+  await userEvent.keyboard("c");
+  expect(inputText(socket)).toBe("c");
 });
 
 test("mount after a missed snapshot recovers without replaying unrelated history or old actions", async () => {

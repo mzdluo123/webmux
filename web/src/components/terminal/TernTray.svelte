@@ -20,6 +20,7 @@
     writable,
     onaction,
     onclear,
+    onrestore,
     tree,
     peek,
   }: {
@@ -29,6 +30,7 @@
     writable: boolean;
     onaction: (row: TrayRow, action: Action) => void;
     onclear: () => void;
+    onrestore: (trigger: HTMLElement | null) => void;
     tree: Snippet<[TernNode]>;
     peek?: TernNode;
   } = $props();
@@ -56,6 +58,16 @@
     return totals;
   });
 
+  const current = $derived(
+    rows.find(
+      (row) =>
+        row.kind === "job" &&
+        row.status === "running" &&
+        row.count &&
+        row.canOpen,
+    ),
+  );
+
   function shortcuts(panel: HTMLElement) {
     function keydown(event: KeyboardEvent) {
       if (
@@ -67,8 +79,12 @@
         return;
       event.preventDefault();
       event.stopPropagation();
-      panel.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
+      const trigger = panel.querySelector<HTMLButtonElement>(
+        "button[aria-expanded]",
+      );
+      trigger?.focus();
       open = false;
+      onrestore(trigger);
     }
     panel.addEventListener("keydown", keydown);
     return () => panel.removeEventListener("keydown", keydown);
@@ -199,6 +215,26 @@
 {/snippet}
 
 {#if show || open}
+  {#if !open && current}
+    {@const job = current}
+    <Button
+      variant="ghost"
+      size="sm-touch"
+      class="w-full min-w-0"
+      aria-label={m.tern_tray_open({ name: job.name })}
+      title={[job.name, job.summary].filter(Boolean).join(" · ")}
+      disabled={!writable}
+      onclick={() => onaction(job, "open")}
+    >
+      <span class="size-2 shrink-0 rounded-full bg-success"></span>
+      <span class="max-w-1/2 truncate">{job.name}</span>
+      <span
+        class="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground"
+        >{job.summary}</span
+      >
+      {#if job.time}{@render tree(job.time)}{/if}
+    </Button>
+  {/if}
   {#if phone.current}
     <Drawer.Root bind:open>
       <div class="flex min-w-0">
@@ -233,7 +269,13 @@
       class="flex max-h-[min(24rem,35dvh)] min-w-0 flex-col"
     >
       <div class="flex shrink-0 items-center">
-        {@render summary({ onclick: () => (open = !open) })}
+        {@render summary({
+          onclick: (event: MouseEvent) => {
+            open = !open;
+            if (!open && event.currentTarget instanceof HTMLElement)
+              onrestore(event.currentTarget);
+          },
+        })}
         {#if open}{@render clear()}{/if}
       </div>
       {#if open}{@render list()}{/if}

@@ -100,7 +100,12 @@ function task(source: TernNode, tray?: TernNode): TrayTask | undefined {
         : item;
   if (kind !== "agent" && kind !== "job" && kind !== "done") return;
   const active = status === "running" || status === "queued";
-  let open = thread ?? button(acts, "tray.open", ref);
+  // Job cards open the live jobs sheet; the thread action only reveals
+  // the originating tool. A finished receipt may only offer that thread.
+  let open =
+    tray && kind === "job"
+      ? undefined
+      : (thread ?? button(acts, "tray.open", ref));
   let stop: Target | undefined;
   const retry =
     status === "failed" ? button(acts, "tray.retry", ref) : undefined;

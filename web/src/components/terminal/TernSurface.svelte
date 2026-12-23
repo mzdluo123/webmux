@@ -15,17 +15,23 @@
   let {
     transport,
     visible,
+    active = true,
     focusTerminal,
+    escape,
   }: {
     transport: TernTransport;
     visible: boolean;
+    active?: boolean;
     focusTerminal: () => void;
+    escape: () => void;
   } = $props();
 
   let root = $state<HTMLDivElement>();
   const view = createTernSurface({
     transport: () => transport,
     visible: () => visible,
+    active: () => active,
+    escape: () => escape(),
     root: () => root,
     focusTerminal: () => focusTerminal(),
   });
