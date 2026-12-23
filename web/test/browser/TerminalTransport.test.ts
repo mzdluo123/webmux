@@ -438,6 +438,16 @@ test("an observer panning above the controller's newest rows is viewing history"
   await expect
     .element(page.getByRole("status", { name: "Terminal restoration" }))
     .toHaveTextContent("ready");
+  // A pending fit can re-anchor the host before Chromium delivers the pan.
+  // Shrink the viewport so the debounced fit has an observable new bottom.
+  const delivered = hostObserver().deliveryCount;
+  host().style.height = "700px";
+  await expect
+    .poll(() => hostObserver().deliveryCount)
+    .toBeGreaterThan(delivered);
+  await expect
+    .poll(() => host().scrollTop + host().clientHeight)
+    .toBeGreaterThanOrEqual(host().scrollHeight - 1);
   const position = page.getByRole("status", { name: "Terminal position" });
   await expect.element(position).toHaveTextContent("latest");
   host().scrollTop = 0;
