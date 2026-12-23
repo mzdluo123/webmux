@@ -83,6 +83,26 @@ func TestTernScannerKeepsGridAndProbeOrder(t *testing.T) {
 	}
 }
 
+func TestTernNegotiatesDockAndTray(t *testing.T) {
+	p := newTernPeer()
+	p.send(ternHello)
+	if len(p.replies) != 1 {
+		t.Fatalf("hello replies: %q", p.replies)
+	}
+	var hello struct {
+		Features []string `json:"features"`
+	}
+	body := strings.TrimSuffix(strings.TrimPrefix(p.replies[0], "\x1b_tsp;r;"), "\x1b\\")
+	if err := json.Unmarshal([]byte(body), &hello); err != nil {
+		t.Fatal(err)
+	}
+	for _, feature := range []string{"dock", "tray", "jobs"} {
+		if !slices.Contains(hello.Features, feature) {
+			t.Fatalf("missing %s in hello: %v", feature, hello.Features)
+		}
+	}
+}
+
 func TestTernChunksAndResynchronization(t *testing.T) {
 	p := newTernPeer()
 	p.send(`q;{"q":"hello","app":"other","v":[1]}`, `q;{"q":"hello","app":"omp","v":[2]}`, ternOpenCommand)

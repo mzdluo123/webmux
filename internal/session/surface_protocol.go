@@ -78,7 +78,7 @@ func (h *surfaceHost) message(verb byte, p []byte, reply func([]byte), publish f
 		h.negotiated, h.quiet = true, false
 		reply(surfaceAPC('r', map[string]any{
 			"r": "hello", "v": 1, "term": "webmux", "cols": h.cols,
-			"kinds": surfaceKinds, "features": []string{"dock"}, "apc": 65536, "credits": 2,
+			"kinds": surfaceKinds, "features": []string{"dock", "tray", "jobs"}, "apc": 65536, "credits": 2,
 		}))
 		return
 	}

@@ -21,12 +21,25 @@
     tree,
     view,
   }: { group: Run; tree: Snippet<[TernNode]>; view: TernView } = $props();
+  // A job receipt can open a thread inside a step older than the last five.
+  let revealed = $derived.by(() => {
+    const target = view.current?.reveal?.node;
+    for (let n = target; n; n = n.parent) {
+      if (n.parent === group.first.parent) return n;
+    }
+    return undefined;
+  });
   let all = $state(false);
   const working = $derived(group.working && !view.current?.closed);
   const opened = new SvelteSet<TernNode>();
   const earlier = $derived(Math.max(0, group.steps.length - 5));
+  const expandedRun = $derived(
+    all ||
+      (!!revealed &&
+        group.steps.some((s, index) => index < earlier && s.node === revealed)),
+  );
   const visible = $derived(
-    all || !earlier ? group.steps : group.steps.slice(earlier),
+    expandedRun || !earlier ? group.steps : group.steps.slice(earlier),
   );
   function icon(step: Run["steps"][number]) {
     const p = step.node.props;
@@ -47,8 +60,11 @@
   {#each group.shots as shot (shot)}{@render tree(shot)}{/each}
   <ListButton
     variant="compact-row"
-    aria-expanded={all}
-    onclick={() => (all = !all)}
+    aria-expanded={expandedRun}
+    onclick={() => {
+      all = !expandedRun;
+      if (!all) revealed = undefined;
+    }}
   >
     <span class="text-sm tabular-nums"
       >{working
@@ -58,14 +74,14 @@
           : m.s3_tool_group_steps({ count: String(group.steps.length) })}</span
     >
     {@render changes(group)}
-    {#if !all && earlier}
+    {#if !expandedRun && earlier}
       {#each group.steps.slice(Math.max(0, earlier - 3), earlier) as step (step.node)}<TernIcon
           name={icon(step)}
         />{/each}
       <span class="text-xs">+{earlier}</span>
     {/if}
     <IconChevronRight
-      class={all ? "size-4 rotate-90" : "size-4"}
+      class={expandedRun ? "size-4 rotate-90" : "size-4"}
       aria-hidden="true"
     />
   </ListButton>
@@ -73,7 +89,7 @@
     {@const node = step.node}
     {@const p = node.props}
     {@const now = working && step === group.steps.at(-1)}
-    {@const expanded = opened.has(node)}
+    {@const expanded = opened.has(node) || revealed === node}
     {@const spotlight = step.notes.find(
       (note) => note.props.role === "omp.tool.spotlight",
     )}
@@ -104,8 +120,10 @@
             .filter(Boolean)
             .join(" · ")}
           onclick={() => {
-            if (expanded) opened.delete(node);
-            else opened.add(node);
+            if (expanded) {
+              opened.delete(node);
+              if (revealed === node) revealed = undefined;
+            } else opened.add(node);
           }}
         >
           <span class={["relative shrink-0", tone(p.status)]}>
@@ -147,7 +165,7 @@
                 thought,
               )}{:else}<TernWork node={thought} {tree} {view} inStep />{/if}
           {/each}
-        {:else if now || p.preview || node.kind === "col"}
+        {:else if now || p.preview || node.kind === "col" || revealed === node}
           {@render tree(node)}
         {:else}
           <TernWork {node} {tree} {view} inStep />

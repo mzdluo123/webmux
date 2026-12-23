@@ -60,6 +60,7 @@
     showFind,
     hybrid,
     chatActions,
+    taskHistory,
   }: {
     features?: TerminalFeatures;
     terminal: HeaderTerminal;
@@ -78,6 +79,7 @@
     showFind: () => void;
     hybrid?: HeaderHybrid;
     chatActions?: Snippet;
+    taskHistory?: () => void;
   } = $props();
   const phone = new MediaQuery("(max-width: 639px)");
   const compactActions = new MediaQuery("(width < 48rem)");
@@ -224,6 +226,15 @@
       {/if}
       {#if phone.current && showQuickCommands}
         {@render quickMenu("submenu")}
+      {/if}
+      {#if taskHistory}
+        <DropdownMenu.Item
+          onSelect={() => {
+            skipMenuFocus = true;
+            taskHistory?.();
+          }}>{m.tern_tray_title()}</DropdownMenu.Item
+        >
+        <DropdownMenu.Separator />
       {/if}
       {#if chatActions}<DropdownMenu.Group
           ><DropdownMenu.GroupHeading

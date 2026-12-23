@@ -528,7 +528,26 @@ test("Tern chat keeps the PTY through both logical switch directions and has no 
               "main",
               "s:1",
               null,
-              { id: "main", k: "text", p: { text: "Native transcript" } },
+              {
+                id: "main",
+                k: "col",
+                c: [
+                  {
+                    id: "message",
+                    k: "text",
+                    p: { text: "Native transcript" },
+                  },
+                  {
+                    id: "result",
+                    k: "col",
+                    p: {
+                      role: "omp.fleet.receipt",
+                      ref: "build-site",
+                      status: "done",
+                    },
+                  },
+                ],
+              },
             ],
           ],
         },
@@ -539,6 +558,14 @@ test("Tern chat keeps the PTY through both logical switch directions and has no 
   await expect.element(progress()).not.toBeInTheDocument();
   await expect.element(chatTab()).toHaveAttribute("aria-selected", "true");
   await expect.element(page.getByText("Native transcript")).toBeVisible();
+  const tray = page.getByRole("button", { name: "后台任务", exact: true });
+  await expect.element(tray).toBeVisible();
+  await expect.element(tray).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "会话菜单", exact: true }).click();
+  await page.getByRole("menuitem", { name: "后台任务" }).click();
+  await expect.element(page.getByText("build-site")).toBeVisible();
+  await page.getByRole("button", { name: "清除已完成" }).click();
+  await expect.element(page.getByText("build-site")).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("textbox", { name: "消息" }))
     .not.toBeInTheDocument();

@@ -2,12 +2,13 @@ import {
   fields,
   label,
   type Props,
+  type TernDocument,
   type TernNode,
 } from "../../hooks/terminal/tern-document.svelte";
 import { copyText } from "../../platform/clipboard";
 
 export interface TernView {
-  readonly current: { readonly closed: boolean } | undefined;
+  readonly current: TernDocument | undefined;
   readonly active: boolean;
   readonly writable: boolean;
   readonly focus: string | undefined | null;

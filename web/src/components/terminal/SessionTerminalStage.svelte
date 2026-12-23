@@ -194,6 +194,9 @@
     {features}
     {chatActions}
     terminal={headerTerminal}
+    taskHistory={capabilities.nativeSurface
+      ? ptyPane?.taskHistory()
+      : undefined}
     {draft}
     uploading={uploads?.progress != null}
     {sizeLocked}

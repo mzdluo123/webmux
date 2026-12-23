@@ -6,6 +6,8 @@
   } from "../../hooks/terminal/tern-document.svelte";
   import { createTernSurface } from "../../hooks/terminal/tern-surface.svelte";
   import TernElement from "./TernElement.svelte";
+  import TernBackground from "./TernBackground.svelte";
+  import { projectTray } from "./tern-tray";
   import { gitApp } from "./omp-presentation";
 
   let {
@@ -26,6 +28,11 @@
     focusTerminal: () => focusTerminal(),
   });
   const current = $derived(view.current);
+  const tray = $derived(current && projectTray(current));
+  let background = $state<TernBackground>();
+  export function taskHistory() {
+    return background?.history();
+  }
 
   // Browser scroll anchoring holds the reading position above the tail. Only
   // keep pinning the bottom when the user was already following it.
@@ -78,6 +85,12 @@
 </script>
 
 {#snippet tree(node: TernNode)}
+  {#if !tray?.moved.has(node)}
+    <TernElement {node} {view} {tree} />
+  {/if}
+{/snippet}
+
+{#snippet trayTree(node: TernNode)}
   <TernElement {node} {view} {tree} />
 {/snippet}
 
@@ -104,11 +117,20 @@
           {#if main}{@render tree(main)}{/if}
         </div>
       </div>
-      {#if dock && !current.closed}
+      {#if tray && (tray.tasks.size || (dock && !current.closed && !tray.moved.has(dock)))}
         <div
           class="mx-auto max-h-2/3 w-full max-w-4xl shrink-0 overflow-auto overscroll-contain px-2 pb-2 sm:px-6 sm:pb-4"
         >
-          {@render tree(dock)}
+          {#if tray.tasks.size}
+            <TernBackground
+              bind:this={background}
+              tasks={tray.tasks}
+              peek={tray.peek}
+              {view}
+              tree={trayTree}
+            />
+          {/if}
+          {#if dock && !current.closed}{@render tree(dock)}{/if}
         </div>
       {/if}
       {#if layer?.children.length && !current.closed}
