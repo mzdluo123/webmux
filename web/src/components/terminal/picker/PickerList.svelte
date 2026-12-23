@@ -35,6 +35,7 @@
   } = $props();
   const columnData = $derived(p.columns);
   const columns = $derived(entries(columnData).filter((col) => !col.hidden));
+  const agents = $derived(p.noun === "agents");
   const current = $derived(p.current);
   const checked = $derived(
     new Set(Array.isArray(current) ? current : [current]),
@@ -83,7 +84,7 @@
   class="@container/list flex min-h-0 min-w-0 flex-1 flex-col"
   bind:this={list}
 >
-  {#if columns.length}
+  {#if columns.length && (!agents || (typeof p.total === "number" && p.total !== catalogue.visible.size))}
     <div
       class="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs font-medium text-muted-foreground"
     >
@@ -94,7 +95,7 @@
           : ""}
         {label(p.noun)}</span
       >
-      {@render facts()}
+      {#if !agents}{@render facts()}{/if}
     </div>
   {/if}
   <ScrollArea
@@ -160,7 +161,11 @@
                   >{/if}
               </span>
               {#if item.detail}<span
-                  class="text-xs font-normal wrap-anywhere text-muted-foreground"
+                  class={[
+                    "text-xs font-normal wrap-anywhere text-muted-foreground",
+                    agents && "line-clamp-2",
+                  ]}
+                  title={agents ? label(item.detail) : undefined}
                   ><TernText value={item.detail} /></span
                 >{/if}
               {#if item.badges || item.chips}
@@ -187,11 +192,28 @@
                   {/each}
                 </span>
               {/if}
+              {#if agents && columns.length}
+                <span
+                  class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-normal tabular-nums"
+                >
+                  {#each columns as column (column)}
+                    {@const value = fields(item.facts)[label(column.id)]}
+                    {#if value != null}
+                      <span class="inline-flex gap-1">
+                        <span class="text-muted-foreground"
+                          ><TernText value={column.head} /></span
+                        >
+                        <TernText value={pickerFact(value, column.format)} />
+                      </span>
+                    {/if}
+                  {/each}
+                </span>
+              {/if}
               {#if typeof item.disabled === "string"}<span
                   class="text-xs text-warning">{item.disabled}</span
                 >{/if}
             </span>
-            {@render facts(item)}
+            {#if !agents}{@render facts(item)}{/if}
           </ListButton>
         {/if}
       {/each}

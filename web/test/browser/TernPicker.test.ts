@@ -227,6 +227,59 @@ test("phone preview keeps the chosen route through tab changes and requires expl
   await expect.element(apply).toBeDisabled();
 });
 
+test("long agent tasks leave the next row visible and use the full preview width", async () => {
+  const { patch, sent } = await show();
+  const detail =
+    "Review the background task tray and keyboard controls. ".repeat(40);
+  await patch(
+    ["del", "plot"],
+    [
+      "set",
+      "picker",
+      {
+        noun: "agents",
+        scopes: [{ id: "running", label: "Running", count: 2 }],
+        itemsAdd: [{ ...first, detail }],
+      },
+    ],
+    [
+      "add",
+      "task",
+      "picker",
+      null,
+      {
+        id: "task",
+        k: "kv",
+        p: { items: [{ k: "Task", v: detail }] },
+      },
+    ],
+  );
+  await document.fonts.ready;
+  const next = page.getByRole("button", { name: "Boreal", exact: true });
+  const preview = document.querySelector("dd")!;
+  expect(preview.clientWidth).toBeGreaterThan(
+    preview.parentElement!.clientWidth * 0.9,
+  );
+  expect(preview.textContent).toBe(detail);
+  for (const width of [1280, 320]) {
+    await page.viewport(width, 568);
+    const rect = next.element().getBoundingClientRect();
+    expect(
+      document
+        .elementFromPoint(rect.left + 10, rect.top + 10)
+        ?.closest("button"),
+    ).toBe(next.element());
+  }
+  await page.getByRole("radio", { name: "Running" }).click();
+  expect(sent).toContainEqual({
+    sf,
+    ev: "action",
+    id: "picker",
+    act: "scope",
+    value: "running",
+  });
+});
+
 test("observers can read the catalogue but cannot change model or effort", async () => {
   const { sent, focusTerminal } = await show(false);
   await expect
