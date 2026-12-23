@@ -12,7 +12,7 @@ import {
   sanitizeDocumentFragment,
   sanitizeMessageHtml,
 } from "./code-markdown-sanitize";
-import { previewDiagram } from "./markdown-svg";
+import { previewDiagram, svgPreview } from "./markdown-svg";
 import { createSlugger, headingIdPrefix } from "./markdown-slug";
 
 export type MarkdownHeading = { level: number; text: string; slug: string };
@@ -34,42 +34,58 @@ const imageText = (label: string, address: string) =>
     ? m.s5_markdown_image_labeled({ label, address })
     : m.s5_markdown_image_plain({ target: label || address });
 
-const markdownParser = new Marked({
-  gfm: true,
-  extensions: [
-    {
-      name: "standaloneSvg",
-      level: "block",
-      tokenizer(src) {
-        // Keep diagrams together across blank lines inside the SVG.
-        const raw = /^ {0,3}<svg(?=[\s>])[\s\S]*?<\/svg>[ \t]*(?:\n|$)/.exec(
-          src,
-        );
-        if (!raw) return;
-        return { type: "code", raw: raw[0], text: raw[0].trim(), lang: "svg" };
+const createParser = (streaming: boolean) =>
+  new Marked({
+    gfm: true,
+    extensions: [
+      {
+        name: "standaloneSvg",
+        level: "block",
+        tokenizer(src) {
+          // Keep diagrams together across blank lines inside the SVG.
+          const raw = /^ {0,3}<svg(?=[\s>])[\s\S]*?<\/svg>[ \t]*(?:\n|$)/.exec(
+            src,
+          );
+          if (!raw) {
+            if (
+              streaming &&
+              /^ {0,3}<svg[\s>]/.test(src) &&
+              !src.includes("</svg>")
+            )
+              return { type: "code", raw: src, text: src.trim(), lang: "svg" };
+            return;
+          }
+          return {
+            type: "code",
+            raw: raw[0],
+            text: raw[0].trim(),
+            lang: "svg",
+          };
+        },
+      },
+    ],
+    tokenizer: {
+      url(src) {
+        const cap = this.rules.inline.url.exec(src);
+        if (!cap) return undefined;
+        if (!cap[1]) return false;
+        const trimmed = trimAutolinkUrl(cap[0], cap[1]);
+        if (!trimmed) return undefined;
+        const href = cap[1] === "www." ? `http://${trimmed}` : trimmed;
+        return {
+          type: "link",
+          raw: trimmed,
+          text: trimmed,
+          href,
+          autolink: true,
+          tokens: [{ type: "text", raw: trimmed, text: trimmed }],
+        };
       },
     },
-  ],
-  tokenizer: {
-    url(src) {
-      const cap = this.rules.inline.url.exec(src);
-      if (!cap) return undefined;
-      if (!cap[1]) return false;
-      const trimmed = trimAutolinkUrl(cap[0], cap[1]);
-      if (!trimmed) return undefined;
-      const href = cap[1] === "www." ? `http://${trimmed}` : trimmed;
-      return {
-        type: "link",
-        raw: trimmed,
-        text: trimmed,
-        href,
-        autolink: true,
-        tokens: [{ type: "text", raw: trimmed, text: trimmed }],
-      };
-    },
-  },
-});
+  });
 
+const markdownParser = createParser(false);
+const streamingParser = createParser(true);
 const messageRenderer = new markdownParser.Renderer();
 // Chat never fetches referenced images.
 messageRenderer.image = ({ href, text }) =>
@@ -77,7 +93,7 @@ messageRenderer.image = ({ href, text }) =>
 
 export type MarkdownBlock =
   | { kind: "html"; html: string }
-  | { kind: "code"; code: string; language?: string };
+  | { kind: "code"; code: string; language?: string; svg?: string };
 
 const MAX_TOKEN_HTML_CACHE = 256;
 const tokenHtmlCache = new Map<string, string>();
@@ -125,8 +141,9 @@ function renderCachedRunHtml(
 export function renderMessageBlocks(
   source: string,
   codeLinks: boolean,
+  streaming = false,
 ): MarkdownBlock[] {
-  const tokens = markdownParser.lexer(source);
+  const tokens = (streaming ? streamingParser : markdownParser).lexer(source);
   const noLinkDefs = Object.keys(tokens.links).length === 0;
   const out: MarkdownBlock[] = [];
   let run: Token[] = [];
@@ -186,7 +203,13 @@ export function renderMessageBlocks(
     }
     flush();
     const language = token.lang?.split(/\s+/)[0];
-    out.push({ kind: "code", code: token.text, language });
+    const partial =
+      streaming &&
+      token === tokens.at(-1) &&
+      (!language || language.toLowerCase() === "svg") &&
+      !/\n {0,3}(?:`{3,}|~{3,})[ \t]*\n*$/.test(token.raw);
+    const svg = partial ? svgPreview(token.text, true) : undefined;
+    out.push({ kind: "code", code: token.text, language, svg });
   }
   flush();
   return out;

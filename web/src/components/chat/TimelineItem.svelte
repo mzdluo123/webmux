@@ -113,6 +113,7 @@
       <CodeMarkdownPreview
         text={entry.text}
         variant="message"
+        streaming={live}
         onopenlink={onopenlocation}
       />
     </div>

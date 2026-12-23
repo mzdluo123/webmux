@@ -323,6 +323,40 @@ test("invalid subtree and split surrogate are rejected without losing later oper
   expect(main?.textContent?.replace(/\s/g, "")).toBe("prefixa𠮷end");
 });
 
+test("an omp reply previews SVG before the closing tag arrives", async () => {
+  const { update } = mount();
+  await update(
+    ...open("chat", [
+      {
+        id: "assistant",
+        k: "col",
+        p: { role: "omp.assistant" },
+        c: [{ id: "reply", k: "md", p: { text: "```svg\n<svg><g>" } }],
+      },
+    ]),
+  );
+  await update({
+    verb: "f",
+    body: {
+      sf: "chat",
+      s: 2,
+      ops: [["text", "reply", "append", '<circle r="8"/><path d="M5']],
+    },
+  });
+  await expect.element(page.getByRole("img", { name: "SVG" })).toBeVisible();
+  await update({
+    verb: "f",
+    body: {
+      sf: "chat",
+      s: 3,
+      ops: [["set", "assistant", { interrupted: true }]],
+    },
+  });
+  await expect
+    .element(page.getByText('<circle r="8"/>', { exact: false }))
+    .toBeVisible();
+});
+
 test("untrusted program markup, images, CSS and terminal controls cannot create active content", async () => {
   const { update } = mount();
   await update(
