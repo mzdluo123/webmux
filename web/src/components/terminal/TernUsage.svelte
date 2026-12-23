@@ -3,6 +3,7 @@
   import IconChevronDown from "~icons/tabler/chevron-down";
   import { ListButton } from "$lib/components/ui/list-button";
   import * as Popover from "$lib/components/ui/popover";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { m } from "$lib/paraglide/messages.js";
   import {
     label,
@@ -37,12 +38,16 @@
         </Popover.Trigger>
         <Popover.Content
           align="start"
-          class="max-h-(--bits-popover-content-available-height) max-w-[calc(100vw-1rem)] overflow-auto"
+          class="flex max-h-(--bits-popover-content-available-height) max-w-[calc(100vw-1rem)] flex-col"
         >
-          <Popover.Title>{m.s3_usage_dialog_title()}</Popover.Title>
-          <Popover.Description class="whitespace-pre-wrap wrap-anywhere"
-            >{details}</Popover.Description
+          <ScrollArea
+            viewportClasses="overscroll-contain [&>div]:flex [&>div]:flex-col [&>div]:gap-2.5"
           >
+            <Popover.Title>{m.s3_usage_dialog_title()}</Popover.Title>
+            <Popover.Description class="whitespace-pre-wrap wrap-anywhere"
+              >{details}</Popover.Description
+            >
+          </ScrollArea>
         </Popover.Content>
       </Popover.Root>
     {:else}

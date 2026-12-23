@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import IconX from "~icons/tabler/x";
   import { Button } from "$lib/components/ui/button";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { m } from "$lib/paraglide/messages.js";
   import {
     fields,
@@ -100,8 +101,9 @@
       {/each}
     {/if}
   </div>
-  <div
-    class="flex min-h-0 flex-col gap-4 overflow-auto overscroll-contain p-3 @lg:p-5"
+  <ScrollArea
+    orientation="both"
+    viewportClasses="overscroll-contain [&>div]:flex [&>div]:min-w-0! [&>div]:flex-col [&>div]:gap-4 [&>div]:p-3 @lg:[&>div]:p-5"
   >
     {#each node.children as child (child)}
       {#if child === body && footer}
@@ -116,5 +118,5 @@
         {@render tree(child)}
       {/if}
     {/each}
-  </div>
+  </ScrollArea>
 </div>

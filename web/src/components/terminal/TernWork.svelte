@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import IconChevronRight from "~icons/tabler/chevron-right";
   import { Button } from "$lib/components/ui/button";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { ListButton } from "$lib/components/ui/list-button";
   import UserMessage from "../shared/UserMessage.svelte";
   import TernAgent from "./TernAgent.svelte";
@@ -251,8 +252,10 @@
       {/if}
     {/if}
     {#if showCommand}
-      <pre
-        class="max-h-24 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">$ {command}</pre>
+      <ScrollArea viewportClasses="max-h-24 overscroll-contain">
+        <pre
+          class="rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">$ {command}</pre>
+      </ScrollArea>
     {/if}
     {#if kind === "agent"}
       <TernAgent agent={p} {stats} />

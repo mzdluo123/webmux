@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { createAttachmentKey } from "svelte/attachments";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import type { TernTransport } from "../../hooks/terminal/tern-transport.svelte";
   import type {
     TernDocument,
@@ -105,9 +107,12 @@
       data-tern-surface={current.id}
       class="absolute inset-0 z-10 flex min-w-0 flex-col overflow-hidden bg-background text-sm wrap-anywhere text-foreground"
     >
-      <div
-        {@attach follow}
-        class="min-h-0 flex-1 overflow-auto overscroll-contain"
+      <ScrollArea
+        class="flex-1"
+        viewportProps={{ [createAttachmentKey()]: follow }}
+        viewportClasses={git
+          ? "overscroll-contain [&>[data-scroll-area-content]]:h-full"
+          : "overscroll-contain"}
       >
         <div
           class={git
@@ -116,10 +121,11 @@
         >
           {#if main}{@render tree(main)}{/if}
         </div>
-      </div>
+      </ScrollArea>
       {#if tray && (tray.tasks.size || (dock && !current.closed && !tray.moved.has(dock)))}
-        <div
-          class="mx-auto max-h-2/3 w-full max-w-4xl shrink-0 overflow-auto overscroll-contain px-2 pb-2 sm:px-6 sm:pb-4"
+        <ScrollArea
+          class="mx-auto max-h-2/3 w-full max-w-4xl shrink-0"
+          viewportClasses="overscroll-contain px-2 pb-2 sm:px-6 sm:pb-4"
         >
           {#if tray.tasks.size}
             <TernBackground
@@ -131,7 +137,7 @@
             />
           {/if}
           {#if dock && !current.closed}{@render tree(dock)}{/if}
-        </div>
+        </ScrollArea>
       {/if}
       {#if layer?.children.length && !current.closed}
         {@const modal = layer.children.some(
@@ -151,11 +157,12 @@
             modal ? "bg-background/80" : "pointer-events-none",
           ]}
         >
-          <div
-            class="max-h-full min-w-0 w-full max-w-4xl overflow-auto overscroll-contain has-[[data-tern-kind=chart]]:max-w-6xl @max-3xl:has-[[data-tern-kind=picker]]:self-end"
+          <ScrollArea
+            class="max-h-full w-full max-w-4xl has-[[data-tern-kind=chart]]:max-w-6xl @max-3xl:has-[[data-tern-kind=picker]]:self-end"
+            viewportClasses="overscroll-contain"
           >
             {@render tree(layer)}
-          </div>
+          </ScrollArea>
         </div>
       {/if}
     </div>
@@ -170,7 +177,7 @@
     container-name: tern-layer;
   }
   @container tern-layer (width < 48rem) {
-    .has-picker > div {
+    .has-picker > :global([data-slot="scroll-area"]) {
       align-self: flex-end;
     }
   }
