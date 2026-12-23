@@ -6,6 +6,7 @@
   import IconRefresh from "~icons/tabler/refresh";
   import { Button } from "$lib/components/ui/button";
   import * as Drawer from "$lib/components/ui/drawer";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { m } from "$lib/paraglide/messages.js";
   import type { TernNode } from "../../hooks/terminal/tern-document.svelte";
   import type { TrayRow } from "./tern-tray";
@@ -133,8 +134,8 @@
 {/snippet}
 
 {#snippet list()}
-  <div
-    class="@container min-h-0 overflow-auto overscroll-contain px-3 pb-2 wrap-anywhere max-sm:px-4"
+  <ScrollArea
+    viewportClasses="@container overscroll-contain px-3 pb-2 wrap-anywhere max-sm:px-4"
     data-vaul-no-drag
   >
     {#if peek}
@@ -194,7 +195,7 @@
         </li>
       {/each}
     </ul>
-  </div>
+  </ScrollArea>
 {/snippet}
 
 {#if show || open}
