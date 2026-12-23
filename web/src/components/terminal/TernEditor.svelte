@@ -6,6 +6,7 @@
   import type { TernView } from "./tern-view";
   import TernText from "./TernText.svelte";
   import { ListButton } from "$lib/components/ui/list-button";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import IconSearch from "~icons/tabler/search";
 
   let { node, view }: { node: TernNode; view: TernView } = $props();
@@ -49,38 +50,40 @@
     ></span>{/if}
 {/snippet}
 
-<ListButton
-  variant="content"
-  class="relative flex w-full min-w-0"
-  {disabled}
-  aria-label={label(p.aria ?? p.placeholder ?? p.title) || node.kind}
-  onclick={focus}
->
-  {#if picker}
-    <IconSearch
-      class="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
-      aria-hidden="true"
-    />
-  {/if}
-  <span
-    class={[
-      "block max-h-48 min-w-0 flex-1 cursor-text overflow-auto overscroll-contain text-base leading-6 wrap-anywhere whitespace-pre-wrap sm:text-sm",
-      node.kind === "editor"
-        ? node.parent?.props.role === "omp.composer.line"
-          ? "min-h-8"
-          : "min-h-12"
-        : picker
-          ? "surface-inset py-2 pr-3 pl-9"
-          : "surface-inset px-3 py-2",
-    ]}
-    >{text.slice(
-      0,
-      start,
-    )}{#if cursor === start}{@render marker()}{/if}{#if start !== end}<span
-        class="bg-primary/20">{text.slice(start, end)}</span
-      >{/if}{#if cursor === end && start !== end}{@render marker()}{/if}{#if p.ghost || (!text && p.placeholder)}<span
-        class="text-muted-foreground"
-        ><TernText value={p.ghost ?? p.placeholder} /></span
-      >{/if}{text.slice(end)}</span
+<ScrollArea viewportClasses="max-h-48 overscroll-contain">
+  <ListButton
+    variant="content"
+    class="relative flex w-full min-w-0"
+    {disabled}
+    aria-label={label(p.aria ?? p.placeholder ?? p.title) || node.kind}
+    onclick={focus}
   >
-</ListButton>
+    {#if picker}
+      <IconSearch
+        class="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+        aria-hidden="true"
+      />
+    {/if}
+    <span
+      class={[
+        "block min-w-0 flex-1 cursor-text text-base leading-6 wrap-anywhere whitespace-pre-wrap sm:text-sm",
+        node.kind === "editor"
+          ? node.parent?.props.role === "omp.composer.line"
+            ? "min-h-8"
+            : "min-h-12"
+          : picker
+            ? "surface-inset py-2 pr-3 pl-9"
+            : "surface-inset px-3 py-2",
+      ]}
+      >{text.slice(
+        0,
+        start,
+      )}{#if cursor === start}{@render marker()}{/if}{#if start !== end}<span
+          class="bg-primary/20">{text.slice(start, end)}</span
+        >{/if}{#if cursor === end && start !== end}{@render marker()}{/if}{#if p.ghost || (!text && p.placeholder)}<span
+          class="text-muted-foreground"
+          ><TernText value={p.ghost ?? p.placeholder} /></span
+        >{/if}{text.slice(end)}</span
+    >
+  </ListButton>
+</ScrollArea>

@@ -99,7 +99,7 @@ export function elementClasses(node: TernNode) {
     role === "omp.app.git.main" && "@container min-h-0",
     role === "omp.app.git.diff" && "min-h-0 flex-1",
     role === "omp.app.git.side" &&
-      "max-h-[38cqh] min-h-0 overflow-auto overscroll-contain border-t bg-rail @4xl:max-h-full @4xl:border-t-0 @4xl:border-l",
+      "max-h-[38cqh] min-h-0 border-t bg-rail @4xl:max-h-full @4xl:border-t-0 @4xl:border-l",
     role === "omp.app.git.avatar" &&
       "grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold",
     role === "omp.app.git.where" && "grow basis-64",
@@ -156,7 +156,8 @@ export function elementClasses(node: TernNode) {
     role === "omp.composer.extras" && "@container min-w-0",
     role === "omp.composer.fact" && "truncate",
     role === "omp.composer.usage" && "shrink-0 tabular-nums",
-    role === "omp.hud.status" && "flex-1",
+    // Reserve room for the timer and label before the checklist wraps.
+    role === "omp.hud.status" && "grow basis-64",
     role === "omp.working.label" && "text-sm font-medium",
     role === "omp.usage" && "text-xs text-muted-foreground tabular-nums",
     (role === "omp.composer.send" || role === "omp.composer.stop") && "ml-auto",

@@ -85,6 +85,37 @@ test("tool details disclose the original command and output, and confirmed scope
   ]);
 });
 
+test("streamed output follows the tail until the reader scrolls back", async () => {
+  const { update } = mount();
+  const text = "output line\n".repeat(80);
+  await update(
+    ...open("stream", [{ id: "out", k: "ansi", p: { text, follow: true } }]),
+  );
+  const pane = document.querySelector<HTMLElement>(
+    '[data-tern-id="out"] [data-scroll-area-viewport]',
+  );
+  if (!pane) throw new Error("Missing output viewport");
+  await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+  const scrolled = Promise.withResolvers<Event>();
+  pane.addEventListener("scroll", scrolled.resolve, { once: true });
+  pane.scrollTop = 40;
+  await scrolled.promise;
+  const height = pane.scrollHeight;
+  await update({
+    verb: "f",
+    body: {
+      sf: "stream",
+      s: 2,
+      ops: [["set", "out", { text: `${text}new line` }]],
+    },
+  });
+  const painted = Promise.withResolvers<number>();
+  requestAnimationFrame(() => requestAnimationFrame(painted.resolve));
+  await painted.promise;
+  expect(pane.scrollHeight).toBeGreaterThan(height);
+  expect(pane.scrollTop).toBe(40);
+});
+
 test("a shell trace moves the current fragment, keeps mixed outcomes and follows the executing row", async () => {
   const { update } = mount();
   const first = {
@@ -163,7 +194,7 @@ test("a shell trace moves the current fragment, keeps mixed outcomes and follows
   expect(document.querySelector("mark")).toBeNull();
   const current = document.querySelector('[aria-current="step"]');
   expect(current?.textContent).toContain("printf done");
-  const pane = current?.parentElement;
+  const pane = current?.closest("[data-scroll-area-viewport]");
   if (!current || !pane) throw new Error("Missing active shell row");
   expect(pane.scrollTop).toBeGreaterThan(0);
   expect(current.getBoundingClientRect().bottom).toBeLessThanOrEqual(

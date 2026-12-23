@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ListButton } from "$lib/components/ui/list-button";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { m } from "$lib/paraglide/messages.js";
   import {
     pickerFact,
@@ -96,7 +97,11 @@
       {@render facts()}
     </div>
   {/if}
-  <div class="min-h-0 flex-1 overflow-auto overscroll-contain">
+  <ScrollArea
+    class="flex-1"
+    orientation="both"
+    viewportClasses="overscroll-contain [&>div]:min-w-0!"
+  >
     {#if catalogue.visible.size}
       {#each catalogue.rows as row (row.key)}
         {@const item = row.item}
@@ -195,5 +200,5 @@
         <TernText value={p.empty} />
       </div>
     {/if}
-  </div>
+  </ScrollArea>
 </div>

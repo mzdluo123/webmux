@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button } from "$lib/components/ui/button";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import IconShield from "~icons/tabler/shield";
   import { ListButton } from "$lib/components/ui/list-button";
   import {
@@ -200,6 +201,13 @@
             </div>
           {/each}
         </div>
+      {:else if role === "omp.app.git.side"}
+        <ScrollArea
+          class="h-full"
+          viewportClasses="max-h-[38cqh] overscroll-contain @4xl:max-h-full"
+        >
+          <div class={flow} {title}>{@render descendants()}</div>
+        </ScrollArea>
       {:else if k === "row" && presentation === "usage"}
         <TernUsage {node} {tree} />
       {:else if node.id === "main" || presentation === "transcript"}
@@ -214,27 +222,30 @@
     {:else if k === "picker" || k === "prefs"}
       <TernPanel {node} {view}>{@render descendants()}</TernPanel>
     {:else if k === "overlay" || k === "toast"}
-      <div
-        class="surface-popup flex max-h-[min(20rem,100cqh)] min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-2"
-      >
-        {#if p.title}<div class="font-semibold">{title}</div>{/if}
-        {#if p.text || p.spans}<TernText value={p.text ?? p.spans} />{/if}
-        {@render descendants()}
+      <div class="surface-popup">
+        <ScrollArea
+          viewportClasses="max-h-[min(20rem,100cqh)] overscroll-contain"
+        >
+          <div class="flex flex-col gap-2 p-2">
+            {#if p.title}<div class="font-semibold">{title}</div>{/if}
+            {#if p.text || p.spans}<TernText value={p.text ?? p.spans} />{/if}
+            {@render descendants()}
+          </div>
+        </ScrollArea>
       </div>
     {:else if k === "list"}
-      <div
-        class={[
-          "flex flex-col",
-          node.parent?.parent?.props.role === "omp.context" ||
-          role === "omp.app.git.files"
-            ? "gap-0.5"
-            : "max-h-72 gap-1 overflow-auto overscroll-contain",
-        ]}
-      >
+      {#snippet items()}
         {#if node.children.length}{@render descendants()}{:else}<TernText
             value={p.empty}
           />{/if}
-      </div>
+      {/snippet}
+      {#if node.parent?.parent?.props.role === "omp.context" || role === "omp.app.git.files"}
+        <div class="flex flex-col gap-0.5">{@render items()}</div>
+      {:else}
+        <ScrollArea viewportClasses="max-h-72 overscroll-contain">
+          <div class="flex flex-col gap-1">{@render items()}</div>
+        </ScrollArea>
+      {/if}
     {:else if k === "item"}
       {@const selected =
         node.parent?.props.selected === node.id || !!p.selected}
@@ -273,28 +284,30 @@
       </ListButton>
       {@render descendants()}
     {:else if k === "tabs"}
-      <div class="flex max-w-full gap-1 overflow-x-auto border-b">
-        {#each entries(p.items) as tab (tab)}
-          {@const current = tab.id === (p.active ?? p.selected)}
-          <ListButton
-            variant="tab"
-            disabled={disabled || !!tab.disabled}
-            aria-current={current ? "true" : undefined}
-            onclick={() => {
-              view.send(node, { ev: "select", item: tab.id });
-              view.focusTerminal();
-            }}
-            ><span
-              class={[
-                "block py-1 whitespace-nowrap",
-                current
-                  ? "font-semibold text-primary"
-                  : "text-muted-foreground hover:text-foreground",
-              ]}><TernText value={tab.label ?? tab.id} /></span
-            ></ListButton
-          >
-        {/each}
-      </div>
+      <ScrollArea orientation="horizontal" class="max-w-full">
+        <div class="flex gap-1 border-b">
+          {#each entries(p.items) as tab (tab)}
+            {@const current = tab.id === (p.active ?? p.selected)}
+            <ListButton
+              variant="tab"
+              disabled={disabled || !!tab.disabled}
+              aria-current={current ? "true" : undefined}
+              onclick={() => {
+                view.send(node, { ev: "select", item: tab.id });
+                view.focusTerminal();
+              }}
+              ><span
+                class={[
+                  "block py-1 whitespace-nowrap",
+                  current
+                    ? "font-semibold text-primary"
+                    : "text-muted-foreground hover:text-foreground",
+                ]}><TernText value={tab.label ?? tab.id} /></span
+              ></ListButton
+            >
+          {/each}
+        </div>
+      </ScrollArea>
       {@render descendants()}
     {:else if k === "input" || k === "editor"}
       <TernEditor {node} {view} />
