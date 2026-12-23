@@ -4,6 +4,7 @@
     NativeSelect,
     NativeSelectOption,
   } from "$lib/components/ui/native-select";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import {
     entries,
     fields,
@@ -57,7 +58,7 @@
   <TernPicker {node} {view} {act} {children} />
 {:else}
   <div
-    class="surface-panel pointer-events-auto flex max-h-[100cqh] min-h-0 flex-col overflow-auto overscroll-contain"
+    class="surface-panel pointer-events-auto flex max-h-[100cqh] min-h-0 flex-col overflow-hidden"
   >
     <PickerHeader
       {title}
@@ -66,8 +67,9 @@
       disabled={!view.writable || !!p.disabled}
       actions={[]}
     />
-    <div
-      class="flex min-h-0 flex-col gap-4 overflow-auto overscroll-contain p-3 sm:p-4"
+    <ScrollArea
+      orientation="both"
+      viewportClasses="overscroll-contain [&>div]:flex [&>div]:min-w-0! [&>div]:flex-col [&>div]:gap-4 [&>div]:p-3 sm:[&>div]:p-4"
     >
       {#if p.pages || p.scopes || p.tabs || p.strip || p.level}
         <div class="flex min-w-0 flex-wrap gap-2">
@@ -88,6 +90,6 @@
       {/if}
       {@render children()}
       <TernPreferences {node} {view} />
-    </div>
+    </ScrollArea>
   </div>
 {/if}

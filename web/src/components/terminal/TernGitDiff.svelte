@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { ternDiff, type DiffRow } from "../../domains/terminal/tern-diff";
   import {
     fields,
@@ -12,9 +13,10 @@
   const rows = $derived(ternDiff(text, split));
   const request = $derived(node.props.scroll);
   const unwrapped = $derived(node.props.wrap === false);
-  let viewport: HTMLDivElement;
+  let viewport = $state<HTMLElement | null>(null);
 
   $effect(() => {
+    if (!viewport) return;
     switch (fields(request).by) {
       case "start":
         viewport.scrollTop = 0;
@@ -78,43 +80,48 @@
 {/snippet}
 
 <div
-  bind:this={viewport}
-  class="h-full overflow-auto overscroll-contain rounded-lg border bg-background font-mono text-xs leading-5"
+  class="h-full overflow-hidden rounded-lg border bg-background font-mono text-xs leading-5"
 >
-  {#if split && unwrapped}
-    <!-- One vertical viewport, independent horizontal scroll for long lines. -->
-    <div class="grid grid-cols-2 divide-x whitespace-pre">
-      {#each [true, false] as old (old)}
-        <div class="min-w-0 overflow-x-auto">
-          <div class="w-max min-w-full">
-            {#each rows as row, i (i)}
-              {#if row.header}{@render header(row.header)}{:else}{@render cell(
-                  row,
-                  old,
-                )}{/if}
-            {/each}
-          </div>
-        </div>
-      {/each}
-    </div>
-  {:else}
-    <div
-      class={unwrapped
-        ? "w-max min-w-full whitespace-pre"
-        : "whitespace-pre-wrap wrap-anywhere"}
-    >
-      {#each rows as row, i (i)}
-        {#if row.header}
-          {@render header(row.header)}
-        {:else if split}
-          <div class="grid grid-cols-2 divide-x">
-            {@render cell(row, true)}
-            {@render cell(row, false)}
-          </div>
-        {:else}
-          {@render cell(row, !row.after)}
-        {/if}
-      {/each}
-    </div>
-  {/if}
+  <ScrollArea
+    bind:viewportRef={viewport}
+    orientation={unwrapped && !split ? "both" : "vertical"}
+    class="h-full"
+    viewportClasses="overscroll-contain"
+  >
+    {#if split && unwrapped}
+      <!-- One vertical viewport, independent horizontal scroll for long lines. -->
+      <div class="grid grid-cols-2 divide-x whitespace-pre">
+        {#each [true, false] as old (old)}
+          <ScrollArea orientation="horizontal">
+            <div class="w-max min-w-full">
+              {#each rows as row, i (i)}
+                {#if row.header}{@render header(
+                    row.header,
+                  )}{:else}{@render cell(row, old)}{/if}
+              {/each}
+            </div>
+          </ScrollArea>
+        {/each}
+      </div>
+    {:else}
+      <div
+        class={unwrapped
+          ? "w-max min-w-full whitespace-pre"
+          : "whitespace-pre-wrap wrap-anywhere"}
+      >
+        {#each rows as row, i (i)}
+          {#if row.header}
+            {@render header(row.header)}
+          {:else if split}
+            <div class="grid grid-cols-2 divide-x">
+              {@render cell(row, true)}
+              {@render cell(row, false)}
+            </div>
+          {:else}
+            {@render cell(row, !row.after)}
+          {/if}
+        {/each}
+      </div>
+    {/if}
+  </ScrollArea>
 </div>

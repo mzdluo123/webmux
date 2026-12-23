@@ -19,6 +19,8 @@
 </script>
 
 <script lang="ts">
+  import { createAttachmentKey } from "svelte/attachments";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import IconArrowRight from "~icons/tabler/arrow-right";
   import IconCheck from "~icons/tabler/check";
   import IconCircle from "~icons/tabler/circle";
@@ -163,12 +165,12 @@
         >{/if}
     </div>
   {/if}
-  <div
-    class="max-h-(--steps-height) overflow-auto overscroll-contain py-2"
-    style:--steps-height={compact && typeof preview === "number" && preview > 0
+  <ScrollArea
+    viewportClasses="max-h-(--steps-height) overscroll-contain py-2"
+    --steps-height={compact && typeof preview === "number" && preview > 0
       ? `min(18rem, ${preview * 1.5 + 1}rem)`
       : "18rem"}
-    {@attach followSteps}
+    viewportProps={{ [createAttachmentKey()]: followSteps }}
   >
     {#each rows as row, index (index)}
       {@const segments = entries(row.segments)}
@@ -233,16 +235,18 @@
     {:else}
       <pre class="px-3 whitespace-pre-wrap">{label(p.command ?? p.text)}</pre>
     {/each}
-  </div>
+  </ScrollArea>
   {#if presentation.message}<div class="px-3 pb-2 text-warning">
       {label(presentation.message)}
     </div>{/if}
   {#if output}
-    <div
-      class="max-h-48 overflow-auto overscroll-contain border-t bg-background p-3"
-      {@attach followTail}
-    >
-      <pre class="whitespace-pre-wrap"><TernAnsi text={output} /></pre>
+    <div class="border-t bg-background">
+      <ScrollArea
+        viewportClasses="max-h-48 overscroll-contain p-3"
+        viewportProps={{ [createAttachmentKey()]: followTail }}
+      >
+        <pre class="whitespace-pre-wrap"><TernAnsi text={output} /></pre>
+      </ScrollArea>
     </div>
   {/if}
 </div>

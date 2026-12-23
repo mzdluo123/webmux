@@ -6,6 +6,64 @@ afterEach(async () => {
   await page.viewport(1024, 900);
 });
 
+test("the checklist wraps before it can squeeze the working label into a column", async () => {
+  const { update } = mount();
+  const label = "撤回临时的单工具强制折叠";
+  const task = "实现完成后自动折叠并保留手动展开";
+  const activity = {
+    id: "activity",
+    k: "row",
+    p: { role: "omp.hud.activity", align: "center", gap: "sm" },
+    c: [
+      {
+        id: "status",
+        k: "col",
+        p: { role: "omp.hud.status" },
+        c: [
+          {
+            id: "working",
+            k: "row",
+            p: { role: "omp.working", gap: "sm" },
+            c: [
+              { id: "spin", k: "spinner" },
+              { id: "time", k: "elapsed", p: { stopped: 10800 } },
+              {
+                id: "label",
+                k: "shimmer",
+                p: { role: "omp.working.label", text: label },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "todo",
+        k: "checklist",
+        p: { role: "omp.hud.todo", mode: "hud", title: task },
+      },
+    ],
+  };
+  const dock = { id: "dock", k: "col", c: [activity] };
+  await update(
+    { verb: "o", body: { id: "chat", mode: "inline" } },
+    {
+      verb: "f",
+      body: { sf: "chat", s: 1, ops: [["add", "dock", "chat", null, dock]] },
+    },
+  );
+  const summary = page.getByRole("button", { name: new RegExp(task) });
+  const text = page.getByText(label);
+  for (const width of [320, 390, 1024]) {
+    await page.viewport(width, 568);
+    const bounds = text.element().getBoundingClientRect();
+    const button = summary.element().getBoundingClientRect();
+    expect(bounds.width).toBeGreaterThan(bounds.height);
+    expect(button.right).toBeLessThanOrEqual(width);
+    if (width < 1024) expect(button.top).toBeGreaterThanOrEqual(bounds.bottom);
+    else expect(button.top).toBeLessThan(bounds.bottom);
+  }
+});
+
 async function composer(writable = true) {
   const session = mount(writable);
   const meter = {

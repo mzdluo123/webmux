@@ -1,6 +1,7 @@
 <script lang="ts">
   import IconX from "~icons/tabler/x";
   import { Button } from "$lib/components/ui/button";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { m } from "$lib/paraglide/messages.js";
   import {
     entries,
@@ -39,8 +40,10 @@
       {title}
     </h2>
     {#if head.length || actions.some((item) => item.head)}
-      <div
-        class="flex max-w-2/3 items-center gap-2 overflow-x-auto overscroll-contain"
+      <ScrollArea
+        class="max-w-2/3"
+        orientation="horizontal"
+        viewportClasses="overscroll-contain [&>div]:flex [&>div]:items-center [&>div]:gap-2"
       >
         <PickerActions actions={head} {act} {disabled} />
         <PickerActions
@@ -48,7 +51,7 @@
           {act}
           {disabled}
         />
-      </div>
+      </ScrollArea>
     {/if}
     {#if !close?.hidden}
       <Button
@@ -62,9 +65,11 @@
     {/if}
   </div>
   {#if p.subtitle || p.lead}
-    <div class="max-h-20 overflow-auto text-xs text-muted-foreground">
-      <TernText value={p.subtitle} />
-      <TernText value={p.lead} />
-    </div>
+    <ScrollArea orientation="both" viewportClasses="max-h-20 [&>div]:min-w-0!">
+      <div class="text-xs text-muted-foreground">
+        <TernText value={p.subtitle} />
+        <TernText value={p.lead} />
+      </div>
+    </ScrollArea>
   {/if}
 </div>

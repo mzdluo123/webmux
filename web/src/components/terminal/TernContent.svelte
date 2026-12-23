@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { createAttachmentKey } from "svelte/attachments";
+  import { ScrollArea } from "$lib/components/ui/scroll-area";
   import { Badge } from "$lib/components/ui/badge";
   import IconCircleDashed from "~icons/tabler/circle-dashed";
   import {
@@ -31,9 +33,7 @@
   );
   const body = $derived(p.spans ?? p.text ?? p.label);
   const preview = $derived(fields(p.preview).lines);
-  const tail = $derived(
-    k === "ansi" && p.follow === true ? followTail : undefined,
-  );
+  const tail = { [createAttachmentKey()]: followTail };
   const previewHeight = $derived(
     k === "ansi" &&
       typeof preview === "number" &&
@@ -55,10 +55,10 @@
         {label(p.path ?? p.lang)}
       </div>
     {/if}
-    <div
-      class="max-h-(--preview-height) overflow-auto overscroll-contain p-3"
-      style:--preview-height={previewHeight}
-      {@attach tail}
+    <ScrollArea
+      viewportClasses="max-h-(--preview-height) overscroll-contain p-3"
+      --preview-height={previewHeight}
+      viewportProps={k === "ansi" && p.follow === true ? tail : undefined}
     >
       {#if k === "diff"}
         {#each diff as line, index (index)}
@@ -86,7 +86,7 @@
       {:else}
         <pre class="whitespace-pre-wrap"><TernAnsi {text} /></pre>
       {/if}
-    </div>
+    </ScrollArea>
   </div>
 {:else if k === "kv"}
   <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
