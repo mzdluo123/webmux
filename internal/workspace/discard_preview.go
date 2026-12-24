@@ -87,7 +87,10 @@ func (s *Service) buildDiscardPreviewStateLocked(ctx context.Context, loc Worktr
 		blockers = append(blockers, Issue{Code: "locked", Message: lErr.Error()})
 	}
 
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return discardPreviewState{}, err
+	}
 
 	state := discardPreviewState{
 		commonDir:             loc.CommonDir,

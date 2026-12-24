@@ -118,7 +118,10 @@ func (s *Service) buildDivergencePreviewState(
 	if err != nil {
 		return divergencePreviewState{}, err
 	}
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return divergencePreviewState{}, err
+	}
 	headSubject := s.readCommitSubjectBestEffort(ctx, loc.Path, headOID)
 	sessions := s.runningSessions(loc.Path)
 	if sessions == nil {

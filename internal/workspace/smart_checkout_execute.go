@@ -3,7 +3,6 @@ package workspace
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -93,6 +92,10 @@ func (s *Service) executeSmartCheckoutOnce(ctx context.Context, req ExecuteSmart
 	hooks := getSmartCheckoutHooks(ctx)
 
 	// ---- Phase 1: stashing ----
+	beforeStashTop, err := s.resolveCommitReadOnly(checkCtx, r.entry.AnchorPath, "refs/stash")
+	if err != nil {
+		return SmartCheckoutResult{}, err
+	}
 	if err := s.recordOperationStart(GitOperation{
 		ID:              opID,
 		RepositoryID:    req.RepositoryID,
@@ -123,7 +126,6 @@ func (s *Service) executeSmartCheckoutOnce(ctx context.Context, req ExecuteSmart
 	execCtx, execCancel := context.WithTimeout(context.WithoutCancel(ctx), switchTimeout)
 	defer execCancel()
 
-	beforeStashTop, _ := s.resolveCommitReadOnly(execCtx, r.entry.AnchorPath, "refs/stash")
 	stashMsg := fmt.Sprintf("webmux-smart-checkout:%s (%s -> %s)", opID, fromLabel, toLabel)
 	stashArgs := []string{"stash", "push", "-m", stashMsg}
 	if current.includeUntracked && current.untrackedCount > 0 {
@@ -144,11 +146,10 @@ func (s *Service) executeSmartCheckoutOnce(ctx context.Context, req ExecuteSmart
 
 	stashOID := s.findSmartCheckoutStashOID(execCtx, r.entry.AnchorPath, opID, beforeStashTop)
 	if !isObjectID(stashOID) {
-		retErr := problemf(ErrConflict, "未能确认受控贮藏提交 ID，已停止切换")
+		retErr := problemf(ErrUncertain, "未能确认受控贮藏提交 ID，已停止切换；本地修改可能已进入贮藏，请刷新贮藏列表核对")
 		s.finalizeOperation(opID, func(op *GitOperation) {
-			op.Status = GitOpFailed
+			op.Status = GitOpUncertain
 			op.Phase = SmartCheckoutPhaseStashing
-			op.FailureKind = "conflict"
 			op.Summary = retErr.Error()
 		})
 		return SmartCheckoutResult{}, retErr
@@ -434,13 +435,8 @@ func (s *Service) applyControlledStashLocked(ctx context.Context, cwd, opID, sta
 }
 
 func (s *Service) findSmartCheckoutStashOID(ctx context.Context, anchor, opID, beforeTop string) string {
-	tag := "webmux-smart-checkout:" + opID
-	if stashes, err := s.listStashesLocked(ctx, anchor); err == nil {
-		for _, item := range stashes {
-			if strings.Contains(item.Summary, tag) {
-				return item.OID
-			}
-		}
+	if tagged, err := s.findTaggedSmartCheckoutStash(ctx, anchor, opID); err == nil && tagged != "" {
+		return tagged
 	}
 	afterTop, _ := s.resolveCommitReadOnly(ctx, anchor, "refs/stash")
 	if isObjectID(afterTop) && afterTop != beforeTop {

@@ -30,7 +30,10 @@ func (s *Service) ListStashes(ctx context.Context, repositoryID string) ([]Stash
 
 func (s *Service) listStashesLocked(ctx context.Context, anchor string) ([]StashEntry, error) {
 	topOID, err := s.resolveCommitReadOnly(ctx, anchor, "refs/stash")
-	if err != nil || topOID == "" {
+	if err != nil {
+		return nil, err
+	}
+	if topOID == "" {
 		return []StashEntry{}, nil
 	}
 	data, err := ReadGit(ctx, anchor, maxHistoryOutput,

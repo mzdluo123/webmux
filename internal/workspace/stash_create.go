@@ -96,7 +96,10 @@ func (s *Service) buildStashCreateStateLocked(ctx context.Context, loc WorktreeL
 	if err != nil {
 		return stashCreateState{}, err
 	}
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return stashCreateState{}, err
+	}
 	headSubject := s.readCommitSubjectBestEffort(ctx, loc.Path, headOID)
 
 	overview, err := s.inspectStagingLocked(ctx, loc)
@@ -264,7 +267,10 @@ func (s *Service) executeStashCreateOnce(ctx context.Context, req ExecuteStashCr
 		return StashCreateResult{}, problemf(ErrBlocked, "存在活跃会话，必须确认已知晓风险后才能创建贮藏")
 	}
 
-	beforeTop, _ := s.resolveCommitReadOnly(wCtx, r.entry.AnchorPath, "refs/stash")
+	beforeTop, err := s.resolveCommitReadOnly(wCtx, r.entry.AnchorPath, "refs/stash")
+	if err != nil {
+		return StashCreateResult{}, err
+	}
 	if err := s.recordOperationStart(GitOperation{
 		ID:              opID,
 		RepositoryID:    req.RepositoryID,
@@ -313,8 +319,21 @@ func (s *Service) executeStashCreateOnce(ctx context.Context, req ExecuteStashCr
 		return StashCreateResult{}, retErr
 	}
 
-	stashes, listErr := s.listStashesLocked(refreshCtx, r.entry.AnchorPath)
-	if listErr != nil || len(stashes) == 0 || stashes[0].OID == beforeTop {
+	// The push succeeded, so the work may only exist in the stash now. A slow
+	// worktree refresh must not use up the time for confirming that.
+	confirmCtx, confirmCancel := context.WithTimeout(context.Background(), readTimeout)
+	defer confirmCancel()
+	stashes, listErr := s.listStashesLocked(confirmCtx, r.entry.AnchorPath)
+	if listErr != nil {
+		retErr := problemf(ErrUncertain, "贮藏命令已执行，但读取贮藏列表失败；本地修改可能已进入贮藏，请刷新贮藏列表核对（%v）", listErr)
+		s.finalizeOperation(opID, func(op *GitOperation) {
+			op.Status = GitOpUncertain
+			op.Summary = retErr.Error()
+			op.SanitizedOutput = run.stderr
+		})
+		return StashCreateResult{}, retErr
+	}
+	if len(stashes) == 0 || stashes[0].OID == beforeTop {
 		retErr := problemf(ErrBlocked, "当前工作树没有可贮藏的本地更改")
 		s.finalizeOperation(opID, func(op *GitOperation) {
 			op.Status = GitOpFailed

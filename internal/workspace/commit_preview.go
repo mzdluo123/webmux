@@ -175,7 +175,10 @@ func (s *Service) buildCommitPreviewLocked(ctx context.Context, r *repositorySta
 	if err != nil {
 		return commitPreviewState{}, err
 	}
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return commitPreviewState{}, err
+	}
 	headState := "branch"
 	switch {
 	case detached:

@@ -196,13 +196,30 @@ func (s *Service) resolveCommitReadOnly(ctx context.Context, cwd, rev string) (s
 	}
 	stdout, run := s.runGit(ctx, cwd, []string{"GIT_OPTIONAL_LOCKS=0"}, "rev-parse", "--verify", "-q", "--end-of-options", rev+"^{commit}")
 	if run.err != nil {
-		return "", nil
+		return "", revParseError(run)
 	}
 	oid := strings.TrimSpace(stdout.String())
 	if !isObjectID(oid) {
-		return "", nil
+		return "", problemf(ErrInternal, "Git rev-parse 返回了无效的对象 ID")
 	}
 	return oid, nil
+}
+
+// revParseError explains a failed "rev-parse --verify -q". Exit status 1 alone
+// means the revision does not resolve and yields nil; a timeout, a Git that
+// cannot start and fatal errors (status 128) leave the answer unknown.
+func revParseError(run gitExit) error {
+	if run.ctxErr != nil {
+		return problemf(ErrTimeout, "Git rev-parse 超时: %v", run.ctxErr)
+	}
+	var exit *exec.ExitError
+	if !errors.As(run.err, &exit) {
+		return problemf(ErrUnavailable, "Git 无法执行: %v", run.err)
+	}
+	if exit.ExitCode() == 1 {
+		return nil
+	}
+	return problemf(ErrInternal, "Git rev-parse 执行失败: %s", firstGitLine(redactLine(run.stderr)))
 }
 
 var emptyTreeOIDCache sync.Map
@@ -245,7 +262,10 @@ func (s *Service) InspectStaging(ctx context.Context, repositoryID, worktreeID s
 }
 
 func (s *Service) inspectStagingLocked(ctx context.Context, loc WorktreeLocation) (StagingOverview, error) {
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return StagingOverview{}, err
+	}
 	out := StagingOverview{
 		Unborn:     headOID == "",
 		HeadOID:    headOID,

@@ -114,6 +114,7 @@
   - `POST /conflict/save` 拒绝含遗留 `<<<<<<<` / `=======` / `>>>>>>>` 标记的文本（409 `reason: "conflict_markers_present"`），经 `internal/worktreefs` 的 `os.Root` 原子写回工作区文件且不修改 `.git/index`。
   - `POST /conflict/resolve` 支持 `"text"`、`"choose_left"`、`"choose_right"` 与 `"delete"`；仍有未合并条目时 `POST /operation-continue` 返回 409（`reason: "unmerged_entries"`）。
 - **贮藏、高级提交与只读文件溯源**：
+  - `POST /stashes/create` 与 `POST /smart-checkout` 在贮藏命令已执行、结果无法读取时返回 409（`reason: "uncertain"`），账本状态为 `uncertain`；修改可能已进入贮藏，客户端应刷新 `GET /stashes` 核对。
   - `POST /stashes/apply` 的 `mode: "pop"` 先 `apply --quiet <expectedOid>`，仅无冲突成功时清理条目，冲突时 100% 保留原贮藏并报告 `kind: "unstash"`（`canContinue: false`）。
   - `POST /commit` 当 `amend: true` 且 `amendPushed: true` 时强制校验 `acknowledgePushedAmend: true`（否则 409 `reason: "pushed_amend_ack_required"`）；`authorOverride` 校验 `Name <email>` 格式并拒绝 `--` 选项注入（400）。
   - `GET /blame` 显式附加 `--no-optional-locks` 执行只读 `git blame --porcelain`。

@@ -278,3 +278,16 @@
 ## 2026-12-24 增强聊天会话间切换（US-D03、US-Q05）
 
 - `pnpm --dir web exec playwright test test/e2e/tern-chat.spec.ts -g 'switching between enhanced'` 在桌面和手机模拟视口通过 2 项。用隔离服务打开两个增强聊天会话，验证往返后复用原有回复，两个会话分别接收操作。未在真机验证。
+
+## 2026-12-24 贮藏误报与登录挑战（US-J27、US-J28、US-A11）
+
+- 新增 `internal/workspace/git_fault_sweep_test.go`：让贮藏创建与 Smart Checkout 的第 N 次 Git 调用失败，或从第 N 次起持续失败，检查未提交修改始终有真实去向说明。
+- 修复前，扫描复现两类误报：
+  - 贮藏已创建但读取 `refs/stash` 失败时提示“没有可贮藏的本地更改”；
+  - 读取 `HEAD` 失败时提示“尚无初始提交”。
+- `TestSmartCheckoutReconcileIgnoresForeignStash` 覆盖重启对账把用户自有贮藏当作受控贮藏的误报。恢复旧回退逻辑后该用例失败，修复后通过。
+- 新增 `internal/auth/challenge_test.go`，覆盖登录、二次验证、添加 Passkey、配对与初始设置的挑战过期、重放、跨流程和跨会话使用。
+- 逐项去掉五个流程的挑战检查，共 22 个变体，21 个被测试发现。余下一个是初始设置的流程类型检查：设置与升级所处的服务状态互斥，正常流程中没有可观察差异。
+- `go test -race -count=1` 运行 `internal/workspace`、`auth`、`featureapi` 与 `codeview`，全部通过。
+- 同一命令运行 `internal/api`，仅 `TestWireSnapshots` 失败：本机 Git 2.43 把 UTC 提交时间写为 `+00:00`，快照记录为 `Z`，其余内容一致。
+- 局限：故障注入替换服务持有的 Git 路径，经 `ReadGit` 发起的只读调用未注入故障。
