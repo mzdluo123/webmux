@@ -32,7 +32,7 @@ test("a closed flow result stays readable and loses its controls when a command 
 
 test("scroll moves the targeted ANSI pane without replaying stale scroll on unrelated text updates", async () => {
   await page.viewport(768, 600);
-  const { update } = mount();
+  const { update, setVisible, sent } = mount();
   await update(
     ...open("run", [
       { id: "out", k: "ansi", p: { text: "line\n".repeat(200) } },
@@ -48,7 +48,17 @@ test("scroll moves the targeted ANSI pane without replaying stale scroll on unre
     body: { sf: "run", s: 2, ops: [["scroll", "out", "page-down"]] },
   });
   await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+  // Read partway back up the output before switching sessions.
+  pane.scrollTop = 100;
+  await setVisible(false);
+  expect(sent.at(-1)).toMatchObject({ ev: "visible", visible: false });
+  const hidden = sent.length;
+  await setVisible(true);
+  await expect
+    .poll(() => sent.slice(hidden).some((event) => event.visible === true))
+    .toBe(true);
   const previous = pane.scrollTop;
+  expect(Math.abs(previous - 100)).toBeLessThanOrEqual(1);
   await update({
     verb: "f",
     body: {

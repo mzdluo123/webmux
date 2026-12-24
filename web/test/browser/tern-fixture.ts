@@ -33,7 +33,11 @@ export function mount(writable = true) {
       return true;
     },
   };
-  render(TernSurface, { transport, focusTerminal, escape, visible: true });
+  const props = { transport, focusTerminal, escape, visible: true };
+  const rendered = render(TernSurface, props);
+  async function setVisible(visible: boolean) {
+    await (await rendered).rerender({ ...props, visible });
+  }
   async function update(...messages: TernFrame["messages"]) {
     await tick();
     if (!listener) throw new Error("Tern surface detached");
@@ -45,7 +49,7 @@ export function mount(writable = true) {
     });
     await tick();
   }
-  return { update, sent, focusTerminal, escape };
+  return { update, sent, focusTerminal, escape, setVisible };
 }
 
 export function open(

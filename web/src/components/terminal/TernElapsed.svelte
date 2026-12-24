@@ -24,7 +24,7 @@
   );
 
   $effect(() => {
-    if (!active || stopped != null) return;
+    if (stopped != null || !active) return;
     now = performance.now();
     const timer = window.setInterval(() => {
       now = performance.now();
