@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
+  import "../../fonts-terminal.css";
   import { m } from "$lib/paraglide/messages.js";
   import { locale } from "$lib/locale";
   import type { CodeMarkdownState } from "../../contracts/schemas";

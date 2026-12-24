@@ -246,9 +246,11 @@ test("terminal measures the bundled monospace face before painting", async () =>
   for (const weight of [400, 700]) {
     // Loading the shared icon face must not shadow the Latin unicode slice.
     await document.fonts.load(`${weight} 14px "Maple Mono NF CN"`, "\uf07b");
-    expect(
-      await document.fonts.load(`${weight} 14px "Maple Mono NF CN"`, "中文"),
-    ).toHaveLength(0);
+    const font = `${weight} 14px "Maple Mono NF CN"`;
+    const chinese = await document.fonts.load(font, "中文");
+    expect(chinese.length).toBeGreaterThan(0);
+    // A less frequent character belongs to a separate, still idle slice.
+    expect(document.fonts.check(font, "龟")).toBe(false);
     for (const size of [14, 16]) {
       context.font = `${weight} ${size}px "Maple Mono NF CN", sans-serif`;
       expect(
@@ -258,6 +260,10 @@ test("terminal measures the bundled monospace face before painting", async () =>
       const advance = context.measureText("WWWW").width / 4;
       expect(advance).toBeGreaterThanOrEqual(Math.floor(size * 0.6));
       expect(advance).toBeLessThanOrEqual(Math.ceil(size * 0.6));
+      // Hinting can round Latin and CJK advances independently.
+      const cjk = context.measureText("中文").width / 2;
+      expect(cjk).toBeGreaterThanOrEqual(Math.floor(size * 1.2));
+      expect(cjk).toBeLessThanOrEqual(Math.ceil(size * 1.2));
     }
   }
 });
