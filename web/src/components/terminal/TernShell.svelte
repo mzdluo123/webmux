@@ -5,15 +5,19 @@
     changed?: (pinned: boolean) => void,
   ) {
     let pinned = true;
-    let height = pane.scrollHeight;
+    let lastBottom = 0;
     function remember() {
-      if (pinned && height !== pane.scrollHeight) return;
-      pinned = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 8;
+      const bottom = pane.scrollHeight - pane.clientHeight;
+      // A scroll event can arrive after the next chunk but before resize.
+      const target = pinned ? Math.min(lastBottom, bottom) : bottom;
+      pinned = target - pane.scrollTop <= 1;
       changed?.(pinned);
+      return bottom;
     }
     const resize = new ResizeObserver(() => {
-      height = pane.scrollHeight;
-      if (pinned && pane.clientHeight) pane.scrollTop = height;
+      if (!pane.clientHeight) return;
+      lastBottom = remember();
+      if (pinned) pane.scrollTop = lastBottom;
     });
     pane.addEventListener("scroll", remember, { passive: true });
     resize.observe(pane);
@@ -253,6 +257,7 @@
   {#if output}
     <div class="border-t bg-background">
       <ScrollArea
+        type="auto"
         viewportClasses="max-h-48 overscroll-contain p-3"
         viewportProps={{ [createAttachmentKey()]: followTail }}
       >

@@ -212,6 +212,78 @@ test("streamed output follows the tail until the reader scrolls back", async () 
   expect(pane.scrollTop).toBe(40);
 });
 
+test.each(["diff", "ansi", "shell"])(
+  "live %s follows new lines, pauses on scrollback and resumes at the bottom",
+  async (kind) => {
+    const { update } = mount();
+    const props = (lines: number) => {
+      const text = "+new line\n".repeat(lines);
+      if (kind === "diff")
+        return { stream: true, hunks: [{ lines: text.split("\n") }] };
+      if (kind === "ansi") return { text, follow: true };
+      return { presentation: { running: true, output: text } };
+    };
+    await update(...open("live", [{ id: "output", k: kind, p: props(80) }]));
+    const pane = document
+      .querySelectorAll<HTMLElement>(
+        '[data-tern-id="output"] [data-scroll-area-viewport]',
+      )
+      .item(kind === "shell" ? 1 : 0);
+    const gap = () => pane.scrollHeight - pane.clientHeight - pane.scrollTop;
+    const append = async (s: number) => {
+      const height = pane.scrollHeight;
+      await update({
+        verb: "f",
+        body: { sf: "live", s, ops: [["set", "output", props(80 + s)]] },
+      });
+      await expect.poll(() => pane.scrollHeight).toBeGreaterThan(height);
+      const painted = Promise.withResolvers<number>();
+      requestAnimationFrame(() => requestAnimationFrame(painted.resolve));
+      await painted.promise;
+    };
+    await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+    await append(2);
+    expect(gap()).toBeLessThanOrEqual(1);
+    pane.scrollTop -= 5;
+    const position = pane.scrollTop;
+    await append(3);
+    expect(pane.scrollTop).toBe(position);
+    const resumed = Promise.withResolvers<Event>();
+    pane.addEventListener("scroll", resumed.resolve, { once: true });
+    pane.scrollTop = pane.scrollHeight;
+    await resumed.promise;
+    await append(4);
+    expect(gap()).toBeLessThanOrEqual(1);
+  },
+);
+
+test("static diffs and non-following output stay at the start of a running tool", async () => {
+  const { update } = mount();
+  const text = "+line\n".repeat(80);
+  await update(
+    ...open("static", [
+      {
+        id: "tool",
+        k: "tool",
+        p: { status: "running", preview: "children" },
+        c: [
+          { id: "patch", k: "diff", p: { text, stream: false } },
+          { id: "log", k: "ansi", p: { text } },
+        ],
+      },
+    ]),
+  );
+  for (const id of ["patch", "log"]) {
+    const panel = document.querySelector(`[data-tern-id="${id}"]`);
+    await expect
+      .poll(() => panel?.querySelector("[data-slot=scroll-area-thumb]"))
+      .toBeTruthy();
+    expect(panel?.querySelector("[data-scroll-area-viewport]")?.scrollTop).toBe(
+      0,
+    );
+  }
+});
+
 test("a shell trace moves the current fragment, keeps mixed outcomes and follows the executing row", async () => {
   const { update } = mount();
   const first = {
