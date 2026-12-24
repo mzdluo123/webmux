@@ -13,6 +13,7 @@
   let displayed = $state(untrack(() => text));
   let previous = untrack(() => displayed);
   const stream = $derived(node.props.stream === true);
+  const animating = $derived(stream && !node.settled && active);
   let frame: number | undefined;
   let last = 0;
   function stop() {
@@ -36,9 +37,7 @@
   $effect(() => {
     const next = text;
     const animate =
-      active &&
-      stream &&
-      !node.settled &&
+      animating &&
       next.startsWith(previous) &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches;
     previous = next;
@@ -57,8 +56,7 @@
 
 <CodeMarkdownPreview
   variant="message"
-  text={active && stream && !node.settled ? displayed : text}
-  {active}
+  text={animating ? displayed : text}
   streaming={stream ||
     (node.parent?.props.role === "omp.assistant" &&
       !node.parent.props.interrupted)}

@@ -274,3 +274,7 @@
 - `pnpm --dir web exec vp test run` 使用 `vitest.config.ts` 运行 `tern-*.test.ts`，15 项通过；使用 `vitest.browser.config.ts` 运行 Tern 组件、传输与终端切换测试，79 项通过。覆盖表单、样式隔离、文档编辑、批注、滚动与窗口请求。
 - `pnpm --dir web exec playwright test test/e2e/tern-chat.spec.ts` 通过 2 项。使用隔离服务验证浏览器刷新和终端、聊天之间切换。
 - Chromium 用同一组构建报告数据对比修改前后的真实组件。在 1280×900、768×800、390×844、375×667、320×568、667×375、1280×720 下检查明暗主题，页面均无横向溢出。用键盘折叠目录并点击展开。手机和平板为浏览器模拟，未在真机验证。
+
+## 2026-12-24 增强聊天会话间切换（US-D03、US-Q05）
+
+- `pnpm --dir web exec playwright test test/e2e/tern-chat.spec.ts -g 'switching between enhanced'` 在桌面和手机模拟视口通过 2 项。用隔离服务打开两个增强聊天会话，验证往返后复用原有回复，两个会话分别接收操作。未在真机验证。

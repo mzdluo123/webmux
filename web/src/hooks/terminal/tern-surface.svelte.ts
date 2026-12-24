@@ -182,19 +182,30 @@ export function createTernSurface(options: {
       measured = undefined;
       return;
     }
+    const sf = surface.id;
+    if (measured !== surface) {
+      measured = surface;
+      size = "";
+      shown = undefined;
+    }
+    const live = showing;
+    if (!live) {
+      untrack(() => {
+        if (
+          shown !== false &&
+          pane.frame &&
+          transport.send(pane.frame, { ev: "visible", sf, visible: false })
+        )
+          shown = false;
+      });
+      return;
+    }
     const { cols: fullCols, rows } = transport;
     const content =
       element.querySelector<HTMLElement>("[data-tern-content]") ?? element;
-    const live = showing;
     const measure = () => {
       const frame = pane.frame;
       if (!frame) return;
-      const sf = surface.id;
-      if (measured !== surface) {
-        measured = surface;
-        size = "";
-        shown = undefined;
-      }
       const { clientWidth, clientHeight } = element;
       if (fullCols && rows && clientWidth && clientHeight) {
         const cell = { w: clientWidth / fullCols, h: clientHeight / rows };
@@ -214,7 +225,7 @@ export function createTernSurface(options: {
       )
         shown = live;
     };
-    untrack(measure);
+    // The first observation runs after layout, including on cache activation.
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     if (content !== element) observer.observe(content);

@@ -89,14 +89,20 @@
     };
   }
 
+  // Returning to a cached pane must not repeat an old relative scroll or
+  // pull the reader back to an earlier reveal. Apply unseen commands once.
+  const applied = new WeakSet<object>();
   $effect(() => {
     const op = current?.scroll;
-    if (view.active && current && op && root) scrollSurface(root, current, op);
+    if (!op || applied.has(op) || !view.active || !current || !root) return;
+    applied.add(op);
+    scrollSurface(root, current, op);
   });
 
   $effect(() => {
     const reveal = current?.reveal;
-    if (!view.active || !reveal || !root) return;
+    if (!reveal || applied.has(reveal) || !view.active || !root) return;
+    applied.add(reveal);
     const node = root.querySelector(
       `[data-tern-id="${CSS.escape(reveal.node.id)}"]`,
     );
@@ -246,6 +252,9 @@
 <style>
   .tern-surface {
     container: tern-surface / inline-size;
+  }
+  :global(.terminal-page[data-cache-hidden="true"]) .tern-surface {
+    content-visibility: hidden;
   }
   .tern-surface :global([data-tern-settled]) {
     content-visibility: auto;

@@ -2,9 +2,57 @@ import {
   expect,
   expectSessionInputSide,
   expectTerminalLine,
+  openSessionSwitcher,
   selectSessionInputSide,
   workspaceLayoutTest as test,
 } from "./fixtures";
+
+test("switching between enhanced chats keeps each live transcript and input separate", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const config = await request.post("/api/launch-configs", {
+    data: {
+      name: "Cached Tern",
+      cmd: ["omp"],
+      env: { FAKEAGENT_TSP: "1" },
+      chat: true,
+      ternChat: true,
+    },
+  });
+  expect(config.status(), await config.text()).toBe(201);
+  const { id: configId } = await config.json();
+  async function create(name: string) {
+    const res = await request.post("/api/sessions", {
+      data: { configId, cwd: workDir, name },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    return (await res.json()).session.id;
+  }
+  const a = await create("Tern Alpha");
+  const b = await create("Tern Beta");
+  const active = page.locator('.terminal-page[role="main"]');
+  const run = active.getByRole("button", { name: "Run sample" });
+  const answer = active.getByText("echo: webmux-tern", { exact: true });
+  await page.goto(`/s/${a}`);
+  await run.click();
+  await expect(answer).toBeVisible();
+  const original = await answer.elementHandle();
+  const picker = await openSessionSwitcher(page);
+  await picker.getByRole("option", { name: /Tern Beta/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/s/${b}$`));
+  await expect(run).toBeEnabled();
+  await expect(answer).not.toBeAttached();
+  await page.goBack();
+  await expect(answer).toBeVisible();
+  const reused = await answer.evaluate((node, old) => node === old, original);
+  expect(reused).toBe(true);
+  await page.goForward();
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(answer).toBeVisible();
+});
 
 test("enhanced chat reattaches and resumes the same conversation in both modes", async ({
   page,
