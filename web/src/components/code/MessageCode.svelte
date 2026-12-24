@@ -7,27 +7,28 @@
     language,
     svg,
   }: { source: string; language?: string; svg?: string } = $props();
+  let failed = $state<string>();
 </script>
 
 {#if svg}
   {@const frame = svg}
-  <!-- Keep the last decoded frame visible while the browser loads the next. -->
-  <img
-    class="markdown-svg"
-    alt="SVG"
-    hidden
-    onload={(event) => event.currentTarget.removeAttribute("hidden")}
-    onerror={(event) => event.currentTarget.setAttribute("hidden", "")}
-    {@attach (node) => setSvgSource(node, frame)}
-  />
-  <pre><code>{source}</code></pre>
+  {#if failed === frame}
+    <pre><code>{source}</code></pre>
+  {:else}
+    <img
+      class="markdown-svg"
+      alt="SVG"
+      onerror={() => (failed = frame)}
+      {@attach (node) => setSvgSource(node, frame)}
+    />
+  {/if}
 {:else}
   <pre {@attach (node) => renderMessageCode(node, source, language)}><code
     ></code></pre>
 {/if}
 
 <style>
-  .markdown-svg:not([hidden]) + pre {
-    display: none;
+  img.markdown-svg {
+    max-width: calc(100% - var(--control-touch));
   }
 </style>

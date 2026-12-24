@@ -208,7 +208,14 @@ export function renderMessageBlocks(
       token === tokens.at(-1) &&
       (!language || language.toLowerCase() === "svg") &&
       !/\n {0,3}(?:`{3,}|~{3,})[ \t]*\n*$/.test(token.raw);
-    const svg = partial ? svgPreview(token.text, true) : undefined;
+    // A closing fence may arrive one character at a time after </svg>.
+    const frame = partial
+      ? token.text.replace(/(<\/svg>)[ \t]*\n {0,3}(?:`{1,2}|~{1,2})$/, "$1")
+      : token.text;
+    const svg =
+      language?.toLowerCase() === "mermaid"
+        ? undefined
+        : svgPreview(frame, partial);
     out.push({ kind: "code", code: token.text, language, svg });
   }
   flush();
