@@ -6,7 +6,8 @@ afterEach(async () => {
   await page.viewport(1024, 900);
 });
 
-test("the checklist wraps before it can squeeze the working label into a column", async () => {
+test("the task center follows the pane width without crowding the working label", async () => {
+  await page.viewport(1568, 900);
   const { update } = mount();
   const label = "撤回临时的单工具强制折叠";
   const task = "实现完成后自动折叠并保留手动展开";
@@ -39,11 +40,47 @@ test("the checklist wraps before it can squeeze the working label into a column"
       {
         id: "todo",
         k: "checklist",
-        p: { role: "omp.hud.todo", mode: "hud", title: task },
+        p: {
+          role: "omp.hud.todo",
+          mode: "hud",
+          phases: [
+            { title: "检查", items: [{ text: task, status: "active" }] },
+          ],
+        },
       },
     ],
   };
-  const dock = { id: "dock", k: "col", c: [activity] };
+  const dock = {
+    id: "dock",
+    k: "col",
+    c: [
+      activity,
+      {
+        id: "composer",
+        k: "col",
+        p: { role: "omp.editor" },
+        c: [
+          { id: "input", k: "editor", p: { text: "未发送的草稿" } },
+          {
+            id: "bar",
+            k: "row",
+            p: { role: "omp.composer.bar" },
+            c: [
+              {
+                id: "cost",
+                k: "text",
+                p: {
+                  role: "omp.composer.usage",
+                  text: "$7.41",
+                  actions: { click: "status.cost" },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
   await update(
     { verb: "o", body: { id: "chat", mode: "inline" } },
     {
@@ -51,17 +88,44 @@ test("the checklist wraps before it can squeeze the working label into a column"
       body: { sf: "chat", s: 1, ops: [["add", "dock", "chat", null, dock]] },
     },
   );
-  const summary = page.getByRole("button", { name: new RegExp(task) });
-  const text = page.getByText(label);
-  for (const width of [320, 390, 1024]) {
-    await page.viewport(width, 568);
-    const bounds = text.element().getBoundingClientRect();
-    const button = summary.element().getBoundingClientRect();
+  const pane = document.querySelector<HTMLElement>("[data-tern-surface]")!;
+  const rail = page.getByRole("complementary", { name: "任务中心" });
+  const trigger = page.getByRole("button", { name: "任务中心", exact: true });
+  const draft = page.getByText("未发送的草稿");
+  await expect.element(rail.getByText(task)).toBeVisible();
+  await expect.element(rail.getByText("$7.41")).toBeVisible();
+  const left = draft.element().getBoundingClientRect().left;
+  await page.getByRole("button", { name: "收起任务中心" }).click();
+  await expect.element(rail).not.toBeInTheDocument();
+  expect(draft.element().getBoundingClientRect().left).toBe(left);
+  await trigger.click();
+  for (const width of [1200, 1199, 768, 767, 390, 320]) {
+    pane.style.width = `${width}px`;
+    if (width >= 1200) {
+      await expect.element(rail).toBeVisible();
+      await expect
+        .poll(
+          () =>
+            rail.element().getBoundingClientRect().left -
+            draft.element().getBoundingClientRect().right,
+        )
+        .toBeGreaterThanOrEqual(0);
+      continue;
+    }
+    await expect.element(trigger).toBeVisible();
+    const bounds = page.getByText(label).element().getBoundingClientRect();
     expect(bounds.width).toBeGreaterThan(bounds.height);
-    expect(button.right).toBeLessThanOrEqual(width);
-    if (width < 1024) expect(button.top).toBeGreaterThanOrEqual(bounds.bottom);
-    else expect(button.top).toBeLessThan(bounds.bottom);
+    expect(trigger.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      width,
+    );
   }
+  await trigger.click();
+  const sheet = page.getByRole("dialog", { name: "任务中心" });
+  await expect.element(sheet.getByText(task)).toBeVisible();
+  await sheet.getByRole("tab", { name: "会话用量" }).click();
+  await expect.element(sheet.getByText("$7.41")).toBeVisible();
+  await sheet.getByRole("button", { name: "关闭" }).click();
+  await expect.element(draft).toBeVisible();
 });
 
 test("checklist progress and accessible states agree across task formats", async () => {

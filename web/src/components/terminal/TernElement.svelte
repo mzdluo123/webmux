@@ -13,6 +13,7 @@
   import type { Snippet } from "svelte";
   import TernChart from "./charts/TernChart.svelte";
   import {
+    attachedQueue,
     duplicateStop,
     elementRole,
     elementClasses,
@@ -26,6 +27,10 @@
   import TernMarkup from "./TernMarkup.svelte";
   import TernEditor from "./TernEditor.svelte";
   import IconCornerDownLeft from "~icons/tabler/corner-down-left";
+  import IconEdit from "~icons/tabler/edit";
+  import IconPlayerStopFilled from "~icons/tabler/player-stop-filled";
+  import IconSend from "~icons/tabler/send";
+  import TernQueuePreview from "./TernQueuePreview.svelte";
   import TernContextRail from "./TernContextRail.svelte";
   import TernIcon from "./TernIcon.svelte";
   import TernJobs from "./TernJobs.svelte";
@@ -54,7 +59,9 @@
     label(
       p.title ??
         p.aria ??
-        (role === "omp.composer.fact" ? (p.spans ?? p.text) : undefined),
+        (role === "omp.composer.fact" || role === "omp.working.label"
+          ? (p.spans ?? p.text)
+          : undefined),
     ) || undefined,
   );
   const name = $derived(
@@ -63,6 +70,11 @@
   );
   const horizontal = $derived(k === "row" || k === "status");
   const presentation = $derived(elementRole(role));
+  const queue = $derived(role !== "omp.queue" && attachedQueue(node));
+  const toolbarStop = $derived(
+    role === "omp.composer.stop" &&
+      node.parent?.props.role === "omp.composer.bar",
+  );
   const gap = $derived(
     node.id === "main"
       ? "gap-4"
@@ -80,11 +92,12 @@
     "min-w-0",
     flowLayout(node) ?? ["flex", gap],
     presentation === "working"
-      ? "flex-row items-center py-1"
+      ? "flex-row items-center"
       : horizontal
         ? role === "omp.composer.model" ||
           role === "omp.composer.bar" ||
-          role === "omp.composer.extras"
+          role === "omp.composer.extras" ||
+          role === "omp.queue.item"
           ? "flex-row"
           : "flex-row flex-wrap"
         : "flex-col",
@@ -113,7 +126,9 @@
 
 {#snippet descendants()}
   {#each node.children as child (child)}
-    {@render tree(child)}
+    {#if child.props.role !== "omp.queue" || !attachedQueue(child)}
+      {@render tree(child)}
+    {/if}
   {/each}
 {/snippet}
 
@@ -169,18 +184,30 @@
         <TernGitDiff {node} />
       {:else if k === "meter" && role === "omp.composer.context"}
         <TernContextRail {node} {view} />
-      {:else if k === "kbd" && role === "omp.composer.send" && clickable}
+      {:else if k === "text" && node.parent?.props.role === "omp.queue.item" && !clickable}
+        <TernQueuePreview value={p.spans ?? p.text} />
+      {:else if k === "icon" && role === "omp.queue.icon.steering" && !clickable}
+        <IconSend class="size-4" aria-hidden="true" />
+      {:else if clickable && (toolbarStop || role === "omp.queue.edit" || (k === "kbd" && role === "omp.composer.send"))}
         <Button
           size="icon-touch-sm"
-          variant="ghost"
+          variant={toolbarStop ? "outline" : "ghost"}
           {disabled}
           title={title || name}
           aria-label={title || name}
           onclick={click}
+          ondblclick={() => gesture(view, node, true)}
         >
-          <span class="grid size-full place-items-center rounded-full bg-muted"
-            ><IconCornerDownLeft aria-hidden="true" /></span
-          >
+          {#if toolbarStop}
+            <IconPlayerStopFilled aria-hidden="true" />
+          {:else if role === "omp.queue.edit"}
+            <IconEdit aria-hidden="true" />
+          {:else}
+            <span
+              class="grid size-full place-items-center rounded-full bg-muted"
+              ><IconCornerDownLeft aria-hidden="true" /></span
+            >
+          {/if}
         </Button>
       {:else if presentation === "stop" && clickable}
         <Button
@@ -245,7 +272,16 @@
         {:else if node.id === "main" || presentation === "transcript"}
           <div class={flow}><TernSteps {node} {view} {tree} /></div>
         {:else}
-          <div class={flow} {title}>{@render descendants()}</div>
+          <div class={flow} {title}>
+            {#if queue}
+              <div class="mb-1 border-b pb-1">
+                <ScrollArea viewportClasses="max-h-28 overscroll-contain">
+                  {@render tree(queue)}
+                </ScrollArea>
+              </div>
+            {/if}
+            {@render descendants()}
+          </div>
         {/if}
       {:else if k === "card" || k === "section" || k === "tool" || k === "agent" || k === "checklist"}
         <TernWork {node} {view} {tree} />
