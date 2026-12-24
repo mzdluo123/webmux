@@ -474,13 +474,10 @@
     color: var(--muted-foreground);
     font-style: italic;
   }
-  .markdown-preview :global(.markdown-svg:where(:not([hidden]))) {
+  .markdown-preview :global(:where(.markdown-svg:not([hidden]))) {
     display: block;
     max-width: 100%;
     height: auto;
-  }
-  .markdown-message > div > :global(img.markdown-svg) {
-    max-width: calc(100% - var(--control-touch));
   }
   .markdown-preview :global(.markdown-mermaid) {
     max-width: 100%;

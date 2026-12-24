@@ -118,7 +118,7 @@ test("SVG foreground follows the page theme without recoloring explicit fills", 
   }
 });
 
-test.each(["```svg\n", "```\n", ""])(
+test.each(["```svg\n", "```\n", "~~~svg\n", ""])(
   "live SVG %j draws complete children and copies the unfinished path",
   async (fence) => {
     const write = vi
@@ -146,12 +146,20 @@ test.each(["```svg\n", "```\n", ""])(
     await view.rerender({ text: fence + next });
     await expect.poll(data).toContain('<path d="M5 5h50"/></g>');
     const end = next + "p; see</text></g></svg>";
+    const preview = image.element();
+    const closing = fence ? "\n" + fence.slice(0, 3) : "";
+    for (let i = 0; i <= closing.length; i++) {
+      await view.rerender({ text: fence + end + closing.slice(0, i) });
+      expect(image.element()).toBe(preview);
+      expect(preview.checkVisibility()).toBe(true);
+    }
     await view.rerender({
-      text: fence + end + (fence ? "\n```" : ""),
+      text: fence + end + closing,
       streaming: false,
     });
+    expect(image.element()).toBe(preview);
     await expect.poll(data).toContain("wait &amp; see</text>");
-    await expect.element(page.getByText(end)).not.toBeVisible();
+    expect(preview.parentElement?.textContent).not.toContain(end);
   },
 );
 
