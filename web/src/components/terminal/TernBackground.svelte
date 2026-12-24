@@ -2,22 +2,24 @@
   import type { Snippet } from "svelte";
   import type { TernNode } from "../../hooks/terminal/tern-document.svelte";
   import type { TernView } from "./tern-view";
-  import type { TrayRow, TrayTask } from "./tern-tray";
+  import type { projectTray, TrayRow, TrayTask } from "./tern-tray";
   import TernTray from "./TernTray.svelte";
 
   let {
-    tasks,
+    tray,
+    width,
     view,
     tree,
-    peek,
   }: {
-    tasks: Map<string, TrayTask>;
+    tray: ReturnType<typeof projectTray>;
+    width: number;
     view: TernView;
     tree: Snippet<[TernNode]>;
-    peek?: TernNode;
   } = $props();
 
   let open = $state(false);
+  let minimized = $state(false);
+  const tasks = $derived(tray.tasks);
   // A receipt can leave the retained transcript while this pane stays open.
   // Keep its local flags only as long as the corresponding surface node.
   let seen = $state.raw(new WeakMap<TernNode, TrayRow["status"]>());
@@ -59,13 +61,20 @@
     return () => window.clearTimeout(timer);
   });
 
+  const visible = $derived(!!tray.checklist || active || failed || settled);
+  export function pinned() {
+    return view.active && width >= 1200 && !minimized && (visible || open);
+  }
   export function history() {
-    return rows.length && !open && !active && !failed && !settled
-      ? show
-      : undefined;
+    return rows.length && !open && !visible ? show : undefined;
   }
   function show() {
+    minimized = false;
     open = true;
+  }
+  function collapse() {
+    minimized = true;
+    toggle(false);
   }
   function toggle(next: boolean) {
     if (!next) {
@@ -85,7 +94,7 @@
         finished.add(row.source);
     }
     cleared = finished;
-    if (!rows.length) open = false;
+    if (!rows.length && !tray.checklist) open = false;
   }
   function action(row: TrayRow, kind: "open" | "stop" | "retry") {
     const target = tasks.get(row.key)?.[kind];
@@ -99,16 +108,18 @@
   }
 </script>
 
-{#if rows.length && view.active}
+{#if (visible || open) && view.active}
   <TernTray
     {rows}
+    {tray}
+    {width}
+    {view}
+    {tree}
+    inline={pinned()}
     bind:open={() => open, toggle}
-    show={active || failed || settled}
-    writable={view.writable}
+    onexpand={() => (minimized = false)}
+    oncollapse={collapse}
     onaction={action}
     onclear={clear}
-    onrestore={(trigger) => view.restoreFocus(undefined, trigger)}
-    {tree}
-    {peek}
   />
 {/if}

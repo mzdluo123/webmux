@@ -167,6 +167,9 @@ export function projectTray(surface: TernDocument) {
   const tasks = new Map<string, TrayTask>();
   const moved = new Set<TernNode>();
   let peek: TernNode | undefined;
+  let checklist: TernNode | undefined;
+  let context: TernNode | undefined;
+  let usage: TernNode | undefined;
   function visit(node: TernNode, dock: boolean) {
     if (!visible(node)) return;
     const role = node.props.role;
@@ -178,6 +181,18 @@ export function projectTray(surface: TernDocument) {
       }
       return;
     }
+    // Only project native dock widgets, never checklists in the transcript.
+    if (dock && role === "omp.hud.activity") {
+      const plan = child(node, "omp.hud.todo");
+      if (plan?.kind === "checklist" && !checklist) {
+        checklist = plan;
+        moved.add(plan);
+      }
+    }
+    if (dock && role === "omp.composer.context" && node.kind === "meter")
+      context = node;
+    if (dock && role === "omp.composer.usage" && label(node.props.text))
+      usage = node;
     if (dock && (role === "omp.tray" || role === "omp.hud.jobs")) {
       for (const part of node.children) {
         if (!visible(part)) continue;
@@ -223,7 +238,7 @@ export function projectTray(surface: TernDocument) {
       role === "omp.activity" ||
       role === "omp.status-block" ||
       role === "omp.compact" ||
-      (dock && node.kind === "col" && role !== "omp.composer")
+      (dock && (node.kind === "col" || role === "omp.composer.bar"))
     ) {
       for (const part of node.children) visit(part, dock);
     } else return;
@@ -237,5 +252,5 @@ export function projectTray(surface: TernDocument) {
   const dock = surface.nodes.get("dock");
   if (main) visit(main, false);
   if (dock && !surface.closed) visit(dock, true);
-  return { tasks, moved, peek };
+  return { tasks, moved, peek, checklist, context, usage };
 }

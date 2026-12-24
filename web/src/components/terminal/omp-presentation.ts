@@ -5,27 +5,76 @@ import {
 
 // Roles decorate standard Tern elements. Keep agent-specific layout and
 // duplicate controls out of the kind dispatcher and frame model.
-function hasStop(item: TernNode): boolean {
-  const props = item.props;
-  if (props.hidden || props.folded || props.disabled) return false;
-  return (
-    (props.role === "omp.working.stop" &&
-      fields(props.actions).click === "interrupt") ||
-    item.children.some(hasStop)
-  );
+function dock(node: TernNode) {
+  while (node.id !== "dock" && node.parent) node = node.parent;
+  return node.id === "dock" ? node : undefined;
 }
 
-// omp can expose the same interrupt in both the working row and composer.
-// Keep the composer fallback when the working row is absent or folded.
-export function duplicateStop(node: TernNode) {
+function findColumn(
+  node: TernNode,
+  matches: (role: unknown) => boolean,
+): TernNode | undefined {
+  if (node.kind !== "col" || node.props.hidden || node.props.folded) return;
+  if (node.props.actions) {
+    const actions = fields(node.props.actions);
+    if (actions.click || actions.dblclick) return;
+  }
+  const role = node.props.role;
+  if (matches(role)) return node;
+  if (role === "omp.queue" || composer(role)) return;
+  for (const child of node.children) {
+    const found = findColumn(child, matches);
+    if (found) return found;
+  }
+}
+
+// The queue and composer occupy different dock slots. Bring the queue into
+// the editor card only while both are visible, without moving the wire nodes.
+export function attachedQueue(node: TernNode) {
+  const role = node.props.role;
+  if (role !== "omp.queue" && !composer(role)) return;
+  const root = dock(node);
+  if (!root) return;
+  const editor = findColumn(root, composer);
+  if (!editor || (node !== editor && role !== "omp.queue")) return;
+  const queue = findColumn(root, (value) => value === "omp.queue");
   if (
-    node.props.role !== "omp.composer.stop" ||
+    (node === editor || node === queue) &&
+    queue?.children.some((item) => !item.props.hidden && !item.props.folded)
+  )
+    return queue;
+}
+
+function hasStop(node: TernNode, bar: boolean): boolean {
+  const p = node.props;
+  if (p.hidden || p.folded || p.disabled) return false;
+  if (
+    (bar
+      ? p.role === "omp.composer.stop" &&
+        node.parent?.props.role === "omp.composer.bar"
+      : p.role === "omp.working.stop") &&
+    fields(p.actions).click === "interrupt"
+  )
+    return true;
+  return node.children.some((child) => hasStop(child, bar));
+}
+
+// Prefer Stop in Send's slot. A standalone Stop outside the toolbar remains
+// a fallback for older surfaces; never displace a real Send or Skip action.
+export function duplicateStop(node: TernNode) {
+  const role = node.props.role;
+  if (
+    (role !== "omp.working.stop" && role !== "omp.composer.stop") ||
     fields(node.props.actions).click !== "interrupt"
   )
     return false;
-  let root = node;
-  while (root.id !== "dock" && root.parent) root = root.parent;
-  return root.id === "dock" && hasStop(root);
+  const root = dock(node);
+  if (!root) return false;
+  if (role === "omp.working.stop") return hasStop(root, true);
+  return (
+    (node.parent?.props.role !== "omp.composer.bar" || !hasStop(root, true)) &&
+    hasStop(root, false)
+  );
 }
 
 export function elementRole(role: unknown) {
@@ -158,7 +207,9 @@ export function elementClasses(node: TernNode) {
     role === "omp.composer.usage" && "shrink-0 tabular-nums",
     // Reserve room for the timer and label before the checklist wraps.
     role === "omp.hud.status" && "grow basis-64",
-    role === "omp.working.label" && "text-sm font-medium",
+    role === "omp.working.label" && "line-clamp-1 font-medium text-foreground",
+    role === "omp.queue.edit" && "ml-auto shrink-0",
+    role === "omp.composer.stop" && "shrink-0",
     role === "omp.usage" && "text-xs text-muted-foreground tabular-nums",
     (role === "omp.composer.send" || role === "omp.composer.stop") && "ml-auto",
     role === "omp.ask.legend" && "text-base font-semibold",
@@ -171,6 +222,7 @@ export function flowClasses(role: unknown) {
     composer(role) &&
       "relative @container rounded-lg border bg-card px-2 pt-3 pb-2 sm:px-3",
     role === "omp.composer.line" && "px-2",
+    role === "omp.queue.item" && "items-center text-muted-foreground",
     // Match the editor's first line even when the draft wraps.
     role === "omp.composer.mode" && "min-h-6",
     role === "omp.composer.model" &&

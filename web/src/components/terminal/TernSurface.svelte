@@ -14,6 +14,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import { ListButton } from "$lib/components/ui/list-button";
   import TernBackground from "./TernBackground.svelte";
+  import TernNavigation from "./TernNavigation.svelte";
   import { projectTray } from "./tern-tray";
   import { gitApp } from "./omp-presentation";
 
@@ -43,6 +44,7 @@
   const current = $derived(view.current);
   const tray = $derived(current && projectTray(current));
   let background = $state<TernBackground>();
+  let width = $state(0);
   export function taskHistory() {
     return background?.history();
   }
@@ -103,7 +105,7 @@
 </script>
 
 {#snippet tree(node: TernNode)}
-  {#if !tray?.moved.has(node)}
+  {#if !tray?.moved.has(node) && !(node === tray?.usage && background?.pinned())}
     <TernElement {node} {view} {tree} />
   {/if}
 {/snippet}
@@ -135,49 +137,71 @@
       ]}
     >
       <TernStyles sheets={current.sheets} {view} />
-      <div data-tern-content class="flex min-h-0 flex-1 flex-col">
-        <ScrollArea
-          class="flex-1"
-          viewportProps={{
-            [createAttachmentKey()]: follow,
-            "data-transcript": "",
-          }}
-          viewportClasses={git
-            ? "overscroll-contain [&>[data-scroll-area-content]]:h-full"
-            : "overscroll-contain"}
+      <div
+        data-tern-workspace
+        bind:clientWidth={width}
+        class="relative flex min-h-0 flex-1 flex-col"
+      >
+        <div class="flex shrink-0 items-center justify-between empty:hidden">
+          {#if main && !git && !current.flow && !current.screen}
+            <TernNavigation {main} {root} wide={width >= 1440} />
+          {/if}
+          {#if tray && (tray.tasks.size || tray.checklist)}
+            <TernBackground
+              bind:this={background}
+              {width}
+              {tray}
+              {view}
+              tree={trayTree}
+            />
+          {/if}
+        </div>
+        <div
+          data-tern-content
+          class={[
+            "flex min-h-0 flex-1 flex-col",
+            width >= 1440 &&
+              !git &&
+              !current.flow &&
+              !current.screen &&
+              "mx-auto w-full max-w-4xl",
+            width >= 1200 && width < 1440 && background?.pinned() && "mr-72",
+          ]}
         >
-          <div
-            class={git
-              ? "h-full [container-type:size]"
-              : current.flow
-                ? "w-full p-2"
-                : "mx-auto w-full max-w-4xl p-3 sm:p-6"}
-          >
-            {#if current.flow}
-              {#each view.history as prior (prior)}
-                <TernHistory doc={prior} {view} />
-              {/each}
-            {/if}
-            {#if main}{@render tree(main)}{/if}
-          </div>
-        </ScrollArea>
-        {#if tray && (tray.tasks.size || (dock && !current.closed && !tray.moved.has(dock)))}
           <ScrollArea
-            class="mx-auto max-h-2/3 w-full max-w-4xl shrink-0"
-            viewportClasses="overscroll-contain px-2 pb-2 sm:px-6 sm:pb-4"
+            class="flex-1"
+            viewportProps={{
+              [createAttachmentKey()]: follow,
+              "data-transcript": "",
+            }}
+            viewportClasses={git
+              ? "overscroll-contain [&>[data-scroll-area-content]]:h-full"
+              : "overscroll-contain"}
           >
-            {#if tray.tasks.size}
-              <TernBackground
-                bind:this={background}
-                tasks={tray.tasks}
-                peek={tray.peek}
-                {view}
-                tree={trayTree}
-              />
-            {/if}
-            {#if dock && !current.closed}{@render tree(dock)}{/if}
+            <div
+              class={git
+                ? "h-full [container-type:size]"
+                : current.flow
+                  ? "w-full p-2"
+                  : "mx-auto w-full max-w-4xl p-3 sm:p-6"}
+            >
+              {#if current.flow}
+                {#each view.history as prior (prior)}
+                  <TernHistory doc={prior} {view} />
+                {/each}
+              {/if}
+              {#if main}{@render tree(main)}{/if}
+            </div>
           </ScrollArea>
-        {/if}
+          {#if dock && !current.closed && !tray?.moved.has(dock)}
+            <ScrollArea
+              class="mx-auto max-h-2/3 w-full max-w-4xl shrink-0"
+              viewportClasses="overscroll-contain px-2 pb-2 sm:px-6 sm:pb-4"
+            >
+              {@render tree(dock)}
+            </ScrollArea>
+          {/if}
+        </div>
       </div>
       {#if layer?.children.length && !current.closed}
         {@const modal = layer.children.some(
@@ -243,7 +267,7 @@
     font-family: var(--font-mono);
   }
   @container tern-surface (min-width: 56rem) {
-    .has-aside > [data-tern-content] {
+    .has-aside > [data-tern-workspace] {
       margin-right: 440px;
     }
     .has-aside > .tern-layer {

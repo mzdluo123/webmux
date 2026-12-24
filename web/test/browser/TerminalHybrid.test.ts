@@ -583,7 +583,7 @@ test("Tern chat keeps the PTY through both logical switch directions and has no 
   await expect
     .poll(() => document.activeElement)
     .toBe(document.querySelector(".xterm-helper-textarea"));
-  const tray = page.getByRole("button", { name: "后台任务", exact: true });
+  const tray = page.getByRole("complementary", { name: "后台任务" });
   await expect.element(tray).toBeVisible();
   await expect.element(tray).not.toBeInTheDocument();
   await page.getByRole("button", { name: "会话菜单", exact: true }).click();

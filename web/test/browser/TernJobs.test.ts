@@ -127,6 +127,7 @@ test("a live card opens the host's sheet rather than jumping to the tool; stream
     verb: "f",
     body: { sf: "chat", s: 2, ops: [["add", "dock", "chat", null, dock]] },
   });
+  await button("后台任务").click();
   await button("查看：build").click();
   expect(sent).toContainEqual({
     sf: "chat",
