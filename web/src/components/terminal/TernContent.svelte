@@ -220,7 +220,7 @@
     <span class="shrink-0 whitespace-nowrap"><TernText value={body} /></span>
   </span>
 {:else if k === "effort"}
-  <span class="inline-flex items-center gap-1 font-medium text-primary"
+  <span class="flex items-center gap-1 font-medium text-primary"
     ><TernIcon name="sparkles" />{label(p.level)}</span
   >
 {:else}
@@ -232,7 +232,8 @@
         : "whitespace-pre-wrap",
       tone(p.tone),
       k === "shimmer" && active && "motion-safe:animate-pulse",
-      k === "seg" && "inline-flex items-center gap-1 text-xs",
+      k === "seg" && "items-center gap-1 text-xs",
+      k === "seg" && (p.role === "omp.composer.fact" ? "flex" : "inline-flex"),
       textClasses(p.role),
     ]}
     >{#if p.icon}<TernIcon

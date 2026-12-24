@@ -171,6 +171,8 @@ export function flowClasses(role: unknown) {
     composer(role) &&
       "relative @container rounded-lg border bg-card px-2 pt-3 pb-2 sm:px-3",
     role === "omp.composer.line" && "px-2",
+    // Match the editor's first line even when the draft wraps.
+    role === "omp.composer.mode" && "min-h-6",
     role === "omp.composer.model" &&
       "min-h-(--control-sm) items-center rounded-full border px-2.5 font-medium text-foreground hover:bg-hover any-pointer-coarse:min-h-(--control-touch-compact)",
     role === "omp.approval" &&
