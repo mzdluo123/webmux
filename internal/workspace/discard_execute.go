@@ -92,7 +92,10 @@ func (s *Service) executeDiscardOnce(ctx context.Context, req ExecuteDiscardRequ
 		return DiscardResult{}, problemf(ErrBlocked, "工作树中存在活跃会话，请确认会话影响后再丢弃修改")
 	}
 
-	headOID, _ := s.resolveCommitReadOnly(wCtx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(wCtx, loc.Path, "HEAD")
+	if err != nil {
+		return DiscardResult{}, err
+	}
 	plans := make([]verifiedDiscardPlan, 0, len(confirmed.targets))
 	discardedPaths := make([]string, 0, len(confirmed.targets))
 

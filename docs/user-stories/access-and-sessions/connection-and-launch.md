@@ -131,6 +131,7 @@
   - 远程/代理首次访问或显式启用 `--require-setup-code`（`[auth] require_setup_code = true`）时，启动输出 `http://localhost:<port>/setup#code=<code>` 与 30 分钟一次性认领码，浏览器消费 `#code=` 后立即从地址栏和历史记录移除，提交认领码与凭据一步完成初始化；
   - 凭认领码设置访问密码（Argon2id 哈希，至少 8 位，兼容 localhost、局域网 IP 与手机）；
   - 或一键创建 Passkey（纯 Go 校验 WebAuthn `attestationObject`/COSE 公钥与签名，支持 ES256/EdDSA/RS256，校验 `rpIdHash` 与 `signCount`）；
+  - 每个 Passkey 挑战 5 分钟内有效、提交一次即作废，且只能用于签发它的流程；二次验证与添加 Passkey 的挑战还绑定发起会话；
   - 初始化完成后进入工作台时，初始化卡片柔和退场，桌面展开侧栏下品牌图标平滑衔接至侧栏顶栏，侧栏与主工作区依次入场（开启「减少动态效果」时直接切换）；
   - 凭据与可撤销会话持久化于 `<state_dir>/auth.json`（文件锁保护、损坏或不可读时 fail-closed 返回 503），采用每设备独立的 `Authorization: Bearer` 与 WebSocket 子协议令牌；
   - 登录页在 `ready` 状态下按已配置凭据展示 Passkey 一键登录、访问密码登录、新域名配对指引与（有余量时）折叠的一次性恢复码入口；
@@ -171,6 +172,7 @@
 - [多主机状态弹窗](../../../web/src/components/shared/MultiHostStatusPopover.svelte)、[宿主机指标列表](../../../web/src/components/shared/HostMetricsList.svelte)
 
 - [认证服务](../../../internal/auth/service.go)、[密码认证](../../../internal/auth/password.go)、[WebAuthn 校验](../../../internal/auth/webauthn.go)、[认证接口](../../../internal/api/auth.go)、[本机直连边界](../../../internal/api/loopback.go)、[认证 CLI](../../../cmd/webmux/authcmd.go)
+- 认证测试：[挑战有效期、一次性与绑定范围](../../../internal/auth/challenge_test.go)。
 - [单屏初始化页](../../../web/src/pages/SetupPage.svelte)、[引导进入动效](../../../web/src/hooks/shared/onboarding-enter-transition.ts)、[设备配对页](../../../web/src/pages/PairDevicePage.svelte)、[安全与登录设置](../../../web/src/components/settings/SecuritySettings.svelte)
 
 - [统一品牌标识](../../../web/src/components/shell/Brand.svelte)、[品牌图标](../../../web/public/icon.svg)、[浏览器图标入口](../../../web/src/app.html)

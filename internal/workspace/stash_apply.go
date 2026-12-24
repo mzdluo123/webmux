@@ -97,7 +97,10 @@ func (s *Service) buildStashApplyStateLocked(ctx context.Context, anchor string,
 	if err != nil {
 		return stashApplyState{}, err
 	}
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return stashApplyState{}, err
+	}
 	headSubject := s.readCommitSubjectBestEffort(ctx, loc.Path, headOID)
 	overview, err := s.inspectStagingLocked(ctx, loc)
 	if err != nil {
