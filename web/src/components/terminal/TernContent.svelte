@@ -34,6 +34,9 @@
   const body = $derived(p.spans ?? p.text ?? p.label);
   const preview = $derived(fields(p.preview).lines);
   const tail = { [createAttachmentKey()]: followTail };
+  const follow = $derived(
+    (k === "diff" && p.stream === true) || (k === "ansi" && p.follow === true),
+  );
   const previewHeight = $derived(
     k === "ansi" &&
       typeof preview === "number" &&
@@ -58,7 +61,8 @@
     <ScrollArea
       viewportClasses="max-h-(--preview-height) overscroll-contain p-3"
       --preview-height={previewHeight}
-      viewportProps={k === "ansi" && p.follow === true ? tail : undefined}
+      type="auto"
+      viewportProps={follow ? tail : undefined}
     >
       {#if k === "diff"}
         {#each diff as line, index (index)}

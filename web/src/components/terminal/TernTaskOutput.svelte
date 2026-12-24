@@ -62,6 +62,7 @@
   </div>
   <ScrollArea
     bind:viewportRef={pane}
+    type="auto"
     viewportClasses="max-h-[min(45dvh,32rem)] overscroll-contain p-3"
     {viewportProps}
   >
