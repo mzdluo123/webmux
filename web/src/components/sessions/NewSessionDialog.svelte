@@ -75,12 +75,12 @@
     featureAvailable("workspace.projects") && !!providers.ProjectPicker,
   );
   const projectRestricted = $derived(!!scope || intent === "worktree");
+  const projectWizard = $derived(projectEnabled && !projectRestricted);
   let choosingProject = $state(
     untrack(
       () =>
-        projectEnabled &&
+        projectWizard &&
         !entry &&
-        !projectRestricted &&
         !hostRepositories.some((r) => r.id === selectedRepositoryId),
     ),
   );
@@ -223,7 +223,7 @@
   }
   function back() {
     if (choosingProject) return projectPicker?.back() ?? false;
-    if (projectEnabled && !projectRestricted) {
+    if (projectWizard) {
       changeProject();
       return true;
     }
@@ -387,11 +387,13 @@
     : choosingProject
       ? m.s3_new_session_project_desc()
       : m.s3_new_session_default_desc()}
-  class={treeOnly || choosingProject
-    ? "sm:max-w-2xl"
-    : "sm:max-w-[min(56rem,calc(100%-2rem))]"}
+  class={projectWizard
+    ? "h-[min(90dvh,36rem)] sm:max-w-[min(56rem,calc(100%-2rem))]"
+    : treeOnly
+      ? "sm:max-w-2xl"
+      : "sm:max-w-[min(56rem,calc(100%-2rem))]"}
   actions={desktop && !choosingProject && !treeOnly ? nameField : undefined}
-  drawerFullScreen={projectEnabled && !projectRestricted}
+  drawerFullScreen={projectWizard}
   pinDrawerHeader
   {busy}
   {onclose}
