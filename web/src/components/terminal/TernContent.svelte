@@ -18,6 +18,7 @@
   import TernShell, { followTail } from "./TernShell.svelte";
   import TernText from "./TernText.svelte";
   import { tone } from "./tern-view";
+  import { keycaps, spokenKeys } from "../../domains/terminal/tern-keys";
 
   let { node, active }: { node: TernNode; active: boolean } = $props();
   const k = $derived(node.kind);
@@ -127,10 +128,19 @@
     <TernText value={body} />
   </Badge>
 {:else if k === "kbd"}
-  <kbd
-    class="inline-flex items-center gap-1 rounded-sm border bg-muted px-1 font-mono text-xs text-foreground"
-    >{Array.isArray(p.keys) ? p.keys.map(label).join(" + ") : label(body)}</kbd
+  {@const caps = Array.isArray(p.keys) ? keycaps(p.keys) : [label(body)]}
+  <span
+    class="inline-flex items-center gap-1"
+    role="img"
+    aria-label={label(p.aria) || spokenKeys(caps)}
   >
+    {#each caps as cap, index (index)}
+      <kbd
+        class="rounded-sm border bg-muted px-1 font-mono text-xs text-foreground"
+        >{cap}</kbd
+      >
+    {/each}
+  </span>
 {:else if k === "spinner"}
   <span class="inline-flex items-center gap-2"
     ><span

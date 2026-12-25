@@ -61,6 +61,7 @@
     hybrid,
     chatActions,
     taskHistory,
+    surfaceQuickCommands = false,
   }: {
     features?: TerminalFeatures;
     terminal: HeaderTerminal;
@@ -80,6 +81,8 @@
     hybrid?: HeaderHybrid;
     chatActions?: Snippet;
     taskHistory?: () => void;
+    /** The agent draws its own message box, which cannot hold the menu. */
+    surfaceQuickCommands?: boolean;
   } = $props();
   const phone = new MediaQuery("(max-width: 639px)");
   const compactActions = new MediaQuery("(width < 48rem)");
@@ -103,7 +106,8 @@
     hybrid?.view === "chat" ? (t.info?.agent ?? undefined) : undefined,
   );
   const showQuickCommands = $derived(
-    terminalShown && !codeShown && !bottomToolbar.shown,
+    !codeShown &&
+      (surfaceQuickCommands || (terminalShown && !bottomToolbar.shown)),
   );
   const uploadDisabled = $derived(
     uploading ||

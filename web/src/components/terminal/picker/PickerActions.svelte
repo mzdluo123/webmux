@@ -5,6 +5,7 @@
     label,
     type Props,
   } from "../../../hooks/terminal/tern-document.svelte";
+  import { keycaps } from "../../../domains/terminal/tern-keys";
   import TernIcon from "../TernIcon.svelte";
   import TernText from "../TernText.svelte";
 
@@ -18,9 +19,7 @@
 
 {#each actions as action (action)}
   {#if !action.hidden && action.id !== "close"}
-    {@const keys = Array.isArray(action.keys)
-      ? action.keys.map(label).join("+")
-      : ""}
+    {@const keys = keycaps(action.keys).join(" ")}
     {@const name = label(action.label ?? action.id)}
     <Button
       size="sm-touch"

@@ -291,3 +291,12 @@
 - `go test -race -count=1` 运行 `internal/workspace`、`auth`、`featureapi` 与 `codeview`，全部通过。
 - 同一命令运行 `internal/api`，仅 `TestWireSnapshots` 失败：本机 Git 2.43 把 UTC 提交时间写为 `+00:00`，快照记录为 `Z`，其余内容一致。
 - 局限：故障注入替换服务持有的 Git 路径，经 `ReadGit` 发起的只读调用未注入故障。
+
+## 2026-12-26 增强聊天输入框、快捷指令与双开接管
+
+对应 `US-Q03` 所在的[模式与时间线](hybrid-sessions/mode-and-timeline.md)与 `US-G02`。
+
+- `go test -count=1 -run Tern ./internal/session` 通过，覆盖 `edit` 事件的 UTF-16 偏移、过期版本、只读与 Vim 模式拒绝。
+- `pnpm --dir web exec vp test run --config vitest.browser.config.ts` 运行五个 Tern 文件，47 项通过，覆盖停止图标、点按接管、拖选、复制、剪切与替换。
+- `playwright test test/e2e/tern-chat.spec.ts --project=chromium-desktop --repeat-each=3` 通过 9 项，含观察端用快捷指令接管且不自动发送。
+- 用隔离实例和真实 omp 19.8.14 在 Chromium 中操作输入框：拖选、双击选中英文词、三击选行、替换与全选删除均生效，未发送消息。未做真机触屏验证。

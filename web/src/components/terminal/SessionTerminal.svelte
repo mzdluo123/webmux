@@ -196,12 +196,19 @@
     if (allowsTerminalInput(hybrid.runtime, t.tern.writable)) t.send(input);
   }
   async function runQuickCommand(cmd: QuickCommand) {
-    if (!availableFeatures.quickCommands || !capabilities.webmuxInput)
+    const quick = availableFeatures.quickCommands;
+    if (!quick || !capabilities.quickCommands)
       throw new Error(m.s4_quick_commands_unavailable());
-    return availableFeatures.quickCommands.executeSessionQuickCommand(cmd, {
+    const surface = capabilities.nativeSurface;
+    if (surface && !(await t.tern.claim())) {
+      if (mounted) error = m.s4_quick_terminal_not_ready();
+      return;
+    }
+    await quick.executeSessionQuickCommand(cmd, {
       id,
-      isMounted: () => mounted && capabilities.webmuxInput,
+      isMounted: () => mounted && capabilities.quickCommands,
       isChatView: acpChat,
+      insertOnly: () => surface,
       draft,
       drafts,
       beginInput: input.beginInput,
@@ -212,6 +219,7 @@
       getError: () => error,
       setError: (msg) => (error = msg),
     });
+    if (surface) chrome.restoreInputFocus();
   }
   const {
     terminal: t,

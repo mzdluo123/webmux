@@ -5,8 +5,8 @@ import (
 	"maps"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -43,7 +43,10 @@ func (h *surfaceHost) validate(event json.RawMessage, revision uint64) ([]byte, 
 			return nil, false
 		}
 	default:
-		if revision != h.revision || d != h.visible() || !d.interaction(e) {
+		// Streaming output and caret moves advance the revision constantly.
+		// An edit carries the length of the text it saw instead.
+		stale := revision != h.revision && e["ev"] != "edit"
+		if stale || d != h.visible() || !d.interaction(e) {
 			return nil, false
 		}
 	}
@@ -157,6 +160,8 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 	switch e["ev"] {
 	case "focus":
 		return len(e) == 3 && (n.Kind == "input" || n.Kind == "editor" || n.Kind == "prefs")
+	case "edit":
+		return d.open.Edit && n.editEvent(e)
 	case "toggle":
 		if _, ok := e["collapsed"].(bool); !ok {
 			return false
@@ -191,6 +196,33 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 		return ok && len(e) == 5 && item != "" && n.Kind == "prefs" && n.preference(e, item)
 	}
 	return false
+}
+
+// editEvent checks UTF-16 offsets against the current text.
+func (n *surfaceNode) editEvent(e surfaceEvent) bool {
+	text, ok := e["text"].(string)
+	if !ok || len(e) != 8 || (n.Kind != "editor" && n.Kind != "input") || surfaceString(n.Props["mode"]) != "" {
+		return false
+	}
+	var at [4]int
+	for i, key := range []string{"from", "to", "cursor", "len"} {
+		v, ok := e[key].(float64)
+		if !ok || v < 0 || v > tspMessageLimit || v != math.Trunc(v) {
+			return false
+		}
+		at[i] = int(v)
+	}
+	from, to, cursor, size := at[0], at[1], at[2], at[3]
+	return size == surfaceUTF16Len(surfaceString(n.Props["text"])) &&
+		from <= to && to <= size && cursor <= size-(to-from)+surfaceUTF16Len(text)
+}
+
+func surfaceUTF16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
 }
 
 func surfaceObject(v any) map[string]any {
@@ -400,94 +432,4 @@ func (n *surfaceNode) approval(act, value string) bool {
 		return surfaceOption(scopes, "id", value)
 	}
 	return value == "once" || value == "session" || value == "always"
-}
-
-func (n *surfaceNode) preference(e surfaceEvent, item string) bool {
-	if item == "" {
-		return false
-	}
-	id, option, preview := strings.Cut(item, "=")
-	sections, _ := n.Props["sections"].([]any)
-	for _, section := range sections {
-		rows, _ := surfaceObject(section)["rows"].([]any)
-		for _, r := range rows {
-			row := surfaceObject(r)
-			if row["id"] != id || row["disabled"] == true || row["hidden"] == true {
-				continue
-			}
-			control := surfaceObject(row["control"])
-			if preview {
-				return e["ev"] == "select" && control["k"] == "choice" && surfaceOption(control["options"], "value", option)
-			}
-			switch e["ev"] {
-			case "select":
-				return true
-			case "activate":
-				return control["k"] == "text" || control["k"] == "choice"
-			case "action":
-				return control["k"] == "action" && (control["act"] == e["act"] || control["act"] == nil && e["act"] == "edit")
-			case "change":
-				if e["value"] == nil {
-					return row["changed"] == true && control["k"] != "action" && control["k"] != "keys"
-				}
-				return validPreferenceChange(control, e["value"])
-			}
-		}
-	}
-	return false
-}
-
-func validPreferenceChange(control map[string]any, v any) bool {
-	switch control["k"] {
-	case "switch":
-		_, ok := v.(bool)
-		return ok
-	case "choice":
-		value, ok := v.(string)
-		return ok && surfaceOption(control["options"], "value", value)
-	case "multi":
-		values, ok := v.([]any)
-		if !ok {
-			return false
-		}
-		options, _ := control["options"].([]any)
-		available := make(map[string]bool, len(options))
-		for _, o := range options {
-			opt := surfaceObject(o)
-			if opt["disabled"] != true {
-				available[surfaceString(opt["value"])] = true
-			}
-		}
-		for _, v := range values {
-			value, ok := v.(string)
-			if !ok || !available[value] {
-				return false
-			}
-			delete(available, value)
-		}
-		return true
-	case "number":
-		value, ok := v.(float64)
-		if !ok {
-			return false
-		}
-		if labels := surfaceObject(control["labels"]); labels != nil {
-			_, found := labels[strconv.FormatFloat(value, 'f', -1, 64)]
-			return found
-		}
-		old, _ := control["value"].(float64)
-		step, ok := control["step"].(float64)
-		if !ok {
-			step = 1
-		}
-		lo, hi := old-step, old+step
-		if lower, ok := control["min"].(float64); ok {
-			lo = max(lo, lower)
-		}
-		if upper, ok := control["max"].(float64); ok {
-			hi = min(hi, upper)
-		}
-		return value == lo || value == hi
-	}
-	return false
 }

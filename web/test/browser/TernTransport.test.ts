@@ -8,6 +8,9 @@ test("UTF-8 event limits exclude the envelope and only changes can exceed an APC
   const sent: Uint8Array[] = [];
   const channel = createTernTransport({
     controlling: () => true,
+    claimable: () => false,
+    claim: () => {},
+    accepting: () => true,
     replay: () => {
       throw new Error("unexpected replay");
     },

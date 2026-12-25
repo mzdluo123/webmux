@@ -13,7 +13,10 @@ export interface TernView {
   readonly current: TernDocument | undefined;
   readonly active: boolean;
   readonly writable: boolean;
+  readonly claimable: boolean;
   readonly focus: TernDocument["focus"] | undefined;
+  /** Takes control of an observed session and moves typing here. */
+  claim(): void;
   focusTerminal(): void;
   restoreFocus(
     event?: Event,

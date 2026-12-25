@@ -159,9 +159,9 @@
   {#if side !== "submenu" && voiceEnabled && capabilities.promptQueue}
     {@render voiceButton(side, size, variant)}
   {/if}
-  {#if features.quickCommands && capabilities.webmuxInput}<features.quickCommands.Menu
+  {#if features.quickCommands && capabilities.quickCommands}<features.quickCommands.Menu
       commands={features.quickCommands.availableCommands(!!features.files)}
-      target={capabilities.promptQueue
+      target={capabilities.promptQueue || capabilities.nativeSurface
         ? "chat"
         : draft.enabled
           ? "draft"
@@ -169,7 +169,9 @@
       unavailable={quickUnavailable}
       disabled={capabilities.promptQueue
         ? hybrid.missing
-        : terminal.connection === "missing"}
+        : capabilities.nativeSurface
+          ? !terminal.tern.writable && !terminal.tern.claimable
+          : terminal.connection === "missing"}
       {side}
       {size}
       {variant}
@@ -197,6 +199,8 @@
     taskHistory={capabilities.nativeSurface
       ? ptyPane?.taskHistory()
       : undefined}
+    surfaceQuickCommands={capabilities.nativeSurface &&
+      (!bottomToolbar.shown || !terminal.tern.writable)}
     {draft}
     uploading={uploads?.progress != null}
     {sizeLocked}
