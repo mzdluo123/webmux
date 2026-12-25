@@ -142,6 +142,13 @@ export function createTernSelection(options: {
       (key === "Enter" && shiftKey)
     )
       remove();
+    // The program acts on this key from its own caret, so the selection must
+    // end here or later typing would replace it. IME keys keep it.
+    else if (
+      /^(Arrow.+|Home|End|Page.+|Escape|Tab|Enter)$/.test(key) ||
+      (key.length === 1 && (ctrlKey || metaKey || altKey))
+    )
+      place(selection!.head);
   }
 
   // Dictation, IMEs and touch keyboards may never send a usable keydown.

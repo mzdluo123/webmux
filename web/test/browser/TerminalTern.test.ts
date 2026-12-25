@@ -380,6 +380,13 @@ test("mouse selection in the draft copies, and typing or deleting replaces it", 
   await expect.poll(selected).toBe("second line");
   await userEvent.keyboard("{ArrowLeft}");
   expect(edits().at(-1)).toEqual({ ...edit, from: 13, to: 13, cursor: 13 });
+  // The program handles this key from the caret; the selection must not stay
+  // for the next letter to replace.
+  mouse("mousedown", point(15), 3);
+  await expect.poll(selected).toBe("second line");
+  await userEvent.keyboard("{Control>}e{/Control}");
+  await expect.poll(selected).toBeUndefined();
+  expect(inputText(socket)).toBe("z\x05");
   await userEvent.keyboard("{Control>}a{/Control}");
   await expect.poll(selected).toBe(text);
   await userEvent.keyboard("{Control>}x{/Control}");
@@ -390,7 +397,7 @@ test("mouse selection in the draft copies, and typing or deleting replaces it", 
     to: text.length,
     cursor: 0,
   });
-  expect(inputText(socket)).toBe("z");
+  expect(inputText(socket)).toBe("z\x05");
 
   // A changed draft discards the selection instead of moving it.
   drag(0, 5);

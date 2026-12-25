@@ -94,10 +94,14 @@ func TestTernNativeEditMatchesShownText(t *testing.T) {
 	}
 	caret := edit(`"from":0,"to":0,"text":"","cursor":0,"len":4`)
 	stale := p.revision
-	p.send(`f;{"sf":"s:1","s":2,"ops":[["set","ed",{"mode":"NORMAL"}]]}`)
+	p.send(`f;{"sf":"s:1","s":2,"ops":[["set","ed",{"cursor":0}]]}`)
+	p.event(t, stale, caret, true)
+	p.send(`f;{"sf":"s:1","s":3,"ops":[["set","ed",{"text":"A🍊"}]]}`)
+	p.event(t, stale, caret, false)
+	p.send(`f;{"sf":"s:1","s":4,"ops":[["set","ed",{"text":"A🍊中","mode":"NORMAL"}]]}`)
 	p.event(t, stale, caret, false)
 	p.event(t, p.revision, caret, false)
-	p.send(`f;{"sf":"s:1","s":3,"ops":[["set","ed",{"mode":null,"readonly":true}]]}`)
+	p.send(`f;{"sf":"s:1","s":5,"ops":[["set","ed",{"mode":null,"readonly":true}]]}`)
 	p.event(t, p.revision, caret, false)
 
 	plain := newTernPeer()

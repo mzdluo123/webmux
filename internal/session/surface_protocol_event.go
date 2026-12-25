@@ -44,7 +44,10 @@ func (h *surfaceHost) validate(event json.RawMessage, revision uint64) ([]byte, 
 			return nil, false
 		}
 	default:
-		if revision != h.revision || d != h.visible() || !d.interaction(e) {
+		// Streaming output and caret moves advance the revision constantly.
+		// An edit carries the length of the text it saw instead.
+		stale := revision != h.revision && e["ev"] != "edit"
+		if stale || d != h.visible() || !d.interaction(e) {
 			return nil, false
 		}
 	}
@@ -196,7 +199,7 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 	return false
 }
 
-// editEvent checks UTF-16 offsets against the text this revision shows.
+// editEvent checks UTF-16 offsets against the current text.
 func (n *surfaceNode) editEvent(e surfaceEvent) bool {
 	text, ok := e["text"].(string)
 	if !ok || len(e) != 8 || (n.Kind != "editor" && n.Kind != "input") || surfaceString(n.Props["mode"]) != "" {
