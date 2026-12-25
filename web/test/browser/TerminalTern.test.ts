@@ -278,9 +278,10 @@ test("clicking the editor while observing takes control, then types here", async
     ["focus", "draft"],
   ]);
   await expect.element(page.getByText(draft)).toBeVisible();
-  await expect.poll(() => api.tern.writable).toBe(true);
+  // Keys pass only after the replay is parsed, later than tern.writable.
+  await expect.poll(() => api.ready).toBe(true);
   await userEvent.keyboard("ok");
-  expect(inputText(socket)).toBe("ok");
+  await expect.poll(() => inputText(socket)).toBe("ok");
   expect(document.activeElement).toBe(input);
 });
 
