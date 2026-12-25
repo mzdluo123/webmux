@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -157,6 +158,8 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 	switch e["ev"] {
 	case "focus":
 		return len(e) == 3 && (n.Kind == "input" || n.Kind == "editor" || n.Kind == "prefs")
+	case "edit":
+		return d.open.Edit && n.editEvent(e)
 	case "toggle":
 		if _, ok := e["collapsed"].(bool); !ok {
 			return false
@@ -191,6 +194,33 @@ func (d *surfaceDocument) interaction(e surfaceEvent) bool {
 		return ok && len(e) == 5 && item != "" && n.Kind == "prefs" && n.preference(e, item)
 	}
 	return false
+}
+
+// editEvent checks UTF-16 offsets against the text this revision shows.
+func (n *surfaceNode) editEvent(e surfaceEvent) bool {
+	text, ok := e["text"].(string)
+	if !ok || len(e) != 8 || (n.Kind != "editor" && n.Kind != "input") || surfaceString(n.Props["mode"]) != "" {
+		return false
+	}
+	var at [4]int
+	for i, key := range []string{"from", "to", "cursor", "len"} {
+		v, ok := e[key].(float64)
+		if !ok || v < 0 || v > tspMessageLimit || v != math.Trunc(v) {
+			return false
+		}
+		at[i] = int(v)
+	}
+	from, to, cursor, size := at[0], at[1], at[2], at[3]
+	return size == surfaceUTF16Len(surfaceString(n.Props["text"])) &&
+		from <= to && to <= size && cursor <= size-(to-from)+surfaceUTF16Len(text)
+}
+
+func surfaceUTF16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
 }
 
 func surfaceObject(v any) map[string]any {

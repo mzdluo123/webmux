@@ -253,6 +253,168 @@ test("returning to the editor after a task restores typing unless another contro
   expect(inputText(socket)).toBe("ac");
 });
 
+test("clicking the editor while observing takes control, then types here", async () => {
+  const { socket, api } = await openSurface();
+  operations(socket, 2, [
+    ["add", "dock", sf, null, dock],
+    ["focus", "draft"],
+  ]);
+  observe(socket);
+  const input = host().querySelector(".xterm-helper-textarea");
+  (document.activeElement as HTMLElement).blur();
+  await page.getByText(draft).click();
+  expect(socket.sent.filter((frame) => frame[0] === 5)).toHaveLength(1);
+  expect(document.activeElement).toBe(input);
+  // Nothing typed before the grant may reach the other controller's program.
+  await userEvent.keyboard("early");
+  expect(inputText(socket)).toBe("");
+  expect(api.error).toBe("");
+  socket.grantControl();
+  position(socket, "reset");
+  const { messages, ...frame } = snapshot(4, 2, "Claimed", true);
+  socket.receive(8, JSON.stringify({ ...frame, messages }));
+  operations(socket, 4, [
+    ["add", "dock", sf, null, dock],
+    ["focus", "draft"],
+  ]);
+  await expect.element(page.getByText(draft)).toBeVisible();
+  await expect.poll(() => api.tern.writable).toBe(true);
+  await userEvent.keyboard("ok");
+  expect(inputText(socket)).toBe("ok");
+  expect(document.activeElement).toBe(input);
+});
+
+test("mouse selection in the draft copies, and typing or deleting replaces it", async () => {
+  const { socket, api } = await openTerminalApi();
+  document.body.classList.add("terminal-area");
+  position(socket, "reset");
+  const first = snapshot(2, 1, "First", true);
+  Object.assign(first.messages[0].body, { edit: true });
+  socket.receive(8, JSON.stringify(first));
+  await render(TernSurface, {
+    transport: api.tern,
+    visible: true,
+    focusTerminal: api.focus,
+    escape: () => {},
+  });
+  await expect.poll(() => api.ready).toBe(true);
+  const text = "alpha 🍊beta\nsecond line";
+  operations(socket, 2, [
+    [
+      "add",
+      "dock",
+      sf,
+      null,
+      {
+        id: "dock",
+        k: "col",
+        c: [{ id: "draft", k: "editor", p: { text } }],
+      },
+    ],
+    ["focus", "draft"],
+  ]);
+  const editor = page.getByRole("button", { name: "editor" });
+  await expect.element(editor).toBeVisible();
+  const input = host().querySelector(".xterm-helper-textarea")!;
+  // The viewport point just inside the left edge of a character.
+  function point(index: number) {
+    for (const part of document.querySelectorAll("[data-tern-text]")) {
+      const node = part.firstChild as Text;
+      if (index < node.length) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        const rect = range.getBoundingClientRect();
+        return { clientX: rect.left + 1, clientY: rect.top + 4 };
+      }
+      index -= node.length;
+    }
+    throw new Error("no such character");
+  }
+  const button = editor.element();
+  function mouse(type: string, at: object, detail = 1, target = button) {
+    const init = { bubbles: true, cancelable: true, button: 0, detail };
+    target.dispatchEvent(new MouseEvent(type, { ...init, buttons: 1, ...at }));
+  }
+  function drag(from: number, to: number) {
+    mouse("mousedown", point(from));
+    mouse("mousemove", point(to));
+    mouse("mouseup", point(to));
+  }
+  const selected = () =>
+    document.querySelector("[data-tern-text].bg-primary\\/20")?.textContent;
+  const edits = () => events(socket, "edit").map(({ event }) => event);
+  const edit = { ev: "edit", sf, id: "draft", text: "", len: text.length };
+
+  // A plain click only moves the program's caret; past a line's end it
+  // stays on that line.
+  drag(2, 2);
+  expect(edits()).toEqual([{ ...edit, from: 2, to: 2, cursor: 2 }]);
+  const right = button.getBoundingClientRect().right - 2;
+  mouse("mousedown", { ...point(0), clientX: right });
+  mouse("mouseup", { ...point(0), clientX: right });
+  expect(edits().at(-1)).toEqual({ ...edit, from: 12, to: 12, cursor: 12 });
+
+  drag(1, 16);
+  await expect.poll(selected).toBe(text.slice(1, 16));
+  expect(document.activeElement).toBe(input);
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  await userEvent.keyboard("{Control>}c{/Control}");
+  expect(copy).toHaveBeenCalledWith(text.slice(1, 16));
+  expect(inputText(socket)).toBe("");
+  expect(edits()).toHaveLength(2);
+
+  // The edit leaves first, so the typed key lands in the gap.
+  await userEvent.keyboard("z");
+  expect(edits().at(-1)).toEqual({ ...edit, from: 1, to: 16, cursor: 1 });
+  expect(inputText(socket)).toBe("z");
+  await expect.poll(selected).toBeUndefined();
+
+  mouse("mousedown", point(9), 2);
+  mouse("mouseup", point(9), 2);
+  await expect.poll(selected).toBe("beta");
+  await userEvent.keyboard("{Backspace}");
+  expect(edits().at(-1)).toEqual({ ...edit, from: 8, to: 12, cursor: 8 });
+  mouse("mousedown", point(15), 3);
+  await expect.poll(selected).toBe("second line");
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(edits().at(-1)).toEqual({ ...edit, from: 13, to: 13, cursor: 13 });
+  await userEvent.keyboard("{Control>}a{/Control}");
+  await expect.poll(selected).toBe(text);
+  await userEvent.keyboard("{Control>}x{/Control}");
+  expect(copy).toHaveBeenLastCalledWith(text);
+  expect(edits().at(-1)).toEqual({
+    ...edit,
+    from: 0,
+    to: text.length,
+    cursor: 0,
+  });
+  expect(inputText(socket)).toBe("z");
+
+  // A changed draft discards the selection instead of moving it.
+  drag(0, 5);
+  await expect.poll(selected).toBe("alpha");
+  operations(socket, 3, [["set", "draft", { text: "other", cursor: 5 }]]);
+  await expect.poll(selected).toBeUndefined();
+  document.body.classList.remove("terminal-area");
+});
+
+test("claiming resolves only after the takeover replay accepts input", async () => {
+  const { socket, api } = await openSurface();
+  expect(await api.tern.claim()).toBe(true);
+  observe(socket);
+  let claimed: boolean | undefined;
+  void api.tern.claim().then((value) => (claimed = value));
+  socket.grantControl();
+  await Promise.resolve();
+  expect(claimed).toBeUndefined();
+  position(socket, "reset");
+  socket.receive(8, JSON.stringify(snapshot(3, 2, "Claimed", true)));
+  await expect.poll(() => claimed).toBe(true);
+  socket.drop();
+  expect(await api.tern.claim()).toBe(false);
+});
+
 test("a touch device waits for an explicit editor tap before focusing xterm", async () => {
   const match = window.matchMedia.bind(window);
   vi.stubGlobal("matchMedia", (query: string) =>

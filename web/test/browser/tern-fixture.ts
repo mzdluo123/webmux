@@ -22,6 +22,8 @@ export function mount(writable = true) {
     cols: 80,
     rows: 24,
     writable,
+    claimable: false,
+    claim: () => Promise.resolve(writable),
     subscribe(callback) {
       listener = callback;
       return () => {

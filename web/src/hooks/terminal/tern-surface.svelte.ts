@@ -55,6 +55,18 @@ export function createTernSurface(options: {
         showing && transport.writable && !!current?.listen && !current.closed
       );
     },
+    get claimable() {
+      return (
+        showing && transport.claimable && !!current?.listen && !current.closed
+      );
+    },
+    claim() {
+      if (!view.claimable) return;
+      // Focus within the user's gesture; keys stay blocked until control and
+      // its replay arrive.
+      options.focusTerminal();
+      void transport.claim();
+    },
     get focus() {
       return current?.focus;
     },

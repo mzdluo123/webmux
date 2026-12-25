@@ -68,6 +68,43 @@ func TestTernCreditsAndSurfaceInstances(t *testing.T) {
 	}
 }
 
+func TestTernNativeEditMatchesShownText(t *testing.T) {
+	edit := func(fields string) string {
+		return `{"ev":"edit","sf":"s:1","id":"ed",` + fields + `}`
+	}
+	p := newTernPeer()
+	p.send(ternHello, ternOpenCommand, ternOpenFrame) // "A🍊中": 4 UTF-16 units
+	if !bytes.Contains(p.snapshot()[0].Body, []byte(`"edit":true`)) {
+		t.Fatal("browser cannot tell that the program applies edits")
+	}
+	p.event(t, p.revision, edit(`"from":1,"to":3,"text":"","cursor":1,"len":4`), true)
+	p.event(t, p.revision, edit(`"from":4,"to":4,"text":"","cursor":4,"len":4`), true)
+	p.event(t, p.revision, edit(`"from":0,"to":4,"text":"🍊","cursor":2,"len":4`), true)
+	for _, bad := range []string{
+		`"from":1,"to":3,"text":"","cursor":1,"len":3`,
+		`"from":3,"to":1,"text":"","cursor":1,"len":4`,
+		`"from":1,"to":5,"text":"","cursor":1,"len":4`,
+		`"from":1,"to":3,"text":"","cursor":3,"len":4`,
+		`"from":-1,"to":3,"text":"","cursor":0,"len":4`,
+		`"from":0.5,"to":3,"text":"","cursor":0,"len":4`,
+		`"from":1,"to":3,"cursor":1,"len":4`,
+		`"from":1,"to":3,"text":"","cursor":1,"len":4,"x":1`,
+	} {
+		p.event(t, p.revision, edit(bad), false)
+	}
+	caret := edit(`"from":0,"to":0,"text":"","cursor":0,"len":4`)
+	stale := p.revision
+	p.send(`f;{"sf":"s:1","s":2,"ops":[["set","ed",{"mode":"NORMAL"}]]}`)
+	p.event(t, stale, caret, false)
+	p.event(t, p.revision, caret, false)
+	p.send(`f;{"sf":"s:1","s":3,"ops":[["set","ed",{"mode":null,"readonly":true}]]}`)
+	p.event(t, p.revision, caret, false)
+
+	plain := newTernPeer()
+	plain.send(`q;{"q":"hello","v":[1],"app":"omp"}`, `o;{"id":"s:1","edit":true}`, ternOpenFrame)
+	plain.event(t, plain.revision, caret, false)
+}
+
 func TestTernScreenCoverAndExit(t *testing.T) {
 	p := newTernPeer()
 	p.send(ternHello, ternOpenCommand, ternOpenFrame)

@@ -37,6 +37,7 @@ type surfaceHost struct {
 	revision    uint64
 	scan        surfaceScanner
 	negotiated  bool
+	edit        bool // the program applies native edit events
 	quiet       bool
 	alternate   bool
 	docs        [surfaceSlots]*surfaceDocument
@@ -77,6 +78,7 @@ func (h *surfaceHost) message(verb byte, p []byte, reply func([]byte), publish f
 			Query    string   `json:"q"`
 			Versions []int    `json:"v"`
 			App      string   `json:"app"`
+			Features []string `json:"features"`
 		}
 		if json.Unmarshal(p, &q) != nil {
 			h.failure(reply, "malformed q body")
@@ -91,6 +93,7 @@ func (h *surfaceHost) message(verb byte, p []byte, reply func([]byte), publish f
 			return
 		}
 		h.negotiated, h.quiet = true, false
+		h.edit = slices.Contains(q.Features, "edit")
 		reply(surfaceAPC('r', map[string]any{
 			"r": "hello", "v": 1, "term": "webmux", "cols": h.cols,
 			"kinds": surfaceKinds, "apc": 65536, "credits": 2,
@@ -143,6 +146,7 @@ type surfaceOpen struct {
 	Listen  bool   `json:"listen"`
 	Adopt   bool   `json:"adopt,omitempty"`
 	Chat    bool   `json:"chat,omitempty"`
+	Edit    bool   `json:"edit,omitempty"` // host-set from the hello
 	Font    string `json:"font,omitempty"`
 	History int    `json:"history,omitempty"`
 }
@@ -154,7 +158,7 @@ func (h *surfaceHost) open(p []byte, reply func([]byte), publish func([]surfaceM
 		return
 	}
 	h.quiet = !o.Listen
-	o.History = 0
+	o.History, o.Edit = 0, h.edit
 	if o.Adopt && o.ID != "" && !h.alternate {
 		h.adopt(o, p, reply, publish)
 		return

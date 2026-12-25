@@ -31,6 +31,7 @@ interface SessionCapabilities {
   readonly promptQueue: boolean;
   readonly nativeSurface: boolean;
   readonly webmuxInput: boolean;
+  readonly quickCommands: boolean;
   readonly handoffSource: boolean;
   readonly handoffTarget: boolean;
 }
@@ -81,6 +82,7 @@ export function sessionRuntime(
       promptQueue,
       nativeSurface,
       webmuxInput: terminalTools || promptQueue,
+      quickCommands: active,
       handoffSource:
         lifecycle !== "switching" &&
         identified &&

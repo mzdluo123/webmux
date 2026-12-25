@@ -68,7 +68,7 @@ func (h *surfaceHost) adopt(o surfaceOpen, raw []byte, reply func([]byte), publi
 		h.failure(reply, "malformed o body")
 		return
 	}
-	next.Mode, next.Adopt, next.History = "inline", false, 0
+	next.Mode, next.Adopt, next.History, next.Edit = "inline", false, 0, h.edit
 	delta := len(contract.SurfaceBody(next)) - len(contract.SurfaceBody(d.open))
 	previous := h.docs
 	h.docs[surfaceInline], h.docs[surfaceScreen] = d, nil

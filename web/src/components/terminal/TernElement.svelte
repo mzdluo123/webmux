@@ -71,10 +71,6 @@
   const horizontal = $derived(k === "row" || k === "status");
   const presentation = $derived(elementRole(role));
   const queue = $derived(role !== "omp.queue" && attachedQueue(node));
-  const toolbarStop = $derived(
-    role === "omp.composer.stop" &&
-      node.parent?.props.role === "omp.composer.bar",
-  );
   const gap = $derived(
     node.id === "main"
       ? "gap-4"
@@ -188,17 +184,17 @@
         <TernQueuePreview value={p.spans ?? p.text} />
       {:else if k === "icon" && role === "omp.queue.icon.steering" && !clickable}
         <IconSend class="size-4" aria-hidden="true" />
-      {:else if clickable && (toolbarStop || role === "omp.queue.edit" || (k === "kbd" && role === "omp.composer.send"))}
+      {:else if clickable && (presentation === "stop" || role === "omp.queue.edit" || (k === "kbd" && role === "omp.composer.send"))}
         <Button
           size="icon-touch-sm"
-          variant={toolbarStop ? "outline" : "ghost"}
+          variant={presentation === "stop" ? "outline" : "ghost"}
           {disabled}
           title={title || name}
           aria-label={title || name}
           onclick={click}
           ondblclick={() => gesture(view, node, true)}
         >
-          {#if toolbarStop}
+          {#if presentation === "stop"}
             <IconPlayerStopFilled aria-hidden="true" />
           {:else if role === "omp.queue.edit"}
             <IconEdit aria-hidden="true" />
@@ -207,30 +203,6 @@
               class="grid size-full place-items-center rounded-full bg-muted"
               ><IconCornerDownLeft aria-hidden="true" /></span
             >
-          {/if}
-        </Button>
-      {:else if presentation === "stop" && clickable}
-        <Button
-          variant="outline"
-          size="sm-touch"
-          {disabled}
-          {title}
-          aria-label={title || name}
-          onclick={click}
-          ondblclick={() => gesture(view, node, true)}
-        >
-          {#if k === "row"}
-            {#each node.children as child (child)}
-              {#if !child.props.hidden && !child.props.folded}
-                <span
-                  class={child.kind === "kbd" ? "max-sm:hidden" : undefined}
-                >
-                  <TernContent node={child} active={view.active} />
-                </span>
-              {/if}
-            {/each}
-          {:else}
-            <TernContent {node} active={view.active} />
           {/if}
         </Button>
       {:else if k === "row" || k === "col" || k === "status"}

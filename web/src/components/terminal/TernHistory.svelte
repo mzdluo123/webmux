@@ -13,6 +13,7 @@
     current: doc,
     focus: null,
     writable: false,
+    claimable: false,
     active: false,
   });
   const main = $derived(doc.nodes.get("main"));

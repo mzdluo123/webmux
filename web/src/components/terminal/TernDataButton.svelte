@@ -6,6 +6,7 @@
     label,
     type Props,
   } from "../../hooks/terminal/tern-document.svelte";
+  import { keycaps } from "../../domains/terminal/tern-keys";
   import TernIcon from "./TernIcon.svelte";
   import TernText from "./TernText.svelte";
 
@@ -33,7 +34,7 @@
   );
   const keys = $derived(
     Array.isArray(props.keys)
-      ? props.keys.map(label).join("+")
+      ? keycaps(props.keys).join(" ")
       : label(props.keys),
   );
   const title = $derived(

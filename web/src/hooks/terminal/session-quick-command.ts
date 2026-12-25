@@ -28,6 +28,8 @@ interface SessionQuickCommandContext {
   id: string;
   isMounted: () => boolean;
   isChatView: () => boolean;
+  /** An agent's own message box: leave sending to the user. */
+  insertOnly: () => boolean;
   draft: TerminalDraft;
   drafts: TerminalDrafts;
   beginInput: () => DraftOperation;
@@ -85,7 +87,12 @@ export async function executeSessionQuickCommand(
     if (!ctx.isMounted()) return;
     text = renderWebmuxBrief(text, brief);
   }
-  if (!chat && cmd.enter && ctx.drafts.destination(ctx.draft) === "terminal") {
+  if (
+    !chat &&
+    !ctx.insertOnly() &&
+    cmd.enter &&
+    ctx.drafts.destination(ctx.draft) === "terminal"
+  ) {
     // Text and Enter form one acknowledged submission.
     let unknownMessage = "";
     const sent = ctx.submitTerminal(newSubmissionId(), text, true, (state) => {
