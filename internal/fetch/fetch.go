@@ -25,7 +25,10 @@ const (
 	// GitHub is the canonical source; mirrors receive "<prefix>/" + GitHub + path.
 	GitHub = "https://github.com"
 
-	defaultMaxBytes      = 100 << 20
+	// defaultMaxBytes only bounds the disk space one download may use; the
+	// pinned SHA-256 authenticates content. Installed versions keep the value
+	// they were built with, so leave ample room above current release assets.
+	defaultMaxBytes      = 512 << 20
 	defaultHeaderTimeout = 10 * time.Second
 	defaultIdleTimeout   = 20 * time.Second
 )

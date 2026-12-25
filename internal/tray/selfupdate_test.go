@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -554,6 +555,15 @@ func TestSelfUpdateInstallerExit(t *testing.T) {
 	// The late installer may still close this tray: the attempt stays.
 	if got := h.recorded(); len(got) != 3 || got[2].Version != "0.5.0" {
 		t.Fatalf("recorded after timeout %+v", got)
+	}
+}
+
+// The menu shows one line, so a failure of every source names GitHub's only.
+func TestFailureReasonKeepsFirstSource(t *testing.T) {
+	all := &fetch.SourcesError{Failures: []string{"github.com: HTTP 404 Not Found", "ghfast.top: EOF"}}
+	got := failureReason(fmt.Errorf("下载 setup.exe 0.5.0：%w", all))
+	if want := "下载 setup.exe 0.5.0：github.com: HTTP 404 Not Found（镜像也失败，详见日志）"; got != want {
+		t.Fatalf("reason = %q, want %q", got, want)
 	}
 }
 

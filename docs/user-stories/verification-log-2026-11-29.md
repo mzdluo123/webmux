@@ -291,3 +291,10 @@
 - `go test -race -count=1` 运行 `internal/workspace`、`auth`、`featureapi` 与 `codeview`，全部通过。
 - 同一命令运行 `internal/api`，仅 `TestWireSnapshots` 失败：本机 Git 2.43 把 UTC 提交时间写为 `+00:00`，快照记录为 `Z`，其余内容一致。
 - 局限：故障注入替换服务持有的 Git 路径，经 `ReadGit` 发起的只读调用未注入故障。
+
+## 2026-12-26 发布文件超过下载上限（US-O13）
+
+- v0.24.0 的 Windows amd64 安装程序为 113434587 字节，超过 100 MiB 下载上限，托盘与 `webmux update` 均报告 `response exceeds 104857600 bytes`。
+- 下载上限提高到 512 MiB；`TestDownloadDefaultLimitAcceptsReleaseAssets` 用默认配置下载 128 MiB 文件并通过校验。
+- 安装程序的 LZMA 字典设为 128 MB，两个服务端内嵌的相同字体与页面只存一份。
+- NSIS 3.11 用 v0.24.0 的发布文件重新打包，体积降为 61103808 字节；7z 解包后服务端与托盘的 SHA-256 与输入一致。未在 Windows 上运行该安装程序。
