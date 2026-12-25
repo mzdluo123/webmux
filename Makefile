@@ -76,6 +76,8 @@ tray:
 # Packages the tray and its release Linux server (including frpc and its license)
 # byte for byte. The tray installs that same Linux file inside WSL.
 # Needs NSIS 3 (`makensis`); see deploy/windows/webmux.nsi.
+# Trays up to 0.24.0 refuse downloads above 100 MiB, so a larger installer
+# would leave them unable to update themselves.
 installer:
 	for arch in amd64 arm64; do \
 		$(MAKENSIS) -V2 -INPUTCHARSET UTF8 -DVERSION=$(VERSION) -DARCH=$$arch \
@@ -85,6 +87,11 @@ installer:
 			"-DICON=$(abspath internal/tray/winui/icons/running.ico)" \
 			"-DOUTFILE=$(abspath bin)/$(ASSET_PREFIX)setup-windows-$$arch.exe" \
 			deploy/windows/webmux.nsi || exit 1; \
+		size=$$(wc -c < bin/$(ASSET_PREFIX)setup-windows-$$arch.exe); \
+		if [ $$size -gt 104857600 ]; then \
+			echo "setup-windows-$$arch.exe is $$size bytes; trays up to 0.24.0 only download 104857600" >&2; \
+			exit 1; \
+		fi; \
 	done
 
 # Packages the release Linux server as /usr/bin/webmux, with its embedded frpc,

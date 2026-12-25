@@ -1,11 +1,14 @@
 package tray
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/rainchan/webmux/internal/fetch"
 	"github.com/rainchan/webmux/internal/update"
 )
 
@@ -166,5 +169,16 @@ func (u *SelfUpdater) fail(stage string, err error) {
 		return
 	}
 	u.o.Logf("update %s failed: %v", stage, err)
-	u.setStatus("更新失败：" + err.Error())
+	u.setStatus("更新失败：" + failureReason(err))
+}
+
+// failureReason fits the one-line menu status: when every download source
+// failed it keeps GitHub's reason only. The log holds the full error.
+func failureReason(err error) string {
+	reason := err.Error()
+	var sources *fetch.SourcesError
+	if errors.As(err, &sources) && len(sources.Failures) > 1 {
+		return strings.Replace(reason, sources.Error(), sources.Failures[0]+"（镜像也失败，详见日志）", 1)
+	}
+	return reason
 }
