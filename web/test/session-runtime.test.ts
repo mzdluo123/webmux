@@ -32,6 +32,7 @@ test("Tern chat attaches a PTY but only the controlling surface can write", () =
   expect(runtime.capabilities).toMatchObject({
     nativeSurface: true,
     webmuxInput: false,
+    quickCommands: true,
     promptQueue: false,
     handoffSource: false,
     handoffTarget: false,
@@ -92,6 +93,7 @@ test("both local progress and remote transitions fence input before the next run
       expect(allowsTerminalInput(runtime, true)).toBe(false);
       expect(runtime.capabilities).toMatchObject({
         webmuxInput: false,
+        quickCommands: false,
         promptQueue: false,
         handoffTarget: false,
         handoffSource: false,

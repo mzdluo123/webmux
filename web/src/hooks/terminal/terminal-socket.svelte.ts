@@ -49,10 +49,16 @@ export function createTerminalSocket(
   const identity = clientIdentity();
   const controlling = () =>
     !!control && control.controller?.clientId === identity.id;
+  const live = () => connection === "connected" && exitCode === null;
+  const claim = () => {
+    if (control && !controlling()) socket?.send(5, new Uint8Array());
+  };
   const tern = createTernTransport({
     sessionId: id,
-    controlling: () =>
-      connection === "connected" && exitCode === null && controlling(),
+    controlling: () => live() && controlling(),
+    claimable: () => live() && !!control && !controlling(),
+    claim,
+    accepting: () => accepting() && tern.transport.writable,
     replay: () => socket?.send(2, new Uint8Array()),
     send: (event) => socket?.send(8, event) ?? false,
   });
@@ -62,6 +68,10 @@ export function createTerminalSocket(
     exitCode === null &&
     (replay.generation === undefined || replay.synced) &&
     (!tern.enhanced || tern.transport.writable);
+  // A takeover replays the surface and the grid; both must finish.
+  $effect(() => {
+    if (accepting() && tern.transport.writable) tern.settleClaim();
+  });
   const submission = () => {
     const run = replay.generation ?? info?.generation;
     if (!terminal || !socket || !run || !accepting()) return undefined;
@@ -329,6 +339,8 @@ export function createTerminalSocket(
     },
     attach,
     sendInput(input: string) {
+      // Keys typed before a takeover lands are dropped, not a send failure.
+      if (tern.claiming) return false;
       hover.flush();
       const sent =
         accepting() && (socket?.send(0, encoder.encode(input)) ?? false);
@@ -343,9 +355,7 @@ export function createTerminalSocket(
       if (!replay.replaying && accepting() && controlling())
         hover.schedule(report);
     },
-    claim() {
-      if (control && !controlling()) socket?.send(5, new Uint8Array());
-    },
+    claim,
     submit: submissions.submit,
     track: submissions.track,
     untrack: submissions.untrack,

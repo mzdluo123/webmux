@@ -54,6 +54,61 @@ test("switching between enhanced chats keeps each live transcript and input sepa
   await expect(answer).toBeVisible();
 });
 
+test("a quick command takes over an observed enhanced chat and waits for Enter", async ({
+  page,
+  request,
+  workDir,
+}, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, "Types on a physical keyboard");
+  await page.goto("/");
+  const initial = await (await request.get("/api/settings")).json();
+  const saved = await request.patch("/api/settings", {
+    data: {
+      baseRevision: initial.revision,
+      changes: {
+        quickCommands: [
+          { id: "a", name: "Greet", command: "from-quick", enter: true },
+        ],
+      },
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  const config = await request.post("/api/launch-configs", {
+    data: {
+      name: "Observed Tern",
+      cmd: ["omp"],
+      env: { FAKEAGENT_TSP: "1" },
+      chat: true,
+      ternChat: true,
+    },
+  });
+  expect(config.status(), await config.text()).toBe(201);
+  const created = await request.post("/api/sessions", {
+    data: { configId: (await config.json()).id, cwd: workDir },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { session } = await created.json();
+  await page.goto(`/s/${session.id}`);
+  await expect(page.getByRole("button", { name: "Run sample" })).toBeEnabled();
+
+  const other = await page.context().newPage();
+  await other.goto(`/s/${session.id}`);
+  const run = other.getByRole("button", { name: "Run sample" });
+  const claim = other.getByRole("button", { name: "接管控制", exact: true });
+  await expect(claim).toBeVisible();
+  await expect(run).toBeDisabled();
+  await other.getByRole("button", { name: "快捷指令", exact: true }).click();
+  await other.getByRole("menuitem", { name: /from-quick/ }).click();
+  await expect(claim).toBeHidden();
+  await expect(run).toBeEnabled();
+  await expect(other.locator(".xterm-helper-textarea")).toBeFocused();
+  const answer = other.getByText("echo: from-quick", { exact: true });
+  await expect(answer).toBeHidden();
+  await other.keyboard.press("Enter");
+  await expect(answer).toBeVisible();
+  await other.close();
+});
+
 test("enhanced chat reattaches and resumes the same conversation in both modes", async ({
   page,
   request,

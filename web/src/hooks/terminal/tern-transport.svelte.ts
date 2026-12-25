@@ -8,10 +8,14 @@ const encoder = new TextEncoder();
 export interface TernTransport {
   readonly sessionId?: string;
   readonly writable: boolean;
+  /** Observing a live surface that this client may take over. */
+  readonly claimable: boolean;
   readonly cols: number;
   readonly rows: number;
   subscribe(listener: Listener): () => void;
   send(frame: TernFrame, event: Record<string, unknown>): boolean;
+  /** Takes control if needed; resolves true once input can reach the PTY. */
+  claim(): Promise<boolean>;
 }
 
 // Each attachment starts with a position followed by an authoritative surface
@@ -20,6 +24,10 @@ export interface TernTransport {
 export function createTernTransport(options: {
   sessionId?: string;
   controlling(): boolean;
+  claimable(): boolean;
+  claim(): void;
+  /** The terminal under the surface has finished its own replay too. */
+  accepting(): boolean;
   replay(): void;
   send(event: Uint8Array): boolean;
 }) {
@@ -32,6 +40,7 @@ export function createTernTransport(options: {
   let opened = $state(false);
   let cols = $state(0);
   let rows = $state(0);
+  let claiming: { promise: Promise<boolean>; settle(): void } | undefined;
 
   function replay() {
     if (awaitingReplay) return;
@@ -44,6 +53,9 @@ export function createTernTransport(options: {
     sessionId: options.sessionId,
     get writable() {
       return ready && options.controlling();
+    },
+    get claimable() {
+      return ready && options.claimable();
     },
     get cols() {
       return cols;
@@ -84,6 +96,22 @@ export function createTernTransport(options: {
       if (event.ev === "ack") replay();
       return false;
     },
+    claim() {
+      if (options.accepting()) return Promise.resolve(true);
+      if (claiming) return claiming.promise;
+      if (!transport.writable && !transport.claimable)
+        return Promise.resolve(false);
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      const settle = () => {
+        clearTimeout(timer);
+        claiming = undefined;
+        resolve(options.accepting());
+      };
+      const timer = setTimeout(settle, 5000);
+      claiming = { promise, settle };
+      options.claim();
+      return promise;
+    },
   };
 
   return {
@@ -93,6 +121,9 @@ export function createTernTransport(options: {
     },
     get enhanced() {
       return enhanced;
+    },
+    get claiming() {
+      return !!claiming;
     },
     resize(width: number, height: number) {
       cols = width;
@@ -141,6 +172,9 @@ export function createTernTransport(options: {
       if (frame.messages.length) opened = true;
       else if (frame.kind === "delta") opened = false;
       listener?.(frame);
+    },
+    settleClaim() {
+      claiming?.settle();
     },
   };
 }

@@ -298,3 +298,12 @@
 - 下载上限提高到 512 MiB；`TestDownloadDefaultLimitAcceptsReleaseAssets` 用默认配置下载 128 MiB 文件并通过校验。
 - 安装程序的 LZMA 字典设为 128 MB，两个服务端内嵌的相同字体与页面只存一份。
 - NSIS 3.11 用 v0.24.0 的发布文件重新打包，体积降为 61103808 字节；7z 解包后服务端与托盘的 SHA-256 与输入一致。未在 Windows 上运行该安装程序。
+
+## 2026-12-26 增强聊天输入框、快捷指令与双开接管
+
+对应 `US-Q03` 所在的[模式与时间线](hybrid-sessions/mode-and-timeline.md)与 `US-G02`。
+
+- `go test -count=1 -run Tern ./internal/session` 通过，覆盖 `edit` 事件的 UTF-16 偏移、文本长度不符、只读与 Vim 模式拒绝，以及长度一致时接受较旧版本。
+- `pnpm --dir web exec vp test run --config vitest.browser.config.ts` 运行五个 Tern 文件，47 项通过，覆盖停止图标、点按接管、拖选、复制、剪切与替换。
+- `playwright test test/e2e/tern-chat.spec.ts --project=chromium-desktop --repeat-each=3` 通过 9 项，含观察端用快捷指令接管且不自动发送。
+- 用隔离实例和真实 omp 19.8.14 在 Chromium 中操作输入框：拖选、双击选中英文词、三击选行、替换与全选删除均生效，未发送消息。未做真机触屏验证。

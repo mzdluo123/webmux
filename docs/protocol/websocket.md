@@ -75,6 +75,9 @@
 - `flow` 输出与 `inline` 对话分别保留先前关闭的最多 32 份、合计最多各 4 MiB。新 `flow` 消息的 `history` 指定仍保留的先前输出数。`adopt` 重新打开最近同名的已关闭对话，缺失时返回 `gone`。到达 shell 提示符后只保留流式输出。
   切换后台命令的输出来源时，`omp.jobs.source` 行中的 `menu` 节点接收 `action`。`act` 须匹配当前可见且已启用的 `source:<id>` 菜单项，事件省略 `value`。
 
+程序在握手中声明 `edit` 时，`o` 消息带 `edit: true`，浏览器在输入框内维护鼠标选区。控制端以 `edit` 事件 `{sf, id, from, to, text, cursor, len}` 移动光标或替换文字，偏移按 UTF-16 计算。服务端核对当前文本长度与偏移范围，拒绝只读或带 `mode` 的输入框。
+`len` 与当前文本长度一致时接受较旧的 `revision`，因此 agent 输出期间仍可编辑。
+
 选择器用 `items` 传完整条目，`itemsAdd`、`itemsDel` 更新条目，`order` 决定当前可选行及分组。图表 `select` 携带该图的点 ID，由程序映射到列表条目。只有列表 `activate` 确认候选。重连快照包含合并后的条目，观察端只读。
 
 `colorSchemeReports` 表示程序已开启 DEC 私有模式 2031（`CSI ? 2031 h`）。服务端持续跟踪该模式，不受回放缓冲淘汰影响，变化时在对应输出之后广播 `0x06`。开启期间，两类客户端的行为如下：
