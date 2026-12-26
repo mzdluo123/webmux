@@ -114,8 +114,7 @@
   function showRevealError() {
     if (docked && !shown) dock?.show(docked.files);
   }
-  function openRight(path: string, opaqueId: string) {
-    const origin = ws.s.context;
+  function openRight(path: string, opaqueId: string, origin = ws.s.context) {
     if (origin)
       void openFileInOrigin(origin, path, opaqueId, readers.rightAnchor());
   }

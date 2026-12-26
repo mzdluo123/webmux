@@ -18,12 +18,21 @@
     type CodeListing,
   } from "../../contracts/schemas";
   import type { CodeContext } from "../../domains/code/code-workspace";
+  import CodeFileActions from "./CodeFileActions.svelte";
+  import CodeFileMenuButton from "./CodeFileMenuButton.svelte";
+  import { fileMenuRows, type FileMenu } from "../../hooks/code/file-menu-rows";
+  import { openFileTreeMenu } from "../../domains/code/file-tree-menu";
+  import { navigateFileTreeKey } from "../../domains/code/file-tree-keyboard";
 
   let {
     id,
     openExternal,
+    openRight,
+    changed,
   }: {
     id: string;
+    changed: (removed: string[]) => void;
+    openRight?: (path: string, nodeId: string, origin: CodeContext) => void;
     openExternal?: (
       origin: CodeContext,
       path: string,
@@ -37,6 +46,13 @@
     nodeId: string;
     listing: CodeListing;
   }>();
+  let actions = $state<CodeFileActions>();
+  const menu: FileMenu = (node, at, row) => actions?.show(node, at, row);
+  const { hold, register } = fileMenuRows(() => menu);
+
+  function openDirectory(path: string) {
+    void navigate({ absolutePath: "/" + path });
+  }
   let address = $state("");
   let error = $state("");
   let busy = $state(false);
@@ -188,22 +204,44 @@
   </p>
 {/if}
 {#if current}
-  <div class="min-h-0 flex-1 overflow-auto p-1">
+  {@const origin = current.origin}
+  {@const openFile = (path: string, nodeId: string) =>
+    void openExternal?.(origin, path, nodeId)}
+  <CodeFileActions
+    bind:this={actions}
+    {id}
+    context={origin}
+    includeIgnored={false}
+    {openFile}
+    openRight={openRight
+      ? (path, nodeId) => openRight?.(path, nodeId, origin)
+      : undefined}
+    openHostDirectory={openDirectory}
+    {changed}
+  />
+  <div class="min-h-0 flex-1 overflow-auto p-1" data-file-tree {@attach hold}>
     {#each current.listing.children as child (child.nodeId)}
-      <ListButton
-        variant="file-tree"
-        disabled={!["file", "directory", "symlink"].includes(child.kind)}
-        onclick={() => {
-          if (child.kind === "file")
-            void openExternal?.(current!.origin, child.path, child.nodeId);
-          else void navigate({ absolutePath: "/" + child.path });
-        }}
-      >
-        {#if child.kind === "file"}<IconFile
-            aria-hidden="true"
-          />{:else}<IconFolder aria-hidden="true" />{/if}
-        <span class="truncate">{child.name}</span>
-      </ListButton>
+      <div class="group/row relative">
+        <ListButton
+          variant="file-tree"
+          data-file-entry
+          title={child.name}
+          disabled={!["file", "directory", "symlink"].includes(child.kind)}
+          onkeydown={navigateFileTreeKey}
+          oncontextmenu={(event) => openFileTreeMenu(event, child, menu)}
+          {@attach register(child)}
+          onclick={() =>
+            child.kind === "file"
+              ? openFile(child.path, child.nodeId)
+              : openDirectory(child.path)}
+        >
+          {#if child.kind === "file"}<IconFile
+              aria-hidden="true"
+            />{:else}<IconFolder aria-hidden="true" />{/if}
+          <span class="truncate">{child.name}</span>
+        </ListButton>
+        <CodeFileMenuButton node={child} {menu} />
+      </div>
     {:else}<p class="text-xs">{m.s5_empty_dir()}</p>{/each}
     {#if current.listing.nextCursor}<Button
         size="sm"

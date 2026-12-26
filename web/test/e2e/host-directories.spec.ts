@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createShell, expect, test } from "./fixtures";
 import { codeReader, openCodeMenu, showFileTree } from "./code-dock";
@@ -44,6 +44,77 @@ test("recover an external file through the temporary directory", async ({
     await expect(
       page.locator('[data-dock-panel^="reader:"]:visible'),
     ).toContainText("Agent result outside workspace");
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});
+
+test("host menus use the external origin and expose only read actions", async ({
+  page,
+  workDir,
+  server,
+}, info) => {
+  const output = await mkdtemp(join(server.env.TMPDIR, "menu-"));
+  try {
+    const name = "result 1.txt";
+    const folder = join(output, "reports");
+    await mkdir(folder);
+    const path = join(folder, name);
+    await writeFile(path, "External result");
+    await writeFile(join(workDir, name), "Workspace result");
+    await createShell(page, "Host actions", workDir);
+    const tree = await showFileTree(page);
+    await tree.getByRole("tab", { name: "主机目录" }).click();
+    const address = tree.getByRole("textbox", { name: "绝对目录路径" });
+    await address.fill(output);
+    await address.press("Enter");
+    const row = tree.getByRole("button", { name, exact: true });
+    const mobile = !!info.project.use.isMobile;
+    const menuFor = (entry: string) =>
+      page.getByRole(mobile ? "dialog" : "menu", {
+        name: mobile ? entry : `文件操作 ${entry}`,
+        exact: true,
+      });
+    const directory = menuFor("reports");
+    await tree.getByRole("button", { name: "文件操作 reports" }).click();
+    await expect(directory.getByText("复制路径")).toBeVisible();
+    await expect(directory.getByText(/下载|上传|新建|删除/)).toHaveCount(0);
+    await directory.getByText("打开", { exact: true }).click();
+    await expect(address).toHaveValue(folder);
+    await expect(directory).toBeHidden();
+    const menu = menuFor(name);
+    const action = (label: string) =>
+      menu.getByRole(mobile ? "button" : "menuitem", {
+        name: label,
+        exact: true,
+      });
+    const show = async () => {
+      await expect(menu).toBeHidden();
+      if (mobile)
+        await tree.getByRole("button", { name: `文件操作 ${name}` }).tap();
+      else await row.click({ button: "right" });
+    };
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await show();
+    await expect(action("打开")).toBeVisible();
+    await expect(menu.getByText(/重命名|删除|剪切|粘贴|上传/)).toHaveCount(0);
+    await action("复制路径").click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(path);
+    await show();
+    const incoming = page.waitForEvent("download");
+    await action("下载").click();
+    const download = await incoming;
+    expect(download.suggestedFilename()).toBe(name);
+    expect(await readFile(await download.path(), "utf8")).toBe(
+      "External result",
+    );
+    await show();
+    await action(mobile ? "打开" : "在右侧打开").click();
+    await expect(codeReader(page)).toContainText("External result");
   } finally {
     await rm(output, { recursive: true, force: true });
   }

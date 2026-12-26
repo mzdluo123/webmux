@@ -47,6 +47,7 @@ export function buildCodeFileActions(input: {
   contextId: string;
   icons: {
     eye: Component;
+    openRight: Component;
     download: Component;
     fileZip: Component;
     upload: Component;
@@ -59,6 +60,10 @@ export function buildCodeFileActions(input: {
   };
   openFile: (path: string, nodeId: string) => void;
   openRight?: (path: string, nodeId: string) => void;
+  host?: {
+    openDirectory: (path: string) => void;
+    copyPath: () => void;
+  };
   save: (node: FileTarget, archive: boolean) => void;
   openUploadPicker: (node: FileTarget) => void;
   startNaming: (kind: "rename" | "mkdir", node: FileTarget) => void;
@@ -99,6 +104,7 @@ export function buildCodeFileActions(input: {
         ? [
             {
               label: m.s5_open_right(),
+              icon: icons.openRight,
               group: 0,
               run: () => input.openRight?.(node.path, node.nodeId),
             },
@@ -111,6 +117,23 @@ export function buildCodeFileActions(input: {
         run: () => input.save(node, false),
       },
     );
+  if (input.host) {
+    const { openDirectory, copyPath } = input.host;
+    if (folder || node.kind === "symlink")
+      list.push({
+        label: m.s5_open(),
+        icon: icons.eye,
+        group: 0,
+        run: () => openDirectory(node.path),
+      });
+    list.push({
+      label: m.s8_copy_path(),
+      icon: icons.copy,
+      group: 1,
+      run: copyPath,
+    });
+    return list;
+  }
   if (folder)
     list.push(
       {
