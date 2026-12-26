@@ -117,7 +117,11 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if s == nil {
 		if r.Method == "GET" && !isWS && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") {
-			http.Redirect(w, r, g.base.URL(mount+"/login"), http.StatusSeeOther)
+			target := mount + "/login"
+			if g.opt.OIDC != nil && !g.opt.Password {
+				target = mount + "/oidc"
+			}
+			http.Redirect(w, r, g.base.URL(target), http.StatusSeeOther)
 			return
 		}
 		http.Error(w, "authentication required", http.StatusUnauthorized)

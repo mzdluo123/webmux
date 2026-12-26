@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const status = $('#status'), nodes = $('#nodes'), login = $('#login'), dialog = $('dialog');
+const status = $('#status'), nodes = $('#nodes'), toolbar = $('#toolbar'), dialog = $('dialog');
 let servers = [], selected, canEdit = false;
 function urlPath(slug) {
   return new URL('./' + slug + '/', location.href).pathname;
@@ -61,22 +61,22 @@ async function load() {
     $('#profile').textContent = data.provider + ' ↗';
     $('#profile').href = data.profile;
     $('#profile').hidden = false;
-    login.hidden = response.status !== 401;
-    if (!login.hidden) {
-      login.href = data.login;
-      login.textContent = '登录 ' + data.provider + ' ↗';
+    if (response.status === 401) {
+      toolbar.hidden = true;
       nodes.replaceChildren();
       servers = [];
-      status.textContent = '请在新窗口登录，返回后将自动显示可访问的服务器。';
+      location.replace(data.login);
       return;
     }
     if (!response.ok) throw Error();
     servers = data.servers.sort((a, b) => a.label.localeCompare(b.label, 'zh-CN', { numeric: true }));
+    toolbar.hidden = false;
     canEdit = data.admin;
     render();
   } catch {
     nodes.replaceChildren();
     servers = [];
+    toolbar.hidden = false;
     status.textContent = '无法读取服务器列表，请重新加载。';
   } finally { $('#refresh').disabled = false; }
 }

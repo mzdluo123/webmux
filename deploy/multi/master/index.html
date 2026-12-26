@@ -5,9 +5,9 @@
 </head><body>
 <header><nav><img src="./icon.svg" alt="" width="29" height="29">WebMux <span>/</span>服务器<a id="profile" hidden></a></nav></header>
 <main>
-<div class="bar"><h1>选择服务器</h1><input type="search" id="search" placeholder="搜索名称、标签或说明" aria-label="搜索服务器"><button id="refresh">刷新</button></div>
-<div role="status" id="status">正在读取服务器列表…</div>
-<a class="primary" id="login" target="_blank" rel="noopener" hidden></a>
+<div class="bar" id="toolbar" hidden><h1>选择服务器</h1><input type="search" id="search" placeholder="搜索名称、标签或说明" aria-label="搜索服务器"><button id="refresh">刷新</button></div>
+<div role="status" id="status">正在验证登录状态…</div>
+
 <section id="nodes"></section>
 </main>
 <template id="card"><article>

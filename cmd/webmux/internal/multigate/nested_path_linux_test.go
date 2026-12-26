@@ -8,6 +8,20 @@ import (
 	"testing"
 )
 
+func TestNestedOIDCOnlyRedirect(t *testing.T) {
+	original, _ := gatewayFixture(t, false)
+	options := original.opt
+	options.BasePath = "/terminals/node-a"
+	gateway, err := New(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := request(gateway, "GET", options.BasePath+"/", "", "", "127.0.0.1:1234", nil)
+	if start.Code != http.StatusSeeOther || start.Header().Get("Location") != options.BasePath+mount+"/oidc" {
+		t.Fatalf("unexpected OIDC redirect: %d %s", start.Code, start.Header().Get("Location"))
+	}
+}
+
 func TestNestedGatewayHTTPAuth(t *testing.T) {
 	original, _ := gatewayFixture(t, true)
 	options := original.opt
