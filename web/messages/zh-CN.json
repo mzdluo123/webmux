@@ -2214,6 +2214,7 @@
   "s5_no_preview_download_raw": "不加载预览，可下载原始文件查看。",
   "s5_no_search_matches": "无匹配",
   "s5_no_uncommitted_diff": "此文件没有可用的未提交差异，保留完整阅读",
+  "s5_node_inaccessible": "不可访问",
   "s5_node_boundary": "边界",
   "s5_node_special": "特殊",
   "s5_node_symlink": "链接",

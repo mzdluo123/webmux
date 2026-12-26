@@ -17,7 +17,7 @@ const CodeNodeSchema = z.object({
   nodeId: z.string(),
   path: z.string(),
   name: z.string(),
-  kind: z.enum(["file", "directory", "symlink", "boundary", "special"]),
+  kind: z.enum(["file", "directory", "symlink", "boundary", "special", "inaccessible"]),
   gitStatus: z.string(),
   ignored: z.boolean(),
   referenceable: z.boolean(),

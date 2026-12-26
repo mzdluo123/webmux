@@ -311,7 +311,8 @@
           </Collapsible.Root>
         {:else}
           {@const disabled = node.kind !== "file"}
-          {@const FileIcon = node.mediaType.startsWith("image/")
+          {@const denied = node.kind === "inaccessible"}
+          {@const FileIcon = denied ? IconFolder : node.mediaType.startsWith("image/")
             ? IconPhoto
             : node.kind === "symlink"
               ? IconLink
@@ -331,10 +332,10 @@
               onkeydown={keyboard}
               oncontextmenu={(event) => contextMenu(event, node)}
               {@attach register(node)}
-              aria-label={node.name}
+              aria-label={denied ? `${node.name} · ${m.s5_node_inaccessible()}` : node.name}
               aria-current={activePath === node.path ? "page" : undefined}
               {disabled}
-              title={`${node.path}${node.linkTarget ? ` → ${node.linkTarget}` : ""}${disabled ? ` · ${m.s5_unsupported_open_path()}` : ""}`}
+              title={`${node.path}${node.linkTarget ? ` → ${node.linkTarget}` : ""}${disabled ? ` · ${denied ? m.s5_node_inaccessible() : m.s5_unsupported_open_path()}` : ""}`}
               onclick={() => openFile(node.path, node.nodeId)}
             >
               <span class="size-3.5 shrink-0"></span>
@@ -353,7 +354,7 @@
                   >{m.s5_ignored_badge()}</span
                 >{/if}
               {#if disabled}<span class="ml-auto shrink-0 text-muted-foreground"
-                  >{node.kind === "boundary"
+                  >{denied ? m.s5_node_inaccessible() : node.kind === "boundary"
                     ? m.s5_node_boundary()
                     : node.kind === "symlink"
                       ? m.s5_node_symlink()

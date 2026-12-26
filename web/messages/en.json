@@ -2493,6 +2493,7 @@
   "s5_no_preview_download_raw": "Preview not loaded; download the raw file to view.",
   "s5_no_search_matches": "No matches",
   "s5_no_uncommitted_diff": "No uncommitted diff available for this file; keeping full file view",
+  "s5_node_inaccessible": "Inaccessible",
   "s5_node_boundary": "boundary",
   "s5_node_special": "special",
   "s5_node_symlink": "symlink",
