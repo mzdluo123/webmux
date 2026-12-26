@@ -5,6 +5,7 @@
 <script lang="ts">
   import { m } from "$lib/paraglide/messages.js";
   import { errorMessage } from "../../platform/error";
+  import { copyText } from "../../platform/clipboard";
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { z } from "zod";
@@ -47,6 +48,7 @@
   import IconEye from "~icons/tabler/eye";
   import IconFileZip from "~icons/tabler/file-zip";
   import IconFolderPlus from "~icons/tabler/folder-plus";
+  import IconSidebarRight from "~icons/tabler/layout-sidebar-right";
   import IconPencil from "~icons/tabler/pencil";
   import IconScissors from "~icons/tabler/scissors";
   import IconTrash from "~icons/tabler/trash";
@@ -60,6 +62,7 @@
     includeIgnored: boolean;
     openFile: (path: string, nodeId: string) => void;
     openRight?: (path: string, nodeId: string) => void;
+    openHostDirectory?: (path: string) => void;
     /** After a change; removed lists paths that no longer exist. */
     changed: (removed: string[]) => void;
     /** The copy/cut clipboard to start with. */
@@ -72,6 +75,7 @@
     includeIgnored,
     openFile,
     openRight,
+    openHostDirectory,
     changed,
     restore,
   }: Props = $props();
@@ -103,6 +107,17 @@
   const desktop = new MediaQuery("(min-width: 640px)");
   let nameInput = $state<HTMLInputElement | null>(null);
   const rootTarget = $derived(makeRootFileTarget(context?.rootPath));
+  const targetPath = $derived(
+    target?.path
+      ? `${context?.rootPath.replace(/[/\\]+$/, "") ?? ""}/${target.path}`
+      : (context?.rootPath ?? ""),
+  );
+  async function copyPath() {
+    const path = targetPath;
+    const copied = await copyText(path);
+    notice = copied ? m.s5_copied() : "";
+    error = copied ? "" : `${m.s3_copy_failed_select_path()}：${path}`;
+  }
   const actions = $derived(
     buildCodeFileActions({
       node: target,
@@ -112,6 +127,7 @@
       contextId: context?.contextId ?? "",
       icons: {
         eye: IconEye,
+        openRight: IconSidebarRight,
         download: IconDownload,
         fileZip: IconFileZip,
         upload: IconUpload,
@@ -124,6 +140,9 @@
       },
       openFile,
       openRight,
+      host: openHostDirectory
+        ? { openDirectory: openHostDirectory, copyPath }
+        : undefined,
       save: (node, archive) => void save(node, archive),
       openUploadPicker: (node) => {
         pickerTarget = node;
@@ -417,11 +436,7 @@
     >
       <Drawer.Header>
         <Drawer.Title>{target?.name ?? ""}</Drawer.Title>
-        <Drawer.Description
-          >{target?.path
-            ? `${context?.rootPath ?? ""}/${target.path}`
-            : (context?.rootPath ?? "")}</Drawer.Description
-        >
+        <Drawer.Description>{targetPath}</Drawer.Description>
       </Drawer.Header>
       <div class="flex min-h-0 flex-col overflow-y-auto px-2 pb-safe-4">
         {#each actions as action, index (action.label)}
