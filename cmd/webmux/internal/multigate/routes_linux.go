@@ -14,7 +14,7 @@ func TerminalRoutes(r *http.Request) bool {
 	p, m := r.URL.Path, r.Method
 	read := m == "GET" || m == "HEAD"
 	switch p {
-	case "/", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest":
+	case "/", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/icon-maskable.svg", "/manifest.webmanifest", "/_app/version.json":
 		return read
 	case "/api/capabilities", "/api/config", "/api/health":
 		return read
@@ -29,9 +29,11 @@ func TerminalRoutes(r *http.Request) bool {
 	case "/ws/sessions", "/ws/settings":
 		return m == "GET" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 	}
-	if read && strings.HasPrefix(p, "/assets/") && strings.Count(p, "/") == 2 {
+	if read && path.Clean(p) == p && !strings.Contains(p, "\\") &&
+		(strings.HasPrefix(p, "/_app/immutable/") || strings.HasPrefix(p, "/fonts/") ||
+			strings.HasPrefix(p, "/assets/") && strings.Count(p, "/") == 2) {
 		switch path.Ext(p) {
-		case ".js", ".css", ".woff", ".woff2", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".wasm":
+		case ".js", ".mjs", ".bcmap", ".pfb", ".ttf", ".css", ".woff", ".woff2", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".wasm":
 			return true
 		}
 	}

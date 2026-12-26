@@ -51,6 +51,7 @@ type config struct {
 	OIDCSuffix             string
 	PasswordEnabled        bool
 	OIDCEnabled            bool
+	SameNameNSS            bool
 	FleetListeners         bool
 	Origin                 string
 }
@@ -121,7 +122,7 @@ func lookup(name string, floor uint32) (principal, error) {
 	return principal{UID: uid, GID: gid, Username: u.Username, Home: u.HomeDir, Groups: slices.Compact(gs)}, nil
 }
 
-// OIDC is directory-backed only; a local files login cannot shadow the configured NSS identity.
+// Local accounts require explicit same-name enrollment and matching gateway assertions.
 // The NSS result (not the OIDC claim) remains authoritative for every numerical ID.
 func oidcIdentity(name string, p principal, suffix string) bool {
 	if suffix != "" && !strings.HasSuffix(p.Username, suffix) {
@@ -146,12 +147,20 @@ func oidcIdentity(name string, p principal, suffix string) bool {
 	return true
 }
 
+func acceptsOIDC(q request, p principal, c config) bool {
+	if !c.SameNameNSS {
+		return oidcIdentity(q.Username, p, c.OIDCSuffix)
+	}
+	return q.Username == p.Username && p.Username != "root" && p.UID >= c.MinUID && p.UID != 0 && p.GID != 0 &&
+		c.OIDCSuffix == "" && q.ExpectedUID != nil && q.ExpectedGID != nil && *q.ExpectedUID == p.UID && *q.ExpectedGID == p.GID
+}
+
 func verifiedIdentity(q request, c config) (principal, error) {
 	p, e := lookup(q.Username, c.MinUID)
 	if e != nil || p.UID == c.GatewayUID {
 		return principal{}, errDenied
 	}
-	if q.Mode == "oidc" && (!c.OIDCEnabled || !oidcIdentity(q.Username, p, c.OIDCSuffix) ||
+	if q.Mode == "oidc" && (!c.OIDCEnabled || !acceptsOIDC(q, p, c) ||
 		(q.ExpectedUID != nil && (*q.ExpectedUID != p.UID || q.ExpectedGID == nil || *q.ExpectedGID != p.GID))) {
 		return principal{}, errDenied
 	}
@@ -756,6 +765,7 @@ func run(args []string, stdout, stderr io.Writer, publication PublicationHandoff
 	fs.UintVar(&floor, "minimum-uid", 1000, "minimum user UID")
 	fs.StringVar(&cfg.OIDCSuffix, "oidc-nss-suffix", "", "configured NSS realm suffix (for example @lab.example)")
 	fs.BoolVar(&cfg.PasswordEnabled, "password", true, "enable PAM password requests")
+	fs.BoolVar(&cfg.SameNameNSS, "oidc-same-name-nss", false, "accept matching local NSS accounts with pinned UID and GID")
 	fs.BoolVar(&cfg.OIDCEnabled, "oidc", false, "accept trusted OIDC assertions from the gateway")
 	fs.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin (no path)")
 	fs.BoolVar(&cfg.FleetListeners, "fleet-worker-listeners", false, "bind additional private node worker sockets")

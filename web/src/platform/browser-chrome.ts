@@ -2,7 +2,7 @@
 // the bundled icon; frames are local data URLs, so animation never hits the
 // network. No DOM access at module scope keeps `chromeTitle` unit-testable.
 
-const staticIcon = "/icon.svg";
+import { publicPath } from "./web-base";
 const runningMarker = "▶ ";
 const frameInterval = 500;
 const frameCount = 6;
@@ -138,7 +138,7 @@ function showFrame(index: number) {
 
 function restoreIcon() {
   const link = iconLink();
-  link.href = staticIcon;
+  link.href = publicPath("/icon.svg");
   link.type = "image/svg+xml";
 }
 
@@ -189,6 +189,6 @@ function loadIcon() {
     image.addEventListener("error", () => reject(new Error("icon")), {
       once: true,
     });
-    image.src = staticIcon;
+    image.src = publicPath("/icon.svg");
   });
 }

@@ -39,6 +39,7 @@ type oidcConfig struct {
 	UsernameClaim string    `json:"username_claim"`
 	Bindings      []binding `json:"subject_bindings,omitempty"`
 	SSSD          *struct {
+		SameNameNSS      bool   `json:"same_name_nss,omitempty"`
 		StateFile        string `json:"state_file"`
 		AllowUnqualified bool   `json:"unqualified_names"`
 		Domain           string `json:"qualified_domain"`
@@ -177,13 +178,13 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 	var resolver multigate.SubjectResolver = r
 	var automatic *multigate.SSSDResolver
 	if o := c.OIDC.SSSD; o != nil {
-		automatic, e = multigate.OpenSSSDResolver(multigate.SSSDOptions{Issuer: c.OIDC.Issuer, StateFile: o.StateFile, AllowUnqualified: o.AllowUnqualified, Domain: o.Domain, MinimumUID: c.MinimumUID})
+		automatic, e = multigate.OpenSSSDResolver(multigate.SSSDOptions{SameNameNSS: o.SameNameNSS, Issuer: c.OIDC.Issuer, StateFile: o.StateFile, AllowUnqualified: o.AllowUnqualified, Domain: o.Domain, MinimumUID: c.MinimumUID})
 		if e != nil {
 			return nil, errors.New("cannot initialize reviewed automatic SSSD mapping")
 		}
 		resolver = automatic
 	}
-	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, BasePath: c.BasePath, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
+	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{SameNameNSS: c.OIDC.SSSD != nil && c.OIDC.SSSD.SameNameNSS, Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, BasePath: c.BasePath, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
 	if e != nil {
 		if automatic != nil {
 			_ = automatic.Close()

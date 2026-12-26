@@ -1,3 +1,4 @@
+import { cachedAuthStatus } from "../../platform/auth-api";
 import { publicPath } from "../../platform/web-base";
 import { updateAddress } from "../../platform/navigation";
 import {
@@ -144,7 +145,7 @@ export function refreshHostCatalog(): void {
 
 /** Starts loading `GET /api/hosts` and subscribing to live `GET /ws/hosts` updates. */
 export function startHostCatalog(): void {
-  if (started) return;
+  if (started || cachedAuthStatus()?.multiUser) return;
   started = true;
   wsSnapshotReceived = false;
   loadHostCatalogSnapshot(false);

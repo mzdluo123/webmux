@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { publicPath } from "../../platform/web-base";
+  import IconServer from "~icons/tabler/server";
+  import { deploymentBase, publicPath } from "../../platform/web-base";
   import IconLayoutSidebarLeftCollapse from "~icons/tabler/layout-sidebar-left-collapse";
   import IconX from "~icons/tabler/x";
   import { Button } from "$lib/components/ui/button";
@@ -55,6 +56,18 @@
   >
     <Brand />
   </a>
+  {#if /^\/webmux\/[a-z0-9-]+$/.test(deploymentBase())}
+    <Button
+      variant="ghost"
+      size={onclose ? "icon-touch-sm" : "icon-sm"}
+      href="/webmux/"
+      data-sveltekit-reload
+      aria-label={m.host_switcher_label()}
+      title={m.host_switcher_label()}
+    >
+      <IconServer aria-hidden="true" />
+    </Button>
+  {/if}
   {#if onGroupingChange}
     <div class="shrink-0">
       <WorkbenchGroupingSwitch

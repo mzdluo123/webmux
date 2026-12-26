@@ -23,8 +23,9 @@ const maxSubjectBindings = 4096
 const maxSubjectState = 2 << 20
 
 type SSSDOptions struct {
-	Issuer    string
-	StateFile string
+	SameNameNSS bool
+	Issuer      string
+	StateFile   string
 	// AllowUnqualified requires a dedicated, unambiguous SSSD default domain.
 	// In qualified mode the signed claim must already have the configured suffix.
 	AllowUnqualified bool
@@ -179,7 +180,11 @@ func (r *SSSDResolver) ResolveVerified(ctx context.Context, issuer, sub, claim s
 	}
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	s, ok, e := r.lookup(ctx, "sss", claim)
+	service := "sss"
+	if r.opts.SameNameNSS {
+		service = ""
+	}
+	s, ok, e := r.lookup(ctx, service, claim)
 	if e != nil || !ok || s.Name != claim || s.UID < r.opts.MinimumUID || s.GID == 0 {
 		return User{}, denied
 	}
@@ -187,11 +192,11 @@ func (r *SSSDResolver) ResolveVerified(ctx context.Context, issuer, sub, claim s
 	if e != nil || !ok || n != s {
 		return User{}, denied
 	}
-	if _, local, e := r.lookup(ctx, "files", claim); e != nil || local {
+	if entry, local, e := r.lookup(ctx, "files", claim); e != nil || local && (!r.opts.SameNameNSS || entry != s) {
 		return User{}, denied
 	}
 	key := strconv.FormatUint(uint64(s.UID), 10)
-	if _, local, e := r.lookup(ctx, "files", key); e != nil || local {
+	if entry, local, e := r.lookup(ctx, "files", key); e != nil || local && (!r.opts.SameNameNSS || entry != s) {
 		return User{}, denied
 	}
 	if back, ok, e := r.lookup(ctx, "", key); e != nil || !ok || back != s {

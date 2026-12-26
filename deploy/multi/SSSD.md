@@ -21,7 +21,7 @@ authoritative unqualified SSSD deployment (e.g. verified preferred_username
 claim matching NSS), or keep pinned mapping with an explicit operator-approved
 Linux username. Do not silently rewrite claims to get around PAM policy.
 
-The gateway calls the host's GNU getent for the sss service and normal NSS. The
+By default the gateway calls the host's GNU getent for the sss service and normal NSS. The
 answers must agree, including a reverse numeric UID lookup. Any files-service
 conflict by name or numeric UID denies, even if the local and directory names
 are different. The UID/GID from NSS are assertions for the privilege helper,

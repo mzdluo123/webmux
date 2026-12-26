@@ -191,6 +191,7 @@
     }
   ],
   "exceptions": {
+    "frontend-version": "前端版本文件随网页静态资源发布，网关只读取该文件。",
     "multi-fleet-operator-readonly": "Linux 集群管理员配置、授权清单和凭据以已验证的描述符只读访问，不属于业务数据；网页和 worker 不得写入。",
     "multi-gateway-bootstrap": "独立 Linux 多用户网关的管理员配置，不属于单用户 config.toml 生命周期。",
     "multi-gateway-sssd-bindings": "多用户网关的可选 OIDC 到 NSS 绑定文件及其专用锁，不由普通用户或单用户服务编辑。",
@@ -220,6 +221,10 @@
     "perf-logs": "按需开启的本地性能日志与 FlightRecorder 快照（state_dir/perf/），严格限制体积与保留天数且不记录终端输入输出、prompt 或凭据；不属于业务状态存储。"
   },
   "references": {
+    "cmd/webmux/internal/multigate/routes_linux.go|path|/_app/version.json": {
+      "count": 1,
+      "owner": "frontend-version"
+    },
     "cmd/webmux/internal/fleetbootcmd/node_command_linux.go|Dispatch|os.NewFile": {
       "count": 1,
       "owner": "multi-unix-transport"

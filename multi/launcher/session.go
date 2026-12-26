@@ -70,7 +70,7 @@ func sessionChild() int {
 		p, e := lookup(t.Q.Username, t.C.MinUID)
 		if e != nil || !samePrincipal(p, t.P) ||
 			(fleetFile != nil && (p.GID == t.C.GatewayGID || slices.Contains(p.Groups, t.C.GatewayGID))) ||
-			(t.Q.Mode == "oidc" && !oidcIdentity(t.Q.Username, p, t.C.OIDCSuffix)) {
+			(t.Q.Mode == "oidc" && !acceptsOIDC(t.Q, p, t.C)) {
 			return principal{}, false
 		}
 		return p, true

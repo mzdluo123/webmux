@@ -105,6 +105,7 @@
 - `run/server.json.lock` 仅保护运行时记录和本机控制面；锁冲突退化为 TCP 服务，不能与 Tailscale 安全阻止启动混淆。
 - `<state_dir>/run/pty/`（超长路径时回退至 `$XDG_RUNTIME_DIR` 或私密临时目录）存放每会话轻量 PTY Sidecar（`webmux ptyd`）的 `0600` Unix 域套接字与无锁纯文本 `.pid` 辅助标记；属于运行时进程通信面，非业务持久化 JSON 存储，以 `pty-sidecar-runtime` 例外登记。
 - 升级前停止全部旧进程并备份；新旧版本不得共用状态目录并发运行，改名后的锁无法与旧锁互斥。
+- 多用户网关仅转发前端静态资源 `/_app/version.json` 的读取请求，按 `frontend-version` 登记。
 - Windows 托盘、日志、下载缓存、会话临时文件夹（含上传文件、聊天回放还原的图片、交接临时图片与快速开始的暂存上传）、代码树文件操作（写入用户工作区或临时文件夹）、`webmux repo settings --edit` 交给编辑器的临时文件与 baseline 结果属于独立生命周期，保持逐项登记的例外。
 - 按需开启的本地性能剖析日志（`state_dir/perf/` 中的每日 JSONL 与可选 FlightRecorder trace）按容量上限与保留天数自动裁剪，不记录终端输入输出、prompt 或凭据，以 `perf-logs` 例外登记。
 - 外部 agent 的锁与 Claude 进程注册记录不属于 WebMux 存储；适配器只进行有界只读核对，不创建或修改这些文件，也不把路径、记录正文或进程事实写入 WebMux 状态。

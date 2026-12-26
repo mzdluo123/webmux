@@ -27,6 +27,7 @@ type SubjectResolver interface {
 	ResolveVerified(context.Context, string, string, string) (User, error)
 }
 type OIDCOptions struct {
+	SameNameNSS                                                 bool
 	Issuer, ClientID, ClientSecret, PublicOrigin, UsernameClaim string
 	BasePath                                                    string
 	Resolver                                                    SubjectResolver
@@ -38,6 +39,7 @@ type pendingLogin struct {
 type OIDCClient struct {
 	cfg        oauth2.Config
 	verify     *oidc.IDTokenVerifier
+	provider   *oidc.Provider
 	opts       OIDCOptions
 	httpClient *http.Client
 	flowCookie string
@@ -94,7 +96,7 @@ func newOIDCClient(ctx context.Context, o OIDCOptions, base webbase.Prefix, call
 	}
 	sc := []string{oidc.ScopeOpenID, "profile"}
 	return &OIDCClient{cfg: oauth2.Config{ClientID: o.ClientID, ClientSecret: o.ClientSecret, Endpoint: ep, Scopes: sc, RedirectURL: o.PublicOrigin + callback},
-		verify: p.Verifier(&oidc.Config{ClientID: o.ClientID}), opts: o, httpClient: client, base: base, pending: make(map[string]pendingLogin)}, nil
+		provider: p, verify: p.Verifier(&oidc.Config{ClientID: o.ClientID}), opts: o, httpClient: client, base: base, pending: make(map[string]pendingLogin)}, nil
 }
 func newOpaque() (string, error) {
 	var bytes [32]byte
@@ -215,6 +217,19 @@ func (o *OIDCClient) finishVerified(w http.ResponseWriter, r *http.Request) (ver
 		return zero, denied
 	}
 	claim, _ := c[o.opts.UsernameClaim].(string)
+	if _, present := c[o.opts.UsernameClaim]; !present && o.opts.SameNameNSS && o.provider != nil {
+		endpoint, err := url.Parse(o.provider.UserInfoEndpoint())
+		issuer, parseErr := url.Parse(id.Issuer)
+		if err != nil || parseErr != nil || !secureURL(endpoint.String()) || endpoint.Host != issuer.Host {
+			return zero, denied
+		}
+		info, err := o.provider.UserInfo(ctx, oauth2.StaticTokenSource(tok))
+		var profile map[string]any
+		if err != nil || info.Subject != id.Subject || info.Claims(&profile) != nil {
+			return zero, denied
+		}
+		claim, _ = profile[o.opts.UsernameClaim].(string)
+	}
 	if strings.TrimSpace(id.Subject) != id.Subject {
 		return zero, denied
 	}
