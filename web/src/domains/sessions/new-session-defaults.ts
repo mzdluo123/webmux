@@ -250,7 +250,7 @@ export function buildNewSessionSummary(input: {
   const launch =
     input.source === "config"
       ? (input.chosenConfig?.name ?? "")
-      : input.command.trim();
+      : input.command.trim() || m.s3_default_shell();
   return m.s3_summary_will_run({ location: input.locationText, launch });
 }
 
@@ -271,8 +271,9 @@ export async function submitNewSessionRequest(
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   );
   const custom = input.source === "custom";
-  const cmd = custom && !input.onlyTree ? parseArgs(input.command) : undefined;
-  if (custom && !input.onlyTree && (!cmd?.length || !cmd[0]))
+  const explicit = custom && !input.onlyTree && input.command.trim() !== "";
+  const cmd = explicit ? parseArgs(input.command) : undefined;
+  if (explicit && (!cmd?.length || !cmd[0]))
     throw new Error(m.s3_summary_enter_executable());
   // Only a worktree: create it on its own. With a session, the create
   // request makes the worktree first.
@@ -379,6 +380,7 @@ export function isCommandReady(
 ): boolean {
   if (source === "config") return !!chosenConfig;
   if (source !== "custom") return false;
+  if (!command.trim()) return true;
   try {
     const argv = parseArgs(command);
     return !!argv.length && !!argv[0];
