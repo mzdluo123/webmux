@@ -78,7 +78,16 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 	}
 	wh := &wrapped{ResponseWriter: w, g: g, s: s}
 	defer func() { g.mu.Lock(); delete(s.conns, wh.conn); g.mu.Unlock() }()
-	tr := &http.Transport{DialContext: func(c context.Context, _, _ string) (net.Conn, error) { return g.opt.WorkerDial(c, v.WorkerSocket) }, DisableKeepAlives: true, ResponseHeaderTimeout: 10 * time.Second}
+	if r.Method == http.MethodPost && (r.URL.Path == "/api/uploads" || strings.HasSuffix(r.URL.Path, "/upload")) {
+		controller := http.NewResponseController(w)
+		_ = controller.SetReadDeadline(time.Now().Add(5 * time.Minute))
+		defer controller.SetReadDeadline(time.Time{})
+	}
+	headerTimeout := 10 * time.Second
+	if strings.HasSuffix(r.URL.Path, "/code/archive") {
+		headerTimeout = 5 * time.Minute
+	}
+	tr := &http.Transport{DialContext: func(c context.Context, _, _ string) (net.Conn, error) { return g.opt.WorkerDial(c, v.WorkerSocket) }, DisableKeepAlives: true, ResponseHeaderTimeout: headerTimeout}
 	defer tr.CloseIdleConnections()
 	p := httputil.ReverseProxy{
 		Transport: tr,

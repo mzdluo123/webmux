@@ -11,8 +11,8 @@ import (
 
 var sessionPage = regexp.MustCompile(`^/s/[a-z2-7]{8}$`)
 
-// TerminalRoutes is a restrictive initial surface for audited core and launch/settings
-// operations. Do not enable file previews, port forwarding or user-supplied HTML here.
+// TerminalRoutes restricts the gateway to terminal operations and file transfers.
+// Downloads use attachment endpoints, never inline snapshot previews.
 func TerminalRoutes(r *http.Request) bool {
 	p, m := r.URL.Path, r.Method
 	read := m == "GET" || m == "HEAD"
@@ -23,6 +23,10 @@ func TerminalRoutes(r *http.Request) bool {
 	case "/", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/icon-maskable.svg", "/manifest.webmanifest", "/_app/version.json":
 		return read
 	case "/api/capabilities", "/api/config", "/api/health":
+		return read
+	case "/api/uploads":
+		return m == "POST"
+	case "/api/fs/dirs":
 		return read
 	case "/api/sessions":
 		return read || m == "POST"
@@ -54,10 +58,26 @@ func TerminalRoutes(r *http.Request) bool {
 		if len(seg) == 3 {
 			return read || m == "PATCH" || m == "DELETE"
 		}
+		if len(seg) == 5 {
+			switch seg[3] {
+			case "uploads":
+				return seg[4] == "dir" && m == "POST"
+			case "code":
+				switch seg[4] {
+				case "context", "tree", "files", "directory", "locate", "node", "archive":
+					return read
+				case "upload", "check", "mkdir":
+					return m == "POST"
+				}
+			}
+			return false
+		}
 		if len(seg) != 4 {
 			return false
 		}
 		switch seg[3] {
+		case "upload":
+			return read || m == "POST"
 		case "buffer", "output":
 			return read
 		case "input", "interrupt", "resize":

@@ -41,9 +41,7 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 	cfg.StateDir = stateDir
 	cfg.Token = ""
 	cfg.AllowedOrigins = []string{publicURL.String()}
-	// Preserve the read-only launch catalog API, but avoid composing other
-	// features whose routes the multi-user gateway does not expose yet.
-	cfg.Features.Enabled = []string{"launch"}
+	cfg.Features.Enabled = []string{"launch", "files", "code"}
 	cfg.ScrollbackBytes = multiWorkerScrollbackBytes
 	cfg.AgentPretrust = false
 	if err := cfg.Validate(); err != nil {
@@ -154,7 +152,13 @@ func serveMultiWorker(parent context.Context, listener net.Listener, publicURL *
 // list and details are exposed. In particular, the stock launch UI probes
 // agent-tools as part of setup and offers writes that the gateway denies.
 func multiWorkerCapabilities(features *featureServices, cfg config.Config) contract.Capabilities {
-	cfg.Features.Enabled = []string{}
+	enabled := []string{}
+	for _, id := range []string{"files", "code"} {
+		if cfg.Features.Has(id) {
+			enabled = append(enabled, id)
+		}
+	}
+	cfg.Features.Enabled = enabled
 	return features.capabilities(cfg)
 }
 
