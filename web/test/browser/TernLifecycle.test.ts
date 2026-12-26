@@ -115,31 +115,32 @@ test("inline preferences reserve columns on wide panes and release them when dis
     ...open("prefs-panel", [
       { id: "chat", k: "text", p: { text: "Conversation" } },
     ]),
-    {
-      verb: "f",
-      body: {
-        sf: "prefs-panel",
-        s: 2,
-        ops: [
-          [
-            "add",
-            "layer",
-            "prefs-panel",
-            null,
-            {
-              id: "layer",
-              k: "col",
-              c: [{ id: "settings", k: "prefs", p: { title: "Preferences" } }],
-            },
-          ],
-        ],
-      },
-    },
   );
   const transcript = document.querySelector<HTMLElement>(
     "[data-tern-content]",
   )!;
-  await expect.poll(() => transcript.clientWidth).toBeLessThan(innerWidth);
+  const initialWidth = transcript.clientWidth;
+  await update({
+    verb: "f",
+    body: {
+      sf: "prefs-panel",
+      s: 2,
+      ops: [
+        [
+          "add",
+          "layer",
+          "prefs-panel",
+          null,
+          {
+            id: "layer",
+            k: "col",
+            c: [{ id: "settings", k: "prefs", p: { title: "Preferences" } }],
+          },
+        ],
+      ],
+    },
+  });
+  await expect.poll(() => transcript.clientWidth).toBeLessThan(initialWidth);
   await expect
     .poll(() => sent.some((e) => e.ev === "resize" && Number(e.cols) < 80))
     .toBe(true);
@@ -147,5 +148,5 @@ test("inline preferences reserve columns on wide panes and release them when dis
     verb: "f",
     body: { sf: "prefs-panel", s: 3, ops: [["del", "settings"]] },
   });
-  await expect.poll(() => transcript.clientWidth).toBe(innerWidth);
+  await expect.poll(() => transcript.clientWidth).toBe(initialWidth);
 });

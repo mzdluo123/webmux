@@ -393,14 +393,12 @@
   .markdown-preview :global(table) {
     margin: 0.8em 0;
   }
-  .markdown-preview :global(ul),
-  .markdown-preview :global(ol) {
-    padding-left: 1.5em;
-  }
   .markdown-preview :global(ul) {
+    padding-inline-start: 1.5em;
     list-style: disc;
   }
   .markdown-preview :global(ol) {
+    padding-inline-start: 5ch;
     list-style: decimal;
   }
   .markdown-preview :global(li) {
