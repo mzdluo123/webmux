@@ -47,8 +47,8 @@ func (d *dirListing) ReadDir(n int) ([]os.DirEntry, error) {
 	return d.f.ReadDir(n)
 }
 
-func (d *dirListing) childBoundary(name string) (bool, error) {
-	return childBoundary(d.f, name)
+func (d *dirListing) childBoundary(name string, checkBoundary bool) (bool, error) {
+	return childBoundary(d.f, name, checkBoundary)
 }
 
 func (d *dirListing) readlink(name string) (string, error) {
@@ -59,13 +59,16 @@ func (d *dirListing) Close() error {
 	return d.f.Close()
 }
 
-func childBoundary(parent *os.File, name string) (bool, error) {
+func childBoundary(parent *os.File, name string, checkBoundary bool) (bool, error) {
 	fd, e := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if e != nil {
 		return false, e
 	}
 	defer func() { _ = unix.Close(fd) }()
-	return boundary(fd), nil
+	if err := unix.Faccessat(fd, ".", unix.X_OK, 0); err != nil {
+		return false, err
+	}
+	return checkBoundary && boundary(fd), nil
 }
 
 func readlinkChild(parent *os.File, name string) (string, error) {

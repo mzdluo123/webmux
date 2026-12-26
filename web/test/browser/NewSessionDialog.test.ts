@@ -561,7 +561,7 @@ test("switching sources keeps the config and the typed command but submits only 
   await chooseLaunch(otherConfig.name);
   await chooseLaunch("自定义命令…");
   await expect.element(command()).toHaveValue("");
-  await expect.element(submit()).toBeDisabled();
+  await expect.element(submit()).toBeEnabled();
   await command().fill("echo retained");
   await chooseLaunch(otherConfig.name);
   await expect.element(command()).not.toBeVisible();
@@ -643,7 +643,7 @@ test("deleting the selected config while the dialog is open does not select its 
 test("an empty config list links to the settings card and starts on a custom command", async () => {
   open({ status: "ready", configs: [] });
   await expect.element(command()).toBeVisible();
-  await expect.element(submit()).toBeDisabled();
+  await expect.element(submit()).toBeEnabled();
   await launchField().click();
   await expect
     .element(page.getByRole("link", { name: "前往设置创建启动配置" }))
@@ -702,10 +702,19 @@ test("a remembered config applies once loading completes", async () => {
   await expect.element(submit()).toBeEnabled();
 });
 
-test("empty or malformed custom argv cannot create a session despite a retained valid config", async () => {
+test("blank custom input delegates to the account shell", async () => {
+  open({ status: "ready", configs: [] });
+  await command().fill("   ");
+  await submit().click();
+  await vi.waitFor(() => expect(created).toHaveLength(1));
+  expect(created[0]).not.toHaveProperty("cmd");
+  expect(created[0]).not.toHaveProperty("configId");
+});
+
+test("malformed custom argv cannot create a session despite a retained valid config", async () => {
   open({ status: "ready", configs: [config] });
   await chooseLaunch("自定义命令…");
-  for (const value of ["", "   ", "''", "echo 'unfinished"]) {
+  for (const value of ["''", "echo 'unfinished"]) {
     await command().fill(value);
     await expect.element(submit()).toBeDisabled();
   }
@@ -1123,7 +1132,7 @@ test("the session form can create just the new worktree without a command", asyn
   await page
     .getByLabelText("新分支名称", { exact: true })
     .fill("feature/standalone");
-  await expect.element(submit()).toBeDisabled();
+  await expect.element(submit()).toBeEnabled();
   await page.getByRole("button", { name: "仅创建工作树", exact: true }).click();
   await vi.waitFor(() =>
     expect(worktrees).toMatchObject([
@@ -1155,7 +1164,7 @@ test("worktree management hides launch controls until starting a session is expl
   await expect.element(create).toBeEnabled();
   await checkbox.click();
   await expect.element(launchField()).toBeVisible();
-  await expect.element(submit()).toBeDisabled();
+  await expect.element(submit()).toBeEnabled();
   await checkbox.click();
   await create.click();
   await vi.waitFor(() => expect(worktrees).toHaveLength(1));

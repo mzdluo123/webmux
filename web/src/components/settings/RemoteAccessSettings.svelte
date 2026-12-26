@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicPath } from "../../platform/web-base";
   import type { Component } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
   import * as Card from "$lib/components/ui/card";
@@ -29,7 +30,7 @@
         title={m.relay_title()}
         description={m.relay_settings_summary()}
         statusLabel={m.relay_title()}
-        href="/settings/relay"
+        href={publicPath("/settings/relay")}
         manageLabel={m.relay_manage()}
       />
     </Item.Group>

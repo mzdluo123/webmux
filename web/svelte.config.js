@@ -12,7 +12,8 @@ export default {
     // updates via the content digest stamped into the final embedded entry.
     version: { name: "webmux" },
     files: { assets: "public" },
-    paths: { relative: false },
+    // The static entry is mounted at runtime; keep immutable module/CSS URLs relative to each asset.
+    paths: { relative: true },
     adapter: {
       ...site,
       async adapt(builder) {

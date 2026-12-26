@@ -2,9 +2,12 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
+
+var ErrRunGeneration = errors.New("terminal run generation mismatch")
 
 // Attach registers an anonymous subscriber with a full replay.
 func (s *Session) Attach() (*Subscriber, error) {
@@ -16,7 +19,24 @@ func (s *Session) Attach() (*Subscriber, error) {
 // control; everyone else observes until they send user input or claim it.
 // A shell without a run has no terminal to attach to: ErrNoRun.
 func (s *Session) AttachClient(o AttachOptions) (*Subscriber, error) {
+	return s.attachClient(o, "")
+}
+
+// AttachClientForRun checks that recovery cannot attach to a replacement
+// run. Existing clients still receive the original reset-on-mismatch behavior.
+func (s *Session) AttachClientForRun(o AttachOptions, generation string) (*Subscriber, error) {
+	if generation == "" {
+		return nil, ErrRunGeneration
+	}
+	return s.attachClient(o, generation)
+}
+
+func (s *Session) attachClient(o AttachOptions, requiredGeneration string) (*Subscriber, error) {
 	s.mu.Lock()
+	if requiredGeneration != "" && requiredGeneration != s.info.Generation {
+		s.mu.Unlock()
+		return nil, ErrRunGeneration
+	}
 	r := s.run
 	gen := s.info.Generation
 	if r == nil {

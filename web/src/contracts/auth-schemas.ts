@@ -11,6 +11,7 @@ const AuthStateSchema = z.enum([
 
 export const AuthStatusSchema = z.object({
   state: AuthStateSchema,
+  multiUser: z.boolean().optional(),
   localDirect: z.boolean().default(false),
   requiresClaimCode: z.boolean().default(false),
   hasPassword: z.boolean().default(false),

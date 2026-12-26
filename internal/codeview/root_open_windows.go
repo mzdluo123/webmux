@@ -77,7 +77,7 @@ func (d *dirListing) ReadDir(n int) ([]os.DirEntry, error) {
 	return d.f.ReadDir(n)
 }
 
-func (d *dirListing) childBoundary(name string) (bool, error) {
+func (d *dirListing) childBoundary(name string, checkBoundary bool) (bool, error) {
 	info, err := d.root.Lstat(name)
 	if err != nil {
 		return false, err
@@ -94,7 +94,7 @@ func (d *dirListing) childBoundary(name string) (bool, error) {
 	if err != nil || !os.SameFile(info, childStat) {
 		return false, problemf(ErrConflict, "路径已改变，请刷新")
 	}
-	return rootBoundary(child), nil
+	return checkBoundary && rootBoundary(child), nil
 }
 
 func (d *dirListing) readlink(name string) (string, error) {

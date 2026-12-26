@@ -68,6 +68,7 @@ export function buildCodeFileActions(input: {
 }): CodeFileActionItem[] {
   const { node, writable, pasteReady, clipboard, icons } = input;
   if (!node) return [];
+  if (node.kind === "inaccessible") return [];
   if (node.kind === "boundary" || node.kind === "special")
     return [
       {

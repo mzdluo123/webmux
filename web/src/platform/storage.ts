@@ -1,3 +1,4 @@
+import { deploymentBase } from "./web-base";
 import { TextSettingSchema } from "../contracts/schemas";
 
 const hostIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -86,7 +87,13 @@ export function onActiveHostChange(
 export function hostNamespacePrefix(
   hostId: string | null = currentHostId,
 ): string {
-  return hostId === null ? "webmux." : `webmux.host.${validateHostId(hostId)}.`;
+  const base = deploymentBase();
+  const namespace = base
+    ? `webmux.mount.${encodeURIComponent(base)}.`
+    : "webmux.";
+  return hostId === null
+    ? namespace
+    : `${namespace}host.${validateHostId(hostId)}.`;
 }
 
 /** Full localStorage key for an explicitly host-scoped logical key. */
@@ -102,6 +109,7 @@ export function resolveStorageKey(
   key: string,
   hostId: string | null = currentHostId,
 ): string {
+  if (key === "push.subscriptionId") return hostNamespacePrefix(null) + key;
   return deviceScopedKeys.has(key)
     ? "webmux." + key
     : hostStorageKey(key, hostId);

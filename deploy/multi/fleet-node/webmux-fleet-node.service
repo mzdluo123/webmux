@@ -1,0 +1,21 @@
+[Unit]
+Description=WebMux outbound-only cluster node and private local broker
+Requires=webmux-fleet-node.socket
+After=webmux-fleet-node.socket network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/webmux fleet-node --config /etc/webmux-fleet/node.json
+RuntimeDirectory=webmux-multi/workers
+RuntimeDirectoryMode=0711
+StateDirectory=webmux-multi/sessions webmux-multi/revoked
+StateDirectoryMode=0711
+# systemd would reset this socket directory to root:root if listed above.
+ExecStartPre=/usr/bin/install -d -o root -g webmux-gateway -m 0751 /run/webmux-multi/node-workers
+Delegate=yes
+KillMode=mixed
+UMask=0077
+TimeoutStopSec=15s
+Restart=on-failure

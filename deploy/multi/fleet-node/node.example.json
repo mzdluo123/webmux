@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "node_id": "compute-a",
+  "controller_origin": "https://fleet.example.test",
+  "broker_origin": "https://local-access.example.test",
+  "base_path": "/webmux",
+  "broker_password": true,
+  "broker_oidc": false,
+  "broker_oidc_nss_suffix": ""
+}

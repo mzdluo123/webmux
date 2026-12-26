@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicPath } from "../platform/web-base";
   import { updateAddress } from "../platform/navigation";
   import { onMount, tick } from "svelte";
   import { m } from "$lib/paraglide/messages.js";
@@ -229,7 +230,7 @@
 <div class="safe-area-page min-h-dvh">
   <SettingsPageHeader
     switcher
-    href="/"
+    href={publicPath("/")}
     label={sessionId ? m.s1_back_to_terminal() : m.s1_back_to_workspace()}
     onclick={sessionId || returnHost ? returnBack : undefined}
   />

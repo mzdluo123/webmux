@@ -1,3 +1,4 @@
+import { publicPath } from "../../platform/web-base";
 // Shows the code workspace in a separate window. The window holds only a
 // same-origin frame at /code/<id>, which runs its own app instance; the opener
 // hands it the reading state and answers its requests over a MessageChannel.
@@ -93,7 +94,7 @@ export async function popOut(options: {
   shell.head.append(style);
   const frame = shell.createElement("iframe");
   frame.title = m.s5_code_workspace();
-  frame.src = hostRoutePath(`/code/${options.id}`);
+  frame.src = publicPath(hostRoutePath(`/code/${options.id}`));
   shell.body.append(frame);
 
   let latest = options.snapshot;

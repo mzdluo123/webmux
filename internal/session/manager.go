@@ -26,7 +26,10 @@ const sessionListQueueCapacity = 256
 
 type Options struct {
 	ScrollbackBytes int
-	DefaultCwd      string
+	// MaxSessions bounds managed terminal sessions only when explicitly set.
+	// The legacy single-user default, zero, retains its existing behavior.
+	MaxSessions int
+	DefaultCwd  string
 	// TerminalVersion is advertised as TERM_PROGRAM_VERSION inside newly
 	// created sessions. It is deliberately kept separate from the protocol
 	// version so launch presets can still override the terminal identity.
@@ -110,6 +113,7 @@ var (
 	ErrRunning      = errors.New("session is still running")
 	ErrInvalid      = errors.New("invalid session request")
 	ErrShuttingDown = errors.New("server is shutting down")
+	ErrSessionLimit = errors.New("terminal limit reached; close a terminal and try again")
 )
 
 // Terminal grid limits: a new PTY is DefaultCols by DefaultRows, and every
@@ -218,6 +222,9 @@ func (m *Manager) Create(in CreateInput) (*Session, error) {
 	}
 	id, err := m.newID()
 	if err != nil {
+		return nil, err
+	}
+	if err := m.ensureCreateCapacity(); err != nil {
 		return nil, err
 	}
 	s, err := start(id, cwd, in.Name, in.Cmd, m.startOptions(in))

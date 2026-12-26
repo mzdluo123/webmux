@@ -54,7 +54,12 @@ func sessionCommandFailure(w http.ResponseWriter, err error) {
 	failure(w, sessionStatus(err), err)
 }
 func renameFailure(w http.ResponseWriter, err error) { sessionCommandFailure(w, err) }
-func createStatus(err error) int                     { return sessionStatus(err) }
+func createStatus(err error) int {
+	if errors.Is(err, session.ErrSessionLimit) {
+		return http.StatusTooManyRequests
+	}
+	return sessionStatus(err)
+}
 func createFailure(w http.ResponseWriter, err error) {
 	body := contract.CreateSessionFailure{Step: sessioncreate.StepPrecheck}
 	var failed *sessioncreate.Error
@@ -64,6 +69,9 @@ func createFailure(w http.ResponseWriter, err error) {
 	}
 	status := createStatus(err)
 	body.Error = err.Error()
+	if errors.Is(err, session.ErrSessionLimit) {
+		body.Reason = "terminal_limit"
+	}
 	if status == http.StatusInternalServerError {
 		slog.Error("session create failed", "step", body.Step, "error", err)
 		body.Error = http.StatusText(status)

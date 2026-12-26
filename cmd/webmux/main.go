@@ -35,6 +35,7 @@ import (
 	"github.com/rainchan/webmux/internal/settings"
 	"github.com/rainchan/webmux/internal/transport"
 	"github.com/rainchan/webmux/internal/update"
+	"github.com/rainchan/webmux/internal/webbase"
 )
 
 var version = "dev"
@@ -53,6 +54,9 @@ var serverExecutable = sync.OnceValue(func() string {
 })
 
 func main() {
+	if code, handled := fleetCoordinatorDispatch(os.Args[1:], os.Stderr); handled {
+		os.Exit(code)
+	}
 	os.Exit(dispatch(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -293,8 +297,12 @@ func serve(parent context.Context, c serverRun, out io.Writer) error {
 	relayControl.setOriginHandler(bridge.HTTPHandler)
 	rt.publish(ctx, c, listener.Addr(), deps, shutdownFn, features, features.accessProviders())
 	localAPI.Store(rt)
+	prefix, err := webbase.Parse(os.Getenv("WEBMUX_BASE_PATH"))
+	if err != nil {
+		return err
+	}
 	server = &http.Server{
-		Handler:           bridge.HTTPHandler,
+		Handler:           prefix.Handler(bridge.HTTPHandler),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       60 * time.Second,

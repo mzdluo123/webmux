@@ -25,6 +25,9 @@ var webmux = manifest{
 		// Business rules, state, filesystem and processes.
 		"internal/auth":              service,
 		"internal/ptyd":              service,
+		"internal/fleetbootstrap":    service,
+		"internal/fleetlocal":        service,
+		"internal/fleetpubipc":       service,
 		"internal/session":           service,
 		"internal/sessioncreate":     service,
 		"internal/hybridresume":      service,
@@ -87,6 +90,7 @@ var webmux = manifest{
 		"internal/agent/qoder":              shared,
 		"internal/agent/qodercn":            shared,
 		"internal/contract":                 shared,
+		"internal/webbase":                  shared,
 		"internal/config":                   shared,
 		"internal/runtime":                  shared,
 		"internal/hoststat":                 shared,
