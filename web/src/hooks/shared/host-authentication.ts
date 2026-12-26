@@ -18,7 +18,9 @@ export async function prepareHostAuthentication(
   onHealthProbeStart?: () => void,
 ): Promise<boolean> {
   const restoreOwner =
-    !cachedAuthStatus()?.multiUser && !preferToken && location.protocol === "https:";
+    !cachedAuthStatus()?.multiUser &&
+    !preferToken &&
+    location.protocol === "https:";
   if (!restoreOwner) resetRelayAuth();
   const authRevision = relayAuthRevision();
   const authApi = activeHostInheritsAuth() ? primaryApi : api;

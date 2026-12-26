@@ -131,7 +131,11 @@ export function createAppBootstrap(callbacks: AppBootstrapCallbacks) {
 
       // A mounted gateway needs its own authentication mode on every page load.
       const routePath = appPathname(location.pathname);
-      if (!optimistic || routePath !== location.pathname || isAuthFlowPath(routePath)) {
+      if (
+        !optimistic ||
+        routePath !== location.pathname ||
+        isAuthFlowPath(routePath)
+      ) {
         const st = await probeAuthStatus(controller.signal);
         if (epoch !== bootstrapEpoch) return;
         const preGate = resolvePreAuthGate(

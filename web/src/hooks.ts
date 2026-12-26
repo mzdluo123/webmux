@@ -7,5 +7,7 @@ import { stripHostPrefix } from "./platform/host-path";
 // Validate raw segments before Kit decodes parameters or trims a trailing slash.
 export const reroute: Reroute = ({ url }) => {
   const path = appPathname(url.pathname);
-  return publicPath(matchRoute(path).name === "sessions" ? "/" : stripHostPrefix(path));
+  return publicPath(
+    matchRoute(path).name === "sessions" ? "/" : stripHostPrefix(path),
+  );
 };

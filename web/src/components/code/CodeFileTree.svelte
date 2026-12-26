@@ -312,15 +312,19 @@
         {:else}
           {@const disabled = node.kind !== "file"}
           {@const denied = node.kind === "inaccessible"}
-          {@const FileIcon = denied ? IconFolder : node.mediaType.startsWith("image/")
-            ? IconPhoto
-            : node.kind === "symlink"
-              ? IconLink
-              : node.name.endsWith(".md")
-                ? IconMarkdown
-                : /\.(go|ts|js|svelte|json|yaml|toml|css|html)$/.test(node.name)
-                  ? IconCode
-                  : IconFile}
+          {@const FileIcon = denied
+            ? IconFolder
+            : node.mediaType.startsWith("image/")
+              ? IconPhoto
+              : node.kind === "symlink"
+                ? IconLink
+                : node.name.endsWith(".md")
+                  ? IconMarkdown
+                  : /\.(go|ts|js|svelte|json|yaml|toml|css|html)$/.test(
+                        node.name,
+                      )
+                    ? IconCode
+                    : IconFile}
           <div
             class="group/row relative"
             data-code-drop
@@ -332,7 +336,9 @@
               onkeydown={keyboard}
               oncontextmenu={(event) => contextMenu(event, node)}
               {@attach register(node)}
-              aria-label={denied ? `${node.name} · ${m.s5_node_inaccessible()}` : node.name}
+              aria-label={denied
+                ? `${node.name} · ${m.s5_node_inaccessible()}`
+                : node.name}
               aria-current={activePath === node.path ? "page" : undefined}
               {disabled}
               title={`${node.path}${node.linkTarget ? ` → ${node.linkTarget}` : ""}${disabled ? ` · ${denied ? m.s5_node_inaccessible() : m.s5_unsupported_open_path()}` : ""}`}
@@ -354,11 +360,13 @@
                   >{m.s5_ignored_badge()}</span
                 >{/if}
               {#if disabled}<span class="ml-auto shrink-0 text-muted-foreground"
-                  >{denied ? m.s5_node_inaccessible() : node.kind === "boundary"
-                    ? m.s5_node_boundary()
-                    : node.kind === "symlink"
-                      ? m.s5_node_symlink()
-                      : m.s5_node_special()}</span
+                  >{denied
+                    ? m.s5_node_inaccessible()
+                    : node.kind === "boundary"
+                      ? m.s5_node_boundary()
+                      : node.kind === "symlink"
+                        ? m.s5_node_symlink()
+                        : m.s5_node_special()}</span
                 >{/if}
             </ListButton>
             {@render actions(node)}
