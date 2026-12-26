@@ -113,7 +113,7 @@
 
 {#snippet navigation()}
   <ScrollArea
-    class="flex-1"
+    class={wide ? "shrink" : "flex-1"}
     viewportClasses="overscroll-contain"
     bind:viewportRef={list}
   >
@@ -153,7 +153,7 @@
       data-tern-navigation={collapsed ? undefined : ""}
       class={collapsed
         ? "absolute top-2 left-2 z-10"
-        : "absolute inset-y-0 left-0 z-10 flex w-56 flex-col py-4 font-sans"}
+        : "absolute top-0 left-0 z-10 flex max-h-full w-56 flex-col py-4 font-sans"}
     >
       <div
         class={collapsed ? "" : "flex items-center justify-between pr-2 pl-4"}

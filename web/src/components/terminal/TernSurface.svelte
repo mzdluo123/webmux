@@ -163,14 +163,8 @@
           {/if}
         </div>
         <div
-          data-tern-content
           class={[
             "flex min-h-0 flex-1 flex-col",
-            width >= 1440 &&
-              !git &&
-              !current.flow &&
-              !current.screen &&
-              "mx-auto w-full max-w-4xl",
             width >= 1200 && width < 1440 && background?.pinned() && "mr-72",
           ]}
         >
@@ -185,6 +179,7 @@
               : "overscroll-contain"}
           >
             <div
+              data-tern-content
               class={git
                 ? "h-full [container-type:size]"
                 : current.flow
