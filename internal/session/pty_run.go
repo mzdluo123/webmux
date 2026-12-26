@@ -21,6 +21,7 @@ type run struct {
 	terminal ptyHandle
 	ring     *RingBuffer
 	backend  runBackend
+	surface  *surfaceHost // optional, owned by Session.mu
 	// ringStart and ringEnd mirror the Sidecar ring offsets under Session.mu
 	// so light queries (e.g. waitQuiet) never perform socket I/O under mu.
 	ringStart uint64
@@ -157,34 +158,40 @@ func (s *Session) read(r *run) {
 		n, err := r.terminal.Read(buf)
 		if n > 0 {
 			p := buf[:n]
-			var msg Message
-			if s.subCount.Load() > 0 {
-				msg = outputMessage(p)
-			}
-			s.mu.Lock()
-			r.ring.Write(p)
-			s.osc.Feed(p, s.signals)
-			reports := s.preview.ColorSchemeReports()
-			s.info.Preview = s.preview.FeedThrottled(p)
-			s.info.LastActiveAt = time.Now()
-			// Latched attention and a program's own status outlive redraws
-			// such as spinners and timers.
-			s.info.Status = s.outputStatusLocked()
-			if len(s.subs) > 0 {
-				if len(msg.Frame) == 0 {
+			if r.surface != nil {
+				s.readSurface(r, p)
+			} else {
+				var msg Message
+				if s.subCount.Load() > 0 {
 					msg = outputMessage(p)
 				}
-				s.broadcastLocked(msg)
-				// After the output that toggled it, so the mode applies from there.
-				if s.preview.ColorSchemeReports() != reports {
-					s.broadcastLocked(s.controlLocked())
-				}
+				s.mu.Lock()
+				s.gridLocked(r, p, msg)
+				s.mu.Unlock()
 			}
-			s.mu.Unlock()
 		}
 		if err != nil {
 			return
 		}
+	}
+}
+
+func (s *Session) gridLocked(r *run, p []byte, msg Message) {
+	r.ring.Write(p)
+	s.osc.Feed(p, s.signals)
+	reports := s.preview.ColorSchemeReports()
+	s.info.Preview = s.preview.FeedThrottled(p)
+	s.info.LastActiveAt = time.Now()
+	s.info.Status = s.outputStatusLocked()
+	if len(s.subs) == 0 {
+		return
+	}
+	if len(msg.Frame) == 0 {
+		msg = outputMessage(p)
+	}
+	s.broadcastLocked(msg)
+	if s.preview.ColorSchemeReports() != reports {
+		s.broadcastLocked(s.controlLocked())
 	}
 }
 
@@ -220,6 +227,10 @@ func (s *Session) wait(r *run) {
 		<-r.repliesDone
 		slog.Info("session run ended", "id", s.info.ID, "exitCode", code)
 		return
+	}
+	if r.surface != nil {
+		r.surface.finish(s.publishSurfaceLocked)
+		s.discardSurfaceRepliesLocked()
 	}
 	s.info.Status = StatusExited
 	s.info.Attention = nil

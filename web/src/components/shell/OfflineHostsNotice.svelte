@@ -10,7 +10,7 @@
   <div class="offline-hosts space-y-1 pt-1.5" role="status">
     {#each offlineHosts as host (host.id)}
       <div
-        class="flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
+        class="flex items-center gap-1.5 rounded-md border border-border bg-rail px-2 py-1 text-xs text-muted-foreground"
         data-offline-host={host.id}
       >
         <HostPlatformIcon

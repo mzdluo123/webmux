@@ -83,6 +83,8 @@ type Record struct {
 	HistoryRoot    string   `json:"historyRoot,omitempty"`
 	Cmd            []string `json:"cmd"`
 	Side           Side     `json:"side"`
+	TernChat       bool     `json:"ternChat,omitempty"`
+	TernActive     bool     `json:"ternActive,omitempty"`
 	AgentSessionID string   `json:"agentSessionId,omitempty"`
 	PreviousIDs    []string `json:"previousIds"`
 	// Config holds the last applied value of each agent config option, so
@@ -177,7 +179,7 @@ func validateRecords(f storedRecords) error {
 		switch {
 		case !idPattern.MatchString(r.ID) || seen[r.ID]:
 			return fmt.Errorf("第 %d 条记录: ID 无效或重复", i+1)
-		case r.Side != SideTUI && r.Side != SideACP:
+		case r.Side != SideTUI && r.Side != SideACP, r.TernActive && !r.TernChat, r.TernChat && r.Side != SideTUI:
 			return fmt.Errorf("第 %d 条记录: 所在端无效", i+1)
 		case r.State != StateActive && r.State != StateClosed && r.State != StateInterrupted:
 			return fmt.Errorf("第 %d 条记录: 状态无效", i+1)

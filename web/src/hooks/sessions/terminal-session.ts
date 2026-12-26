@@ -1,5 +1,6 @@
 import { m } from "$lib/paraglide/messages.js";
 import type { HybridSession, HybridTerminal } from "./hybrid-types";
+import { sessionRuntime } from "../../domains/sessions/session-runtime";
 
 function unavailable(): never {
   throw new Error(m.s3_chat_feature_disabled());
@@ -10,6 +11,10 @@ export function terminalSession(terminal: HybridTerminal): HybridSession {
   return {
     known: false,
     view: "terminal",
+    runtime: sessionRuntime(),
+    get connection() {
+      return terminal.connection;
+    },
     get info() {
       return terminal.info;
     },

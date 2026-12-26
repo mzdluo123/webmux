@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import type {
     AgentConnector,
     Repository,
@@ -32,11 +32,10 @@
   import { m } from "$lib/paraglide/messages.js";
   import ChoiceDetails from "../shared/ChoiceDetails.svelte";
   import { Button } from "$lib/components/ui/button";
+  import { ListButton } from "$lib/components/ui/list-button";
   import { Checkbox } from "$lib/components/ui/checkbox";
-  import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import SplitDirectionChoice from "../terminal/SplitDirectionChoice.svelte";
-  import { AdvancedSection } from "$lib/components/ui/advanced-section";
   import DirectoryInput from "../shared/DirectoryInput.svelte";
   import FirstMessageFields from "./FirstMessageFields.svelte";
   import CustomCommandField from "./CustomCommandField.svelte";
@@ -62,6 +61,8 @@
     source: LaunchSource;
     configId: string;
     command: string;
+    args: string;
+    invalidArgs: boolean;
     startSide: SessionView;
     onlaunchchoose: () => void;
     lastLaunch: string;
@@ -72,12 +73,13 @@
     startsOnChat: boolean;
     split: boolean;
     direction: SplitDirection;
-    name: string;
+    nameField?: Snippet;
+    creatingTreeOnly: boolean;
     error: string;
     missingConnector: AgentConnector | undefined;
     targetReady: boolean;
     commandReady: boolean;
-    oncreate: () => void;
+    oncreate: (onlyTree: boolean) => void;
     onterminalcreate: () => void;
     onclose: () => void;
   }
@@ -113,6 +115,8 @@
     source = $bindable(),
     configId = $bindable(),
     command = $bindable(),
+    args = $bindable(),
+    invalidArgs,
     startSide = $bindable(),
     onlaunchchoose,
     lastLaunch,
@@ -123,7 +127,8 @@
     startsOnChat,
     split,
     direction = $bindable(),
-    name = $bindable(),
+    nameField,
+    creatingTreeOnly,
     error,
     missingConnector,
     targetReady,
@@ -190,183 +195,192 @@
 </script>
 
 <form
+  id="new-session"
   class="min-w-0"
-  onsubmit={(event) => (event.preventDefault(), oncreate())}
+  onsubmit={(event) => (event.preventDefault(), oncreate(treeOnly))}
 >
   <fieldset disabled={busy} class="min-w-0 space-y-4">
-    {#if project}
-      <div class="space-y-2">
-        <Label>{m.s3_project_label()}</Label>
-        {#if onprojectchange}<Button
-            variant="outline"
-            wrap
-            class="w-full justify-start"
-            aria-label={m.s3_change_project_label()}
-            onclick={onprojectchange}
-            ><IconFolder aria-hidden="true" /><ChoiceDetails
-              primary={project.name}
-              secondary={project.path}
-            /></Button
-          >
-        {:else}<div class="flex min-w-0 items-center gap-2">
-            <IconFolder aria-hidden="true" /><ChoiceDetails
-              primary={project.name}
-              secondary={project.path}
-            />
-          </div>{/if}
-        {#if project.error}<p
-            role="status"
-            class="break-words text-sm text-destructive"
-          >
-            {project.error}
-          </p>{/if}
-      </div>
-    {/if}
-    {#if workspaceEnabled && providers.LocationPicker && (!project || project.repositoryId)}
-      <providers.LocationPicker
-        {repositories}
-        {scope}
-        {recent}
-        {preferredRepositoryId}
-        {createdTree}
-        {newWorktreeSummary}
-        {onremove}
-        bind:kind={() => kind, selectLocation}
-        bind:cwd
-        bind:repositoryId
-        bind:worktreeId
-        disabled={busy}
-        projectScoped={!!project}
-      />
-    {:else if project?.repositoryId}
-      <p role="status" class="text-sm text-muted-foreground">
-        {m.s3_project_git_location_unavailable()}
-      </p>
-    {:else if !project}
-      <div class="space-y-2">
-        <Label for="cwd">{m.s3_working_directory()}</Label>
-        <DirectoryInput
-          bind:value={cwd}
-          Picker={featureAvailable("files.upload")
-            ? providers.DirectoryPicker
-            : undefined}
-        />
-      </div>
-    {/if}
-    {#if featureEnabled("files") && (!featureAvailable("files.upload") || !providers.DirectoryPicker)}
-      <p role="status" class="text-sm text-muted-foreground">
-        {m.s3_files_temporarily_unavailable_hint()}
-      </p>
-    {/if}
-    {#if featureEnabled("chat") && (!featureAvailable("chat.acp") || !providers.LaunchStartSideFields)}
-      <p role="status" class="text-sm text-muted-foreground">
-        {m.s3_chat_temporarily_unavailable_hint()}
-      </p>
-    {/if}
-    {#if workspaceEnabled && fieldsRepository && providers.WorktreeCreateFields}
-      <fieldset
-        bind:this={worktreeFieldset}
-        disabled={busy || kind !== "new-worktree"}
-        hidden={kind !== "new-worktree"}
-        class="min-w-0"
+    <div
+      class={[
+        "grid min-w-0 gap-2 border-y",
+        !treeOnly && "md:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)] md:gap-0",
+      ]}
+    >
+      <div
+        class={[
+          "min-w-0 space-y-3 pt-3 md:pt-4",
+          !treeOnly && "md:pr-4 lg:pr-6",
+          treeOnly ? "pb-4" : "md:pb-4",
+        ]}
       >
-        {#key fieldsRepository.id}<providers.WorktreeCreateFields
-            bind:this={worktreeFields}
-            repository={fieldsRepository}
-            preferredStartBranch={resolvePreferredStartBranch(
-              fieldsRepository,
-              scope?.worktreeId,
-            )}
-            preset={resolveEntryPreset(entry, fieldsRepository.id)}
-            disabled={busy || kind !== "new-worktree"}
-            bind:path={newPath}
-            bind:mode={branchMode}
-            bind:branch
-            bind:base
-            bind:startBranch
-          />{/key}
-      </fieldset>
-    {/if}
-    {#if createdTree && kind === "worktree" && worktreeId === createdTree.id}
-      <p role="status" class="text-sm text-primary">
-        {m.s3_worktree_already_created_hint()}
-      </p>
-    {/if}
-    {#if workspaceEnabled && intent === "worktree"}
-      <div class="flex items-center gap-2">
-        <Checkbox id="worktree-with-session" bind:checked={withSession} />
-        <Label for="worktree-with-session"
-          >{m.s3_start_session_after_create()}</Label
-        >
-      </div>
-    {/if}
-    {#if !treeOnly}
-      {#if providers.LaunchPicker}
-        <providers.LaunchPicker
-          {launchConfigs}
-          bind:source
-          bind:configId
-          bind:command
-          bind:startSide
-          disabled={busy}
-          onchoose={onlaunchchoose}
-        />
-      {:else}
-        <div class="space-y-2">
-          <CustomCommandField
-            bind:command
-            showLabel
+        {#if project}
+          <div class="min-w-0 space-y-2">
+            {#if onprojectchange}
+              <ListButton
+                variant="option"
+                aria-label={m.s3_change_project_label()}
+                title={project.path}
+                onclick={onprojectchange}
+              >
+                <IconFolder aria-hidden="true" />
+                <ChoiceDetails
+                  primary={project.name}
+                  secondary={project.path}
+                />
+              </ListButton>
+            {:else}<div class="flex min-w-0 items-center gap-2">
+                <IconFolder aria-hidden="true" /><ChoiceDetails
+                  primary={project.name}
+                  secondary={project.path}
+                />
+              </div>{/if}
+            {#if project.error}<p
+                role="status"
+                class="break-words text-sm text-destructive"
+              >
+                {project.error}
+              </p>{/if}
+          </div>
+        {/if}
+        {#if workspaceEnabled && providers.LocationPicker && (!project || project.repositoryId)}
+          <providers.LocationPicker
+            {repositories}
+            {scope}
+            {recent}
+            {preferredRepositoryId}
+            {createdTree}
+            {newWorktreeSummary}
+            {onremove}
+            bind:kind={() => kind, selectLocation}
+            bind:cwd
+            bind:repositoryId
+            bind:worktreeId
             disabled={busy}
-            oninput={() => {
-              source = "custom";
-              onlaunchchoose();
-            }}
+            projectScoped={!!project}
           />
-          {#if lastLaunch.startsWith("config:") && source === "unset"}
-            <p role="status" class="text-sm text-muted-foreground">
-              {featureEnabled("launch")
-                ? m.s3_launch_ui_unavailable_reselect()
-                : m.s3_launch_feature_disabled_reselect()}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              onclick={() => {
-                source = "custom";
-                onlaunchchoose();
-              }}
+        {:else if project?.repositoryId}
+          <p role="status" class="text-sm text-muted-foreground">
+            {m.s3_project_git_location_unavailable()}
+          </p>
+        {:else if !project}
+          <div class="space-y-2">
+            <Label for="cwd">{m.s3_working_directory()}</Label>
+            <DirectoryInput
+              bind:value={cwd}
+              Picker={featureAvailable("files.upload")
+                ? providers.DirectoryPicker
+                : undefined}
+            />
+          </div>
+        {/if}
+        {#if featureEnabled("files") && (!featureAvailable("files.upload") || !providers.DirectoryPicker)}
+          <p role="status" class="text-sm text-muted-foreground">
+            {m.s3_files_temporarily_unavailable_hint()}
+          </p>
+        {/if}
+        {#if featureEnabled("chat") && (!featureAvailable("chat.acp") || !providers.LaunchStartSideFields)}
+          <p role="status" class="text-sm text-muted-foreground">
+            {m.s3_chat_temporarily_unavailable_hint()}
+          </p>
+        {/if}
+        {#if workspaceEnabled && fieldsRepository && providers.WorktreeCreateFields}
+          <fieldset
+            bind:this={worktreeFieldset}
+            disabled={busy || kind !== "new-worktree"}
+            hidden={kind !== "new-worktree"}
+            class="min-w-0"
+          >
+            {#key fieldsRepository.id}<providers.WorktreeCreateFields
+                bind:this={worktreeFields}
+                repository={fieldsRepository}
+                preferredStartBranch={resolvePreferredStartBranch(
+                  fieldsRepository,
+                  scope?.worktreeId,
+                )}
+                preset={resolveEntryPreset(entry, fieldsRepository.id)}
+                disabled={busy || kind !== "new-worktree"}
+                bind:path={newPath}
+                bind:mode={branchMode}
+                bind:branch
+                bind:base
+                bind:startBranch
+              />{/key}
+          </fieldset>
+        {/if}
+        {#if createdTree && kind === "worktree" && worktreeId === createdTree.id}
+          <p role="status" class="text-sm text-primary">
+            {m.s3_worktree_already_created_hint()}
+          </p>
+        {/if}
+        {#if workspaceEnabled && intent === "worktree"}
+          <div class="flex items-center gap-2">
+            <Checkbox id="worktree-with-session" bind:checked={withSession} />
+            <Label for="worktree-with-session"
+              >{m.s3_start_session_after_create()}</Label
             >
-              {m.s3_use_custom_command()}
-            </Button>
+          </div>
+        {/if}
+      </div>
+      {#if !treeOnly}
+        <div
+          class="min-w-0 space-y-3 border-t py-3 md:space-y-4 md:border-t-0 md:border-l md:bg-rail md:p-4 lg:px-6"
+        >
+          {#if providers.LaunchPicker}
+            <providers.LaunchPicker
+              {launchConfigs}
+              bind:source
+              bind:configId
+              bind:command
+              bind:args
+              {invalidArgs}
+              {lastLaunch}
+              bind:startSide
+              disabled={busy}
+              onchoose={onlaunchchoose}
+            />
+          {:else}
+            <div class="space-y-2">
+              <CustomCommandField
+                bind:command
+                showLabel
+                disabled={busy}
+                oninput={() => {
+                  source = "custom";
+                  onlaunchchoose();
+                }}
+              />
+              {#if lastLaunch.startsWith("config:") && source === "unset"}
+                <p role="status" class="text-sm text-muted-foreground">
+                  {featureEnabled("launch")
+                    ? m.s3_launch_ui_unavailable_reselect()
+                    : m.s3_launch_feature_disabled_reselect()}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onclick={() => {
+                    source = "custom";
+                    onlaunchchoose();
+                  }}
+                >
+                  {m.s3_use_custom_command()}
+                </Button>
+              {/if}
+            </div>
           {/if}
+          <FirstMessageFields
+            repositoryName={instructionRepository?.name}
+            {hasInstruction}
+            bind:useInstruction
+            bind:prompt
+            chat={startsOnChat}
+            disabled={busy}
+          />
+          {#if split}<SplitDirectionChoice bind:direction />{/if}
+          {@render nameField?.()}
         </div>
       {/if}
-      <FirstMessageFields
-        repositoryName={instructionRepository?.name}
-        {hasInstruction}
-        bind:useInstruction
-        bind:prompt
-        chat={startsOnChat}
-        disabled={busy}
-      />
-      {#if split}<SplitDirectionChoice bind:direction />{/if}
-      <AdvancedSection
-        title={m.s3_advanced_session_name_title()}
-        summary={name}
-      >
-        <div class="space-y-2">
-          <Label for="session-name"
-            >{m.s3_session_name_label()}
-            <span class="text-muted-foreground">{m.s3_optional_tag()}</span
-            ></Label
-          ><Input
-            id="session-name"
-            bind:value={name}
-            placeholder={m.s3_session_name_placeholder()}
-          />
-        </div>
-      </AdvancedSection>
-    {/if}
+    </div>
     {#if error}<p role="alert" class="text-sm text-destructive">
         {error}
       </p>{/if}
@@ -382,25 +396,37 @@
           >{/snippet}
       </providers.ConnectorInstallHint>
     {/if}
-    <div class="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center">
-      <p
-        id="session-summary"
-        class="min-w-0 flex-1 text-sm wrap-anywhere text-muted-foreground"
-      >
-        {summary}
-      </p>
-      <div class="flex flex-wrap justify-end gap-2">
+    <div class="flex flex-wrap items-center gap-3">
+      {#if intent === "session" && kind === "new-worktree" && !split}
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
-          onclick={onclose}>{m.s3_cancel()}</Button
+          disabled={busy || !targetReady}
+          onclick={() => oncreate(true)}
+          >{busy && creatingTreeOnly
+            ? m.s3_submit_creating()
+            : m.s3_create_worktree_only()}</Button
+        >
+      {/if}
+      <p
+        id="session-summary"
+        class="min-w-0 flex-1 basis-40 text-xs wrap-anywhere text-muted-foreground"
+      >
+        {summary}
+      </p>
+      <div class="ml-auto flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="ghost" disabled={busy} onclick={onclose}
+          >{m.s3_cancel()}</Button
         >
         <Button
           type="submit"
           aria-describedby="session-summary"
           disabled={busy || !targetReady || (!treeOnly && !commandReady)}
-          >{formatSubmitButtonLabel(busy, treeOnly, split)}</Button
+          >{formatSubmitButtonLabel(
+            busy && creatingTreeOnly === treeOnly,
+            treeOnly,
+            split,
+          )}</Button
         >
       </div>
     </div>

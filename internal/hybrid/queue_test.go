@@ -3,6 +3,7 @@ package hybrid
 import (
 	"context"
 	"errors"
+	"github.com/rainchan/webmux/internal/contract"
 	"os"
 	"path/filepath"
 	"slices"
@@ -414,7 +415,7 @@ func TestChatSwitchingRefusesCommandsAndClearsAttention(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := call(ctxT(t), a, func() (struct{}, error) {
-		a.side, a.switching, a.dirty = SideSwitching, &switchOp{from: SideACP, to: SideTUI}, true
+		a.mode, a.switching, a.dirty = "", &switchOp{from: contract.RuntimeACPChat, to: contract.RuntimeTerminal}, true
 		return struct{}{}, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -422,11 +423,11 @@ func TestChatSwitchingRefusesCommandsAndClearsAttention(t *testing.T) {
 	if _, err := h.svc.Prompt(ctxT(t), id, PromptInput{ClientRequestID: rid(), Text: "hi"}); !errors.Is(err, ErrSwitching) {
 		t.Fatalf("prompt while switching: %v", err)
 	}
-	if info := shell.Info(); info.Attention != nil || h.svc.Metadata(info.ID).Side != string(SideACP) || h.svc.Metadata(info.ID).To != string(SideTUI) {
+	if info := shell.Info(); info.Attention != nil || h.svc.Metadata(info.ID).Mode != contract.RuntimeACPChat || h.svc.Metadata(info.ID).To != contract.RuntimeTerminal {
 		t.Fatalf("info while switching %+v", info)
 	}
 	cleared, err := call(ctxT(t), a, func() (bool, error) {
-		a.side, a.switching, a.dirty = SideACP, nil, true
+		a.mode, a.switching, a.dirty = contract.RuntimeACPChat, nil, true
 		return a.attention == nil, nil
 	})
 	if err != nil || !cleared {

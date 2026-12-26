@@ -204,6 +204,7 @@ func TestArchitecture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("SessionRuntimeBoundaries", p.checkSessionRuntime)
 	if violations := p.check(); len(violations) > 0 {
 		lines := make([]string, len(violations))
 		for i, v := range violations {

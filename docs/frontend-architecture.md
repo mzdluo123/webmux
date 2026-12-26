@@ -133,7 +133,7 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 | `Item`              | `variant="divided"`                                         | 设置页的扁平列表行，行与行之间用细线分隔                                                                                                                                                        |
 | `ItemGroup`         | `variant="divided"`                                         | 与 `Item variant="divided"` 配套：列表项之间不留间隙，细线紧贴行边                                                                                                                              |
 | `Button`            | `aria-pressed` / `aria-expanded` / `aria-current="true"`    | outline、ghost、quiet 在开关按下、展开或当前项时显示前景色描边；不再提供填充的 `secondary`                                                                                                      |
-| `Button`            | `aria-disabled`                                             | 异步操作保留焦点时呈现半透明、屏蔽指针并跳过按下位移；调用方拦截重复激活并按需设 `tabindex={-1}`                                                                                                |
+| `Button`            | `aria-disabled`                                             | 异步操作保留焦点时使用弱化底色与文字、屏蔽指针；调用方拦截重复激活并按需设 `tabindex={-1}`                                                                                                      |
 | `Button`            | `raised`                                                    | 浮在终端或代码上的按钮（边框加阴影）                                                                                                                                                            |
 | `Button`            | `wrap`                                                      | 较长的文字按钮（如“改为在新工作树打开”）在窄屏大字号下换行而不溢出；平时高度不变                                                                                                                |
 | `Button`            | `size="icon-touch"` / `size="sm-touch"`                     | 窄屏（小于 `sm`）44px 触控尺寸，`sm` 以上恢复常规尺寸                                                                                                                                           |
@@ -144,6 +144,8 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 | `Empty`             | `variant="outline"` / `variant="card"`                      | 区块内的虚线空状态 / 独立卡片上的空页面                                                                                                                                                         |
 | `Command`           | `variant="outline"`                                         | 嵌在表单或对话框中的列表                                                                                                                                                                        |
 | `InputGroup`        | `variant="list-search"`                                     | 列表上方的通栏搜索，共用面板底色，焦点显示在底线。由 `Command.Input` 和 `ListSearchInput` 使用                                                                                                  |
+| `InputGroup`        | `variant="command"`                                         | 深色命令行，组合只读命令与本次启动参数或编辑完整自定义命令。                                                                                                                                    |
+| `InputGroup`        | `variant="title"`                                           | 标题栏内可直接编辑的名称，悬停显示边界，键盘聚焦时强调外框。                                                                                                                                    |
 | `DropdownMenuLabel` | `variant="title"`                                           | 整个菜单的标题                                                                                                                                                                                  |
 | `Item`              | `variant="card"`、`size="flush"`                            | 卡片表面、悬停高亮的列表项；内容自带内边距（如整行链接）                                                                                                                                        |
 | `Input`、`Label`    | `size="sm"`                                                 | 代码导航等紧凑面板                                                                                                                                                                              |
@@ -151,7 +153,7 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 | `Select`            | —                                                           | 需要跨平台一致样式、同时展示名称与命令或路径的下拉框；保留完整内容提示与键盘选择                                                                                                                |
 | `Tabs.List`         | `variant="line"`、`size="form"` / `"flush"`、`animated`     | 标签页统一使用 `line`；`form` 用于表单分组切换，`flush` 贴合标题栏高度；横向标签可用 `animated` 平滑移动下划线                                                                                  |
 | `Tabs.Item`         | —                                                           | 包裹 `Tabs.Trigger` 与相邻操作（如关闭按钮）的复合标签项，使激活态下划线横跨整个标签单元格                                                                                                      |
-| `SegmentedControl`  | `size` 选 `form` / `navigation` / `header`，`wrap`          | 基于 RadioGroup 的下划线分段控件，三个尺寸分别用于表单、侧栏筛选、标题行内的紧凑切换。窄屏可用 `wrap` 换行。                                                                                    |
+| `SegmentedControl`  | `size` 选 `form` / `navigation` / `header`，`wrap`          | 基于 RadioGroup 的分段控件。表单用细边框标记当前值，侧栏筛选和标题行用下划线。窄屏可用 `wrap` 换行。                                                                                            |
 | `RadioGroup`        | —                                                           | 每个选项都带说明文字的单选（如新建会话的起始端）；传 `aria-label` 作为名称，边框标出当前项                                                                                                      |
 | `Checkbox`          | —                                                           | 复选框，配合 `Label` 使用                                                                                                                                                                       |
 | `Collapsible`       | `MotionRoot`、`useManualDisclosureMotion`                   | 手动开合时测量并过渡高度，折叠完成前保留内容挂载与 `inert`，筛选揭示或减少动态效果时直接结算                                                                                                    |
@@ -159,12 +161,14 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 | `ListButton`        | `navigation` / `navigation-action` / `file-tree-overlay`    | 侧栏导航行：`aria-pressed` 标记选中的筛选，`aria-current="page"` 标记当前页面；后两者用于带行尾操作按钮的侧栏行，见表下说明                                                                     |
 | `ListButton`        | `variant="navigation-compact-action"`                       | 工作台侧栏的两行会话记录，使用紧凑行距；触控设备保留 44px 的最小高度。                                                                                                                          |
 | `ListButton`        | `variant="review-toggle"`                                   | 常驻行内审阅图标；32px、紧凑触控 36px，aria-pressed 仅改变主题文字色，不绘制边框或填充选中块。                                                                                                  |
-| `ListButton`        | `variant="compact-row"` / `variant="file-tree-action"`      | Git 工作台紧凑选中行（`rounded-sm`，浅主题底色与左侧细线）及其行尾动作按钮（窄屏与触屏常驻、桌面悬停/聚焦显示）                                                                                 |
+| `ListButton`        | `variant="compact-row"` / `variant="file-tree-action"`      | Git 工作台、工作位置与启动命令共用紧凑行，左侧细线标出选中项。行尾按钮在窄屏与触屏常驻，桌面悬停或聚焦时显示。                                                                                  |
 | `ChatSelect`        | `labeled`、`searchable`                                     | 输入框下方的选择：`labeled` 同时显示当前值文字（快速开始的仓库与 agent），`searchable` 用可搜索面板筛选模型选项；带 `reason` 的选项保留在菜单中并禁用；基准分支改用可搜索的 `BranchCommandList` |
 
 `ListButton` 的 `navigation-action`（聊天历史）与 `file-tree-overlay`（工作台树）在鼠标设备上不为行尾操作按钮留空位：按钮在悬停、聚焦或菜单打开时覆盖行尾的状态圆点或计数（这些标记加上 `sidebar-row.ts` 的 `underRowAction` 让位）；触屏上留出按钮位置，按钮常驻。
 
 `ItemGroup variant="panel"` 统一提供紧凑列表的边框与分隔线；`Item variant="row"` 提供无独立卡片边框的行；`ListButton variant="navigation"` 提供侧栏导航行的选中与键盘焦点样式。
+
+非交互区域共用 `surface-panel`（独立面板）、`surface-inset`（内嵌说明）与 `surface-popup`（浮动工具区）。内容决定内边距与布局，控件自身负责焦点、选中与禁用态。
 
 `ListButton variant="turn"` 用于宽聊天窗格的对话轮次刻度：`data-turn-role="user"` 使用前景色，`agent` 使用信息蓝；`aria-current="location"` 提高当前刻度的不透明度，不改变长度。导航按可用高度限制刻度数量，连续轮次聚合段使用中性色，并通过 Popover 与 ScrollArea 目录保留每条消息的精确跳转入口。
 用户刻度固定 12px；AI 通过 `data-turn-volume="single|few|several|many"` 将 1 / 2–3 / 4–7 / 8+ 条正文映射为 12 / 16 / 20 / 24px，长度有上限；`data-turn-role="group"` 的聚合段使用相同长度档位，计数包含段内用户和 AI 的所有正文。
@@ -207,6 +211,10 @@ Git 工作台分栏使用 `git-pane` 与 `git-divider` 布局钩子类，只在�
 紧凑列表使用 `compact-row`，折叠头使用 `section-header`，来源槽位使用 `provenance-gutter`，可选择差异行使用 `diff-line`；焦点统一消费 ring。
 
 ## 静态路由与会话生命周期
+
+- `domains/sessions/session-runtime.ts` 把会话视图和增强聊天偏好转换成运行模式与可用操作。终端也可以来自开启增强聊天的配置。ESLint 检查会话协调和终端组件是否绕过这一判断。
+- `hooks/sessions/` 协调切换。ACP 聊天和终端流分别管理连接，公共展示组件通过参数接收内容和用户操作。`arch:deps` 检查两条链路的依赖方向，包含类型导入。
+- 终端连接分派位置、网格与增强界面帧。网格回放按实际写入的字节推进偏移；增强界面按代际与修订号同步。`TernSurface` 接入界面控制器，子组件通过视图接口提交操作。`arch:test` 用越界导入样例验证分层规则。
 
 - SvelteKit 根布局关闭 SSR。启动时先应用主题和语言，随后执行鉴权与能力发现。路由加载只声明目标，连接、恢复和输入由已授权的页面发起。
 - `src/hooks.ts` 验证原始路径并剥离主机前缀。文件路由返回类型化目标，`(shell)` 布局在首页、会话、交接、Git 间保持侧栏和会话实例。全页入口使用 `(standalone)`。

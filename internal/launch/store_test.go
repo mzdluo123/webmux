@@ -30,6 +30,61 @@ func mustCreate(t *testing.T, s *Service, in Input) Config {
 	return c
 }
 
+func TestTernLaunchReloadAndRestore(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	preset := Input{Name: "Enhanced", Cmd: []string{"omp", "--no-skills"}, Hybrid: true, TernChat: true}
+	if err := s.Seed([]Input{preset}); err != nil {
+		t.Fatal(err)
+	}
+	presets, err := s.Presets()
+	if err != nil || len(presets) != 1 || !presets[0].TernChat {
+		t.Fatalf("preset: %+v %v", presets, err)
+	}
+	list, err := s.List()
+	if err != nil || len(list) != 1 || !list[0].TernChat {
+		t.Fatalf("seeded: %+v %v", list, err)
+	}
+	if err := s.Delete(list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	list, err = s.RestorePresets(preset.Name)
+	if err != nil || len(list) != 1 || !list[0].TernChat {
+		t.Fatalf("restored: %+v %v", list, err)
+	}
+	id := list[0].ID
+	s.Close()
+
+	// A registry change must not block reading the file or silently launch
+	// an unsupported enhanced command as a regular terminal.
+	s = Open(dir, nil)
+	t.Cleanup(s.Close)
+	if c, err := s.Get(id); err != nil || !c.TernChat {
+		t.Fatalf("saved preference: %+v %v", c, err)
+	}
+	if _, err := s.Resolve(t.Context(), id); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unsupported enhanced launch: %v", err)
+	}
+	s.Close()
+
+	s = open(t, dir)
+	if cmd, err := s.Resolve(t.Context(), id); err != nil || !cmd.Chat || !cmd.TernChat {
+		t.Fatalf("resolved command: %+v %v", cmd, err)
+	}
+	preset.TernChat = false
+	if _, err := s.Update(id, preset); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(s.Path())
+	if err != nil || strings.Contains(string(data), `"ternChat"`) {
+		t.Fatalf("disabled flag saved: %s %v", data, err)
+	}
+	s.Close()
+	if cmd, err := open(t, dir).Resolve(t.Context(), id); err != nil || !cmd.Chat || cmd.TernChat {
+		t.Fatalf("ordinary chat after reload: %+v %v", cmd, err)
+	}
+}
+
 func TestFirstOpenIsEmptyAndCreatesNoFile(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")
 	s := open(t, dir)

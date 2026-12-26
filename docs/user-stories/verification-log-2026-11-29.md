@@ -239,3 +239,71 @@
 - 前端静态与架构守卫：`vp fmt --check`、`vp lint`、`svelte-check`（app / test 均 0 错误 0 警告）、`eslint src`、`depcruise src --ignore-known`（0 违规）、`jscpd`（0 克隆）、`knip`（0 项）与 `vp build` 通过；
 - 前端单测与浏览器测试：`test/project-clone-path.test.ts`（4/4）、`test/architecture.test.ts`、`test/dependency-policy.test.ts`（53/53）与 `test/browser/AddRepositoryDialog.test.ts`（10/10）通过；
 - 局限：本地在 Linux/WSL 环境执行，Windows `MoveFileEx` 与真实 Windows 进程运行在 GitHub Actions Windows runner 验证。
+
+## 2026-12-20 Windows 原生程序检测与 WSL 协同（US-O01、US-O03、US-P01、US-S20）
+
+- `go test -race -p 4 ./internal/tray/... ./internal/pathutil ./internal/tailscale` 通过。模拟切换发行版覆盖有会话、空闲、未知会话数、外部服务和状态读取失败，也验证了安装完成但同步失败的返回值。
+- `go test -race -p 4 ./cmd/webmux -run 'MCP|Tailscale|WSL'` 通过。
+- Linux 上分别设置 `GOOS=windows`、`GOARCH=amd64` 或 `GOARCH=arm64`，执行 `go build -p 4 ./cmd/webmux ./cmd/webmux-tray ./cmd/webmux-windows` 均通过。
+- Windows CI 增加本机 Tailscale 路径检测和 MCP 注入测试。上述本地验证使用模拟的 WSL 服务，真实发行版切换与托盘通知仍需在 Windows 上核对。
+
+## 2026-12-21 omp 增强聊天（US-Q01、US-Q02、US-Q03、US-Q04）
+
+- `go test -race ./internal/session -run TestTern` 使用临时 overlay 回放四组真实 omp PTY 字节流，另有脱敏的输入、工具审批及增量 Markdown 样本。握手、分片、回放、事件与控制权检查通过。
+- `pnpm --dir web exec playwright test test/e2e/launch-configs.spec.ts test/e2e/tern-chat.spec.ts` 通过 10 项，覆盖保存配置、浏览器重载、双向切换和服务重启恢复。
+- 隔离 HOME 和工作目录下运行 omp 19.8.6，本地流式模型服务返回固定工具调用。通过浏览器操作单次 Bash 审批、问答、模型和设置面板；刷新及切换终端再回聊天后，原生会话 ID 一致。未连接外部模型服务。
+
+## 2026-12-21 聊天运行模式与模型比较（US-L05、US-L06、US-Q07）
+
+- `go test -race` 按运行模式、切换、恢复、Tern 与输入控制用例筛选，覆盖 `internal/contract`、`hybrid`、`session`、`sessioncreate`、`featurewire`、`clicmd`、`mcpcontrol`、`handoff`、`launch` 与 `archtest`，均通过。
+- 前端打包完成后 `go test -race ./internal/api -run 'TestWireSnapshots|TestTern|TestHybridView'` 通过。
+- `pnpm --dir web exec vp test run --config vitest.config.ts` 指定运行模式、终端协议、聊天与图表等 7 个测试文件，55 项通过。浏览器配置 `vitest.browser.config.ts` 下，终端、Tern、时间线、会话恢复等 15 个文件通过 186 项；QuickStart、AppShell、TerminalDraft 与 TerminalViewport 通过 78 项。
+- `pnpm --dir web exec playwright test` 在 `tern-chat.spec.ts`、`hybrid.spec.ts` 中选取重连、切换、首选输入视图与重启恢复场景，10 项通过、2 项按项目条件跳过。
+- 隔离 HOME 中以 `omp 19.8.6 --offline` 运行内置目录，通过 Chromium 打开模型栏、切换供应商、点选图表、修改思考档位、重载、搜索 `sonnet` 与 `@`，在 320 × 568 窗口确认切换后输入区显示 `medium` 和 `Haiku 5.5`。另核对 `Alt+P` 和 `/model` 两个入口。未向外部模型发起推理请求，价格与评分为目录数据。
+
+## 2026-12-23 omp 配额与用量（US-C21）
+
+- `go test -race ./internal/agent/... ./internal/agentquota ./internal/featureapi ./internal/featurewire ./internal/jsonutil ./internal/archtest ./internal/docguard` 通过，覆盖多账号编号、旧格式缓存、过期与损坏记录、用量回退、分叉去重、子 Agent 归属和符号链接。
+- 配额契约单测、`AgentQuotaDetails` 与 `MultiHostStatusPopover` 浏览器单测通过，覆盖按账号分组和未知时长的限额。
+- 在本机 omp 19.8.9 的数据目录上只读运行探针：限额读取约 2 毫秒，约 35 MB 近期会话的用量聚合约 0.27 秒。
+- 用隔离 HOME 和合成数据启动真实服务，在 1280×900、768×800、390×844 的明暗主题及 320×568 浅色主题下打开弹窗，页面无横向溢出；删除 `agent.db` 后刷新，卡片改为本地统计。手机视口为 Chromium 模拟，未在真机验证。
+
+## 2026-12-23 Tern 增强聊天组件和终端能力（US-Q05）
+
+- `go test -race` 在 `internal/session`、`codeview`、`featureapi`、`api` 中筛选 Tern、文件版本、原始内容和协议快照用例，均通过。覆盖资源分片和查询、保留与接管、容量回收、控件事件和 Git 文件读取。
+- `pnpm --dir web exec vp test run` 使用 `vitest.config.ts` 运行 `tern-*.test.ts`，15 项通过；使用 `vitest.browser.config.ts` 运行 Tern 组件、传输与终端切换测试，79 项通过。覆盖表单、样式隔离、文档编辑、批注、滚动与窗口请求。
+- `pnpm --dir web exec playwright test test/e2e/tern-chat.spec.ts` 通过 2 项。使用隔离服务验证浏览器刷新和终端、聊天之间切换。
+- Chromium 用同一组构建报告数据对比修改前后的真实组件。在 1280×900、768×800、390×844、375×667、320×568、667×375、1280×720 下检查明暗主题，页面均无横向溢出。用键盘折叠目录并点击展开。手机和平板为浏览器模拟，未在真机验证。
+
+## 2026-12-24 增强聊天会话间切换（US-D03、US-Q05）
+
+- `pnpm --dir web exec playwright test test/e2e/tern-chat.spec.ts -g 'switching between enhanced'` 在桌面和手机模拟视口通过 2 项。用隔离服务打开两个增强聊天会话，验证往返后复用原有回复，两个会话分别接收操作。未在真机验证。
+
+## 2026-12-24 贮藏误报与登录挑战（US-J27、US-J28、US-A11）
+
+- 新增 `internal/workspace/git_fault_sweep_test.go`：让贮藏创建与 Smart Checkout 的第 N 次 Git 调用失败，或从第 N 次起持续失败，检查未提交修改始终有真实去向说明。
+- 修复前，扫描复现两类误报：
+  - 贮藏已创建但读取 `refs/stash` 失败时提示“没有可贮藏的本地更改”；
+  - 读取 `HEAD` 失败时提示“尚无初始提交”。
+- `TestSmartCheckoutReconcileIgnoresForeignStash` 覆盖重启对账把用户自有贮藏当作受控贮藏的误报。恢复旧回退逻辑后该用例失败，修复后通过。
+- 新增 `internal/auth/challenge_test.go`，覆盖登录、二次验证、添加 Passkey、配对与初始设置的挑战过期、重放、跨流程和跨会话使用。
+- 逐项去掉五个流程的挑战检查，共 22 个变体，21 个被测试发现。余下一个是初始设置的流程类型检查：设置与升级所处的服务状态互斥，正常流程中没有可观察差异。
+- `go test -race -count=1` 运行 `internal/workspace`、`auth`、`featureapi` 与 `codeview`，全部通过。
+- 同一命令运行 `internal/api`，仅 `TestWireSnapshots` 失败：本机 Git 2.43 把 UTC 提交时间写为 `+00:00`，快照记录为 `Z`，其余内容一致。
+- 局限：故障注入替换服务持有的 Git 路径，经 `ReadGit` 发起的只读调用未注入故障。
+
+## 2026-12-26 发布文件超过下载上限（US-O13）
+
+- v0.24.0 的 Windows amd64 安装程序为 113434587 字节，超过 100 MiB 下载上限，托盘与 `webmux update` 均报告 `response exceeds 104857600 bytes`。
+- 下载上限提高到 512 MiB；`TestDownloadDefaultLimitAcceptsReleaseAssets` 用默认配置下载 128 MiB 文件并通过校验。
+- 安装程序的 LZMA 字典设为 128 MB，两个服务端内嵌的相同字体与页面只存一份。
+- NSIS 3.11 用 v0.24.0 的发布文件重新打包，体积降为 61103808 字节；7z 解包后服务端与托盘的 SHA-256 与输入一致。未在 Windows 上运行该安装程序。
+
+## 2026-12-26 增强聊天输入框、快捷指令与双开接管
+
+对应 `US-Q03` 所在的[模式与时间线](hybrid-sessions/mode-and-timeline.md)与 `US-G02`。
+
+- `go test -count=1 -run Tern ./internal/session` 通过，覆盖 `edit` 事件的 UTF-16 偏移、文本长度不符、只读与 Vim 模式拒绝，以及长度一致时接受较旧版本。
+- `pnpm --dir web exec vp test run --config vitest.browser.config.ts` 运行五个 Tern 文件，47 项通过，覆盖停止图标、点按接管、拖选、复制、剪切与替换。
+- `playwright test test/e2e/tern-chat.spec.ts --project=chromium-desktop --repeat-each=3` 通过 9 项，含观察端用快捷指令接管且不自动发送。
+- 用隔离实例和真实 omp 19.8.14 在 Chromium 中操作输入框：拖选、双击选中英文词、三击选行、替换与全选删除均生效，未发送消息。未做真机触屏验证。

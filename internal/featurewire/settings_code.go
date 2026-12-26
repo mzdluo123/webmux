@@ -58,7 +58,7 @@ func launchAttention(a *contract.AttentionSettings) *launch.AttentionSettings {
 func LaunchConfig(c launch.Config) contract.LaunchConfig {
 	return contract.LaunchConfig{
 		ID: c.ID, Name: c.Name, Icon: c.Icon, Cmd: required(c.Cmd), Env: requiredMap(c.Env), Preview: previewSettings(c.Preview),
-		Attention: attentionSettings(c.Attention), Chat: c.Hybrid, ChatSupport: ChatSupport(c.HybridSupport),
+		Attention: attentionSettings(c.Attention), Chat: c.Hybrid, TernChat: c.TernChat, ChatSupport: ChatSupport(c.HybridSupport),
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
@@ -68,25 +68,28 @@ func LaunchConfig(c launch.Config) contract.LaunchConfig {
 func LaunchSummaries(in []launch.Summary, chatOptions func(configID string) []hybrid.ConfigOption) []contract.LaunchConfigSummary {
 	return each(in, func(s launch.Summary) contract.LaunchConfigSummary {
 		var options []hybrid.ConfigOption
-		if chatOptions != nil {
+		if !s.TernChat && chatOptions != nil {
 			options = chatOptions(s.ID)
 		}
 		return contract.LaunchConfigSummary{
 			ID: s.ID, Name: s.Name, Icon: s.Icon, Cmd: required(s.Cmd), EnvNames: required(s.EnvNames), Preview: previewSettings(s.Preview),
-			Attention: attentionSettings(s.Attention), Chat: s.Hybrid, ChatSupport: ChatSupport(s.HybridSupport), ChatOptions: each(options, chatConfig),
+			Attention: attentionSettings(s.Attention), Chat: s.Hybrid, TernChat: s.TernChat, ChatSupport: ChatSupport(s.HybridSupport), ChatOptions: each(options, chatConfig),
 			CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		}
 	})
 }
 
 func LaunchInput(r contract.LaunchConfigWrite) launch.Input {
-	return launch.Input{Name: r.Name, Icon: r.Icon, Cmd: r.Cmd, Env: r.Env, Preview: launchPreview(r.Preview), Attention: launchAttention(r.Attention), Hybrid: r.Chat != nil && *r.Chat}
+	return launch.Input{
+		Name: r.Name, Icon: r.Icon, Cmd: r.Cmd, Env: r.Env, Preview: launchPreview(r.Preview), Attention: launchAttention(r.Attention),
+		Hybrid: r.Chat != nil && *r.Chat, TernChat: r.TernChat != nil && *r.TernChat,
+	}
 }
 
 func LaunchPresets(in []launch.Preset) []contract.LaunchPreset {
 	return each(in, func(p launch.Preset) contract.LaunchPreset {
 		return contract.LaunchPreset{
-			Name: p.Name, Icon: p.Icon, Cmd: required(p.Cmd), EnvNames: required(p.EnvNames), Chat: p.Hybrid,
+			Name: p.Name, Icon: p.Icon, Cmd: required(p.Cmd), EnvNames: required(p.EnvNames), Chat: p.Hybrid, TernChat: p.TernChat,
 		}
 	})
 }

@@ -260,7 +260,7 @@
 
       {#if archive.resumeError || sessionPins.error || sessionUnread.error}<p
           role="alert"
-          class="mb-2 rounded-md border border-destructive/40 px-3 py-2 text-xs text-destructive"
+          class="surface-inset mb-2 border border-destructive/40 px-3 py-2 text-xs text-destructive"
         >
           {archive.resumeError || sessionPins.error || sessionUnread.error}
         </p>{/if}

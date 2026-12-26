@@ -85,7 +85,7 @@
       onOpenChange={(value) => toggle(key, value)}
     >
       <Collapsible.Trigger
-        class="flex items-center gap-1 rounded-sm text-left hover:bg-muted"
+        class="flex items-center gap-1 rounded-sm text-left hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring"
       >
         <IconChevronRight
           aria-hidden="true"

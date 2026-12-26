@@ -89,6 +89,97 @@ test.each(["message", "document"] as const)(
   },
 );
 
+test("SVG foreground follows the page theme without recoloring explicit fills", async () => {
+  const text = [
+    '<svg width="3" height="1">',
+    '<rect width="1" height="1" fill="var(--fg)"/>',
+    '<rect x="1" width="1" height="1" fill="currentColor"/>',
+    '<rect x="2" width="1" height="1" fill="black"/>',
+    "</svg>",
+  ].join("");
+  await render(CodeMarkdownPreview, { variant: "message", text });
+  const ctx = new OffscreenCanvas(3, 1).getContext("2d")!;
+  for (const dark of [false, true]) {
+    document.documentElement.classList.toggle("dark", dark);
+    await expect
+      .poll(async () => {
+        const image = document.querySelector<HTMLImageElement>(".markdown-svg");
+        if (!image) return;
+        await image.decode();
+        ctx.drawImage(image, 0, 0);
+        const pixels = ctx.getImageData(0, 0, 3, 1).data;
+        expect(pixels.slice(0, 4)).toEqual(pixels.slice(4, 8));
+        expect(pixels.subarray(8)).toEqual(
+          new Uint8ClampedArray([0, 0, 0, 255]),
+        );
+        return pixels[0] > 128;
+      })
+      .toBe(dark);
+  }
+});
+
+test.each(["```svg\n", "```\n", "~~~svg\n", ""])(
+  "live SVG %j draws complete children and copies the unfinished path",
+  async (fence) => {
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    const start =
+      '<svg viewBox="0 0 100 40" onload="window.mdScript = true">\n<g>';
+    const source = start + '\n<text y="16">A &amp; B</text>\n\n<path d="M5 5';
+    const view = await render(CodeMarkdownPreview, {
+      variant: "message",
+      streaming: true,
+      text: fence + start,
+    });
+    const image = page.getByRole("img", { name: "SVG" });
+    expect(document.querySelector(".markdown-svg")).toBeNull();
+    await view.rerender({ text: fence + source });
+    await expect.element(image).toBeVisible();
+    const data = () => decodeURIComponent(image.element().getAttribute("src")!);
+    expect(data()).toContain("A &amp; B</text></g>");
+    expect(data()).not.toContain("<path");
+    expect("mdScript" in window).toBe(false);
+    await page.getByRole("button", { name: "复制代码" }).click();
+    expect(write).toHaveBeenCalledWith(source);
+    const next = source + 'h50"/><text>wait &am';
+    await view.rerender({ text: fence + next });
+    await expect.poll(data).toContain('<path d="M5 5h50"/></g>');
+    const end = next + "p; see</text></g></svg>";
+    const preview = image.element();
+    const closing = fence ? "\n" + fence.slice(0, 3) : "";
+    for (let i = 0; i <= closing.length; i++) {
+      await view.rerender({ text: fence + end + closing.slice(0, i) });
+      expect(image.element()).toBe(preview);
+      expect(preview.checkVisibility()).toBe(true);
+    }
+    await view.rerender({
+      text: fence + end + closing,
+      streaming: false,
+    });
+    expect(image.element()).toBe(preview);
+    await expect.poll(data).toContain("wait &amp; see</text>");
+    expect(preview.parentElement?.textContent).not.toContain(end);
+  },
+);
+
+test("an incomplete SVG returns to source when the stream or fence ends", async () => {
+  const source = '<svg><g><circle r="5"/>';
+  const text = "```svg\n" + source;
+  const view = await render(CodeMarkdownPreview, {
+    variant: "message",
+    text,
+    streaming: true,
+  });
+  const image = page.getByRole("img", { name: "SVG" });
+  await expect.element(image).toBeVisible();
+  await view.rerender({ streaming: false });
+  await expect.element(page.getByText(source)).toBeVisible();
+  await view.rerender({ streaming: true, text: text + "\n```" });
+  await expect.element(page.getByText(source)).toBeVisible();
+  expect(document.querySelector(".markdown-svg")).toBeNull();
+});
+
 test("scripts, frames, external images, unsafe links and author ids stay inert", async () => {
   const requests = watchFetch();
   const markdown = [
@@ -640,6 +731,57 @@ test("captured reading position restores at the same heading, also when mounted 
   expect(second.component.capture().heading).toBe("section-7");
   expect(second.component.capture().offset).toBeCloseTo(30, 0);
 });
+
+test("streamed flowcharts replace the previous layout and keep the final source", async () => {
+  const start = "```mermaid\nflowchart TD\nA --> B";
+  const view = await render(CodeMarkdownPreview, {
+    variant: "message",
+    streaming: true,
+    text: start,
+  });
+  const image = page.getByAltText("Mermaid");
+  await expect.element(image).toBeVisible();
+  await view.rerender({ text: start + "\nB --> C[更新可见输入框]" });
+  await view.rerender({
+    text: start + "\nB --> C[更新可见输入框]\n```",
+    streaming: false,
+  });
+  await expect.element(image).toBeVisible();
+  expect(
+    decodeURIComponent((image.element() as HTMLImageElement).src),
+  ).toContain("更新可见输入框");
+  expect(document.querySelector("pre")?.textContent).toContain(
+    "B --> C[更新可见输入框]",
+  );
+});
+
+test.each(["message", "document"] as const)(
+  "%s renders labelled and unlabelled flowcharts in the browser worker",
+  async (variant) => {
+    const source = `flowchart TD
+    A[点击可见输入框] --> B[TernEditor]
+    B --> C[通知 omp 切换焦点]
+    B --> D[xterm 隐藏输入框获取焦点]
+    D --> E[键盘输入]
+    E --> F[PTY → omp]
+    F --> G[更新可见输入框]`;
+    const view = await render(CodeMarkdownPreview, { variant, text: "" });
+    for (const [lang, graph] of [
+      ["mermaid", source],
+      ["", source],
+      ["", "graph LR\nA --> B"],
+    ] as const) {
+      await view.rerender({ text: `\`\`\`${lang}\n${graph}\n\`\`\`` });
+      const image = page.getByAltText("Mermaid");
+      await expect.element(image).toBeVisible();
+      const svg = decodeURIComponent((image.element() as HTMLImageElement).src);
+      expect(svg).toContain(graph === source ? "更新可见输入框" : ">B</text>");
+    }
+    await view.rerender({ text: `\`\`\`text\n${source}\n\`\`\`` });
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("pre")?.hidden).toBe(false);
+  },
+);
 
 test.each(["message", "document"] as const)(
   "%s previews Mermaid locally and preserves other code fences",

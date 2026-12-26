@@ -160,10 +160,29 @@ func (l *recordedLocations) Prepare(_ context.Context, _ Input) (LocationPlan, e
 	}}, nil
 }
 
-type fixedCommand struct{}
+type fixedCommand struct{ ternChat bool }
 
-func (fixedCommand) Resolve(context.Context, string) (Command, error) {
-	return Command{Cmd: []string{"/bin/cat"}, Chat: true}, nil
+func (c fixedCommand) Resolve(context.Context, string) (Command, error) {
+	return Command{Cmd: []string{"/bin/cat"}, Chat: true, TernChat: c.ternChat}, nil
+}
+
+func TestTernRejectsACPOnlyTargetBeforeWorktree(t *testing.T) {
+	manager, dir := coreManager(t)
+	locations := &recordedLocations{dir: dir}
+	chat := recordedChat{manager: manager, events: &locations.events}
+	creator := coreCreator(t, manager, Options{DefaultCwd: dir, Locations: locations, Commands: fixedCommand{ternChat: true}, Chat: chat})
+	config := "changed-since-preview"
+	_, err := creator.Create(t.Context(), Input{
+		ConfigID: &config, Side: "acp", RequireACP: true,
+		NewWorktree: &NewWorktree{RepositoryID: "repo", Mode: "new", Branch: "handoff"},
+	})
+	var failed *Error
+	if !errors.As(err, &failed) || failed.Step != StepPrecheck || !errors.Is(err, session.ErrInvalid) {
+		t.Fatalf("ACP-only creation: %v", err)
+	}
+	if len(locations.events) != 0 || len(manager.List()) != 0 {
+		t.Fatalf("rejected handoff had side effects: %v", locations.events)
+	}
 }
 
 type recordedChat struct {

@@ -22,7 +22,7 @@
     agents,
     agent,
     startSide,
-    chat,
+    acp,
     permissionMode,
     options,
     locked,
@@ -37,7 +37,7 @@
     agents: LaunchConfigSummary[];
     agent: LaunchConfigSummary;
     startSide: SessionView;
-    chat: boolean;
+    acp: boolean;
     permissionMode: PermissionMode;
     options: ChatOption[];
     locked: boolean;
@@ -75,7 +75,10 @@
     name={m.s3_launch_method_label()}
     value={startSide}
     choices={[
-      { value: "chat", name: m.s3_view_chat() },
+      {
+        value: "chat",
+        name: agent.ternChat ? m.s3_view_tern_chat() : m.s3_view_chat(),
+      },
       { value: "terminal", name: m.s3_view_terminal() },
     ]}
     disabled={sending}
@@ -94,7 +97,7 @@
   <span class="hidden min-w-0 items-center gap-0.5 composer-mobile:flex">
     {@render agentPicker("hidden @md:inline")}
     {@render sidePicker("hidden @md:inline")}
-    {#if chat}
+    {#if acp}
       <ChatSessionOptions
         mode={permissionMode}
         config={options}
@@ -116,7 +119,7 @@
     <div
       class="ms-auto flex min-h-(--control-xs) shrink-0 items-center gap-0.5"
     >
-      {#if chat && probing}
+      {#if acp && probing}
         <span
           class="flex shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground"
           role="status"
@@ -128,7 +131,7 @@
       {/if}
       {@render agentPicker()}
       {@render sidePicker()}
-      {#if chat}
+      {#if acp}
         <ChatPermissionMode
           mode={permissionMode}
           disabled={locked}

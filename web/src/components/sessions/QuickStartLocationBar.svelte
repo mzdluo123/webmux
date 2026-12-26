@@ -359,6 +359,7 @@
       >
         <div class="shrink-0 border-b px-2 py-1.5">
           <SegmentedControl
+            size="form"
             value={targetMode}
             onValueChange={(next) => {
               if (next === "new") ontargetmodechange("new");

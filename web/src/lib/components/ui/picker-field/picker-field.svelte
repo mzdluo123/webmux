@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { cn } from "$lib/utils.js";
   import IconSelector from "~icons/tabler/selector";
+  import IconSearch from "~icons/tabler/search";
+  import { Button } from "$lib/components/ui/button";
   import * as Collapsible from "$lib/components/ui/collapsible";
   import * as Popover from "$lib/components/ui/popover";
 
@@ -12,12 +15,15 @@
     id,
     open = $bindable(false),
     disabled = false,
+    searchLabel,
     trigger,
     children,
   }: {
     id: string;
     open?: boolean;
     disabled?: boolean;
+    /** A compact desktop search action when choices are already visible. */
+    searchLabel?: string;
     trigger: Snippet;
     children: Snippet;
   } = $props();
@@ -38,7 +44,7 @@
     return () => cancelIdleCallback(handle);
   });
   const triggerClass =
-    "flex min-h-(--control-default) w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-ring dark:bg-input/30 any-pointer-coarse:min-h-11";
+    "flex min-h-(--control-default) w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-2 text-left text-sm outline-none hover:bg-hover focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-ring any-pointer-coarse:min-h-11";
 </script>
 
 {#snippet face()}
@@ -53,12 +59,29 @@
 
 {#if desktop.current}
   <Popover.Root bind:open>
-    <Popover.Trigger
-      {id}
-      {disabled}
-      aria-describedby="{id}-value"
-      class={triggerClass}>{@render face()}</Popover.Trigger
-    >
+    {#if searchLabel}
+      <Popover.Trigger {id} {disabled} aria-describedby="{id}-value">
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            type="button"
+            size="icon-sm"
+            variant="quiet"
+            title={searchLabel}
+          >
+            <IconSearch aria-hidden="true" />
+            <span class="sr-only">{@render face()}</span>
+          </Button>
+        {/snippet}
+      </Popover.Trigger>
+    {:else}
+      <Popover.Trigger
+        {id}
+        {disabled}
+        aria-describedby="{id}-value"
+        class={triggerClass}>{@render face()}</Popover.Trigger
+      >
+    {/if}
     <Popover.Content
       forceMount={warm}
       align="start"
@@ -85,7 +108,10 @@
       {id}
       {disabled}
       aria-describedby="{id}-value"
-      class={triggerClass}>{@render face()}</Collapsible.Trigger
+      class={cn(
+        triggerClass,
+        searchLabel && "border-transparent bg-rail px-2 py-1",
+      )}>{@render face()}</Collapsible.Trigger
     >
     <Collapsible.Content>
       <div class="overflow-hidden rounded-lg border">{@render children()}</div>

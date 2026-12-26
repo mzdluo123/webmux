@@ -113,7 +113,7 @@
         />
       {/if}
       {#if sessions.length}
-        <div class="space-y-2 rounded-lg border p-3">
+        <div class="space-y-2 surface-panel p-3">
           <WorktreeSessionList
             title={m.s8_ff_running_sessions_title()}
             {sessions}

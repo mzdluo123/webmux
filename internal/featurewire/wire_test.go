@@ -128,7 +128,7 @@ func TestSessionViews(t *testing.T) {
 		t.Fatalf("ordinary session carries hybrid or archive: %s", got)
 	}
 	out := corewire.Session(session.Info{})
-	ProjectChat(&out, &hybrid.Metadata{Side: "tui", State: "active", Agent: "omp", AgentTitle: "omp", AgentIcon: "pi"})
+	ProjectChat(&out, &hybrid.Metadata{Mode: contract.RuntimeTerminal, State: "active", Agent: "omp", AgentTitle: "omp", AgentIcon: "pi"})
 	if got := encode(t, out.Agent); got != `{"name":"omp","title":"omp","icon":"pi","sessionId":null}` {
 		t.Fatalf("unknown agent session: %s", got)
 	}
@@ -137,7 +137,7 @@ func TestSessionViews(t *testing.T) {
 	}
 	id := "ses_abc"
 	out = corewire.Session(session.Info{})
-	ProjectChat(&out, &hybrid.Metadata{Side: "tui", To: "acp", Phase: "interrupting", State: "active", Agent: "opencode", AgentSessionID: &id, Work: "读取 internal/wire/wire.go"})
+	ProjectChat(&out, &hybrid.Metadata{Mode: contract.RuntimeTerminal, To: contract.RuntimeACPChat, Phase: "interrupting", State: "active", Agent: "opencode", AgentSessionID: &id, Work: "读取 internal/wire/wire.go"})
 	if out.View != contract.ViewTerminal || out.Transition == nil || *out.Transition != (contract.SessionTransition{To: contract.ViewChat, Phase: contract.PhaseInterrupting}) {
 		t.Fatalf("transition %+v", out.Transition)
 	}
@@ -145,13 +145,33 @@ func TestSessionViews(t *testing.T) {
 		t.Fatalf("agent %s", got)
 	}
 	empty := corewire.Session(session.Info{})
-	ProjectChat(&empty, &hybrid.Metadata{Side: "acp", State: "active"})
+	ProjectChat(&empty, &hybrid.Metadata{Mode: contract.RuntimeACPChat, State: "active"})
 	if got := encode(t, empty.Agent); strings.Contains(got, `"work"`) {
 		t.Fatalf("empty work detail must be omitted: %s", got)
 	}
 	id = "changed"
 	if *out.Agent.SessionID != "ses_abc" {
 		t.Fatal("agent session ID aliases the service value")
+	}
+}
+
+func TestTernSessionViews(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		want, mode, to, destination := contract.ViewTerminal, contract.RuntimeTerminal, contract.RuntimeTernChat, contract.ViewChat
+		if active {
+			want, mode, to, destination = contract.ViewChat, contract.RuntimeTernChat, contract.RuntimeTerminal, contract.ViewTerminal
+		}
+		out := corewire.Session(session.Info{})
+		ProjectChat(&out, &hybrid.Metadata{Mode: mode, TernChat: true, To: to, Phase: "interrupting"})
+		if out.Transition == nil || out.Transition.To != destination || out.Transition.Phase != contract.PhaseInterrupting {
+			t.Fatalf("transition from %s: %+v", want, out.Transition)
+		}
+		archived := ArchivedSession(hybrid.Record{Side: hybrid.SideTUI, State: hybrid.StateInterrupted, TernChat: true, TernActive: active}, Archived{})
+		for _, info := range []contract.SessionInfo{out, archived} {
+			if info.View != want || !info.TernChat || strings.Contains(encode(t, info), "ternActive") {
+				t.Fatalf("logical view %s: %+v", want, info)
+			}
+		}
 	}
 }
 

@@ -85,6 +85,7 @@ afterEach(() => {
     "workbenchLayout",
     "quickStart",
     "quickStartSide",
+    "ternStartSide:cfgternx",
     "quick-start-draft",
     "recentDirs",
   ])
@@ -306,6 +307,47 @@ const created = () =>
     },
     { status: 201 },
   );
+
+test("enhanced chat sends the first prompt without probing or overriding ACP options", async () => {
+  localStorage.setItem("webmux.quickStartSide", "terminal");
+  respond(/^GET \/api\/launch-configs$/, () =>
+    Response.json([
+      launchConfig({
+        id: "cfgternx",
+        name: "omp",
+        cmd: ["omp"],
+        chatSupport: { supported: true, supportedAgents: [], agent: "omp" },
+        chatOptions: [effort],
+        ternChat: true,
+      }),
+    ]),
+  );
+  respond(/^POST \/api\/sessions$/, created);
+  const { input, toolbar } = await open();
+  await expect
+    .element(toolbar.getByRole("button", { name: "启动方式：增强聊天" }))
+    .toBeEnabled();
+  expect(
+    toolbar.getByRole("button", { name: /^(思考|权限)：/ }).elements(),
+  ).toHaveLength(0);
+  await input.fill("运行检查");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => location.pathname).toBe("/s/chataaaa");
+  expect(commands().some((c) => c.path.endsWith("/cfgternx/options"))).toBe(
+    false,
+  );
+  const sent = commands().filter((c) => c.path === "/api/sessions");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.body).toMatchObject({
+    configId: "cfgternx",
+    view: "chat",
+    useInitInstruction: true,
+    prompt: "运行检查",
+  });
+  expect(sent[0]?.body).not.toHaveProperty("agentConfig");
+  expect(sent[0]?.body).not.toHaveProperty("permissionMode");
+  expect(localStorage.getItem("webmux.quickStartSide")).toBe("terminal");
+});
 
 test("starting in the terminal drops chat-only controls, keeps attachments and is remembered", async () => {
   StagingXHR.sent = [];

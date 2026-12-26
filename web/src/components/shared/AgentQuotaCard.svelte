@@ -86,15 +86,20 @@
   </div>
 
   <div class="space-y-2">
-    {#each agent.windows as win (win.id)}
-      {@const winLabel = formatWindowLabel(win.windowMinutes)}
+    {#each agent.windows as win, i (win.id)}
+      {@const winLabel = win.label || formatWindowLabel(win.windowMinutes)}
+      {#if win.group && win.group !== agent.windows[i - 1]?.group}
+        <p class="font-medium break-words text-foreground">{win.group}</p>
+      {/if}
       <div class="space-y-1">
         <div class="flex items-baseline justify-between gap-2">
-          <span class="font-medium text-muted-foreground">{winLabel}</span>
+          <span class="min-w-0 font-medium break-words text-muted-foreground"
+            >{winLabel}</span
+          >
           {#if agent.mode === "exact_quota" && win.remainingPercent !== undefined && win.usedPercent !== undefined}
             <span
               class={[
-                "tabular-nums",
+                "shrink-0 tabular-nums",
                 win.remainingPercent <= 0
                   ? "text-destructive"
                   : win.remainingPercent <= LOW_QUOTA_PERCENT

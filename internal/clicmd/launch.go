@@ -161,7 +161,7 @@ var runCommand = &Command{
 		fs.StringVar(&o.repo, "repo", "", "repository of the new worktree: an ID, a path or . (default: the current directory's)")
 		fs.BoolVar(&o.noPin, "no-pin", false, "do not show the new worktree on the home page")
 		fs.StringVar(&o.upstream, "upstream", "", "when worktree confirmation is needed, choose `latest|local` without prompting")
-		fs.StringVar(&o.view, "view", "", "start on `VIEW`: terminal (the default) or chat, which needs a launch config with the chat view and implies --detach")
+		fs.StringVar(&o.view, "view", "", "start on `VIEW`: terminal or chat (implies --detach); enhanced chat configs default to chat, others to terminal")
 		fs.StringVar(&o.prompt, "prompt", "", "first message `TEXT` (- reads standard input): the first chat prompt, or typed with Enter on the terminal view")
 		fs.BoolVar(&o.init, "init", false, "put the repository's initialization instruction before the first message")
 		fs.Var(o.set, "set", "chat view: set agent option `ID=VALUE` (see webmux launch-config options)")
@@ -322,6 +322,15 @@ func (e Env) run(ctx context.Context, o runOptions, argv []string) int {
 		}
 		if request.View == contract.ViewChat && !summary.Chat {
 			return e.Usagef("--view chat needs a launch config with the chat view; %q has none", summary.Name)
+		}
+		if contract.InitialMode(request.View, summary.TernChat).UsesSurface() {
+			if o.attachMode || o.follow {
+				return e.Usagef("enhanced chat needs the WebMux browser; select --view terminal to attach or follow")
+			}
+			if o.reply || len(o.set) != 0 || o.permission != "" {
+				return e.Usagef("enhanced chat does not support --reply, --set or --permission")
+			}
+			o.detach = true
 		}
 		request.ConfigID = &summary.ID
 	} else {

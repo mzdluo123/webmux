@@ -122,7 +122,7 @@
             <span class="min-w-0 wrap-anywhere">
               {choice.name}
               {#if choice.reason ?? choice.description}<span
-                  class="block text-xs text-muted-foreground"
+                  class="block text-xs text-body"
                   >{choice.reason ?? choice.description}</span
                 >{/if}
             </span>

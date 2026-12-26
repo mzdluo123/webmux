@@ -46,10 +46,11 @@ type MCPSessionInterruptResult struct {
 type MCPControlCapabilitiesRequest struct{}
 
 type MCPControlLaunchConfig struct {
-	ID      string      `json:"id"`
-	Name    string      `json:"name"`
-	Chat    bool        `json:"chat"`
-	Support ChatSupport `json:"chatSupport"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Chat     bool        `json:"chat"`
+	TernChat bool        `json:"ternChat,omitempty"`
+	Support  ChatSupport `json:"chatSupport"`
 }
 
 type MCPControlCapabilitiesResult struct {

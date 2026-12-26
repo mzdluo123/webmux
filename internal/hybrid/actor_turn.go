@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/rainchan/webmux/internal/acp"
 	"github.com/rainchan/webmux/internal/attentionkind"
+	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/runtime"
 	"github.com/rainchan/webmux/internal/session"
 	"strings"
@@ -38,6 +39,16 @@ type startResult struct {
 	err error
 }
 
+func (a *actor) startTUI(argv []string, mode contract.RuntimeMode) error {
+	if !a.chatMode.UsesSurface() {
+		return a.shell.StartRun(argv)
+	}
+	if mode.UsesSurface() {
+		return a.shell.StartSurfaceRun(argv, a.cmd.Profile.Name)
+	}
+	return a.shell.StartANSIRun(argv, a.cmd.Profile.ANSIEnv)
+}
+
 // start launches the session's first side in a subtask and reports the
 // outcome on started once the actor has applied it. When the actor ended
 // first, the subtask stops the ACP process it started and reports
@@ -61,8 +72,8 @@ func (a *actor) start(started chan<- error, initialArgv []string, applied *bool)
 			started <- errStopped
 		}
 	}
-	if a.side == SideTUI {
-		shell, argv := a.shell, initialArgv
+	if a.mode.UsesPTY() {
+		mode, argv := a.mode, initialArgv
 		if len(argv) == 0 {
 			argv = a.cmd.TUIArgv()
 		}
@@ -72,11 +83,11 @@ func (a *actor) start(started chan<- error, initialArgv []string, applied *bool)
 				report(startResult{err: errStopped})
 				return
 			}
-			if err := shell.StartRun(argv); err != nil {
+			if err := a.startTUI(argv, mode); err != nil {
 				report(startResult{err: fmt.Errorf("%w: 启动终端失败: %w", ErrInvalid, err)})
 				return
 			}
-			pid := shell.Identity().PID
+			pid := a.shell.Identity().PID
 			report(startResult{pid: pid, process: processIdentity(pid)})
 		})
 		return
@@ -157,7 +168,7 @@ func (a *actor) started(started chan<- error, res startResult) {
 			r.SetAgentSessionID(sid)
 		})
 	}
-	a.svc.log.Info("hybrid session started", "id", a.id, "side", string(a.side), "agent", a.cmd.Profile.Name)
+	a.svc.log.Info("hybrid session started", "id", a.id, "side", string(processSide(a.mode)), "agent", a.cmd.Profile.Name)
 	// The creator answers with the shell's info: publish the side first.
 	a.flush()
 	started <- nil
@@ -267,7 +278,7 @@ func (a *actor) turnEnded(t *turn, resp acp.PromptResponse, err error) {
 		a.setQueue(a.chat.Queue.Items, true)
 	}
 	a.drain()
-	if normal && a.turn == nil && !a.isClosing() && !a.stopped && a.state == StateActive && a.side == SideACP && !a.opening {
+	if normal && a.turn == nil && !a.isClosing() && !a.stopped && a.state == StateActive && a.mode.UsesACP() && !a.opening {
 		a.anchorPromptCache(t.id, endedAt)
 	}
 }
@@ -371,7 +382,7 @@ func (a *actor) Close() error {
 // (D23). During a switch the switch notices it instead.
 func (a *actor) RunExited(code int) {
 	a.post(func() {
-		if a.isClosing() || a.stopped || a.side != SideTUI || a.state != StateActive || a.switching != nil {
+		if a.isClosing() || a.stopped || !a.mode.UsesPTY() || a.state != StateActive || a.switching != nil {
 			return
 		}
 		a.svc.log.Info("hybrid terminal exited", "id", a.id, "exitCode", code)
@@ -406,7 +417,7 @@ func (a *actor) beginClose() {
 	}
 	link, shell := a.link, a.shell
 	a.link = nil
-	terminal := a.side == SideTUI && a.state == StateActive
+	terminal := a.mode.UsesPTY() && a.state == StateActive
 	life := a.lifetime()
 	a.subtask(func() {
 		a.probes.Wait()

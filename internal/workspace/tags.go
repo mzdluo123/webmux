@@ -107,7 +107,11 @@ func (s *Service) createTagOnce(ctx context.Context, repositoryID, name, targetO
 	if _, err := s.git(wCtx, anchor, "rev-parse", "--verify", "--end-of-options", targetOID+"^{commit}"); err != nil {
 		return CreateTagResult{}, problemf(ErrNotFound, "目标提交 %s 不存在", shortOID(targetOID))
 	}
-	if existing, eErr := s.resolveCommitReadOnly(wCtx, anchor, "refs/tags/"+name+"^{commit}"); eErr == nil && existing != "" {
+	existing, err := s.resolveCommitReadOnly(wCtx, anchor, "refs/tags/"+name+"^{commit}")
+	if err != nil {
+		return CreateTagResult{}, err
+	}
+	if existing != "" {
 		return CreateTagResult{}, problemf(ErrConflict, "本地标签 %s 已存在（指向 %s），拒绝强制覆盖现有标签", name, shortOID(existing))
 	}
 
@@ -270,7 +274,10 @@ func (s *Service) deleteTagOnce(ctx context.Context, repositoryID, name, expecte
 		return DeleteTagResult{}, err
 	}
 	targetOID, err := s.resolveCommitReadOnly(wCtx, anchor, "refs/tags/"+name+"^{commit}")
-	if err != nil || targetOID == "" {
+	if err != nil {
+		return DeleteTagResult{}, err
+	}
+	if targetOID == "" {
 		return DeleteTagResult{}, problemf(ErrNotFound, "本地标签 %s 不存在", name)
 	}
 	if expectedOID != "" && expectedOID != targetOID {

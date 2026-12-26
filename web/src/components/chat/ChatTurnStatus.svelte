@@ -192,10 +192,7 @@
        visible per-second ticker stays out of every live region. -->
   <p class="sr-only" role="status">{turnCompletionAnnouncement}</p>
   {#if !chat}
-    <p
-      class="flex items-center gap-2 text-sm text-muted-foreground"
-      role="status"
-    >
+    <p class="flex items-center gap-2 text-sm text-body" role="status">
       <IconLoader2
         class="size-3.5 animate-spin motion-reduce:animate-none"
         aria-hidden="true"
@@ -203,10 +200,7 @@
       {m.s3_connecting_chat()}
     </p>
   {:else if chat.turn.running && !request}
-    <p
-      class="flex items-center gap-2 text-sm text-muted-foreground"
-      role="status"
-    >
+    <p class="flex items-center gap-2 text-sm text-body" role="status">
       <IconLoader2
         class="size-3.5 animate-spin motion-reduce:animate-none"
         aria-hidden="true"
@@ -221,7 +215,7 @@
     </p>
   {:else if turnElapsed !== undefined && turnEndedAt !== undefined}
     <p
-      class="flex items-center gap-2 text-sm text-muted-foreground"
+      class="flex items-center gap-2 text-sm text-body"
       aria-hidden="true"
       data-turn-result={chat.turn.stopReason}
     >

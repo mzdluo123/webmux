@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -63,6 +64,52 @@ func (s *Service) NodeRaw(ctx context.Context, id, cid, nid string) (*Transfer, 
 				return nil, problemf(ErrTooLarge, "超过 100 MiB 下载上限")
 			}
 			return &Transfer{Name: path.Base(p), Size: info.Size(), binding: b, path: p, file: f, identity: fileIdentity(info)}, nil
+		})
+	}, func(t *Transfer, done func()) { t.release = done })
+}
+
+var mediaRevision = regexp.MustCompile(`^[[:alnum:]_][[:alnum:]_./-]*([~^][0-9]*)*$`)
+
+// RevisionRaw pins an index or commit blob in the session's Git workspace.
+// Resolve the ref once so moving a branch cannot change an open transfer.
+func (s *Service) RevisionRaw(ctx context.Context, id, cid, nid, rev string) (*Transfer, error) {
+	return holdTransfer(s, func() (*Transfer, error) {
+		return withRoot(ctx, s, id, cid, func(b *binding) (*Transfer, error) {
+			if !b.Diff || b.Kind != "worktree" {
+				return nil, problemf(ErrReadOnly, "Git 来源不可用")
+			}
+			p, err := nodePath(nid)
+			if err != nil || p == "" {
+				return nil, problemf(ErrInvalid, "无效文件标识")
+			}
+			source := "index"
+			if rev != ":0" {
+				if len(rev) > 256 || !mediaRevision.MatchString(rev) || strings.Contains(rev, "..") {
+					return nil, problemf(ErrInvalid, "无效版本")
+				}
+				raw, err := git(ctx, b.Root, "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
+				if err != nil {
+					if errorKind(err) == ErrTimeout || ctx.Err() != nil {
+						return nil, err
+					}
+					return nil, problemf(ErrNotFound, "提交对象不存在")
+				}
+				source = commitSourcePrefix + strings.TrimSpace(string(raw))
+				if !isCommitSource(source) {
+					return nil, problemf(ErrInvalid, "无效版本")
+				}
+			}
+			d, err := b.gitFile(ctx, p, source)
+			if err != nil {
+				return nil, err
+			}
+			if d.Size > MaxDownloadBytes {
+				return nil, problemf(ErrTooLarge, "超过 100 MiB 下载上限")
+			}
+			if !d.Downloadable {
+				return nil, problemf(ErrInvalid, "仅支持常规文件")
+			}
+			return &Transfer{Name: path.Base(p), Size: d.Size, MediaType: d.MediaType, binding: b, oid: d.OID}, nil
 		})
 	}, func(t *Transfer, done func()) { t.release = done })
 }

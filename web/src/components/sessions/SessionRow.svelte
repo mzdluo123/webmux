@@ -92,7 +92,7 @@
   <a
     data-session-link
     class:pb-4={!compact && chat}
-    class="group flex h-full w-full min-w-0 flex-col rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    class="group flex h-full w-full min-w-0 flex-col rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-ring"
     aria-label={session.title}
     href={`/s/${session.id}`}
     onclick={(event) => {

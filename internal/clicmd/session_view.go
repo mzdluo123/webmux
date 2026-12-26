@@ -83,7 +83,7 @@ var viewCommand = &Command{
 	SeeAlso: []string{"webmux chat status", "webmux attach", "webmux guide chat"},
 	Bind: func(fs *flag.FlagSet) Action {
 		force := fs.Bool("force", false, "interrupt a busy terminal UI instead of cancelling the change")
-		agentSession := fs.String("agent-session", "", "moving to chat, resume this agent session `ID` when the server lists candidates")
+		agentSession := fs.String("agent-session", "", "resume this agent session `ID` when the server lists candidates")
 		asJSON := fs.Bool("json", false, "print the ViewChangeResult")
 		return func(ctx context.Context, e Env, args []string) int {
 			if len(args) != 2 {
@@ -92,9 +92,6 @@ var viewCommand = &Command{
 			to, ok := viewNamed(args[1])
 			if !ok {
 				return e.Usagef("the view is terminal or chat, not %q", args[1])
-			}
-			if *agentSession != "" && to != contract.ViewChat {
-				return e.Usagef("--agent-session works only when moving to chat")
 			}
 			id, code, ok := e.SessionID(args[0])
 			if !ok {
@@ -112,6 +109,9 @@ var viewCommand = &Command{
 			if !hasChatView(info) {
 				_, _ = fmt.Fprintf(e.Stderr, "webmux: session %s has no chat view (no_chat_view); only a launch config with the chat view starts one\n", id)
 				return contract.ExitError
+			}
+			if *agentSession != "" && to != contract.ViewChat && info.ChatMode().UsesACP() {
+				return e.Usagef("--agent-session works only when moving to chat or leaving enhanced chat")
 			}
 			if info.View == to && info.Transition == nil {
 				if *asJSON {

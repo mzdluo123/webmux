@@ -207,7 +207,7 @@ func (a *actor) externallyHeld(sid string, force bool) bool {
 		return a.externalHeld
 	}
 	current := a.registry.process
-	if force && a.side == SideTUI {
+	if force && a.mode.UsesPTY() {
 		if process, ok := a.agentProcess(); ok {
 			current = process
 		} else {

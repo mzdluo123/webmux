@@ -14,7 +14,7 @@
   } = $props();
 </script>
 
-<div class="rounded-lg border bg-muted/40 p-3 text-sm">
+<div class="surface-inset p-3 text-sm">
   <p class="font-medium">
     {skipped > 0
       ? m.s8_batch_res_summary_with_skipped({

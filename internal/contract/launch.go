@@ -52,6 +52,7 @@ type LaunchConfig struct {
 	Preview     *PreviewSettings   `json:"preview"`
 	Attention   *AttentionSettings `json:"attention"`
 	Chat        bool               `json:"chat"`
+	TernChat    bool               `json:"ternChat,omitempty"`
 	ChatSupport ChatSupport        `json:"chatSupport"`
 	CreatedAt   time.Time          `json:"createdAt"`
 	UpdatedAt   time.Time          `json:"updatedAt"`
@@ -69,6 +70,7 @@ type LaunchConfigSummary struct {
 	Preview     *PreviewSettings   `json:"preview"`
 	Attention   *AttentionSettings `json:"attention"`
 	Chat        bool               `json:"chat"`
+	TernChat    bool               `json:"ternChat,omitempty"`
 	ChatSupport ChatSupport        `json:"chatSupport"`
 	ChatOptions []ChatConfig       `json:"chatOptions"`
 	CreatedAt   time.Time          `json:"createdAt"`
@@ -85,6 +87,7 @@ type LaunchConfigWrite struct {
 	Preview   *PreviewSettings   `json:"preview"`
 	Attention *AttentionSettings `json:"attention,omitempty"`
 	Chat      *bool              `json:"chat,omitempty"`
+	TernChat  *bool              `json:"ternChat,omitempty"`
 }
 
 // LaunchPreset describes one built-in launch preset that can be restored.
@@ -94,6 +97,7 @@ type LaunchPreset struct {
 	Cmd      []string `json:"cmd"`
 	EnvNames []string `json:"envNames"`
 	Chat     bool     `json:"chat"`
+	TernChat bool     `json:"ternChat,omitempty"`
 }
 
 // RestoreLaunchPresetsRequest is the body of POST /api/launch-configs/presets.

@@ -117,11 +117,11 @@
     </Popover.Header>
     <div class="space-y-1.5">
       <div class="flex items-baseline justify-between text-xs">
-        <span class="text-muted-foreground">{m.s3_usage_context()}</span>
+        <span class="text-body">{m.s3_usage_context()}</span>
         <span class="font-medium tabular-nums">{percent}%</span>
       </div>
       <div
-        class="h-1.5 overflow-hidden rounded-full bg-muted"
+        class="h-1.5 overflow-hidden rounded-full bg-layer"
         role="progressbar"
         aria-label={m.s3_usage_context_used()}
         aria-valuemin={0}
@@ -140,7 +140,7 @@
     </div>
     <dl class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
       {#each rows as [name, value] (name)}
-        <dt class="text-muted-foreground">{name}</dt>
+        <dt class="text-body">{name}</dt>
         <dd class="text-right font-medium tabular-nums">{value}</dd>
       {/each}
     </dl>

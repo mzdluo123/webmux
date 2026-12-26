@@ -20,9 +20,11 @@ const (
 )
 
 // AgentQuotaWindow is one rate-limit or rolling-usage window in
-// GET /api/agent-quotas.
+// GET /api/agent-quotas. WindowMinutes is 0 when the length is unknown.
 type AgentQuotaWindow struct {
 	ID               string     `json:"id"`
+	Group            string     `json:"group,omitempty"`
+	Label            string     `json:"label,omitempty"`
 	WindowMinutes    int        `json:"windowMinutes"`
 	UsedPercent      *float64   `json:"usedPercent,omitempty"`
 	RemainingPercent *float64   `json:"remainingPercent,omitempty"`

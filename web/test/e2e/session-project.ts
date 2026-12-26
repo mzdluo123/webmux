@@ -13,6 +13,14 @@ async function localSource(page: Page) {
   await local.click();
 }
 
+async function waitForSetupStep(previous: Locator) {
+  await expect(previous).toBeHidden();
+  // ProjectSessionSteps restores focus in the next frame. Let it finish
+  // before typing into the name field or opening a picker.
+  const step = previous.page().locator(":focus-within:has(> #new-session)");
+  await expect(step).toBeVisible();
+}
+
 /** Selects a service-side folder through the real project registration flow. */
 export async function chooseSessionDirectory(page: Page, cwd?: string) {
   if (!(await projectSearch(page).isVisible())) {
@@ -27,7 +35,7 @@ export async function chooseSessionDirectory(page: Page, cwd?: string) {
     exact: true,
   });
   await submit.click();
-  await expect(submit).toBeHidden();
+  await waitForSetupStep(submit);
 }
 
 export async function chooseSessionProject(page: Page, name: string) {
@@ -39,7 +47,7 @@ export async function chooseSessionProject(page: Page, name: string) {
   await page
     .getByRole("option", { name: new RegExp(`^${escaped}(?:\\s|$)`) })
     .click();
-  await expect(projectSearch(page)).toBeHidden();
+  await waitForSetupStep(projectSearch(page));
 }
 
 /** Global creation now starts at projects; explicit contexts already have setup. */

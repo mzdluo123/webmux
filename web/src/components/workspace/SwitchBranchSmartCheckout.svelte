@@ -96,7 +96,7 @@
     aria-label={rolledBack
       ? m.s8_smart_section_aria()
       : m.s8_smart_conflict_guide_aria()}
-    class="space-y-3 rounded-lg border border-border bg-background p-3 text-xs"
+    class="surface-panel space-y-3 p-3 text-xs"
     data-testid={rolledBack
       ? "smart-checkout-rolled-back-notice"
       : "smart-checkout-conflict-card"}
@@ -166,7 +166,7 @@
 {#if smart.visible && smart.lastResult?.outcome !== "conflict_needs_resolution"}
   <section
     aria-label={m.s8_smart_section_aria()}
-    class="space-y-3 rounded-lg border bg-muted/20 p-3 text-sm"
+    class="surface-inset space-y-3 p-3 text-sm"
     data-testid="smart-checkout-section"
   >
     {#if smart.previewing && !smart.preview}

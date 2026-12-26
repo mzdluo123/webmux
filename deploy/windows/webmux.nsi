@@ -39,6 +39,11 @@
 
 Unicode true
 SetCompressor /SOLID lzma
+; The Windows and Linux servers embed the same fonts and web app, about 90 MB
+; apart in the solid stream. The default 8 MB window stores both copies;
+; 128 MB covers the distance and keeps the installer below the 100 MiB
+; download limit of trays up to 0.24.0 (checked by `make installer`).
+SetCompressorDictSize 128
 RequestExecutionLevel user
 ; A file that cannot be written fails the install instead of being skipped,
 ; so .onInstFailed can restart the tray.

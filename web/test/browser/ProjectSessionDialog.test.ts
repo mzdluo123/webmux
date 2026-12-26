@@ -187,9 +187,6 @@ test("project changes retain common draft and Escape returns to selection", asyn
   await page
     .getByRole("textbox", { name: "自定义启动命令", exact: true })
     .fill("/bin/sh -i");
-  await page
-    .getByRole("button", { name: "高级：会话名称", exact: true })
-    .click();
   await page.getByRole("textbox", { name: /会话名称/ }).fill("draft name");
   await userEvent.keyboard("{Escape}");
   await expect
@@ -204,6 +201,29 @@ test("project changes retain common draft and Escape returns to selection", asyn
   await expect
     .element(page.getByRole("textbox", { name: /会话名称/ }))
     .toHaveValue("draft name");
+});
+
+test("phone worktree selection keeps one summary and opens the full list in place", async () => {
+  await page.viewport(390, 844);
+  try {
+    open();
+    await page.getByRole("option", { name: /webmux/ }).click();
+    const location = page.getByRole("button", {
+      name: "工作位置",
+      exact: true,
+    });
+    await expect.element(location).toHaveFocus();
+    expect(
+      page.getByRole("group", { name: "项目工作区" }).elements(),
+    ).toHaveLength(0);
+    await location.click();
+    await page.getByRole("option", { name: /feature\/project/ }).click();
+    await expect.element(location).toMatchTextContent(/feature\/project/);
+    await expect.element(location).toHaveFocus();
+  } finally {
+    await cleanup();
+    await page.viewport(1024, 900);
+  }
 });
 
 test("a short drawer restores each step's scroll and the focused draft field", async () => {
@@ -243,7 +263,6 @@ test("a short drawer restores each step's scroll and the focused draft field", a
     const command = page.getByRole("textbox", { name: "自定义启动命令" });
     await expect.element(command).toHaveFocus();
     await command.fill("/bin/sh -i");
-    await page.getByRole("button", { name: "高级：会话名称" }).click();
     const name = page.getByRole("textbox", { name: /会话名称/ });
     await expect.element(name).toBeVisible();
     await expect

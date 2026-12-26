@@ -1,4 +1,5 @@
 import { availableParallelism } from "node:os";
+import { fileURLToPath } from "node:url";
 import { mergeConfig } from "vite";
 import { defineConfig } from "vite-plus";
 import {
@@ -122,8 +123,26 @@ const nativeTouchGesture = defineBrowserCommand(
 export default mergeConfig(
   sharedConfig,
   defineConfig({
+    // Coverage also transforms unvisited routes. Component tests use the
+    // Svelte compiler without Kit's plugin, so supply its runtime alias.
+    resolve: {
+      alias: {
+        $app: fileURLToPath(
+          new URL(
+            "./src/runtime/app",
+            import.meta.resolve("@sveltejs/kit/package.json"),
+          ),
+        ),
+      },
+    },
     optimizeDeps: {
-      include: ["@xterm/xterm", "@xterm/addon-fit", "@xterm/addon-webgl"],
+      // Discovering KaTeX on the first formula reloads unrelated test frames.
+      include: [
+        "@xterm/xterm",
+        "@xterm/addon-fit",
+        "@xterm/addon-webgl",
+        "katex",
+      ],
     },
     test: {
       maxWorkers: process.env.CI

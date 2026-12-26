@@ -198,17 +198,15 @@ export function useSessionTerminalChrome(options: {
       missing: boolean;
       awaitingChoice: boolean;
     },
-    terminalConnection: () => string,
     terminalGeneration: () => string | undefined,
   ) {
     $effect(() => {
       const current = hybrid.info;
-      const connection =
-        hybrid.view === "chat" ? hybrid.chat.connection : terminalConnection();
+      const connection = hybrid.connection;
       if (current) untrack(() => options.oninfo(current, connection));
     });
     $effect(() => {
-      if (hybrid.view !== "chat") chatEditing = false;
+      if (!hybrid.runtime.showAcp) chatEditing = false;
     });
     // The dismissal flag latches until the IME reopens or the page unlocks
     // into document scroll. Fixed shells (tablet, standalone, split panes,
@@ -226,7 +224,7 @@ export function useSessionTerminalChrome(options: {
     });
     $effect(() => {
       const state = {
-        chatView: hybrid.view === "chat",
+        chatView: hybrid.runtime.showAcp,
         desktop: options.isDesktop(),
         codeShown: options.isCodeVisible?.() ?? codeShown,
         editing: chatEditing || options.keyboardVisibility() === "visible",

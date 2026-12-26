@@ -67,6 +67,7 @@
     resetScrollOn={`${mode}:${dialogError}`}
   >
     <SegmentedControl
+      size="form"
       wrap
       disabled={submitting}
       value={mode}

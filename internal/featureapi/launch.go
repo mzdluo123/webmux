@@ -64,6 +64,9 @@ func (s *Server) launchChatRoutes(mux transport.Registrar) {
 		if err != nil {
 			return nil, err
 		}
+		if command.TernChat {
+			return []contract.ChatConfig{}, nil
+		}
 		if !command.Chat {
 			return nil, hybrid.ErrNoChatView
 		}
@@ -85,12 +88,15 @@ func (s *Server) launchChatRoutes(mux transport.Registrar) {
 
 func (s *Server) launchWrite(req contract.LaunchConfigWrite, previous *launch.Config) (launch.Input, error) {
 	input := wire.LaunchInput(req)
-	if !s.Config.Features.Has("chat") {
-		if req.Chat != nil {
-			return launch.Input{}, launch.ErrInvalid
-		}
-		if previous != nil {
+	if !s.Config.Features.Has("chat") && (req.Chat != nil || req.TernChat != nil) {
+		return launch.Input{}, launch.ErrInvalid
+	}
+	if previous != nil {
+		if req.Chat == nil {
 			input.Hybrid = previous.Hybrid
+		}
+		if req.TernChat == nil {
+			input.TernChat = previous.TernChat
 		}
 	}
 	if !s.Config.Features.Has("notifications") {

@@ -213,7 +213,10 @@ func (s *Service) resolveFileReadTarget(ctx context.Context, repositoryID, workt
 		}
 		cwd = loc.Path
 		if rev == "" || rev == "HEAD" {
-			headOID, _ := s.resolveCommitReadOnly(ctx, cwd, "HEAD")
+			headOID, err := s.resolveCommitReadOnly(ctx, cwd, "HEAD")
+			if err != nil {
+				return "", "", "", err
+			}
 			if headOID == "" {
 				return cwd, "", HistoryStatusUnborn, nil
 			}
@@ -234,7 +237,10 @@ func (s *Service) resolveFileReadTarget(ctx context.Context, repositoryID, workt
 			return "", "", "", err
 		}
 		if rev == "" || rev == "HEAD" {
-			headOID, _ := s.resolveCommitReadOnly(ctx, cwd, "HEAD")
+			headOID, err := s.resolveCommitReadOnly(ctx, cwd, "HEAD")
+			if err != nil {
+				return "", "", "", err
+			}
 			if headOID == "" {
 				data, _ := ReadGit(ctx, cwd, 4096, "for-each-ref", "--count=1", "--sort=-committerdate", "--format=%(objectname)", "refs/heads/", "refs/remotes/")
 				headOID = strings.TrimSpace(string(data))

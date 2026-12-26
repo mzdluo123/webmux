@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
+  import "../../fonts-terminal.css";
   import { m } from "$lib/paraglide/messages.js";
   import { locale } from "$lib/locale";
   import type { CodeMarkdownState } from "../../contracts/schemas";
@@ -20,13 +21,13 @@
     type MarkdownWorkspace,
   } from "../../domains/code/markdown-link";
   import { headingIdPrefix } from "../../domains/code/markdown-slug";
+  import MessageCode from "./MessageCode.svelte";
   import {
     measureMarkdownPosition,
     observeMarkdownPictures,
     placeMarkdownPosition,
     renderMarkdownDocument,
     renderMessageBlocks,
-    renderMessageCode,
     type MarkdownHeading,
     type MarkdownPicture,
   } from "../../domains/code/code-markdown";
@@ -36,6 +37,7 @@
   let {
     text,
     variant = "document",
+    streaming = false,
     path = "",
     absolutePath = "",
     active = true,
@@ -46,6 +48,7 @@
   }: {
     text: string;
     variant?: "document" | "message";
+    streaming?: boolean;
     /** Root-relative path of the previewed file; relative links resolve against it. */
     path?: string;
     /** Absolute path of the previewed file; links climbing above the root resolve against it. */
@@ -61,7 +64,9 @@
   } = $props();
 
   const parts = $derived(
-    variant === "message" ? renderMessageBlocks(text, Boolean(onopenlink)) : [],
+    variant === "message"
+      ? renderMessageBlocks(text, Boolean(onopenlink), streaming)
+      : [],
   );
   let copied = $state(-1);
   async function copy(index: number, code: string) {
@@ -290,12 +295,12 @@
         <!-- Sanitized by DOMPurify; raw HTML never reaches the page unsanitized. -->
         {@html part.html}
       {:else}
-        {@const source = part.code}
-        {@const language = part.language}
         <div class="relative">
-          <pre
-            {@attach (node) => renderMessageCode(node, source, language)}><code
-            ></code></pre>
+          <MessageCode
+            source={part.code}
+            language={part.language}
+            svg={part.svg}
+          />
           <Button
             variant="ghost"
             size="icon-xs"
@@ -377,7 +382,7 @@
     margin-top: 0;
   }
   .markdown-message > :global(:last-child),
-  .markdown-message > div:last-child > pre {
+  .markdown-message > div:last-child > :global(pre) {
     margin-bottom: 0;
   }
   .markdown-preview :global(p),
@@ -470,7 +475,7 @@
     color: var(--muted-foreground);
     font-style: italic;
   }
-  .markdown-preview :global(.markdown-svg) {
+  .markdown-preview :global(:where(.markdown-svg:not([hidden]))) {
     display: block;
     max-width: 100%;
     height: auto;

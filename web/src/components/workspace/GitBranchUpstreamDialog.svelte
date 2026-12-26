@@ -42,7 +42,7 @@
   onclose={onClose}
 >
   <div class="space-y-3" data-testid="git-branch-upstream-dialog">
-    <div class="rounded-lg border bg-background p-3 text-xs">
+    <div class="surface-panel p-3 text-xs">
       <span class="text-muted-foreground">{m.s6_upstream_current_label()}</span>
       <span class="font-mono text-foreground">
         {currentUpstream || m.s6_upstream_not_set()}

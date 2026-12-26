@@ -97,10 +97,7 @@
   {:else}
     <ul class="space-y-2" aria-label={m.s6_remotes_list_aria()}>
       {#each remotes as remote (remote.name)}
-        <li
-          class="space-y-2 rounded-lg border bg-background p-2.5"
-          data-remote-row={remote.name}
-        >
+        <li class="space-y-2 surface-panel p-3" data-remote-row={remote.name}>
           <div class="flex min-w-0 items-center justify-between gap-2">
             <p class="min-w-0 flex-1 font-mono text-xs font-semibold break-all">
               {remote.name}

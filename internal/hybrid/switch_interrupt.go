@@ -166,8 +166,8 @@ func (a *actor) choose(choice string) (SwitchResult, error) {
 		a.setPhase(PhaseInterrupting)
 	}
 	if choice == ChoiceCancel {
-		return a.resultOn(SideTUI), nil
+		return a.resultOn(op.from), nil
 	}
 	// The switch goes on; the result names where it is heading.
-	return SwitchResult{Side: op.to, Dropped: []string{}, Unsupported: []string{}}, nil
+	return SwitchResult{Side: viewSide(op.to), Dropped: []string{}, Unsupported: []string{}}, nil
 }

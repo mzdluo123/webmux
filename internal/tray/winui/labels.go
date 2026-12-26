@@ -68,7 +68,6 @@ type view struct {
 	native       bool
 	nativeAvail  bool
 	noWSL        bool
-	companion    tray.WSLCompanionSnapshot
 	distros      []wslclient.Distro
 	detection    tray.Detection
 	detected     bool

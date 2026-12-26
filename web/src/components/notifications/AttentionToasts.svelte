@@ -23,7 +23,7 @@
   >
     {#each attentionToasts.list as toast (toast.sessionId)}
       <div
-        class="pointer-events-auto flex items-start gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg"
+        class="pointer-events-auto flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground shadow-panel"
         role="status"
         data-slot="attention-toast"
         data-toast-session-id={toast.sessionId}

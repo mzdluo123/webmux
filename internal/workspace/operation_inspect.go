@@ -60,7 +60,10 @@ func (s *Service) inspectInProgressLocked(ctx context.Context, loc WorktreeLocat
 		return InProgressOperation{}, problemf(ErrStale, "无法定位工作树 Git 目录: %v", err)
 	}
 	branch, detached, _ := s.symbolicRefHead(ctx, loc.Path)
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return InProgressOperation{}, err
+	}
 	headSubject := s.readCommitSubjectBestEffort(ctx, loc.Path, headOID)
 
 	out := InProgressOperation{

@@ -203,6 +203,7 @@ export function formatTerminalSocketPath(
   const params = new URLSearchParams({
     client: client.id,
     label: client.label,
+    tsp: "1",
   });
   if (synced && generation) {
     params.set("generation", generation);

@@ -55,12 +55,15 @@ export interface CreationContributions {
       source: LaunchSource;
       configId: string;
       command: string;
+      args: string;
+      invalidArgs: boolean;
+      lastLaunch: string;
       startSide: SessionView;
       disabled?: boolean;
       onchoose: () => void;
     },
     {},
-    "source" | "configId" | "command" | "startSide"
+    "source" | "configId" | "command" | "args" | "startSide"
   >;
   LocationPicker?: Component<
     CreationLocationProps,
@@ -111,16 +114,18 @@ export interface CreationContributions {
       config: LaunchConfig | null;
       cmd: string[] | undefined;
       hybrid: boolean;
+      ternChat: boolean;
       disabled?: boolean;
       hostBaseUrl?: string | null;
     },
     {},
-    "hybrid"
+    "hybrid" | "ternChat"
   >;
   LaunchStartSideFields?: Component<
     {
       startSide: SessionView;
       support: ChatSupport;
+      ternChat?: boolean;
       disabled?: boolean;
     },
     {},

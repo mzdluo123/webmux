@@ -61,7 +61,7 @@
   />
   <InputGroup.Addon align="inline-end" class="hidden md:flex">
     <kbd
-      class="rounded-sm border bg-muted/70 px-1.5 font-mono text-xs text-muted-foreground"
+      class="rounded-sm bg-layer px-1.5 font-mono text-xs text-body"
       aria-hidden="true">/</kbd
     >
   </InputGroup.Addon>

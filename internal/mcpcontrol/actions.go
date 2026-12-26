@@ -66,7 +66,7 @@ func (c Client) actionTools() []mcpprotocol.Tool {
 	}
 	return []mcpprotocol.Tool{
 		tool("session_launch", "Create a session, optionally using the instance's enabled launch/workspace/chat capabilities. Requires a stable clientRequestId; retry the identical request after a lost response. Creation is deduplicated by the server for ten minutes, in memory only. Partial failures retain created resources.", false, create, []string{"clientRequestId"}, c.launch),
-		tool("session_send", "Send input through the current session view: typed text on the terminal view, a prompt on the chat view. "+
+		tool("session_send", "Send input through the current session view: typed text on the terminal view, a prompt on the ACP chat view. Enhanced chat (ternChat and view=chat) accepts only interactive terminal input. "+
 			"Read state before sending. Choose steer for a current-task supplement, auto for an independent next task, now for an explicit stop-and-replace, or refuse when queueing is unacceptable. "+
 			"If the input is already queued, check its status and remove only your own item confirmed still queued before deciding whether to steer, to avoid duplicate delivery. This control MCP has no queue-removal tool; use an available CLI/API or ask the user to remove it. "+
 			"Retry with the same clientRequestId and identical payload; use a new id for a new operation. "+
@@ -99,7 +99,7 @@ func createProperties() map[string]any {
 		"workspace":          desc(object(map[string]any{"repositoryId": text(), "worktreeId": text()}, "repositoryId", "worktreeId"), "Run in an existing worktree."),
 		"newWorktree":        desc(object(map[string]any{"repositoryId": text(), "mode": enumeration("new", "existing"), "branch": text(), "base": text(), "path": text(), "upstreamChoice": desc(object(map[string]any{"confirmationId": text(), "useUpstream": boolean()}, "confirmationId", "useUpstream"), "Answer worktree_upstream_confirmation using its confirmationId. Ask the user before choosing; useUpstream=true is forbidden when canUseUpstream=false.")}, "repositoryId", "mode"), "Create a worktree. An upstream update returns worktree_upstream_confirmation with worktreeUpstream; ask latest/local/cancel, then retry the same clientRequestId with upstreamChoice. Existing diverged branches allow only local/cancel."),
 		"labels":             desc(stringMap(), "Session labels."),
-		"view":               desc(enumeration("terminal", "chat"), "Initial view; chat requires a chat-capable launch."),
+		"view":               desc(enumeration("terminal", "chat"), "Initial view; chat requires a chat-capable launch. A ternChat config defaults to enhanced chat, with no ACP queue or turn controls."),
 		"prompt":             desc(text(), "Initial input after launch: a prompt on the chat view or a submitted line on the terminal view."),
 		"useInitInstruction": desc(boolean(), "Send the repository's init instruction as the initial prompt."),
 		"expandPrompt":       desc(boolean(), "Expand placeholders such as {{webmux}} in prompt."),

@@ -18,7 +18,7 @@
   {disabled}
   aria-disabled={disabled || undefined}
   class={cn(
-    "relative flex min-h-(--control-default) w-full min-w-0 cursor-default items-center gap-2 rounded-sm py-2 pr-8 pl-2 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
+    "relative flex min-h-(--control-default) w-full min-w-0 cursor-default items-center gap-2 rounded-sm py-2 pr-8 pl-2 text-sm outline-none select-none data-highlighted:bg-hover data-highlighted:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
     className,
   )}
   {...restProps}

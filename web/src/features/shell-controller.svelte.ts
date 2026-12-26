@@ -1,5 +1,6 @@
 import type { BranchOperation } from "../domains/workspace/branch-actions";
 import { createArchiveSignal } from "../domains/sessions/archive-signal";
+import { sessionRuntime } from "../domains/sessions/session-runtime";
 import {
   resolveLaunchScope,
   type LaunchEntry,
@@ -111,9 +112,7 @@ export function createShellController(options: {
     return fleet.active.sessions.sessions.find(
       (session) =>
         session.id === activePane &&
-        session.view === "chat" &&
-        session.state === "active" &&
-        !session.transition,
+        sessionRuntime(session).capabilities.promptQueue,
     );
   });
 

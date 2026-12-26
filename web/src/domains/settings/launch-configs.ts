@@ -5,6 +5,7 @@ import type {
   AgentToolStatus,
   AttentionMode,
   AttentionSettings,
+  ChatSupport,
   LaunchConfigSummary,
   PreviewSettings,
 } from "../../contracts/schemas";
@@ -231,9 +232,14 @@ export const LAUNCH_ICON_OPTIONS = [
   { value: "devin", label: "Devin CLI" },
 ] as const;
 
+export function supportsTernChat(support: ChatSupport | null) {
+  return support?.supported && support.agent === "omp";
+}
+
 /** The one-line description of a saved launch config under its name. */
 export function launchConfigSummary(config: {
   chat?: boolean;
+  ternChat?: boolean;
   envNames: readonly string[];
   preview?: { lines: number; skip: number } | null;
   attention?: AttentionSettings | null;
@@ -246,7 +252,11 @@ export function launchConfigSummary(config: {
         ? m.s2_launch_summary_attn_off()
         : m.s2_launch_summary_attn_custom();
   return [
-    config.chat ? m.s2_launch_summary_hybrid() : m.s2_icon_terminal(),
+    config.ternChat
+      ? m.s2_tern_chat_label()
+      : config.chat
+        ? m.s2_launch_summary_hybrid()
+        : m.s2_icon_terminal(),
     config.envNames.length
       ? m.s2_launch_env_count({ count: String(config.envNames.length) })
       : "",

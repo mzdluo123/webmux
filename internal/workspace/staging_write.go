@@ -61,7 +61,10 @@ func (s *Service) stageSnapshot(ctx context.Context, req StageRequest, loc Workt
 	if err := verifyWorktreeSameOnDisk(loc); err != nil {
 		return err
 	}
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return err
+	}
 	current, err := s.inspectFileLocked(ctx, loc, headOID, StageAreaUnstaged, cleanPath, "", "")
 	if err != nil {
 		return err
@@ -191,7 +194,10 @@ func (s *Service) unstageSnapshot(ctx context.Context, req StageRequest, loc Wor
 	if err := verifyWorktreeSameOnDisk(loc); err != nil {
 		return err
 	}
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return err
+	}
 	current, err := s.inspectFileLocked(ctx, loc, headOID, StageAreaStaged, cleanPath, cleanOldPath, "")
 	if err != nil {
 		return err

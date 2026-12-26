@@ -35,7 +35,7 @@
   }}
 >
   <p
-    class="rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all text-muted-foreground"
+    class="surface-inset p-3 font-mono text-xs break-all text-muted-foreground"
   >
     {worktreePath}
   </p>

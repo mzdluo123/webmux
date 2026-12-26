@@ -2,6 +2,7 @@
   import IconBell from "~icons/tabler/bell";
   import { m } from "$lib/paraglide/messages.js";
   import { Button } from "$lib/components/ui/button";
+  import { ListButton } from "$lib/components/ui/list-button";
   import { Badge } from "$lib/components/ui/badge";
   import * as Popover from "$lib/components/ui/popover";
   import { buildAttentionToast } from "../../domains/notifications/attention-toast";
@@ -117,10 +118,9 @@
           >
             {#each alerts as { session, alert, deferred } (session.id)}
               <li class="flex min-w-0 flex-wrap items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  class="min-w-0 flex-1 justify-start"
+                <ListButton
+                  variant="compact-row"
+                  class="min-w-0 flex-1"
                   title={alert.title}
                   onclick={() => {
                     suppressSidebarFallback = true;
@@ -129,7 +129,7 @@
                   }}
                 >
                   <span class="truncate">{alert.title}</span>
-                </Button>
+                </ListButton>
                 <Badge variant="secondary"
                   >{deferred ? m.s2_inbox_deferred() : alert.label}</Badge
                 >

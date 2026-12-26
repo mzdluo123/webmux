@@ -59,7 +59,7 @@
       {#if only?.type === "tool"}
         <ToolDetails tool={only} {onreview} {onopenlocation} />
       {:else if only}
-        <p class="break-words whitespace-pre-wrap">{only.text}</p>
+        <p class="break-words whitespace-pre-wrap text-body">{only.text}</p>
       {:else}
         {#each steps as step (step.id)}
           {#if step.type === "tool"}
@@ -72,7 +72,9 @@
           {:else}
             <ChatDisclosure>
               {#snippet summary()}{m.s3_tool_thought()}{/snippet}
-              <p class="break-words whitespace-pre-wrap">{step.text}</p>
+              <p class="break-words whitespace-pre-wrap text-body">
+                {step.text}
+              </p>
             </ChatDisclosure>
           {/if}
         {/each}

@@ -92,7 +92,7 @@
     ? "flex shrink-0 items-center gap-1 text-xs text-destructive"
     : tool.status === "pending"
       ? "flex shrink-0 items-center gap-1 text-xs text-warning"
-      : "flex shrink-0 items-center gap-1 text-xs"}
+      : "flex shrink-0 items-center gap-1 text-xs text-body"}
 >
   {#if waiting}<IconShieldQuestion
       class="size-3.5"

@@ -3,7 +3,7 @@ package contract
 import "time"
 
 // A session has one or two views: the terminal, and for a session started
-// from a launch config with chat enabled, an ACP chat view. See the
+// from a launch config with chat enabled, an ACP or enhanced chat view. See the
 // unify-session-surface OpenSpec change for the behaviour behind these
 // shapes.
 
@@ -94,7 +94,8 @@ type SessionArchive struct {
 }
 
 // CloseMoved is the WebSocket close code for "the session moved to its
-// other view". It is terminal: clients do not reconnect.
+// other view". A client using the terminal transport on both views may
+// reconnect once the new view settles.
 const CloseMoved = 4409
 
 // Choices that answer a view change paused in PhaseAwaitingChoice.
@@ -112,7 +113,7 @@ type ViewChangeRequest struct {
 	To              SessionView `json:"to,omitempty"`
 	Choice          string      `json:"choice,omitempty"`
 	// AgentSessionID picks one of the candidates a 409 session_ambiguous
-	// offered; it is accepted only with To "chat".
+	// offered when leaving a terminal run, including enhanced chat.
 	AgentSessionID string `json:"agentSessionId,omitempty"`
 }
 

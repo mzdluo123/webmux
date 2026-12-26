@@ -140,7 +140,7 @@ func (c Client) capabilities(ctx context.Context, raw json.RawMessage) (any, err
 	for _, config := range configs {
 		item := contract.MCPControlLaunchConfig{ID: config.ID, Name: config.Name}
 		if localclient.CapabilityAvailable(snapshot, "chat.acp") {
-			item.Chat, item.Support = config.Chat, config.ChatSupport
+			item.Chat, item.TernChat, item.Support = config.Chat, config.TernChat, config.ChatSupport
 		}
 		launches = append(launches, item)
 	}

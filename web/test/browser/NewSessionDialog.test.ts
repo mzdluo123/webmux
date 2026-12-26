@@ -315,7 +315,6 @@ async function chooseLocation(name: string) {
   await option(name).click();
 }
 async function nameSession(value: string) {
-  await page.getByRole("button", { name: "高级：会话名称" }).click();
   await page.getByLabelText("会话名称", { exact: false }).fill(value);
 }
 
@@ -379,6 +378,41 @@ test("a hybrid config offers and remembers where the session starts", async () =
   await vi.waitFor(() =>
     expect(localStorage.getItem("webmux.hybridStartSide")).toBe("chat"),
   );
+});
+
+test("enhanced chat ignores the ordinary start side and remembers an explicit terminal start", async () => {
+  const enhanced = {
+    ...otherConfig,
+    name: "omp",
+    cmd: ["omp"],
+    chat: true,
+    ternChat: true,
+    chatSupport: { supported: true, supportedAgents: [], agent: "omp" },
+  };
+  const launches = { status: "ready" as const, configs: [config, enhanced] };
+  localStorage.setItem("webmux.hybridStartSide", "terminal");
+  localStorage.setItem(`webmux.hybridStartSide:${enhanced.id}`, "terminal");
+  open(launches);
+  await chooseLaunch(enhanced.name);
+  await expect
+    .element(page.getByRole("radio", { name: "增强聊天", exact: true }))
+    .toHaveAttribute("aria-checked", "true");
+  const terminal = page.getByRole("radio", { name: "从终端开始" });
+  await terminal.click();
+  await page.getByLabelText("用户指令", { exact: false }).fill("检查工作树");
+  await submit().click();
+  await vi.waitFor(() => expect(created).toHaveLength(1));
+  await Promise.all(submissions.pending);
+  expect(created[0]).toEqual({
+    cwd: "/work",
+    configId: enhanced.id,
+    name: "",
+    view: "terminal",
+    prompt: "检查工作树",
+  });
+  await cleanup();
+  open(launches);
+  await expect.element(terminal).toHaveAttribute("aria-checked", "true");
 });
 
 test("the last launch choice and start side are filled in on the next open", async () => {
@@ -468,6 +502,33 @@ test("a missing chat connector keeps the dialog and can start on the terminal", 
     name: "修复排序",
     view: "terminal",
   });
+});
+
+test("quick launch keeps per-agent argv separate from read-only and custom commands", async () => {
+  open({ status: "ready", configs: [config, otherConfig] });
+  const args = page.getByRole("textbox", { name: "追加参数" });
+  const agent = page.getByRole("button", { name: "Open Code", exact: true });
+  await agent.click();
+  await args.fill(`--model 'unfinished`);
+  await expect.element(submit()).toBeDisabled();
+  await args.fill(`--model 'two words' '' '$HOME'`);
+  await page.getByRole("button", { name: /^Claude 恢复/ }).click();
+  await expect.element(args).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "自定义命令", exact: true }).click();
+  await command().fill("echo draft");
+  await agent.click();
+  await expect.element(args).toHaveValue(`--model 'two words' '' '$HOME'`);
+  await submit().click();
+  await vi.waitFor(() =>
+    expect(created).toEqual([
+      {
+        cwd: "/work",
+        name: "",
+        configId: otherConfig.id,
+        configArgs: ["--model", "two words", "", "$HOME"],
+      },
+    ]),
+  );
 });
 
 test("defaults to the first saved config when no launch choice was remembered", async () => {
@@ -1053,6 +1114,25 @@ test("split creation starts in the pane's directory and returns the chosen direc
   expect(location.pathname + location.search).toBe(origin);
 });
 
+test("the session form can create just the new worktree without a command", async () => {
+  open(
+    { status: "unavailable", error: "offline" },
+    { repositories: [repository] },
+  );
+  await page.getByRole("radio", { name: "新建工作树", exact: true }).click();
+  await page
+    .getByLabelText("新分支名称", { exact: true })
+    .fill("feature/standalone");
+  await expect.element(submit()).toBeDisabled();
+  await page.getByRole("button", { name: "仅创建工作树", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(worktrees).toMatchObject([
+      { mode: "new", branch: "feature/standalone" },
+    ]),
+  );
+  expect(created).toEqual([]);
+});
+
 test("worktree management hides launch controls until starting a session is explicitly selected", async () => {
   open(
     { status: "unavailable", error: "offline" },
@@ -1369,7 +1449,7 @@ test("files-only offers directory browsing without consulting workspace or launc
   expect(created[0]).toEqual({ cwd: "/work", cmd: ["bash"], name: "" });
 });
 
-test("custom command keeps its panel mounted across collapse and location trigger centers single-line labels", async () => {
+test("custom command keeps its panel mounted and location search stays stable when switching modes", async () => {
   open(
     { status: "ready", configs: [config, otherConfig] },
     { repositories: [repository], selectedRepositoryId: "repo-1" },
@@ -1380,20 +1460,7 @@ test("custom command keeps its panel mounted across collapse and location trigge
   await chooseLocation("输入或浏览目录…");
   expect(locTrigger.offsetHeight).toBe(twoLineOffsetHeight);
   const oneLineHeight = locTrigger.getBoundingClientRect().height;
-  const iconRect = locTrigger
-    .querySelector("#session-location-value svg")!
-    .getBoundingClientRect();
-  const labelRect = locTrigger
-    .querySelector("#session-location-value [title='直接目录']")!
-    .getBoundingClientRect();
-  expect(
-    Math.abs(
-      iconRect.top +
-        iconRect.height / 2 -
-        (labelRect.top + labelRect.height / 2),
-    ),
-  ).toBeLessThanOrEqual(1);
-
+  await expect.element(directory()).toBeVisible();
   await chooseLocation("主工作区 · main /repos/project");
   expect(
     Math.abs(locTrigger.getBoundingClientRect().height - oneLineHeight),

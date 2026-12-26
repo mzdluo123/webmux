@@ -54,6 +54,12 @@ func (s *NativeService) argv(args ...string) []string {
 	return out
 }
 
+func (s *NativeService) logf(format string, args ...any) {
+	if s.Logf != nil {
+		s.Logf(format, args...)
+	}
+}
+
 func (s *NativeService) run(ctx context.Context, argv []string, timeout time.Duration) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -126,7 +132,8 @@ func (s *NativeService) Watch(ctx context.Context, sessions func(SessionCounts))
 	return watchSessions(ctx, s.local(), sessions)
 }
 
-func (s *NativeService) StartTray(context.Context) (Process, error) {
+func (s *NativeService) StartTray(ctx context.Context) (Process, error) {
+	s.removeLegacyWSLHost(ctx)
 	if s.LogFile != "" {
 		_ = os.MkdirAll(filepath.Dir(s.LogFile), 0o700)
 	}
@@ -232,56 +239,21 @@ func (s *NativeService) SetTailscale(ctx context.Context, update contract.Tailsc
 	return s.local().SetTailscale(ctx, update)
 }
 
-// SetHost atomically updates one [[hosts]] entry in the native server's
-// config.toml, passing any downstream token via stdin so it never enters argv.
-func (s *NativeService) SetHost(ctx context.Context, host HostEntry) (bool, error) {
-	args := []string{"config", "host", "set", "--id", host.ID, "--url", host.URL}
-	if host.Name != "" {
-		args = append(args, "--name", host.Name)
-	}
-	if host.Platform != "" {
-		args = append(args, "--platform", host.Platform)
-	}
-	if host.Distro != "" {
-		args = append(args, "--distro", host.Distro)
-	}
-	var stdin *strings.Reader
-	if host.Token != "" {
-		args = append(args, "--token-stdin")
-		stdin = strings.NewReader(host.Token)
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	var (
-		res Result
-		err error
-	)
-	if stdin != nil {
-		sr, ok := s.Runner.(StdinRunner)
-		if !ok {
-			return false, errors.New("runner does not support stdin for host token")
-		}
-		res, err = sr.RunWithStdin(ctx, s.argv(args...), nil, stdin)
-	} else {
-		res, err = s.Runner.Run(ctx, s.argv(args...), nil)
-	}
-	if err != nil {
-		return false, err
-	}
-	if res.Code != 0 {
-		return false, fmt.Errorf("webmux config host set: %s", strings.TrimSpace(string(res.Stderr)))
-	}
-	return strings.TrimSpace(string(res.Stdout)) == "changed", nil
-}
+// legacyWSLHostID is the [[hosts]] entry the removed WSL companion wrote into
+// the native config.toml, together with the WSL instance's token.
+const legacyWSLHostID = "wsl"
 
-// RemoveHost removes one [[hosts]] entry from the native server's config.toml.
-func (s *NativeService) RemoveHost(ctx context.Context, id string) (bool, error) {
-	res, err := s.run(ctx, s.argv("config", "host", "remove", "--id", id), 30*time.Second)
-	if err != nil {
-		return false, err
+// removeLegacyWSLHost drops the WSL companion's [[hosts]] entry before the
+// native server starts, so it no longer aggregates a separately configured
+// WSL instance. A failure is logged and the start proceeds.
+func (s *NativeService) removeLegacyWSLHost(ctx context.Context) {
+	res, err := s.run(ctx, s.argv("config", "host", "remove", "--id", legacyWSLHostID), 30*time.Second)
+	switch {
+	case err != nil:
+		s.logf("remove legacy WSL host entry: %v", err)
+	case res.Code != 0:
+		s.logf("remove legacy WSL host entry: %s", strings.TrimSpace(string(res.Stderr)))
+	case strings.TrimSpace(string(res.Stdout)) == "changed":
+		s.logf("removed legacy WSL companion [[hosts]] entry %q from the native config", legacyWSLHostID)
 	}
-	if res.Code != 0 {
-		return false, fmt.Errorf("webmux config host remove: %s", strings.TrimSpace(string(res.Stderr)))
-	}
-	return strings.TrimSpace(string(res.Stdout)) == "changed", nil
 }

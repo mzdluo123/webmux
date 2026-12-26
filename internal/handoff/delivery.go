@@ -71,7 +71,10 @@ func (s *Service) send(ctx context.Context, e *operationEntry) {
 			s.finish(e, "failed", ErrUnavailable)
 			return
 		}
-		in := sessioncreate.Input{ClientRequestID: rand.Text(), ConfigID: &p.Request.ConfigID, Side: string(hybrid.SideACP), Cwd: p.Request.Location.Cwd, AgentConfig: p.Request.AgentConfig}
+		in := sessioncreate.Input{
+			ClientRequestID: rand.Text(), ConfigID: &p.Request.ConfigID, Cwd: p.Request.Location.Cwd,
+			Side: string(hybrid.SideACP), RequireACP: true, AgentConfig: p.Request.AgentConfig,
+		}
 		location := p.Request.Location
 		if location.NewWorktreeBranch != "" {
 			in.NewWorktree = &sessioncreate.NewWorktree{RepositoryID: location.RepositoryID, Mode: "new", Branch: location.NewWorktreeBranch, Base: location.NewWorktreeBase, UpstreamChoice: choice}

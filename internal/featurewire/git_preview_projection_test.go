@@ -17,7 +17,7 @@ func TestGitConfirmationSessionsRetainFeatureProjection(t *testing.T) {
 	providerID := "provider-session"
 	metadata := &hybrid.Metadata{
 		AgentSessionID: &providerID,
-		Side:           "acp", State: "active", Agent: "omp", AgentTitle: "Oh My Pi", AgentIcon: "pi", Work: "Read file",
+		Mode:           contract.RuntimeACPChat, State: "active", Agent: "omp", AgentTitle: "Oh My Pi", AgentIcon: "pi", Work: "Read file",
 	}
 	association := workspace.Association{RepositoryID: "repository", WorktreeID: "worktree", WorktreePath: "/worktree"}
 	tests := []struct {

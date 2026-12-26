@@ -59,7 +59,9 @@ type Input struct {
 	Cmd                              []string
 	Env                              map[string]string
 	ConfigID                         *string
+	ConfigArgs                       []string
 	Name, Side                       string
+	RequireACP                       bool // Internal callers that must deliver to a live ACP session.
 	Prompt                           string
 	UseInitInstruction, ExpandPrompt bool
 	Attachments                      []string
@@ -99,6 +101,8 @@ type Command struct {
 	Env       map[string]string
 	ConfigID  string
 	Chat      bool
+	TernChat  bool   // Saved preference; both views run in a PTY.
+	Agent     string // Resolved agent label for launch-specific validation messages.
 	Attention *session.AttentionPolicy
 }
 type Commands interface {

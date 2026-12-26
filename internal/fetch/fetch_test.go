@@ -104,6 +104,30 @@ func TestDownloadRejectsOversizedResponse(t *testing.T) {
 	}
 }
 
+// Release assets exceeded 100 MiB in 0.24.0 and blocked every self-update.
+func TestDownloadDefaultLimitAcceptsReleaseAssets(t *testing.T) {
+	const chunks = 128
+	chunk := make([]byte, 1<<20)
+	h := sha256.New()
+	for range chunks {
+		_, _ = h.Write(chunk)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for range chunks {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+	target := filepath.Join(t.TempDir(), "webmux")
+	d := Downloader{Name: "test", GitHubBase: server.URL, Mirrors: []string{}, Client: server.Client()}
+	asset := Asset{Path: "/asset", SHA256: hex.EncodeToString(h.Sum(nil))}
+	if _, err := d.Download(context.Background(), asset, target); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDownloadExtractsAndVerifiesBinary(t *testing.T) {
 	body := []byte("archive")
 	binary := []byte("executable")

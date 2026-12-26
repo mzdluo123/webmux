@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/rainchan/webmux/internal/acp"
+	"github.com/rainchan/webmux/internal/pathutil"
 	"github.com/rainchan/webmux/internal/runtime"
 )
 
@@ -31,16 +32,9 @@ func mcpSocket(stateDir, executable string) (string, bool) {
 }
 
 func mcpAvailable(socket, executable string) bool {
-	if socket == "" || executable == "" {
-		return false
-	}
-	bin, err := os.Stat(executable)
-	if err != nil || !bin.Mode().IsRegular() || bin.Mode().Perm()&0111 == 0 {
+	if socket == "" || !pathutil.IsExecutableBinary(executable) {
 		return false
 	}
 	info, err := os.Stat(socket)
-	if err != nil || info.Mode()&os.ModeSocket == 0 {
-		return false
-	}
-	return true
+	return err == nil && info.Mode()&os.ModeSocket != 0
 }

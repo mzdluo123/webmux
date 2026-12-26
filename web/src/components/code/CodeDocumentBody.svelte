@@ -201,7 +201,11 @@
     {/if}
   </div>
 {:else if imagePreview && doc}
-  {#key `${snapshotId}:${rawSide ?? ""}`}<CodeImageView
+  {@const imageKey =
+    !shownDiff && doc.mediaType === "image/svg+xml"
+      ? doc.absolutePath
+      : `${snapshotId}:${rawSide ?? ""}`}
+  {#key imageKey}<CodeImageView
       bind:this={imageView}
       source={codeRawPath(id, snapshotId, rawSide)}
       document={doc}

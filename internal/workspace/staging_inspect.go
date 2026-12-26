@@ -35,7 +35,10 @@ func (s *Service) InspectStagingFile(ctx context.Context, repositoryID, worktree
 	}
 	defer s.releaseWorktreeWrite(loc.Path)
 
-	headOID, _ := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	headOID, err := s.resolveCommitReadOnly(ctx, loc.Path, "HEAD")
+	if err != nil {
+		return StagingFileDiff{}, err
+	}
 	diff, err := s.inspectFileLocked(ctx, loc, headOID, area, cleanPath, cleanOldPath, "")
 	if err != nil {
 		return StagingFileDiff{}, err

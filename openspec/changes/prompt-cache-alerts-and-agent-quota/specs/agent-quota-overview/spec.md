@@ -67,6 +67,25 @@ Agent 配额探测服务 MUST 严格保持离线只读与故障隔离：
 - **WHEN** `~/.gemini/antigravity-cli/conversations` 下某 `.db` 主文件修改时间超过 7 天，但配套 `.db-wal` 刚写入带 `model_usage` 的步骤
 - **THEN** 探针以主文件与 WAL 的最大修改时间纳入扫描，正确统计近 5 小时与 7 天窗口的 Token 与回合数
 
+### Requirement: omp 供应商限额与本地用量
+
+对于 omp，系统 SHALL 以只读方式读取 `PI_CODING_AGENT_DIR`（回退 `~/.omp/agent`）下的本地数据：
+
+- 优先读取 `agent.db` 中 `cache` 表未过期的用量报告，标注 `mode: "exact_quota"`；SHALL 只查询 `cache` 表，MUST NOT 读取同库的凭据表；
+- 每个窗口 SHALL 以 `group` 标明供应商、以 `label` 保留限额名称；同一供应商有多个账号时 SHALL 编号区分，响应 MUST NOT 含邮箱或账号 ID；
+- 供应商未给出窗口时长时 `windowMinutes` SHALL 为 0；无法换算百分比的限额 SHALL 跳过；`sampledAt` SHALL 取所示报告中最早的获取时间；
+- 没有可用限额时 SHALL 从 `sessions` JSONL 聚合近 5h/7d 用量并标注 `mode: "local_usage"`，按记录 ID 与时间去重，子 Agent 计入所属会话。
+
+#### Scenario: 展示多个供应商的限额
+
+- **WHEN** omp 缓存了一个 Anthropic 账号和两个 OpenAI Codex 账号的用量报告
+- **THEN** `omp` 条目以 `anthropic`、`openai-codex #1`、`openai-codex #2` 分组列出各限额的剩余百分比与重置时间
+
+#### Scenario: 缓存过期后回退到本地用量
+
+- **WHEN** `agent.db` 中的用量报告均已过期，而近 7 天内存在带用量的 omp 会话
+- **THEN** `omp` 条目的 `mode` 为 `local_usage`，返回 5h 与 7d 窗口的 Token、回合和会话数
+
 ### Requirement: 配额接口契约、内存缓存与手动刷新
 
 `GET /api/agent-quotas` SHALL 返回 `Cache-Control: no-store` 的 JSON 快照，含 `checkedAt` 与固定顺序的 `agents` 列表；每项含 `id`、`title`、`icon`、`mode`、`status`、可选 `sampledAt`/`truncated` 及有序 `windows`。

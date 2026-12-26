@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { sessionRuntime } from "../../src/domains/sessions/session-runtime";
   import { useSessionTerminalChrome } from "../../src/hooks/terminal/session-terminal-chrome.svelte";
   import { createTerminalDrafts } from "../../src/domains/terminal/terminal-draft.svelte";
 
@@ -51,13 +52,13 @@
   });
   chrome.syncSessionEffects(
     {
-      view: "chat",
+      runtime: sessionRuntime(undefined, "chat"),
+      connection: "connected",
+      known: true,
       missing: false,
       info: undefined,
       awaitingChoice: false,
-      chat: { connection: "connected" },
     },
-    () => "connected",
     () => undefined,
   );
   onExpose?.({

@@ -148,7 +148,7 @@
       </Button>
     </div>
   </div>
-  <div class="divide-y rounded-lg border">
+  <div class="surface-panel divide-y">
     {#each sessions as sess (sess.id)}
       {@const methodLabel = authMethodLabel(sess.authMethod)}
       {@const details = sessionDetails(sess)}
@@ -239,7 +239,7 @@
     </Button>
   </div>
   {#if newRecoveryCodes.length > 0}
-    <div class="space-y-2 rounded-lg border bg-muted/40 p-3">
+    <div class="surface-inset space-y-2 p-3">
       <div class="grid grid-cols-2 gap-2 font-mono text-sm">
         {#each newRecoveryCodes as code (code)}
           <span class="select-all text-center">{code}</span>

@@ -337,7 +337,7 @@
             >
               {#each status.entries as entry (entryAuthority(entry))}
                 <li
-                  class="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
+                  class="surface-inset flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                 >
                   <span class="font-mono wrap-anywhere"
                     >{entryAuthority(entry)}</span

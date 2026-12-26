@@ -69,9 +69,7 @@
         {m.s6_abort_loading_orig_head()}
       </p>
     {:else if abortPreview}
-      <section
-        class="min-w-0 rounded-lg border border-destructive/30 bg-background p-3"
-      >
+      <section class="min-w-0 surface-panel border-destructive/30 p-3">
         <div class="mb-2 flex min-w-0 flex-wrap items-center gap-1.5">
           <Badge variant="destructive" class="max-w-full">
             <span class="truncate">

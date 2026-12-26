@@ -88,9 +88,14 @@
   $effect(() => {
     const mediaType = doc.mediaType;
     const read = source;
+    const refreshing =
+      mediaType === "image/svg+xml" &&
+      typeof read === "string" &&
+      untrack(() => phase === "ready");
     const controller = new AbortController();
     let url = "";
     untrack(() => {
+      if (refreshing) return;
       src = "";
       phase = "loading";
       message = "";
@@ -101,12 +106,23 @@
         ? apiBlob(read, controller.signal)
         : read(controller.signal)
     )
-      .then((blob) => {
+      .then(async (blob) => {
         if (controller.signal.aborted) return;
         // An <img> renders SVG only with its media type; slicing is a view.
         url = URL.createObjectURL(
           blob.type === mediaType ? blob : blob.slice(0, blob.size, mediaType),
         );
+        if (refreshing) {
+          const next = new Image();
+          next.src = url;
+          try {
+            await next.decode();
+          } catch {
+            if (!controller.signal.aborted) fail(m.s5_image_decode_failed());
+            return;
+          }
+          if (controller.signal.aborted) return;
+        }
         src = url;
       })
       .catch((error: unknown) => {
@@ -316,7 +332,7 @@
         >{phase === "ready" ? `${Math.round(scale * 100)}%` : ""}</output
       >
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon-sm"
         aria-label={m.s5_fit_to_window()}
         title={m.s5_fit_to_window()}

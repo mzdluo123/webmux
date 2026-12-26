@@ -1,6 +1,7 @@
 export { useHybrid } from "../hooks/sessions/hybrid.svelte";
 export { default as Handoff } from "../components/chat/SessionHandoff.svelte";
 export { default as ChatView } from "../components/chat/ChatView.svelte";
+export { default as TernSurface } from "../components/terminal/TernSurface.svelte";
 export { default as SwitchProgress } from "../components/chat/SwitchProgress.svelte";
 export { default as Recovery } from "../components/sessions/HybridRecovery.svelte";
 export { default as ConnectorHint } from "../components/sessions/ConnectorInstallHint.svelte";

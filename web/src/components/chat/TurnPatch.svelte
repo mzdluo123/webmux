@@ -108,12 +108,9 @@
     </div>
   {:else if !hasSnapshot && patch.text}
     <pre
-      class="min-h-0 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">{patch.text}</pre>
+      class="min-h-0 overflow-auto rounded-md bg-shell px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-shell-foreground">{patch.text}</pre>
   {:else}
-    <p
-      class="min-h-0 overflow-y-auto text-xs text-muted-foreground"
-      role="status"
-    >
+    <p class="min-h-0 overflow-y-auto text-xs text-body" role="status">
       {!hasSnapshot
         ? m.s3_turn_patch_no_snapshot()
         : error ||

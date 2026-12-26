@@ -69,7 +69,7 @@
 </script>
 
 <div
-  class="rounded-md border bg-background px-1.5 py-0.5"
+  class="surface-panel px-1.5 py-0.5"
   data-testid="git-commit-advanced-options"
 >
   <AdvancedSection title={m.s6_commit_advanced_title()} {summary} bind:open>
@@ -99,7 +99,7 @@
 
       {#if draftPrompt && onResolveAmendDraft}
         <div
-          class="space-y-2 rounded-md border bg-background p-2.5"
+          class="space-y-2 surface-panel p-2.5"
           data-testid="git-amend-draft-prompt"
         >
           <p class="font-medium text-foreground">

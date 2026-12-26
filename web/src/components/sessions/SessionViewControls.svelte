@@ -13,6 +13,7 @@
 </script>
 
 <SegmentedControl
+  size="form"
   value={compact ? "compact" : "preview"}
   onValueChange={(value) => onchange(value === "compact")}
   aria-label={m.s4_session_view_mode()}

@@ -294,7 +294,7 @@
           >
             {#each draft.scratch as item, index (item.id)}
               <div
-                class="rounded-lg border bg-card p-3 transition-colors focus-within:border-ring/60"
+                class="surface-panel p-3 transition-colors focus-within:border-ring/60"
                 role="listitem"
               >
                 <div class="mb-2 flex flex-wrap items-center gap-2">
@@ -419,7 +419,7 @@
           </div>
         {:else}
           <div
-            class="grid justify-items-center gap-2 rounded-lg border border-dashed px-5 py-8 text-center"
+            class="surface-inset grid justify-items-center gap-2 border border-dashed px-5 py-8 text-center"
           >
             <IconInbox
               class="mb-1 size-7 text-muted-foreground"

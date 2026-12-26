@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/rainchan/webmux/internal/agentprofile"
 	"github.com/rainchan/webmux/internal/attentionkind"
+	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/session"
 	"sync"
 	"time"
@@ -43,6 +44,7 @@ type actor struct {
 	cmd            agentprofile.Command
 	cwd            string
 	configID       string
+	chatMode       contract.RuntimeMode
 	log            *chatLog
 
 	inbox chan func()
@@ -66,7 +68,7 @@ type actor struct {
 	probeCancel context.CancelFunc
 
 	// --- owned by run ---
-	side           Side
+	mode           contract.RuntimeMode // empty during process transfer
 	state          State
 	agentSessionID string
 	// resumedSID is the agent session the current terminal run was started
@@ -190,7 +192,7 @@ type pending struct {
 	answer chan Answer
 }
 
-func newActor(s *Service, cmd agentprofile.Command, cwd, configID string, side Side, policy *session.AttentionPolicy) *actor {
+func newActor(s *Service, cmd agentprofile.Command, cwd, configID string, mode, chatMode contract.RuntimeMode, policy *session.AttentionPolicy) *actor {
 	_, unsupported := cmd.ACPArgv()
 	if unsupported == nil {
 		unsupported = []string{}
@@ -198,7 +200,7 @@ func newActor(s *Service, cmd agentprofile.Command, cwd, configID string, side S
 	a := &actor{
 		svc: s, cmd: cmd, cwd: cwd, configID: configID,
 		inbox: make(chan func(), inboxSize), quit: make(chan struct{}),
-		side: side, state: StateActive, agentCwd: cwd,
+		mode: mode, chatMode: chatMode, state: StateActive, agentCwd: cwd,
 		attentionPolicy: session.DefaultAttentionPolicy(),
 	}
 	if policy != nil {
@@ -207,7 +209,7 @@ func newActor(s *Service, cmd agentprofile.Command, cwd, configID string, side S
 	a.lifeCtx, a.lifeCancel = context.WithCancel(context.Background())
 	a.probeCtx, a.probeCancel = context.WithCancel(a.lifeCtx)
 	a.chat = ChatState{
-		Side: side, Agent: cmd.Profile.Name, Requests: []Request{}, Config: []ConfigOption{},
+		Side: processSide(mode), Agent: cmd.Profile.Name, Requests: []Request{}, Config: []ConfigOption{},
 		Commands: []Command{}, Queue: Queue{Items: []QueueItem{}}, Unsupported: unsupported,
 		PermissionMode: PermissionAuto, Outdated: []Outdated{},
 		ForceSwitchNote: agentprofile.ForceSwitchNote(cmd.Agent),
@@ -332,26 +334,26 @@ func (a *actor) flush() {
 		return
 	}
 	a.dirty = false
-	if a.side != SideACP {
+	if !a.mode.UsesACP() {
 		a.stopDoneDelayTimer()
 		a.attention = nil
 	}
-	if a.side != SideTUI {
+	if !a.mode.UsesPTY() {
 		a.termTitle, a.termTitleSeq = "", 0
 	}
 	effectiveState := a.state
 	if a.isClosing() {
 		effectiveState = StateClosed
 	}
-	if a.side != SideTUI || effectiveState != StateActive {
+	if !a.mode.UsesPTY() || effectiveState != StateActive {
 		a.chat.Eligibility = Eligibility{}
 	}
-	if a.side != SideACP || effectiveState != StateActive || a.opening {
+	if !a.mode.UsesACP() || effectiveState != StateActive || a.opening {
 		a.clearPromptCacheAnchor()
 		// clearPromptCacheAnchor may set a.dirty; we are already flushing it now.
 		a.dirty = false
 	}
-	a.chat.Side = a.side
+	a.chat.Side = processSide(a.mode)
 	a.chat.PromptCache = a.currentPromptCache(effectiveState)
 	if a.agentSessionID != "" {
 		id := a.agentSessionID
@@ -372,20 +374,17 @@ func (a *actor) flush() {
 // supplies the session status, attention and preview: attention makes the
 // session waiting, a running turn running, anything else idle.
 func (a *actor) overlay() *session.Overlay {
-	side, to := a.side, Side("")
-	if a.side == SideSwitching && a.switching != nil {
-		side, to = a.switching.from, a.switching.to
-	}
-	o := &session.Overlay{Destination: string(viewOf(side))}
+	mode, to := a.modes()
 	if to != "" {
-		o.Destination = string(viewOf(to))
+		mode = to
 	}
+	o := &session.Overlay{Destination: string(mode.View())}
 	if a.titleSession != "" && a.titleSession == a.agentSessionID {
 		// Keep the agent session's title across chat, switching and terminal
 		// sides; a live terminal run's own OSC 0/2 title still wins over it.
 		o.Title = a.title
 	}
-	if a.side == SideACP && a.state == StateActive && !a.isClosing() {
+	if a.mode.UsesACP() && a.state == StateActive && !a.isClosing() {
 		o.Attention = a.currentAttention()
 		o.Preview = a.preview.text
 		switch {
@@ -464,7 +463,7 @@ func (a *actor) scheduleOrLatchDone(startedAt *time.Time, now time.Time) {
 				return
 			}
 			a.doneDelayTimer = nil
-			if a.side != SideACP || a.state != StateActive || a.isClosing() || a.turn != nil || len(a.requests) > 0 || a.attention != nil {
+			if !a.mode.UsesACP() || a.state != StateActive || a.isClosing() || a.turn != nil || len(a.requests) > 0 || a.attention != nil {
 				return
 			}
 			a.attention = &session.Attention{Kind: attentionkind.Done, Source: session.SourceAgent, Since: time.Now().UTC()}

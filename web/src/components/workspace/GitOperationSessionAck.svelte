@@ -21,7 +21,7 @@
 </script>
 
 {#if sessions.length > 0}
-  <div class="space-y-2 rounded-lg border p-3">
+  <div class="space-y-2 surface-panel p-3">
     <WorktreeSessionList title={m.s6_session_ack_list_title()} {sessions} />
     <Label class="items-start">
       <Checkbox

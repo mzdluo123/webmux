@@ -414,8 +414,8 @@ test("over-limit images show metadata and download without loading pixels", asyn
 });
 
 test("SVG previews by default, toggles to referenceable source and falls back when rendering fails", async () => {
-  let body = svgText;
-  serve(() => raw(new Blob([body], { type: "image/svg+xml" })));
+  let body: string | Promise<string> = svgText;
+  serve(async () => raw(new Blob([await body], { type: "image/svg+xml" })));
   const svg = imageDocument({
     path: "icon.svg",
     absolutePath: "/repo/icon.svg",
@@ -448,8 +448,16 @@ test("SVG previews by default, toggles to referenceable source and falls back wh
     .element(page.getByLabelText("图片信息").first())
     .toHaveTextContent("SVG · 40 × 20 · 111 B");
 
-  body = "<svg><broken";
+  const refresh = Promise.withResolvers<string>();
+  body = refresh.promise;
   await rendered.rerender({ file: fileOf(svg, "snap-2") });
+  expect(image()?.checkVisibility({ visibilityProperty: true })).toBe(true);
+  expect(image()?.naturalWidth).toBe(40);
+  refresh.resolve(svgText.replace('width="40"', 'width="80"'));
+  await expect.poll(() => image()?.naturalWidth).toBe(80);
+
+  body = "<svg><broken";
+  await rendered.rerender({ file: fileOf(svg, "snap-3") });
   await expect
     .element(page.getByText(/SVG 预览不可用，已切换到源码/))
     .toBeVisible();

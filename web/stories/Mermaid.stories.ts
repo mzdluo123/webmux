@@ -34,6 +34,28 @@ export const Sequence: StoryObj<typeof meta> = {
   },
 };
 
+export const StreamingSvg: StoryObj<typeof meta> = {
+  args: {
+    variant: "message",
+    streaming: true,
+    text: [
+      "### 并行检查",
+      "",
+      "```svg",
+      '<svg viewBox="0 0 620 132" xmlns="http://www.w3.org/2000/svg">',
+      '<g font-family="sans-serif" fill="currentColor" font-size="18">',
+      '<text x="16" y="24" fill="var(--fg)">PC 浏览器端</text>',
+      '<g transform="translate(20 60)">',
+      '<circle r="7" fill="var(--accent)"/>',
+      '<text x="20" y="6">check-fold</text>',
+      '<text x="180" y="6" fill="var(--muted)">并行校验最终折叠界面与交互</text>',
+      '<text x="510" y="6" fill="var(--fg)">1m 7s</text>',
+      "</g>",
+      '<path d="M16 84H604" stroke="var(--border)"',
+    ].join("\n"),
+  },
+};
+
 export const Code: StoryObj<typeof meta> = {
   args: {
     variant: "message",

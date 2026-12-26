@@ -74,8 +74,8 @@ type PreviewSettings struct {
 	Skip  int `json:"skip"`
 }
 
-// Config is a full launch config, including environment values. Hybrid is
-// written only when true so files stay readable by versions without it.
+// Config is a full launch config, including environment values. Disabled
+// chat features are omitted to keep older files readable across versions.
 type Config struct {
 	ID        string             `json:"id"`
 	Name      string             `json:"name"`
@@ -85,6 +85,7 @@ type Config struct {
 	Preview   *PreviewSettings   `json:"preview"`
 	Attention *AttentionSettings `json:"attention,omitempty"`
 	Hybrid    bool               `json:"hybrid,omitempty"`
+	TernChat  bool               `json:"ternChat,omitempty"`
 	// HybridSupport is computed by Service, never persisted.
 	HybridSupport agentprofile.Support `json:"-"`
 	CreatedAt     time.Time            `json:"createdAt"`
@@ -101,6 +102,7 @@ type Summary struct {
 	Preview       *PreviewSettings     `json:"preview"`
 	Attention     *AttentionSettings   `json:"attention,omitempty"`
 	Hybrid        bool                 `json:"hybrid"`
+	TernChat      bool                 `json:"ternChat,omitempty"`
 	HybridSupport agentprofile.Support `json:"-"`
 	CreatedAt     time.Time            `json:"createdAt"`
 	UpdatedAt     time.Time            `json:"updatedAt"`
@@ -115,6 +117,7 @@ type Input struct {
 	Preview   *PreviewSettings
 	Attention *AttentionSettings
 	Hybrid    bool
+	TernChat  bool
 }
 
 var idPattern = regexp.MustCompile(`^[a-z2-7]{8}$`)
@@ -183,7 +186,17 @@ func normalize(in Input) (Input, error) {
 			return Input{}, invalidf("完成确认延迟须为 %d–%d 秒", MinDoneDelaySec, MaxDoneDelaySec)
 		}
 	}
-	return Input{Name: name, Icon: in.Icon, Cmd: slices.Clone(in.Cmd), Env: cloneEnv(in.Env), Preview: preview, Attention: attention, Hybrid: in.Hybrid}, nil
+	in.Name, in.Cmd, in.Env = name, slices.Clone(in.Cmd), cloneEnv(in.Env)
+	in.Preview, in.Attention = preview, attention
+	return in, nil
+}
+
+func (in Input) config(id string, created, updated time.Time) Config {
+	return Config{
+		ID: id, Name: in.Name, Icon: in.Icon, Cmd: in.Cmd, Env: in.Env,
+		Preview: in.Preview, Attention: in.Attention, Hybrid: in.Hybrid, TernChat: in.TernChat,
+		CreatedAt: created, UpdatedAt: updated,
+	}
 }
 
 // clonePreview copies p so callers never share a pointer with stored state.
@@ -233,6 +246,7 @@ func (c Config) summary(support agentprofile.Support) Summary {
 		Preview:       clonePreview(c.Preview),
 		Attention:     cloneAttention(c.Attention),
 		Hybrid:        c.Hybrid,
+		TernChat:      c.TernChat,
 		HybridSupport: support,
 		CreatedAt:     c.CreatedAt,
 		UpdatedAt:     c.UpdatedAt,

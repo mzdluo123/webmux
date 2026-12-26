@@ -18,6 +18,9 @@ Tailscale 状态，并按网页设置或 `[tailscale]` 配置托管一个精确�
 4. WebMux 的 `listen` 必须覆盖 IPv4 回环，推荐 `127.0.0.1:7681` 或
    `0.0.0.0:7681`。`[::1]` 或只绑定特定网卡地址时，托管会失败并提示修改。
 
+在 Windows 原生服务中，选择“自动”或“本机 Tailscale”。WebMux 在 PATH 中查找 `tailscale.exe`，也可以在 `[tailscale]` 的 `command` 中填写完整路径。
+[“WSL：Windows 主机 Tailscale”](#wsl-与-windows-主机) 供 WSL 中运行的服务管理 Windows 节点。
+
 ## 网页设置
 
 推荐在“设置 → Tailscale”中选择模式（关闭、Serve、Funnel）、端口与

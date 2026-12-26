@@ -2,12 +2,12 @@
   import { type VariantProps, tv } from "tailwind-variants";
 
   export const commandVariants = tv({
-    base: "bg-popover text-popover-foreground rounded-none flex size-full flex-col overflow-hidden",
+    base: "bg-popover text-popover-foreground rounded-lg flex size-full flex-col overflow-hidden",
     variants: {
       variant: {
         default: "",
         // Embedded in a form or dialog rather than in its own popover.
-        outline: "rounded-lg border",
+        outline: "rounded-lg border border-border",
       },
     },
     defaultVariants: {

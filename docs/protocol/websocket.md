@@ -48,6 +48,7 @@
 | `0x05` | 提交状态 | JSON `{"id", "state", "error"?}`                                                                    |
 | `0x06` | 控制     | JSON `{"controller": {"clientId", "label", "since"} \| null, "cols", "rows", "colorSchemeReports"}` |
 | `0x07` | DEFLATE  | 仅在 `zreplay=1` 时出现：原始 DEFLATE 压缩的一个完整服务端帧（见“回放压缩与节奏”）                  |
+| `0x08` | 增强聊天 | JSON `{generation, revision, kind, messages}`                                                       |
 
 客户端 → 服务端：
 
@@ -60,6 +61,24 @@
 | `0x04` | 查询提交 | JSON `{"ids": [...]}`，最多 64 个                                        |
 | `0x05` | 接管控制 | 空                                                                       |
 | `0x06` | 自动回复 | xterm 设备查询应答与控制端指针悬停字节；仅负责回复的连接写入，不取得控制 |
+| `0x08` | 界面事件 | JSON `{generation, revision, event}`；仅有效控制连接可发送               |
+
+增强聊天客户端在终端连接上带 `tsp=1`，缺少该能力的连接以 1003 关闭。网格输出的 offset 不包含已摘出的 TSP 消息。每次重连先按位置帧恢复网格，再在状态帧前收到 `kind: "snapshot"`，替换全部界面。实时 `delta` 按 revision 连续应用，缺号时发送 `0x02` 重新同步。
+`messages` 为 `{verb, body}` 数组，按顺序打开（`o`）、更新（`f`）或关闭（`x`）界面。空数组清空界面。控制端仅对待确认的帧回传累计 `ack`，点击事件针对当前节点，重连后不重发点击。
+
+增强聊天按 [Tern 握手](https://docs.stencil.so/tern/protocol/handshake.html) 协商 `blobs`、`settle`、`adopt`、`dock`、`aside`、`scroll`、`styles`、`flow`、`font`、`pace`、`tray`、`annotate`、`window` 和 `jobs`。
+后台任务的 `action` 使用当前界面节点和任务引用。服务端校验托盘卡片、状态与操作，取消命令须匹配当前任务的菜单项。查看回执与重试沿用程序下发的按钮动作。
+
+- `s` 按名称安装或替换该界面的样式表，空字符串删除；每个界面的样式正文合计最多 256 KiB。
+- `b` 传递已校验资源的 `id` 和 `data`（数据 URL，清除时为 `null`）。单个资源解码后最多 16 MiB，按运行实例缓存最近使用的最多 512 个资源，编码后合计最多 32 MiB。切换屏幕时 `clear` 清空此前投影的流式输出历史。
+- `change` 事件上限为 900 KiB，其他事件为 64 KiB。图片标注仅在原图提供标注动作时可提交，回传 PNG 或 JPEG，宽高分别最多 4096 像素，Base64 正文最多 880 KiB。
+- `flow` 输出与 `inline` 对话分别保留先前关闭的最多 32 份、合计最多各 4 MiB。新 `flow` 消息的 `history` 指定仍保留的先前输出数。`adopt` 重新打开最近同名的已关闭对话，缺失时返回 `gone`。到达 shell 提示符后只保留流式输出。
+  切换后台命令的输出来源时，`omp.jobs.source` 行中的 `menu` 节点接收 `action`。`act` 须匹配当前可见且已启用的 `source:<id>` 菜单项，事件省略 `value`。
+
+程序在握手中声明 `edit` 时，`o` 消息带 `edit: true`，浏览器在输入框内维护鼠标选区。控制端以 `edit` 事件 `{sf, id, from, to, text, cursor, len}` 移动光标或替换文字，偏移按 UTF-16 计算。服务端核对当前文本长度与偏移范围，拒绝只读或带 `mode` 的输入框。
+`len` 与当前文本长度一致时接受较旧的 `revision`，因此 agent 输出期间仍可编辑。
+
+选择器用 `items` 传完整条目，`itemsAdd`、`itemsDel` 更新条目，`order` 决定当前可选行及分组。图表 `select` 携带该图的点 ID，由程序映射到列表条目。只有列表 `activate` 确认候选。重连快照包含合并后的条目，观察端只读。
 
 `colorSchemeReports` 表示程序已开启 DEC 私有模式 2031（`CSI ? 2031 h`）。服务端持续跟踪该模式，不受回放缓冲淘汰影响，变化时在对应输出之后广播 `0x06`。开启期间，两类客户端的行为如下：
 

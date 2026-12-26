@@ -1,5 +1,12 @@
 import { m } from "$lib/paraglide/messages.js";
-import { api, APIError, hostApi, parseArgs, store } from "../../platform/api";
+import {
+  api,
+  APIError,
+  hostApi,
+  parseArgs,
+  store,
+  stored,
+} from "../../platform/api";
 import {
   visibleLaunchConfigs,
   type LaunchConfigsState,
@@ -200,9 +207,21 @@ export function directoryName(path: string) {
   return path.replace(/\/+$/, "").split("/").pop() || "/";
 }
 
+// Enhanced configurations start in chat until this configuration has been
+// launched explicitly. Do not inherit or change ordinary ACP preferences.
+export function ternStartSideKey(id: string) {
+  return "ternStartSide:" + id;
+}
+
 // The view a config starts on, as stored; values before the view names
 // were "acp" and "tui".
-export function storedView(value: string): SessionView {
+export function initialSessionView(
+  configId: string,
+  ternChat = false,
+): SessionView {
+  const value = ternChat
+    ? stored(ternStartSideKey(configId)) || "chat"
+    : stored("hybridStartSide:" + configId) || stored("hybridStartSide");
   return value === "chat" || value === "acp" ? "chat" : "terminal";
 }
 
@@ -343,7 +362,9 @@ export async function submitNewSessionRequest(
     "lastLaunch",
     input.chosenConfig ? `config:${input.chosenConfig.id}` : "custom",
   );
-  if (input.chosenConfig?.chat) {
+  if (input.chosenConfig?.ternChat) {
+    store(ternStartSideKey(input.chosenConfig.id), input.startSide);
+  } else if (input.chosenConfig?.chat) {
     store("hybridStartSide", input.startSide);
     store("hybridStartSide:" + input.chosenConfig.id, input.startSide);
   }

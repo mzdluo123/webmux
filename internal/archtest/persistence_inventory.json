@@ -1188,6 +1188,10 @@
       "count": 1,
       "owner": "read-only-native-history"
     },
+    "internal/agent/omp/quota.go|cachedReports|database/sql.Open": {
+      "count": 1,
+      "owner": "read-only-native-history"
+    },
     "internal/agent/devin/history/history.go|open|database/sql.Open": {
       "count": 1,
       "owner": "read-only-native-history"

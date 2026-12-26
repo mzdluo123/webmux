@@ -2,6 +2,7 @@ package hybrid
 
 import (
 	"errors"
+	"github.com/rainchan/webmux/internal/contract"
 	"testing"
 	"time"
 
@@ -51,7 +52,7 @@ func TestInputRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := call(ctxT(t), a, func() (struct{}, error) {
-		a.side, a.switching = SideSwitching, &switchOp{from: SideACP, to: SideTUI}
+		a.mode, a.switching = "", &switchOp{from: contract.RuntimeACPChat, to: contract.RuntimeTerminal}
 		return struct{}{}, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -63,7 +64,7 @@ func TestInputRefusals(t *testing.T) {
 		t.Fatalf("interrupt while switching: %v", err)
 	}
 	if _, err := call(ctxT(t), a, func() (struct{}, error) {
-		a.side, a.switching = SideACP, nil
+		a.mode, a.switching = contract.RuntimeACPChat, nil
 		return struct{}{}, nil
 	}); err != nil {
 		t.Fatal(err)

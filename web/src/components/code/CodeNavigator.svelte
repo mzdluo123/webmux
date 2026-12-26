@@ -211,7 +211,7 @@
 </script>
 
 <nav
-  class="code-navigation flex min-h-0 shrink-0 flex-col overflow-hidden border-r"
+  class="code-navigation flex min-h-0 shrink-0 flex-col overflow-hidden border-r bg-rail"
   aria-label={m.s5_files_and_changes_nav()}
 >
   <Tabs.Root

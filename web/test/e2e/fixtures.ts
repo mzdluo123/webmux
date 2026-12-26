@@ -420,7 +420,6 @@ export async function useDirectory(page: Page, cwd: string) {
 
 export async function nameSession(page: Page, name: string) {
   await ensureSessionSetup(page);
-  await page.getByRole("button", { name: "高级：会话名称" }).click();
   await page.getByLabel("会话名称", { exact: false }).fill(name);
 }
 

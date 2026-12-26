@@ -14,6 +14,7 @@ type Preset struct {
 	Cmd      []string `json:"cmd"`
 	EnvNames []string `json:"envNames"`
 	Hybrid   bool     `json:"hybrid"`
+	TernChat bool     `json:"ternChat,omitempty"`
 }
 
 func (in Input) preset() Preset {
@@ -27,6 +28,7 @@ func (in Input) preset() Preset {
 		Cmd:      slices.Clone(in.Cmd),
 		EnvNames: names,
 		Hybrid:   in.Hybrid,
+		TernChat: in.TernChat,
 	}
 }
 
@@ -102,8 +104,7 @@ func (s *Service) RestorePresets(name string) ([]Summary, error) {
 		if err != nil {
 			return nil, err
 		}
-		c := Config{ID: id, Name: in.Name, Icon: in.Icon, Cmd: in.Cmd, Env: in.Env, Preview: in.Preview, Attention: in.Attention, Hybrid: in.Hybrid, CreatedAt: now, UpdatedAt: now}
-		next = append(next, c.clone())
+		next = append(next, in.config(id, now, now).clone())
 	}
 	if err := s.saveLocked(next); err != nil {
 		return nil, err

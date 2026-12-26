@@ -2,20 +2,18 @@
   import { tv, type VariantProps } from "tailwind-variants";
 
   export const itemVariants = tv({
-    base: "[a]:hover:bg-muted rounded-lg border text-xs group/item flex w-full flex-wrap items-center transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors",
+    base: "[a]:hover:bg-hover rounded-lg border text-xs group/item flex w-full flex-wrap items-center transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 [a]:transition-colors",
     variants: {
       variant: {
         default: "border-transparent",
         outline: "border-border",
-        muted: "bg-muted/50 border-transparent",
-        row: "rounded-md border-0 hover:bg-muted/50 [&_[data-slot=item-title]]:text-sm",
+        muted: "bg-layer border-transparent",
+        row: "rounded-md border-0 hover:bg-hover [&_[data-slot=item-title]]:text-sm",
         // A flat list row, separated from the one above by a hairline.
         divided:
-          "rounded-none border-0 border-t first:border-t-0 hover:bg-muted/50",
-        // A list entry on its own card surface that highlights on hover. The
-        // inset ring draws the edge without a border box, and its title reads
-        // at body size.
-        card: "border-0 bg-card shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[color-mix(in_oklab,var(--muted)_45%,var(--card))] [&_[data-slot=item-title]]:text-sm",
+          "rounded-none border-0 border-t first:border-t-0 hover:bg-hover",
+        // Keep the link aligned with a flat row when a session becomes live.
+        card: "border-0 bg-card inset-ring inset-ring-border hover:bg-hover [&_[data-slot=item-title]]:text-sm",
       },
       size: {
         default: "gap-2.5 px-3 py-2.5",

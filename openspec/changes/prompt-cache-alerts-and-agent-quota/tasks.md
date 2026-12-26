@@ -15,6 +15,8 @@
 - [x] 2.3 在 `agent/claudecode`（`Lstat`/`SameFile` 与 `message.id` 去重）及 `agent/agy/history` + `agent/agy`（复用只读 SQLite、`max(mtime)` 与 protobuf 解码）实现本地探针，运行 `go test -race ./internal/agent/claudecode/... ./internal/agent/agy/... ./internal/archtest` 验证。
 - [x] 2.4 新增 `internal/agentquota`（注入 `Registry`、30s 缓存、`WithoutCancel` 单飞与 `parseRefreshQuery`），按 `launch` 门控挂载 `GET /api/agent-quotas`，更新禁用功能 404 测试与 wire 快照，运行 `go test -race ./internal/agentquota ./internal/featureapi ./internal/api ./cmd/webmux` 验证。
 
+- [x] 2.5 在 `internal/agent/omp` 实现只读探针：优先读取 `agent.db` 缓存的供应商限额，无可用限额时聚合会话 JSONL；契约增加 `group`/`label`，运行 `go test -race ./internal/agent/omp ./internal/archtest` 与配额浏览器单测验证。
+
 ## 3. 前端契约、共享健康态与交互组件
 
 - [x] 3.1 新增 `prompt-cache-schemas.ts` 与 `agent-quota-schemas.ts` 并更新 `chat-schemas.ts`/`schemas.ts`，补充 API 封装与双语 Paraglide 文案（`web/messages/{en,zh-CN}.json` + `compile:i18n`），运行 Vitest 契约单测验证。

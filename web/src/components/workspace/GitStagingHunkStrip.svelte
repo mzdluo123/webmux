@@ -54,7 +54,7 @@
     <div class="space-y-1">
       {#each hunks as hunk, idx (hunk.id)}
         <div
-          class="flex min-w-0 flex-wrap items-center justify-between gap-1.5 rounded-sm border bg-background px-2 py-1"
+          class="flex min-w-0 flex-wrap items-center justify-between gap-2 surface-inset px-2 py-1"
           data-hunk-id={hunk.id}
         >
           <div class="min-w-0 basis-36 flex-1">

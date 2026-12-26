@@ -36,6 +36,7 @@
 - **US-J26 Git 工作台合并、变基、遴选、还原协调恢复与三方冲突解决器**：作为处理分叉分支或冲突提交的使用者，我希望在零活跃会话浏览器中显式预览执行 `Merge`、`Rebase`、`Cherry-pick` 与 `Revert`，重进恢复进行中横幅与诚实 `Abort` 预览，并用三方冲突解决器完成裁决与继续。
   验收要点：
   - 在桌面三栏和手机布局之间切换，保留正在编辑的冲突结果、选区和焦点。
+  - 对比方式按组展示当前选择，窄屏可换行，编辑区焦点与对比选择分别可见。
   - 显式方向与爆炸半径预览及分叉推送闭环（`UI-05`、`UI-06`）：
     - 多处统一操作入口：
       - `Log` 引用树与 `Branches` 视图提供“合并到当前分支… (Merge)”与“将当前分支变基到此处… (Rebase)”；
@@ -71,6 +72,8 @@
   - 独立仓库级 `Stash` 视图与安全两步弹出（绝不因冲突丢弃贮藏）：
     - 顶栏模式切换支持 `贮藏`（`?view=stash`）及提交面板快捷创建入口，因 `refs/stash` 归属仓库共享栈而在只读仓库与各工作树一致列出 `oid`、`stashRef`、`branch`、`baseOid` 与 `hasUntracked`；
     - 新建贮藏采用两阶段预览确认，支持自定义说明、`-u`（包含未跟踪文件）与 `--keep-index`，活跃会话存在时要求显式勾选知晓确认；
+      - 读取 Git 引用失败时报告实际原因，只有引用确实不存在时才显示“没有可贮藏的更改”“尚无初始提交”或空列表；
+      - 贮藏命令成功但随后读取列表失败时返回 409（`reason: "uncertain"`），操作记录为 `uncertain`，提示修改可能已进入贮藏并引导刷新列表核对；
     - 贮藏详情合并展示已跟踪改动（`base -> S`）与第 3 父节点未跟踪文件（`S^3`，标注 `未跟踪 (S^3)`），支持只读文本差异，以及图片和 PDF 快照预览；
     - `Apply` 与 `Pop` 支持 `--index` 恢复原暂存态。覆盖路径在确认区上方滚动。切换模式或索引选项会撤下旧确认，等新预览成功后才可确认：
       - 安全两步 `Pop` 先执行 `git stash apply --quiet <oid>`，仅在无冲突且槽位一致时按精确 OID 清理条目；若槽位偏移或自动删除失败则保留原贮藏并返回 `outcome: "needs_review"` 提示人工核对；
@@ -114,6 +117,8 @@
     - 未跟踪嵌套 Git 仓库在勾选包含未跟踪文件时显式阻塞；
     - 持久三阶段状态机（`POST .../git/smart-checkout-preview` → `POST .../git/smart-checkout`，按 `clientRequestId` 幂等重放，`git-operations.json` 记录 `kind: "smart_checkout"`、`phase`、`stashOid`、`sourceBranch`、`targetBranch` 并支持重启只读对账）：
       1. `stashing`：创建带 `webmux-smart-checkout:<operationId>` 标记的受控贮藏并确认落盘精确 `stashOid` 后才允许切换 `HEAD`；
+         - 无法确认 `stashOid` 时停止切换并返回 409（`reason: "uncertain"`），提示到贮藏列表核对；
+         - 服务重启对账只按操作 ID 标记认领受控贮藏，用户自有贮藏不会显示为本次操作的恢复来源；
       2. `switching`：切换到目标分支；若切换失败则自动在原分支回放恢复 `stashOid`（零静默丢数）；
       3. `unstashing`：在目标分支优先以 `--index` 应用 `stashOid`：
          - 仅当 100% 无冲突恢复时按精确 OID 丢弃该受控临时贮藏（绝不误删用户自有贮藏）；
@@ -152,7 +157,7 @@
   - 服务端高级提交与引用远程：[Amend 辅助](../../../../../internal/workspace/commit_amend.go)、[分支重命名与上游](../../../../../internal/workspace/branch_manage.go)、[标签创建删除](../../../../../internal/workspace/tags.go)、[远程增删改](../../../../../internal/workspace/remotes_manage.go)；
   - 服务端文件溯源与账本对账：[跨重命名历史](../../../../../internal/workspace/file_history.go)、[逐行 Blame](../../../../../internal/workspace/blame.go)、[V2 启动对账](../../../../../internal/workspace/operations_v2.go)；
   - 服务端路由与契约：[贮藏路由](../../../../../internal/featureapi/git_stash.go)、[V2 操作路由](../../../../../internal/featureapi/git_v2_ops.go)、[贮藏契约](../../../../../internal/contract/git_stash.go)、[V2 操作契约](../../../../../internal/contract/git_v2_ops.go)；
-  - 贮藏与提交测试：[贮藏测试](../../../../../internal/workspace/stash_test.go)、[Amend 测试](../../../../../internal/workspace/commit_amend_test.go)；
+  - 贮藏与提交测试：[贮藏测试](../../../../../internal/workspace/stash_test.go)、[Git 故障扫描测试](../../../../../internal/workspace/git_fault_sweep_test.go)、[Amend 测试](../../../../../internal/workspace/commit_amend_test.go)；
   - 引用与溯源测试：[分支标签远程测试](../../../../../internal/workspace/branch_tag_remote_test.go)、[文件历史与 Blame 测试](../../../../../internal/workspace/blame_history_test.go)；
   - 服务端差异与 API 测试：[贮藏与修订快照测试](../../../../../internal/codeview/stash_revision_diff_test.go)、[接口综合测试](../../../../../internal/api/git_v2_ops_test.go)；
   - 前端契约与请求：[贮藏契约](../../../../../web/src/contracts/git-stash-schemas.ts)、[V2 契约](../../../../../web/src/contracts/git-v2-schemas.ts)、[贮藏请求](../../../../../web/src/platform/git-stash-api.ts)、[V2 请求](../../../../../web/src/platform/git-v2-api.ts)；

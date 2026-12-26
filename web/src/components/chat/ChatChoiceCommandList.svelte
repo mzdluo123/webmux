@@ -81,9 +81,7 @@
         {#if choiceIcon}{@render choiceIcon(choice.value)}{/if}
         <span class="min-w-0 flex-1 wrap-anywhere">
           {choice.name}
-          {#if note}<span class="block text-xs text-muted-foreground"
-              >{note}</span
-            >{/if}
+          {#if note}<span class="block text-xs text-body">{note}</span>{/if}
         </span>
       </Command.Item>
     {/each}

@@ -7,7 +7,7 @@
   import { m } from "$lib/paraglide/messages.js";
 
   let {
-    size = "default",
+    size = "form",
   }: {
     size?: "default" | "form";
   } = $props();
@@ -21,7 +21,7 @@
     }
   }}
   aria-label={m.locale_label()}
-  {size}
+  size={size ?? "form"}
   wrap
 >
   <SegmentedControlItem value="system"

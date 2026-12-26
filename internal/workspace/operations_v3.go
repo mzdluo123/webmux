@@ -70,7 +70,15 @@ func (s *Service) reconcileSmartCheckoutOperation(ctx context.Context, r *reposi
 		}
 	}
 	if !isObjectID(stashOID) {
-		stashOID = s.findSmartCheckoutStashOID(ctx, anchor, op.ID, "")
+		// The stack top before the crash is unknown here, so only the tagged
+		// entry may be claimed; the top one can be the user's own stash.
+		tagged, err := s.findTaggedSmartCheckoutStash(ctx, anchor, op.ID)
+		if err != nil {
+			op.Status = GitOpUncertain
+			op.Summary = "服务重启时 Smart Checkout 被中断且无法读取贮藏列表，请刷新检查分支与贮藏列表"
+			return
+		}
+		stashOID = tagged
 	}
 	if isObjectID(stashOID) {
 		op.StashOID = stashOID
@@ -130,8 +138,8 @@ func (s *Service) reconcileSmartCheckoutOperation(ctx context.Context, r *reposi
 	}
 
 	stashRef := s.findStashRefByOID(ctx, anchor, stashOID)
-	pinnedOID, _ := s.resolveCommitReadOnly(ctx, anchor, smartCheckoutRefPrefix+op.ID)
-	if onTarget && op.Phase == SmartCheckoutPhaseUnstashing && stashRef == "" && pinnedOID == "" {
+	pinnedOID, pinErr := s.resolveCommitReadOnly(ctx, anchor, smartCheckoutRefPrefix+op.ID)
+	if onTarget && op.Phase == SmartCheckoutPhaseUnstashing && stashRef == "" && pinErr == nil && pinnedOID == "" {
 		op.Status = GitOpSucceeded
 		op.Phase = SmartCheckoutPhaseCompleted
 		op.ActualOID = headOID
@@ -155,6 +163,21 @@ func (s *Service) reconcileSmartCheckoutOperation(ctx context.Context, r *reposi
 		op.Summary = fmt.Sprintf("服务重启时 Smart Checkout 中断；修改完整保存在受控贮藏 %s 中（%s）", shortOID(stashOID), op.RecoveryCommand)
 	}
 	op.ReviewReasons = []string{op.Summary}
+}
+
+// findTaggedSmartCheckoutStash returns the stash this operation created, or ""
+// when the list holds none.
+func (s *Service) findTaggedSmartCheckoutStash(ctx context.Context, anchor, opID string) (string, error) {
+	stashes, err := s.listStashesLocked(ctx, anchor)
+	if err != nil {
+		return "", err
+	}
+	for _, item := range stashes {
+		if strings.Contains(item.Summary, "webmux-smart-checkout:"+opID) {
+			return item.OID, nil
+		}
+	}
+	return "", nil
 }
 
 func (s *Service) replayDiscardOperation(ctx context.Context, repositoryID, worktreeID string, op GitOperation) (DiscardResult, error) {

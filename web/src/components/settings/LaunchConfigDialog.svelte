@@ -105,6 +105,7 @@
   let error = $state("");
   let busy = $state(false);
   let hybrid = $state(false);
+  let ternChat = $state(false);
   const draft = $derived(
     validateLaunchDraft(
       name,
@@ -159,6 +160,7 @@
       loadError = "";
       busy = false;
       hybrid = false;
+      ternChat = false;
       loading = !!configId;
       if (configId)
         requestLaunch(
@@ -182,6 +184,7 @@
               row(key, value),
             );
             hybrid = config.chat;
+            ternChat = config.ternChat ?? false;
           })
           .catch((err: unknown) => {
             if (!controller.signal.aborted)
@@ -209,6 +212,9 @@
           ...launch,
           ...(hostHasChat
             ? { chat: chatEnabled ? hybrid : (loadedConfig?.chat ?? false) }
+            : {}),
+          ...(chatEnabled && (ternChat || loadedConfig?.ternChat)
+            ? { ternChat }
             : {}),
           ...(hostHasNotifications
             ? {
@@ -405,6 +411,7 @@
                   config={loadedConfig}
                   cmd={draft.ok ? draft.value.cmd : draft.cmd}
                   bind:hybrid
+                  bind:ternChat
                   disabled={busy}
                   {hostBaseUrl}
                 />

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/rainchan/webmux/internal/agentprofile"
+	"github.com/rainchan/webmux/internal/contract"
 	"github.com/rainchan/webmux/internal/session"
 	"path/filepath"
 	"time"
@@ -19,7 +20,9 @@ type CreateInput struct {
 	ConfigID  string
 	Cmd       []string
 	Env       map[string]string
-	StartSide Side
+	StartSide Side // Requested view, as in SwitchInput.To
+	// Both enhanced chat and its ANSI view use a terminal run.
+	TernChat bool
 	// Cols and Rows are the initial terminal size, both zero for the default.
 	Cols, Rows int
 	// InitialPrompt resolves the first message for a terminal-side start once
@@ -43,8 +46,8 @@ type CreateInput struct {
 // connector is a *ConnectorMissingError. It registers nothing and starts
 // only the connector lookup.
 func (s *Service) CheckCreate(ctx context.Context, in CreateInput) error {
-	cmd, side, cwd, err := s.admit(in)
-	if err != nil || side != SideACP || cmd.Profile.Connector == nil {
+	cmd, mode, cwd, err := s.admit(in)
+	if err != nil || !mode.UsesACP() || cmd.Profile.Connector == nil {
 		return err
 	}
 	probe, err := s.manager.ProbeShell(session.CreateInput{Cwd: cwd, Cmd: cmd.TUIArgv(), Env: in.Env, ConfigID: in.ConfigID})
@@ -56,7 +59,7 @@ func (s *Service) CheckCreate(ctx context.Context, in CreateInput) error {
 }
 
 // admit runs the checks that precede every create.
-func (s *Service) admit(in CreateInput) (agentprofile.Command, Side, string, error) {
+func (s *Service) admit(in CreateInput) (agentprofile.Command, contract.RuntimeMode, string, error) {
 	if err := s.Unavailable(); err != nil {
 		return agentprofile.Command{}, "", "", err
 	}
@@ -68,6 +71,9 @@ func (s *Service) admit(in CreateInput) (agentprofile.Command, Side, string, err
 		return agentprofile.Command{}, "", "", fmt.Errorf("%w: startSide 只能是 tui 或 acp", ErrInvalid)
 	}
 	cmd, err := s.agents.Parse(in.Cmd)
+	if in.TernChat && (err != nil || !cmd.Profile.TernChat) {
+		return agentprofile.Command{}, "", "", fmt.Errorf("%w: 该启动配置不支持增强聊天", ErrInvalid)
+	}
 	if err != nil {
 		var unsupported *agentprofile.UnsupportedError
 		if errors.As(err, &unsupported) {
@@ -91,7 +97,7 @@ func (s *Service) admit(in CreateInput) (agentprofile.Command, Side, string, err
 	if closed {
 		return agentprofile.Command{}, "", "", fmt.Errorf("%w: 服务已关闭", ErrUnavailable)
 	}
-	return cmd, side, cwd, nil
+	return cmd, targetMode(side, contract.ChatMode(in.TernChat)), cwd, nil
 }
 
 // Create registers a hybrid session shell, records it, and starts its first
@@ -103,11 +109,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*session.Session,
 		return nil, err
 	}
 	defer s.starting.Done()
-	cmd, side, cwd, err := s.admit(in)
+	cmd, mode, cwd, err := s.admit(in)
 	if err != nil {
 		return nil, err
 	}
-	a := newActor(s, cmd, cwd, in.ConfigID, side, in.Attention)
+	a := newActor(s, cmd, cwd, in.ConfigID, mode, contract.ChatMode(in.TernChat), in.Attention)
 	created := false
 	var rollback func()
 	defer func() {
@@ -140,7 +146,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*session.Session,
 	}
 	info := shell.Info()
 	a.id, a.shell = info.ID, shell
-	if side == SideACP {
+	if mode.UsesACP() {
 		// A missing connector refuses the session before it is recorded.
 		if _, err := a.prepareACP(ctx); err != nil {
 			_ = s.manager.Remove(info.ID)
@@ -148,7 +154,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*session.Session,
 		}
 	}
 	var initialArgv []string
-	if side == SideTUI && in.InitialPrompt != nil {
+	if mode.UsesPTY() && in.InitialPrompt != nil {
 		if probe, ok := cmd.InitialTUIArgv("x"); ok && len(probe) > 0 {
 			prompt, err := in.InitialPrompt(info.ID)
 			if err != nil {
@@ -166,9 +172,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*session.Session,
 	now := time.Now().UTC()
 	rec := Record{
 		ID: info.ID, Name: in.Name, Title: info.Title, ConfigID: in.ConfigID, Agent: cmd.Profile.Name, Cwd: cwd,
-		Cmd: in.Cmd, Side: side, PreviousIDs: []string{}, Config: map[string]string{},
-		State: StateActive, CreatedAt: now, UpdatedAt: now,
+		Cmd: in.Cmd, PreviousIDs: []string{}, Config: map[string]string{},
+		TernChat: in.TernChat,
+		State:    StateActive, CreatedAt: now, UpdatedAt: now,
 	}
+	rec.setMode(mode)
 	rec.HistoryRoot = s.runtimeRoot(rec.Agent, cwd, in.Env)
 
 	a.recordTitle = rec.Title
