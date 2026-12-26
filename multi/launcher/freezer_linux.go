@@ -44,7 +44,7 @@ func freezerRoot(groups string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	if err = unix.PidfdSendSignal(fd, 0, nil, 0); err != nil {
 		return "", err
 	}
@@ -63,9 +63,8 @@ func control(path, file, value string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = f.WriteString(value)
-	return err
+	return errors.Join(err, f.Close())
 }
 
 // Only the per-login PAM subprocess moves. The worker inherits membership
@@ -106,14 +105,18 @@ func startWorker(cmd *exec.Cmd, path string, group *os.File) error {
 	return started
 }
 
-func killFrozen(path string) error {
+func killFrozen(path string) (result error) {
 	if filepath.Base(filepath.Dir(path)) != "webmux-workers" || protected(path, true) != nil {
 		return errDenied
 	}
 	if err := control(path, "freezer.state", "FROZEN"); err != nil {
 		return err
 	}
-	defer control(path, "freezer.state", "THAWED")
+	defer func() {
+		if err := control(path, "freezer.state", "THAWED"); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		data, err := os.ReadFile(filepath.Join(path, "freezer.state"))
@@ -166,7 +169,7 @@ func signalFrozen(path string, pid int) error {
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

@@ -81,7 +81,7 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 	if r.Method == http.MethodPost && (r.URL.Path == "/api/uploads" || strings.HasSuffix(r.URL.Path, "/upload")) {
 		controller := http.NewResponseController(w)
 		_ = controller.SetReadDeadline(time.Now().Add(5 * time.Minute))
-		defer controller.SetReadDeadline(time.Time{})
+		defer func() { _ = controller.SetReadDeadline(time.Time{}) }()
 	}
 	headerTimeout := 10 * time.Second
 	if strings.HasSuffix(r.URL.Path, "/code/archive") {
