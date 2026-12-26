@@ -8,7 +8,9 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -28,6 +30,7 @@ type SubjectResolver interface {
 }
 type OIDCOptions struct {
 	SameNameNSS                                                 bool
+	IssuerDialAddress                                           string
 	Issuer, ClientID, ClientSecret, PublicOrigin, UsernameClaim string
 	BasePath                                                    string
 	Resolver                                                    SubjectResolver
@@ -57,6 +60,12 @@ func validateOIDCOptions(o OIDCOptions) error {
 		(o.UsernameClaim != "preferred_username" && o.UsernameClaim != "dsm_username") {
 		return errors.New("invalid OIDC configuration")
 	}
+	if o.IssuerDialAddress != "" {
+		addr, err := netip.ParseAddrPort(o.IssuerDialAddress)
+		if err != nil || addr.Port() == 0 || addr.Addr().IsUnspecified() {
+			return errors.New("invalid issuer dial address")
+		}
+	}
 	u, _ := url.Parse(o.PublicOrigin)
 	if u.Path != "" || u.ForceQuery || u.RawQuery != "" {
 		return errors.New("invalid origin")
@@ -79,6 +88,27 @@ func newOIDCClient(ctx context.Context, o OIDCOptions, base webbase.Prefix, call
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Do not route token requests through ambient environment proxies.
 	transport.Proxy = nil
+	if o.IssuerDialAddress != "" {
+		issuer, _ := url.Parse(o.Issuer)
+		port := issuer.Port()
+		if port == "" {
+			port = "443"
+		}
+		target := net.JoinHostPort(issuer.Hostname(), port)
+		dial := transport.DialContext
+		// Override only the TCP destination. TLS and OIDC retain the public issuer.
+		transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+			if strings.EqualFold(address, target) {
+				fast, cancel := context.WithTimeout(ctx, time.Second)
+				conn, err := dial(fast, network, o.IssuerDialAddress)
+				cancel()
+				if err == nil {
+					return conn, nil
+				}
+			}
+			return dial(ctx, network, address)
+		}
+	}
 	client := &http.Client{Timeout: 8 * time.Second, Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	ctx = oidc.ClientContext(ctx, client)
 	p, err := oidc.NewProvider(ctx, o.Issuer)

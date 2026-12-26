@@ -17,7 +17,7 @@ func TestNestedOIDCOnlyRedirect(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := request(gateway, "GET", options.BasePath+"/", "", "", "127.0.0.1:1234", nil)
-	if start.Code != http.StatusSeeOther || start.Header().Get("Location") != options.BasePath+mount+"/oidc" {
+	if start.Code != http.StatusFound || start.Header().Get("Location") != "https://issuer.example/auth" {
 		t.Fatalf("unexpected OIDC redirect: %d %s", start.Code, start.Header().Get("Location"))
 	}
 }

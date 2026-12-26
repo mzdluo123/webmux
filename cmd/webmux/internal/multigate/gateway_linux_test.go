@@ -66,7 +66,10 @@ func (f *launcherFixture) Call(_ context.Context, r LaunchRequest) (LaunchReply,
 
 type fakeOIDC struct{ expected User }
 
-func (fakeOIDC) Begin(http.ResponseWriter, *http.Request)                  {}
+func (fakeOIDC) Begin(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "https://issuer.example/auth", http.StatusFound)
+}
+
 func (o fakeOIDC) Finish(http.ResponseWriter, *http.Request) (User, error) { return o.expected, nil }
 func gatewayFixture(t *testing.T, password bool) (*Gateway, *launcherFixture) {
 	t.Helper()

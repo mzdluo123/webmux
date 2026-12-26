@@ -63,19 +63,6 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		g.password(w, r, source)
 		return
 	}
-	if r.URL.Path == mount+"/oidc" && r.Method == "GET" {
-		if g.opt.OIDC == nil {
-			http.NotFound(w, r)
-			return
-		}
-		if !g.allow(source, time.Now()) {
-			w.Header().Set("Retry-After", "60")
-			g.page(w, 429, "尝试次数过多。请稍等一分钟再试。")
-			return
-		}
-		g.opt.OIDC.Begin(w, r)
-		return
-	}
 	if r.URL.Path == mount+"/callback" && r.Method == "GET" {
 		if g.opt.OIDC == nil {
 			http.NotFound(w, r)
@@ -96,6 +83,21 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, s := g.session(r)
+	directLogin := s == nil && !isWS && r.URL.Path == "/" && g.opt.OIDC != nil && !g.opt.Password
+	if (directLogin || r.URL.Path == mount+"/oidc") && r.Method == "GET" {
+		if g.opt.OIDC == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !g.allow(source, time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			g.page(w, 429, "尝试次数过多。请稍等一分钟再试。")
+			return
+		}
+		g.opt.OIDC.Begin(w, r)
+		return
+	}
+
 	if (r.URL.Path == mount+"/logout" || r.URL.Path == "/api/auth/logout") && r.Method == "POST" {
 		if s != nil {
 			g.mu.Lock()

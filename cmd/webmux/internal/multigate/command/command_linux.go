@@ -34,12 +34,13 @@ type binding struct {
 	GID      uint32 `json:"gid"`
 }
 type oidcConfig struct {
-	Issuer        string    `json:"issuer"`
-	ClientID      string    `json:"client_id"`
-	SecretFile    string    `json:"client_secret_file"`
-	UsernameClaim string    `json:"username_claim"`
-	Bindings      []binding `json:"subject_bindings,omitempty"`
-	SSSD          *struct {
+	IssuerDialAddress string    `json:"issuer_dial_address,omitempty"`
+	Issuer            string    `json:"issuer"`
+	ClientID          string    `json:"client_id"`
+	SecretFile        string    `json:"client_secret_file"`
+	UsernameClaim     string    `json:"username_claim"`
+	Bindings          []binding `json:"subject_bindings,omitempty"`
+	SSSD              *struct {
 		SameNameNSS      bool   `json:"same_name_nss,omitempty"`
 		StateFile        string `json:"state_file"`
 		AllowUnqualified bool   `json:"unqualified_names"`
@@ -185,7 +186,7 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 		}
 		resolver = automatic
 	}
-	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{SameNameNSS: c.OIDC.SSSD != nil && c.OIDC.SSSD.SameNameNSS, Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, BasePath: c.BasePath, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
+	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{SameNameNSS: c.OIDC.SSSD != nil && c.OIDC.SSSD.SameNameNSS, IssuerDialAddress: c.OIDC.IssuerDialAddress, Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, BasePath: c.BasePath, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
 	if e != nil {
 		if automatic != nil {
 			_ = automatic.Close()

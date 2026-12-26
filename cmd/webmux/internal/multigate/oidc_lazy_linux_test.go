@@ -102,7 +102,7 @@ func TestOIDCOutageDoesNotChangeConfiguredPasswordMode(t *testing.T) {
 				return fakeOIDC{}, nil
 			}}
 			const addr = "192.0.2.1:4321"
-			for _, status := range []int{http.StatusServiceUnavailable, http.StatusOK} {
+			for _, status := range []int{http.StatusServiceUnavailable, http.StatusFound} {
 				sso := request(g, http.MethodGet, mount+"/oidc", "", "", addr, nil)
 				if sso.Code != status {
 					t.Fatalf("OIDC availability status %d; want %d", sso.Code, status)
