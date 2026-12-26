@@ -1,0 +1,14 @@
+[Unit]
+Description=WebMux fleet node broker socket (explicit alternative to standalone multi launcher)
+
+[Socket]
+ListenStream=/run/webmux-multi/launcher.sock
+SocketUser=root
+SocketGroup=webmux-gateway
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+Service=webmux-fleet-node.service
+
+[Install]
+WantedBy=sockets.target

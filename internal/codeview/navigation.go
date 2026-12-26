@@ -17,6 +17,20 @@ import (
 	"github.com/rainchan/webmux/internal/workspace"
 )
 
+func (b *binding) childDirectoryKind(dir *dirListing, name string) (string, error) {
+	boundary, err := dir.childBoundary(name, b.Kind != RootFilesystem)
+	switch {
+	case errors.Is(err, os.ErrPermission):
+		return "inaccessible", nil
+	case err != nil:
+		return "", err
+	case boundary:
+		return "boundary", nil
+	default:
+		return "directory", nil
+	}
+}
+
 func (b *binding) listing(ctx context.Context, p string, include bool) (Listing, error) {
 	r, e := b.directory(ctx, p, include, nil)
 	if e != nil {
@@ -85,23 +99,18 @@ func (b *binding) directory(ctx context.Context, p string, include bool, ignored
 			continue
 		}
 		kind := "file"
-		if entry.IsDir() && b.Kind == RootFilesystem {
-			kind = "directory"
-		} else if entry.IsDir() {
-			kind = "directory"
-			isBoundary, e := dir.childBoundary(name)
-			if e != nil {
-				return r, e
-			}
-			if isBoundary {
-				kind = "boundary"
+		if entry.IsDir() {
+			var err error
+			kind, err = b.childDirectoryKind(dir, name)
+			if err != nil {
+				return r, err
 			}
 		} else if entry.Type()&os.ModeSymlink != 0 {
 			kind = "symlink"
 		} else if !entry.Type().IsRegular() {
 			kind = "special"
 		}
-		n := Node{ID: nodeID(rel), Path: displayPath(rel), Name: displayPath(name), Kind: kind, Ignored: isIgnored, Referenceable: utf8.ValidString(rel)}
+		n := Node{ID: nodeID(rel), Path: displayPath(rel), Name: displayPath(name), Kind: kind, Ignored: isIgnored, Referenceable: kind != "inaccessible" && utf8.ValidString(rel)}
 		if kind == "file" {
 			n.MediaType = nodeMediaType(name)
 		}

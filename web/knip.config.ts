@@ -2,7 +2,8 @@ import type { KnipConfig } from "knip";
 import generatedUI from "./ui-generated-files.json" with { type: "json" };
 
 export default {
-  entry: ["scripts/*.{ts,mjs}"],
+  // Embedded asset entry, loaded by the opt-in coordinator, not the Svelte SPA.
+  entry: ["scripts/*.{ts,mjs}", "scripts/fleet-terminal/ui.ts"],
   playwright: {
     config: ["playwright*.config.ts"],
   },

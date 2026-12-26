@@ -15,8 +15,6 @@
     disabled?: boolean;
     oninput?: () => void;
   } = $props();
-  let touched = $state(false);
-  const empty = $derived(touched && !command.trim());
 </script>
 
 <div class="space-y-2">
@@ -28,8 +26,6 @@
       id="custom-command"
       aria-label={m.s3_custom_launch_cmd()}
       aria-describedby="custom-command-help"
-      aria-invalid={empty}
-      onblur={() => (touched = true)}
       bind:value={command}
       {disabled}
       {oninput}
@@ -42,8 +38,6 @@
     />
   </InputGroup.Root>
   <p id="custom-command-help" class="text-xs text-muted-foreground">
-    {#if empty}<span class="text-destructive"
-        >{m.s3_summary_enter_executable()}</span
-      >{:else}{m.s3_custom_cmd_help()}{/if}
+    {m.s3_custom_cmd_help()}
   </p>
 </div>

@@ -1,0 +1,26 @@
+{
+  "origin": "https://webmux.example.test",
+  "nginx_proxy_socket": "/run/webmux-gateway-proxy/nginx.sock",
+  "nginx_proxy_uid": 111,
+  "launcher_socket": "/run/webmux-multi/launcher.sock",
+  "worker_dir": "/run/webmux-multi/workers",
+  "admin_socket": "/run/webmux-gateway/admin.sock",
+  "trusted_proxy_cidrs": [],
+  "password_enabled": false,
+  "min_uid": 1000,
+  "oidc": {
+    "issuer": "https://identity.example.test/oidc",
+    "client_id": "webmux",
+    "client_secret_file": "/run/credentials/webmux-multi.service/oidc-client-secret",
+    "username_claim": "preferred_username",
+    "subject_bindings": [
+      {
+        "sub": "test-issuer-stable-subject",
+        "username_claim": "alice",
+        "linux_username": "alice@lab.example.test",
+        "uid": 11010,
+        "gid": 11000
+      }
+    ]
+  }
+}

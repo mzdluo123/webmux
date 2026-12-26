@@ -1,4 +1,6 @@
 <script lang="ts">
+  import IconServer from "~icons/tabler/server";
+  import { deploymentBase, publicPath } from "../../platform/web-base";
   import IconLayoutSidebarLeftCollapse from "~icons/tabler/layout-sidebar-left-collapse";
   import IconX from "~icons/tabler/x";
   import { Button } from "$lib/components/ui/button";
@@ -43,7 +45,7 @@
   {/if}
   <a
     class="brand flex-1 rounded-md transition-opacity hover:opacity-80 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-    href="/"
+    href={publicPath("/")}
     aria-label="WebMux"
     title={m.s1_back_to_workspace()}
     onclick={(event) => {
@@ -54,6 +56,18 @@
   >
     <Brand />
   </a>
+  {#if /^\/(?:[^/]+\/)+[^/]+$/.test(deploymentBase())}
+    <Button
+      variant="ghost"
+      size={onclose ? "icon-touch-sm" : "icon-sm"}
+      href={deploymentBase().slice(0, deploymentBase().lastIndexOf("/") + 1)}
+      data-sveltekit-reload
+      aria-label={m.host_switcher_label()}
+      title={m.host_switcher_label()}
+    >
+      <IconServer aria-hidden="true" />
+    </Button>
+  {/if}
   {#if onGroupingChange}
     <div class="shrink-0">
       <WorkbenchGroupingSwitch

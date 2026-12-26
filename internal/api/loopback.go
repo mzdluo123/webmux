@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/rainchan/webmux/internal/webbase"
 	"net"
 	"net/http"
 	"net/url"
@@ -142,5 +143,5 @@ func (s *Server) loopbackRedirectTarget(r *http.Request) string {
 	if err == nil && port != "" {
 		targetHost = net.JoinHostPort("localhost", port)
 	}
-	return "http://" + targetHost + r.URL.RequestURI()
+	return "http://" + targetHost + webbase.FromRequest(r).URL(r.URL.RequestURI())
 }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>服务器 · WebMux</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./master.css">
+</head><body>
+<header><nav><img src="./icon.svg" alt="" width="29" height="29">WebMux <span>/</span>服务器<a id="profile" hidden></a></nav></header>
+<main>
+<div class="bar" id="toolbar" hidden><h1>选择服务器</h1><input type="search" id="search" placeholder="搜索名称、标签或说明" aria-label="搜索服务器"><button id="refresh">刷新</button></div>
+<div role="status" id="status">正在验证登录状态…</div>
+
+<section id="nodes"></section>
+</main>
+<template id="card"><article>
+<div class="bar"><strong></strong><small></small></div>
+<p></p><div class="tags"></div>
+<div class="metrics"><span>近 1 小时 · 并发连接</span><b></b></div>
+<svg viewBox="0 0 360 64" role="img" aria-label="近一小时并发连接数"></svg>
+<footer><a class="primary">打开终端 ↗</a><button class="copy">复制链接</button><button class="edit" hidden>设置</button></footer>
+</article></template>
+<dialog><form><h2>服务器信息</h2>
+<label>显示名称<input name="label" required maxlength="48"></label>
+<label>标签<input name="tags" maxlength="96" placeholder="用逗号分隔"></label>
+<label>说明<textarea name="description" maxlength="240" rows="4"></textarea></label>
+<p role="alert"></p><footer><button type="button">取消</button><button class="primary">保存</button></footer>
+</form></dialog>
+<script type="module" src="./servers.js"></script></body></html>

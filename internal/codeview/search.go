@@ -128,15 +128,10 @@ func (b *binding) classifySearchEntry(dir *dirListing, p string, entry os.DirEnt
 	}
 	kind = "file"
 	if entry.IsDir() {
-		kind = "directory"
-		if b.Kind != RootFilesystem {
-			isBoundary, e := dir.childBoundary(name)
-			if e != nil {
-				return "", "", false, false, e
-			}
-			if isBoundary {
-				kind = "boundary"
-			}
+		var err error
+		kind, err = b.childDirectoryKind(dir, name)
+		if err != nil {
+			return "", "", false, false, err
 		}
 	} else if entry.Type()&os.ModeSymlink != 0 {
 		kind = "symlink"
@@ -272,7 +267,7 @@ func materializeSearchNode(dir *dirListing, m searchMatchEntry) Node {
 		Name:          m.displayName,
 		Kind:          m.kind,
 		Ignored:       m.ignored,
-		Referenceable: utf8.ValidString(m.rel),
+		Referenceable: m.kind != "inaccessible" && utf8.ValidString(m.rel),
 	}
 	if m.kind == "file" {
 		n.MediaType = nodeMediaType(m.rawName)

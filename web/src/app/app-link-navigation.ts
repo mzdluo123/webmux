@@ -1,3 +1,4 @@
+import { appPathname, publicPath } from "../platform/web-base";
 import { updateAddress } from "../platform/navigation";
 import { matchRoute } from "../hooks/shared/route";
 import { syncHostFromPath } from "../hooks/shared/hosts.svelte";
@@ -50,13 +51,15 @@ export function createAppLinkHandler(target: AppLinkNavigationTarget) {
     if (anchor.target && anchor.target !== "_self") return;
     const url = new URL(anchor.href, location.href);
     if (url.origin !== location.origin) return;
-    const inner = stripHostPrefix(url.pathname);
-    const targetRoute = matchRoute(url.pathname);
+    const pathname = appPathname(url.pathname);
+    const inner = stripHostPrefix(pathname);
+    const targetRoute = matchRoute(pathname);
     const appRoute = inner === "/" || targetRoute.name !== "sessions";
     if (!appRoute) return;
-    const destination = hostRoutePath(url.pathname + url.search + url.hash);
-    const destUrl = new URL(destination, location.origin);
-    const sameHost = parseHostPath(destUrl.pathname).hostId === activeHostId();
+    const destination = hostRoutePath(pathname + url.search + url.hash);
+    const destUrl = new URL(publicPath(destination), location.origin);
+    const sameHost =
+      parseHostPath(appPathname(destUrl.pathname)).hostId === activeHostId();
     // References to an open split pane select it without replacing the
     // layout, including when its ID is the current route's anchor.
     if (

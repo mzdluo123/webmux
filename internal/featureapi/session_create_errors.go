@@ -16,6 +16,9 @@ import (
 )
 
 func createStatus(err error) int {
+	if errors.Is(err, session.ErrSessionLimit) {
+		return http.StatusTooManyRequests
+	}
 	if errors.Is(err, launch.ErrInvalid) || errors.Is(err, launch.ErrNotFound) || errors.Is(err, launch.ErrDuplicate) || errors.Is(err, launch.ErrUnavailable) {
 		return launchStatus(err)
 	}
@@ -45,6 +48,9 @@ func (s *Server) createFailure(w http.ResponseWriter, err error) {
 	}
 	status := createStatus(err)
 	body.Error = err.Error()
+	if errors.Is(err, session.ErrSessionLimit) {
+		body.Reason = "terminal_limit"
+	}
 	if status == http.StatusInternalServerError {
 		slog.Error("session create failed", "step", body.Step, "error", err)
 		body.Error = http.StatusText(status)

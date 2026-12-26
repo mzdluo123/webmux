@@ -1,3 +1,4 @@
+import { cachedAuthStatus } from "../../platform/auth-api";
 import { api, primaryApi } from "../../platform/api";
 import { HealthSchema } from "../../contracts/schemas";
 import { RelayAuthSessionSchema } from "../../contracts/relay-schemas";
@@ -16,7 +17,10 @@ export async function prepareHostAuthentication(
   current: () => boolean,
   onHealthProbeStart?: () => void,
 ): Promise<boolean> {
-  const restoreOwner = !preferToken && location.protocol === "https:";
+  const restoreOwner =
+    !cachedAuthStatus()?.multiUser &&
+    !preferToken &&
+    location.protocol === "https:";
   if (!restoreOwner) resetRelayAuth();
   const authRevision = relayAuthRevision();
   const authApi = activeHostInheritsAuth() ? primaryApi : api;

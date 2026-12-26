@@ -1,0 +1,22 @@
+*{box-sizing:border-box}[hidden]{display:none!important}
+:root{color-scheme:light dark;--bg:#fafafa;--panel:#fff;--fg:#191b1a;--muted:#666c69;--line:#e2e5e3;--green:#097452;--tint:#e5f6ef}
+@media(prefers-color-scheme:dark){:root{--bg:#111312;--panel:#191c1b;--fg:#eee;--muted:#a4aba8;--line:#303633;--green:#79e1b4;--tint:#15392c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 system-ui,sans-serif}
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+nav,main{width:min(1170px,92%);margin:auto}
+nav,.bar,footer,.metrics,.tags{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+nav{height:60px;font-weight:650;font-size:16px}nav a{margin-left:auto;font-weight:500;font-size:14px}
+nav span,p,#status,.metrics{color:var(--muted)}
+main{padding:34px 0}h1{font-size:24px;margin:0 auto 0 0;letter-spacing:-.5px}
+input,button,textarea,.primary{border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;padding:8px 13px;border-radius:8px;max-width:100%}
+button,a{cursor:pointer}a{color:var(--green);text-decoration:none}button:hover,a:hover{border-color:var(--green);text-decoration:underline}
+.primary{background:var(--fg);color:var(--panel);font-weight:600}
+#status{margin:12px 0 22px}#nodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,345px),1fr));gap:18px}
+article,dialog{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:21px;box-shadow:0 2px 4px #00000006;min-width:0;overflow-wrap:anywhere}
+article{display:flex;flex-direction:column}strong{font-size:19px;margin-right:auto}
+small,.tags span{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 8px}
+.online{color:var(--green);background:var(--tint);border-color:transparent}
+p{margin:8px 0 12px}.tags{margin-bottom:20px}.metrics{margin-top:auto;justify-content:space-between;font-size:12px}
+svg{width:100%;height:72px;margin:6px 0 16px;color:var(--green)}footer{border-top:1px solid var(--line);padding-top:16px}.edit{margin-left:auto}
+dialog{width:min(94%,430px);color:var(--fg)}dialog::backdrop{background:#0006}h2{margin:0 0 14px}label{display:block;margin:12px 0}label input,textarea{display:block;width:100%;margin-top:4px}form footer{justify-content:end}
+@media(max-width:560px){h1{width:100%}#search{flex:1;min-width:0}article{padding:15px}footer>*{font-size:13px!important;padding:8px!important}}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicPath } from "../platform/web-base";
   import { onMount } from "svelte";
   import { Button } from "$lib/components/ui/button";
   import { m } from "$lib/paraglide/messages.js";
@@ -74,7 +75,9 @@
 >
   {#if error}
     <p role="alert" class="max-w-md text-destructive wrap-anywhere">{error}</p>
-    <Button href="/" variant="outline">{m.s1_back_to_webmux()}</Button>
+    <Button href={publicPath("/")} variant="outline"
+      >{m.s1_back_to_webmux()}</Button
+    >
   {:else if pending}
     <p class="max-w-md wrap-anywhere">
       {m.s1_forward_confirm_before()}
@@ -84,7 +87,9 @@
       <Button disabled={busy} onclick={() => open(pending)}
         >{m.s1_kbd_open()}</Button
       >
-      <Button href="/" variant="outline">{m.s1_back_to_webmux()}</Button>
+      <Button href={publicPath("/")} variant="outline"
+        >{m.s1_back_to_webmux()}</Button
+      >
     </div>
   {:else}
     <p role="status" class="text-muted-foreground">{m.s1_opening_forward()}</p>

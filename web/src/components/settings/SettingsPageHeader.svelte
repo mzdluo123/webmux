@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicPath } from "../../platform/web-base";
   import IconArrowLeft from "~icons/tabler/arrow-left";
   import { m } from "$lib/paraglide/messages.js";
   import Brand from "../shell/Brand.svelte";
@@ -23,7 +24,7 @@
   <div
     class="mx-auto flex min-h-(--app-header-height) max-w-6xl items-center justify-between gap-3 px-4 py-1 sm:px-8"
   >
-    <a class="brand" href="/"><Brand /></a>
+    <a class="brand" href={publicPath("/")}><Brand /></a>
     <div class="flex items-center gap-2">
       {#if switcher}<SessionSwitcherTrigger size="icon" />{/if}
       {#if onclick}

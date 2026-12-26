@@ -364,7 +364,8 @@
               variant="row"
               class="block w-full"
               title={node.path}
-              disabled={node.kind === "special" ||
+              disabled={node.kind === "inaccessible" ||
+                node.kind === "special" ||
                 node.kind === "boundary" ||
                 node.kind === "symlink"}
               onclick={() => {
@@ -395,9 +396,11 @@
                 />{/if}<span class="break-all"
                 >{node.kind === "directory"
                   ? "▸ "
-                  : node.kind === "boundary"
-                    ? `${m.s5_node_boundary()} `
-                    : ""}{query ? node.path : node.name}</span
+                  : node.kind === "inaccessible"
+                    ? `${m.s5_node_inaccessible()} · `
+                    : node.kind === "boundary"
+                      ? `${m.s5_node_boundary()} `
+                      : ""}{query ? node.path : node.name}</span
               >
               {node.gitStatus}{node.ignored
                 ? ` · ${m.s5_ignored_badge()}`

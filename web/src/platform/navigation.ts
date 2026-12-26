@@ -1,3 +1,5 @@
+import { publicPath } from "./web-base";
+
 interface Navigation {
   go(path: string, replace: boolean): void;
   update(path: string | URL): void;
@@ -11,6 +13,7 @@ export function installNavigation(value: Navigation) {
 }
 
 export function visit(path: string, replace = false) {
+  path = publicPath(path);
   if (router) router.go(path, replace);
   else if (replace) location.replace(path);
   else location.assign(path);
@@ -18,6 +21,7 @@ export function visit(path: string, replace = false) {
 
 /** Fragment cleanup also runs during startup, before the router is mounted. */
 export function updateAddress(path: string | URL) {
+  if (typeof path === "string") path = publicPath(path);
   if (router) router.update(path);
   else history.replaceState(history.state, "", path);
 }
