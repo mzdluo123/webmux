@@ -179,7 +179,7 @@ func sessionChild() int {
 		UseCgroupFD: true, CgroupFD: int(grp.Fd()), Setsid: true}
 	// PAM/NSS native modules may have opened descriptors outside Go. Any non-stdio
 	// descriptor becomes close-on-exec; os/exec keeps the listener and ready writer.
-	if !markExternalFDs() || cmd.Start() != nil {
+	if !markExternalFDs() || startWorker(cmd, t.Cgroup, grp) != nil {
 		reply('X')
 		return 1
 	}

@@ -1,18 +1,26 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>选择服务器 · WebMux</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#162f2a;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
-header{border-bottom:1px solid #dce6e2;background:white}nav,main{width:min(100% - 40px,1040px);margin:auto}nav,.row,a.node{display:flex;align-items:center;gap:14px}nav{height:72px;font-size:21px;font-weight:700}a{color:#076b50;text-decoration:none}nav a{margin-left:auto;font-size:15px;font-weight:500}
-i{display:grid;place-items:center;color:#93f4c7;background:#123b31;border-radius:11px;width:38px;height:38px;font:700 20px monospace}
-main{padding:clamp(36px,8vh,90px) 0}h1{font-size:clamp(29px,4vw,40px);margin:0;letter-spacing:-1px}p{color:#516962;margin:6px 0 28px}.row{justify-content:space-between;flex-wrap:wrap}
-input,button,.action{font:inherit;border:1px solid #c6d9d1;border-radius:10px;background:white;padding:10px 15px;color:inherit;max-width:100%}
-#nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:16px;margin:22px 0}
-a.node{padding:23px;background:white;border:1px solid #d8e4df;border-radius:16px;color:inherit;box-shadow:0 4px 12px #153b3006}
-.node:hover,.node:focus-visible,button:hover{border-color:#168065;background:#f8fffb}strong{font-size:21px;overflow-wrap:anywhere}.node span{margin-left:auto;color:#087353;font-weight:600;white-space:nowrap}.node i{background:#e6f7ef;color:#0b7555}button,.action{cursor:pointer;font-size:15px}.action{background:#08664d;color:white}#status{margin:16px 0} [hidden]{display:none!important}
-</style></head><body>
-<header><nav><i aria-hidden="true">&gt;_</i>WebMux<a href="/#/profile">实验室资源中心 ↗</a></nav></header>
-<main><h1>选择服务器</h1><p>选择一台服务器，使用你的实验室账号打开终端。</p>
-<div class="row"><input id="search" type="search" placeholder="搜索服务器" aria-label="搜索服务器"><button id="refresh">重新加载</button></div>
-<div id="nodes"></div><p id="status" role="status">正在读取服务器列表…</p>
-<a class="action" id="login" href="/#/login" target="_blank" rel="noopener" hidden>登录实验室资源中心 ↗</a>
-</main><script src="/webmux/servers.js"></script></body></html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>服务器 · WebMux</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./master.css">
+</head><body>
+<header><nav><img src="./icon.svg" alt="" width="29" height="29">WebMux <span>/</span>服务器<a id="profile" hidden></a></nav></header>
+<main>
+<div class="bar"><h1>选择服务器</h1><input type="search" id="search" placeholder="搜索名称、标签或说明" aria-label="搜索服务器"><button id="refresh">刷新</button></div>
+<div role="status" id="status">正在读取服务器列表…</div>
+<a class="primary" id="login" target="_blank" rel="noopener" hidden></a>
+<section id="nodes"></section>
+</main>
+<template id="card"><article>
+<div class="bar"><strong></strong><small></small></div>
+<p></p><div class="tags"></div>
+<div class="metrics"><span>近 1 小时 · 并发连接</span><b></b></div>
+<svg viewBox="0 0 360 64" role="img" aria-label="近一小时并发连接数"></svg>
+<footer><a class="primary">打开终端 ↗</a><button class="copy">复制链接</button><button class="edit" hidden>设置</button></footer>
+</article></template>
+<dialog><form><h2>服务器信息</h2>
+<label>显示名称<input name="label" required maxlength="48"></label>
+<label>标签<input name="tags" maxlength="96" placeholder="用逗号分隔"></label>
+<label>说明<textarea name="description" maxlength="240" rows="4"></textarea></label>
+<p role="alert"></p><footer><button type="button">取消</button><button class="primary">保存</button></footer>
+</form></dialog>
+<script type="module" src="./servers.js"></script></body></html>

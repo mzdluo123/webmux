@@ -56,11 +56,11 @@
   >
     <Brand />
   </a>
-  {#if /^\/webmux\/[a-z0-9-]+$/.test(deploymentBase())}
+  {#if /^\/(?:[^/]+\/)+[^/]+$/.test(deploymentBase())}
     <Button
       variant="ghost"
       size={onclose ? "icon-touch-sm" : "icon-sm"}
-      href="/webmux/"
+      href={deploymentBase().slice(0, deploymentBase().lastIndexOf("/") + 1)}
       data-sveltekit-reload
       aria-label={m.host_switcher_label()}
       title={m.host_switcher_label()}

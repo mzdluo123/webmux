@@ -1,0 +1,26 @@
+{
+  "origin": "https://portal.example.org",
+  "mount": "/terminals/",
+  "port": 18276,
+  "public": {
+    "provider": "Example SSO",
+    "login": "/login",
+    "profile": "/profile"
+  },
+  "api": {
+    "host": "portal.example.org",
+    "port": 8080,
+    "cookie": "portal_session",
+    "admin_role": "admin",
+    "profile": "/api/me",
+    "resources": "/api/me/resources"
+  },
+  "nodes": {
+    "node-a": {
+      "ip": "192.0.2.10",
+      "port": 18463,
+      "ca": "/etc/webmux-catalog/node-a.crt",
+      "tls_name": "node-a.example.org"
+    }
+  }
+}

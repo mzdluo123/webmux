@@ -76,7 +76,7 @@ func TestServeMultiWorkerSmokeOverUnixSocket(t *testing.T) {
 	t.Cleanup(transport.CloseIdleConnections)
 	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
 	const origin = "https://webmux.example"
-	const prefix = "/webmux/in17"
+	const prefix = "/terminals/node-a"
 
 	request := func(method, path, requestOrigin string, body io.Reader) (*http.Response, error) {
 		t.Helper()

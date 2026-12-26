@@ -10,7 +10,12 @@ package launcher
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#if __has_include(<linux/close_range.h>)
 #include <linux/close_range.h>
+#endif
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -61,10 +66,26 @@ static int wm_pam_available(void) {
 
 static int wm_fd_cloexec(void) {
 #if defined(SYS_close_range) && defined(CLOSE_RANGE_CLOEXEC)
-	return (int)syscall(SYS_close_range, 3U, ~0U, CLOSE_RANGE_CLOEXEC);
-#else
-	return -1;
+	if (syscall(SYS_close_range, 3U, ~0U, CLOSE_RANGE_CLOEXEC) == 0) return 0;
+    if (errno != ENOSYS && errno != EINVAL) return -1;
 #endif
+    DIR *dir = opendir("/proc/self/fd");
+    if (!dir) return -1;
+    for (;;) {
+        errno = 0;
+        struct dirent *ent = readdir(dir);
+        if (!ent) {
+            int failed = errno;
+            return closedir(dir) == 0 && !failed ? 0 : -1;
+        }
+        char *end;
+        long fd = strtol(ent->d_name, &end, 10);
+        if (*end || fd < 3 || fd == dirfd(dir)) continue;
+        if (fcntl((int)fd, F_SETFD, FD_CLOEXEC) < 0 && errno != EBADF) {
+            closedir(dir);
+            return -1;
+        }
+    }
 }
 
 typedef struct {

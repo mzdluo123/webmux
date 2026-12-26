@@ -40,7 +40,7 @@ checks below exist.
 * Launcher and gateway systemd units must not be tied with `PartOf=webmux-gateway.service`;
   restarting a gateway must not terminate supervised user sessions. A launcher restart,
   unlike expected gateway restart, may terminate its managed workers. The production service
-  requires cgroup v2 delegation, `cgroup.kill`, Go-supported clone into cgroup, and Linux `close_range(CLOSE_RANGE_CLOEXEC)`; no
+  uses cgroup v2 delegation with `cgroup.kill` and clone into cgroup. On legacy hosts it requires a writable cgroup v1 freezer hierarchy, pidfds and /proc/self/fd. The isolated PAM child joins the generation before starting the worker and returns to its original freezer group immediately afterwards. Cleanup freezes the group and signals its members through verified pidfds. No
   process-group or arbitrary `kill(pid)` fallback is provided. On stop only the generation's
   cgroup is killed; validate that the chosen PAM session modules and the worker never move
   terminal descendants outside that cgroup. Keep session cleanup and root supervisor in the

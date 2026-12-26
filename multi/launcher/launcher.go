@@ -245,6 +245,9 @@ func delegatedRoot() (string, error) {
 	if e != nil {
 		return "", e
 	}
+	if _, err := os.Stat("/sys/fs/cgroup/cgroup.controllers"); errors.Is(err, os.ErrNotExist) {
+		return freezerRoot(string(g))
+	}
 	for _, line := range strings.Split(string(g), "\n") {
 		if raw, ok := strings.CutPrefix(line, "0::"); ok && raw != "/" && filepath.IsAbs(raw) && filepath.Clean(raw) == raw {
 			base := filepath.Join("/sys/fs/cgroup", raw, "workers")
@@ -308,6 +311,9 @@ func clearRevoked(uid uint32, name string) error {
 }
 
 func killGroup(path string) error {
+	if legacyGroup(path) {
+		return killFrozen(path)
+	}
 	return os.WriteFile(filepath.Join(path, "cgroup.kill"), []byte("1"), 0)
 }
 
@@ -406,7 +412,11 @@ func (s *state) supervise(ctx context.Context, q request, p principal, fresh boo
 				_ = os.Remove(m.group)
 			}
 		}()
-		if _, e = os.Stat(filepath.Join(m.group, "cgroup.kill")); e != nil {
+		control := "cgroup.kill"
+		if legacyGroup(m.group) {
+			control = "freezer.state"
+		}
+		if _, e = os.Stat(filepath.Join(m.group, control)); e != nil {
 			return nil, e
 		}
 		cgf, e = os.Open(m.group)
@@ -823,7 +833,7 @@ func run(args []string, stdout, stderr io.Writer, publication PublicationHandoff
 	defer func() { _ = l.Close() }()
 	base, e := delegatedRoot()
 	if e != nil {
-		_, _ = fmt.Fprintln(stderr, "cgroup v2 delegation required")
+		_, _ = fmt.Fprintln(stderr, "a delegated cgroup v2 hierarchy or cgroup v1 freezer is required")
 		return 1
 	}
 	// Ensure socket permissions are never broadly opened at birth.
