@@ -181,6 +181,20 @@ func compressibleStaticType(contentType string) bool {
 		contentType == "image/svg+xml" || contentType == "application/wasm"
 }
 
+// ServeFrontend serves embedded assets after gateway authentication.
+func ServeFrontend(w http.ResponseWriter, r *http.Request) {
+	defer baseHeaders(w)()
+	(&Server{}).static(w, r)
+}
+
+// SetFrontendVersion associates proxied API responses with the gateway UI.
+func SetFrontendVersion(h http.Header) {
+	h.Del(frontendBuildHeader)
+	if id := frontendBuildID(); id != "" {
+		h.Set(frontendBuildHeader, id)
+	}
+}
+
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	staticBuild, staticBuildErr := loadStaticBuild()
 	if staticBuildErr != nil {

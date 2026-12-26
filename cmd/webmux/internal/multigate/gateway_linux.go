@@ -32,15 +32,17 @@ type OIDC interface {
 	Finish(http.ResponseWriter, *http.Request) (User, error)
 }
 type Options struct {
-	Origin         string
-	BasePath       string
-	WorkerDir      string
-	Launcher       Launcher
-	OIDC           OIDC
-	Password       bool
-	MinUID         uint32
-	TrustedProxies []netip.Prefix
-	Permitted      func(*http.Request) bool
+	Origin          string
+	BasePath        string
+	WorkerDir       string
+	Launcher        Launcher
+	OIDC            OIDC
+	Password        bool
+	MinUID          uint32
+	TrustedProxies  []netip.Prefix
+	Frontend        http.Handler
+	FrontendVersion func(http.Header)
+	Permitted       func(*http.Request) bool
 	// Tests can inject an unprivileged Unix fixture; production defaults to validating root binder.
 	WorkerDial func(context.Context, string) (net.Conn, error)
 }

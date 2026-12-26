@@ -71,6 +71,11 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 		http.Error(w, "worker unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	// Keep the UI current while existing workers retain their PTYs.
+	if g.opt.Frontend != nil && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/ws/") && TerminalRoutes(r) {
+		g.opt.Frontend.ServeHTTP(w, webbase.WithPrefix(r, g.base))
+		return
+	}
 	wh := &wrapped{ResponseWriter: w, g: g, s: s}
 	defer func() { g.mu.Lock(); delete(s.conns, wh.conn); g.mu.Unlock() }()
 	tr := &http.Transport{DialContext: func(c context.Context, _, _ string) (net.Conn, error) { return g.opt.WorkerDial(c, v.WorkerSocket) }, DisableKeepAlives: true, ResponseHeaderTimeout: 10 * time.Second}
@@ -101,6 +106,9 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 			}
 		},
 		ModifyResponse: func(res *http.Response) error {
+			if g.opt.FrontendVersion != nil {
+				g.opt.FrontendVersion(res.Header)
+			}
 			res.Header.Del("Set-Cookie")
 			res.Header.Del("Clear-Site-Data")
 			res.Header.Del("Service-Worker-Allowed")

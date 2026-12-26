@@ -5,14 +5,20 @@ package multigate
 import (
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 )
+
+var sessionPage = regexp.MustCompile(`^/s/[a-z2-7]{8}$`)
 
 // TerminalRoutes is a restrictive initial surface for audited core and launch/settings
 // operations. Do not enable file previews, port forwarding or user-supplied HTML here.
 func TerminalRoutes(r *http.Request) bool {
 	p, m := r.URL.Path, r.Method
 	read := m == "GET" || m == "HEAD"
+	if read && sessionPage.MatchString(p) {
+		return true
+	}
 	switch p {
 	case "/", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/icon-maskable.svg", "/manifest.webmanifest", "/_app/version.json":
 		return read

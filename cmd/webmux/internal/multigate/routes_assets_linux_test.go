@@ -10,6 +10,7 @@ import (
 
 func TestTerminalRoutesAllowsStaticReads(t *testing.T) {
 	paths := []string{
+		"/s/abcd2345",
 		"/_app/immutable/chunks/index.abc123.js",
 		"/_app/immutable/chunks/vendor/nested.abc123.mjs",
 		"/_app/immutable/entry/start.def456.js",
@@ -43,6 +44,9 @@ func TestTerminalRoutesDeniesUnreviewedAssetsAndEndpoints(t *testing.T) {
 	}{
 		{http.MethodPost, "/_app/immutable/chunks/index.abc123.js"},
 		{http.MethodPost, "/_app/version.json"},
+		{http.MethodPost, "/s/abcd2345"},
+		{http.MethodGet, "/s/abcd2345/extra"},
+		{http.MethodGet, "/s/invalid0"},
 		{http.MethodPost, "/manifest.webmanifest"},
 		{http.MethodPost, "/icon-maskable-512.png"},
 		{http.MethodGet, "/service-worker.js"},
