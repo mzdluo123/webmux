@@ -34,7 +34,7 @@ test("Tern chat attaches a PTY but only the controlling surface can write", () =
     webmuxInput: false,
     quickCommands: true,
     promptQueue: false,
-    handoffSource: false,
+    handoffSource: true,
     handoffTarget: false,
   });
   expect(allowsTerminalInput(runtime, false)).toBe(false);
@@ -51,12 +51,24 @@ test("switching back to ANSI restores draft input without enabling ACP on a Tern
     terminalTools: true,
     webmuxInput: true,
     nativeSurface: false,
-    handoffSource: false,
     promptQueue: false,
   });
-  expect(
-    sessionRuntime({ ...chat, view: "terminal" }).capabilities.handoffSource,
-  ).toBe(true);
+});
+
+test("every view of an identified conversation can hand off its history", () => {
+  for (const source of [chat, enhanced])
+    for (const view of ["chat", "terminal"] as const) {
+      const session = { ...source, view };
+      expect(sessionRuntime(session).capabilities.handoffSource).toBe(true);
+      const agent = { ...session.agent, sessionId: null };
+      for (const unidentified of [
+        { ...session, agent },
+        { ...session, agent: null },
+      ])
+        expect(sessionRuntime(unidentified).capabilities.handoffSource).toBe(
+          false,
+        );
+    }
 });
 
 test("ordinary ACP retains its queue while only an identified idle agent accepts handoff", () => {
@@ -113,6 +125,7 @@ test("recovery does not reattach either archived transport or turn a Tern record
     expect(runtime.capabilities).toMatchObject({
       promptQueue: false,
       nativeSurface: false,
+      handoffSource: true,
       handoffTarget: false,
     });
   }

@@ -5,7 +5,7 @@ import type {
   HandoffPreview,
   HandoffOperation,
 } from "../../src/contracts/handoff-schemas";
-import { test, expect } from "./fixtures";
+import { test, expect, selectSessionInputSide } from "./fixtures";
 async function config(request: APIRequestContext, name: string, images = true) {
   const response = await request.post("/api/launch-configs", {
     data: {
@@ -389,4 +389,60 @@ test("targets without ACP image capability still deliver via temp paths and text
     },
   );
   expect(response.status(), await response.text()).toBe(400);
+});
+
+test("enhanced chat and its terminal hand off the same saved conversation", async ({
+  page,
+  request,
+  server,
+}) => {
+  const enhanced = await request.post("/api/launch-configs", {
+    data: {
+      name: "Enhanced source",
+      cmd: ["omp"],
+      env: { FAKEAGENT_TSP: "1" },
+      chat: true,
+      ternChat: true,
+    },
+  });
+  expect(enhanced.status(), await enhanced.text()).toBe(201);
+  await config(request, "Handoff from enhanced");
+  const created = await request.post("/api/sessions", {
+    data: { configId: (await enhanced.json()).id, cwd: server.workDir },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { session } = await created.json();
+  const fork = page.getByRole("menuitem", { name: "交接到新聊天…" });
+  const change = page.getByRole("menuitem", { name: "更换 Agent…" });
+
+  await page.goto(`/s/${session.id}`);
+  await page.getByRole("button", { name: "Run sample", exact: true }).click();
+  await expect(
+    page.getByText("echo: webmux-tern", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "会话菜单", exact: true }).click();
+  await expect(fork).toBeVisible();
+  await change.click();
+  await expect(page.getByRole("heading", { name: "更换 Agent" })).toBeVisible();
+  await page.getByRole("button", { name: "返回原聊天" }).click();
+
+  await selectSessionInputSide(page, "terminal");
+  await page.getByRole("button", { name: "终端菜单", exact: true }).click();
+  await expect(change).toBeVisible();
+  await fork.click();
+  await page.getByRole("combobox", { name: "目标 Agent" }).click();
+  // Only an ACP chat accepts the prompt that carries the history.
+  await expect(
+    page.getByRole("option", { name: "Enhanced source" }),
+  ).toHaveCount(0);
+  await page.getByRole("option", { name: "Handoff from enhanced" }).click();
+  await page.getByRole("textbox", { name: "下一步任务" }).fill("Continue here");
+  await page.getByRole("button", { name: "预览交接" }).click();
+  await page.getByText("查看详情", { exact: true }).click();
+  await page.getByRole("button", { name: "补查冻结原文", exact: true }).click();
+  await expect(page.locator("pre")).toContainText("webmux-tern");
+  await page.getByRole("button", { name: "创建聊天并发送" }).click();
+  await expect(
+    page.getByText("已发送到「Handoff from enhanced」"),
+  ).toBeVisible();
 });

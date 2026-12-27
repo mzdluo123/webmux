@@ -83,10 +83,8 @@ export function sessionRuntime(
       nativeSurface,
       webmuxInput: terminalTools || promptQueue,
       quickCommands: active,
-      handoffSource:
-        lifecycle !== "switching" &&
-        identified &&
-        sessionProfile(session, "chat").transport === "acp",
+      // The saved history is read by agent session ID, so any view qualifies.
+      handoffSource: lifecycle !== "switching" && identified,
       handoffTarget: promptQueue && identified && !session?.agent?.work,
     },
   };
