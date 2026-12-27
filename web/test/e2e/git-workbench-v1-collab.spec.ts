@@ -197,7 +197,16 @@ test("syncs review progress across devices, rejects stale marks, auto-invalidate
   expect(stalePutJson.staleRejected).toBe(true);
   expect(stalePutJson.reviewedFiles).toBe(0);
 
+  // 两个范围独立刷新；任务列表的文件数不变，进度 0/3 也可能来自旧版本。
+  const taskReviews = page.waitForResponse(
+    (response) =>
+      response
+        .url()
+        .endsWith(`/worktrees/${taskWt.id}/git/reviews?scope=task`) &&
+      response.ok(),
+  );
   await page.getByRole("button", { name: "刷新暂存区快照" }).click();
+  await (await taskReviews).finished();
   await expect(page.getByTestId("git-review-progress-badge")).toHaveText(
     "已审阅 0/2",
   );
