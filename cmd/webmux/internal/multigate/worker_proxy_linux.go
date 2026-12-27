@@ -76,6 +76,16 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 		g.opt.Frontend.ServeHTTP(w, webbase.WithPrefix(r, g.base))
 		return
 	}
+	// The launcher pins one internal origin. Translate only the origin
+	// verified for this mount and retain its public base path.
+	if len(r.Header.Values("Origin")) != 0 {
+		if !g.passOrigin(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		r = r.Clone(r.Context())
+		r.Header.Set("Origin", g.workerOrigin.String())
+	}
 	wh := &wrapped{ResponseWriter: w, g: g, s: s}
 	defer func() { g.mu.Lock(); delete(s.conns, wh.conn); g.mu.Unlock() }()
 	if r.Method == http.MethodPost && (r.URL.Path == "/api/uploads" || strings.HasSuffix(r.URL.Path, "/upload")) {
@@ -92,7 +102,7 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, s *clientSession
 	p := httputil.ReverseProxy{
 		Transport: tr,
 		Rewrite: func(q *httputil.ProxyRequest) {
-			q.SetURL(&url.URL{Scheme: "http", Host: g.gateOrigin.Host})
+			q.SetURL(&url.URL{Scheme: "http", Host: g.workerOrigin.Host})
 			proto := false
 			for _, line := range q.Out.Header.Values("Sec-WebSocket-Protocol") {
 				for _, value := range strings.Split(line, ",") {

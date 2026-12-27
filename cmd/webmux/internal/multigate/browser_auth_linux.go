@@ -82,7 +82,17 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, g.base.URL("/"), http.StatusSeeOther)
 		return
 	}
-	t, s := g.session(r)
+	var t string
+	var s *clientSession
+	if g.opt.ClusterResolver != nil {
+		s = g.clusterSession(r, source)
+		if s == nil {
+			http.Error(w, "account unavailable", http.StatusForbidden)
+			return
+		}
+	} else {
+		t, s = g.session(r)
+	}
 	directLogin := s == nil && !isWS && r.URL.Path == "/" && g.opt.OIDC != nil && !g.opt.Password
 	if (directLogin || r.URL.Path == mount+"/oidc") && r.Method == "GET" {
 		if g.opt.OIDC == nil {

@@ -36,8 +36,8 @@ type OIDCOptions struct {
 	Resolver                                                    SubjectResolver
 }
 type pendingLogin struct {
-	expires                  time.Time
-	browser, nonce, verifier string
+	expires                               time.Time
+	browser, nonce, verifier, destination string
 }
 type OIDCClient struct {
 	cfg        oauth2.Config
@@ -126,7 +126,7 @@ func newOIDCClient(ctx context.Context, o OIDCOptions, base webbase.Prefix, call
 	}
 	sc := []string{oidc.ScopeOpenID, "profile"}
 	return &OIDCClient{cfg: oauth2.Config{ClientID: o.ClientID, ClientSecret: o.ClientSecret, Endpoint: ep, Scopes: sc, RedirectURL: o.PublicOrigin + callback},
-		provider: p, verify: p.Verifier(&oidc.Config{ClientID: o.ClientID}), opts: o, httpClient: client, base: base, pending: make(map[string]pendingLogin)}, nil
+		provider: p, flowCookie: cookie, verify: p.Verifier(&oidc.Config{ClientID: o.ClientID}), opts: o, httpClient: client, base: base, pending: make(map[string]pendingLogin)}, nil
 }
 func newOpaque() (string, error) {
 	var bytes [32]byte
@@ -175,7 +175,7 @@ func (o *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "try again later", http.StatusTooManyRequests)
 		return
 	}
-	o.pending[state] = pendingLogin{now.Add(5 * time.Minute), browser, nonce, verifier}
+	o.pending[state] = pendingLogin{now.Add(5 * time.Minute), browser, nonce, verifier, r.URL.RequestURI()}
 	o.mu.Unlock()
 	http.SetCookie(w, o.base.Cookie(o.cookie(), browser, 300))
 	http.Redirect(w, r, o.cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce)), http.StatusSeeOther)
@@ -197,6 +197,9 @@ func (o *OIDCClient) Finish(w http.ResponseWriter, r *http.Request) (User, error
 }
 
 func (o *OIDCClient) finishVerified(w http.ResponseWriter, r *http.Request) (verifiedActor, error) {
+	return o.exchangeVerified(w, r, nil, nil)
+}
+func (o *OIDCClient) exchangeVerified(w http.ResponseWriter, r *http.Request, access **oauth2.Token, destination *string) (verifiedActor, error) {
 	var zero verifiedActor
 	denied := errors.New("OIDC login denied")
 	query := r.URL.Query()
@@ -262,6 +265,10 @@ func (o *OIDCClient) finishVerified(w http.ResponseWriter, r *http.Request) (ver
 	}
 	if strings.TrimSpace(id.Subject) != id.Subject {
 		return zero, denied
+	}
+	if access != nil {
+		*access = tok
+		*destination = txn.destination
 	}
 	return verifiedActor{id.Issuer, id.Subject, claim}, nil
 }
