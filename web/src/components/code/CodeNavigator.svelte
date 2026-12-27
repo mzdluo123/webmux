@@ -94,7 +94,7 @@
       path: string,
       id: string,
     ) => Promise<string>;
-    openRight?: (path: string, nodeId: string) => void;
+    openRight?: (path: string, nodeId: string, origin?: CodeContext) => void;
     openDiff: (change: CodeChange) => void;
     locate: (input: string) => Promise<void>;
     sessionCwd: string;
@@ -250,7 +250,7 @@
     <Tabs.Content value="filesystem" class="flex min-h-0 flex-col">
       {#if hostActive}
         {#key id}
-          <HostDirectoryNavigator {id} {openExternal} />
+          <HostDirectoryNavigator {id} {openExternal} {openRight} {changed} />
         {/key}
       {/if}
     </Tabs.Content>

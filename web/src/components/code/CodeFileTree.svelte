@@ -27,10 +27,10 @@
   import IconPhoto from "~icons/tabler/photo";
   import IconLink from "~icons/tabler/link";
   import IconLoader from "~icons/tabler/loader-2";
-  import IconDots from "~icons/tabler/dots";
+  import CodeFileMenuButton from "./CodeFileMenuButton.svelte";
   import type { FileTarget } from "./CodeFileActions.svelte";
 
-  import { longPress } from "../../hooks/shared/long-press";
+  import { fileMenuRows, type FileMenu } from "../../hooks/code/file-menu-rows";
   import { makeRootFileTarget } from "../../domains/code/code-file-actions";
   import { navigateFileTreeKey } from "../../domains/code/file-tree-keyboard";
   import { openFileTreeMenu } from "../../domains/code/file-tree-menu";
@@ -65,11 +65,7 @@
     openFile: (path: string, id: string) => void;
     loadMore: () => void | Promise<void>;
     /** Opens the file actions menu for node, anchored at a point or control. */
-    menu?: (
-      node: FileTarget,
-      at: HTMLElement | { x: number; y: number },
-      row: HTMLElement,
-    ) => void;
+    menu?: FileMenu;
     /** Applied at mount: the listings are shown without refetching them. */
     restore?: CodeFileTreeState;
     /** The folder highlighted as the target of a file drag; "" is the root. */
@@ -79,16 +75,7 @@
   function contextMenu(event: MouseEvent, node: FileTarget) {
     openFileTreeMenu(event, node, menu);
   }
-  // Rows register their node; one long-press listener on the tree resolves
-  // the held row, so a directory refresh mid-press cannot cancel it.
-  const rowNodes = new WeakMap<HTMLElement, FileTarget>();
-  const register = (node: FileTarget) => (element: HTMLElement) => {
-    rowNodes.set(element, node);
-  };
-  const hold = longPress((element) => {
-    const node = rowNodes.get(element);
-    if (node) menu?.(node, element, element);
-  }, "button[data-file-entry]");
+  const { hold, register } = fileMenuRows(() => menu);
   // Rows mark the folder that receives files dropped on them: a folder row
   // its own folder, a file row its parent, the root row the root.
   const dropZones = new WeakMap<Element, FileTarget>();
@@ -231,20 +218,7 @@
 </script>
 
 {#snippet actions(node: FileTarget)}
-  {#if menu}<ListButton
-      variant="file-tree-action"
-      tabindex={-1}
-      aria-label={m.s5_file_actions_for({ name: node.name })}
-      title={m.s5_more_actions()}
-      onclick={(event) => {
-        const button = event.currentTarget;
-        const row =
-          button.parentElement?.querySelector<HTMLElement>(
-            "[data-file-entry]",
-          ) ?? button;
-        menu(node, button, row);
-      }}><IconDots aria-hidden="true" /></ListButton
-    >{/if}
+  {#if menu}<CodeFileMenuButton {node} {menu} />{/if}
 {/snippet}
 
 {#snippet contents(
