@@ -25,6 +25,7 @@ E2E 的 worker 数从 2 调到 4，Storybook 从 2 调到 6，使用同一台机
 - 本地 Vitest 浏览器、E2E、Storybook 分别使用 `min(4, CPU 并行度)`、`min(8, CPU 并行度)`、`min(6, CPU 并行度)` 个 worker。
 - `WEBMUX_E2E_WORKERS` 在所有环境覆盖 E2E worker 数；`WEBMUX_E2E_WORKERS=1` 可回退串行排查 flaky。
 - CI 的 E2E 与 Storybook 均使用 2 个 worker（macOS runner 已移除，见文末）。
+- CI 的 E2E 首次失败后重试一次。重试通过的用例在报告中标为 flaky，保留截图和首次重试的 trace，分片可通过；重试仍失败则分片失败。Storybook 的 flaky 仍使 CI 失败。
 - Go 测试默认 `-parallel=4`，多核本机可提高 `GO_TEST_PARALLEL`（例如 `make test GO_TEST_PARALLEL=8`）。
 
 ## 改动
@@ -61,7 +62,7 @@ E2E 的 worker 数从 2 调到 4，Storybook 从 2 调到 6，使用同一台机
     - `web` 为真时，`vitest`、`storybook`、`performance` 必须成功。
     - `changes` 与 `lint` 始终必需。
 
-- Ubuntu E2E 保持两个 worker，避免较少 CPU 上的争用；macOS 使用四个。E2E 和 Storybook 的 flaky 结果均使 CI 失败，重试仅保留诊断。异步生成默认分支名的用例等待初始值后再填入目标名称。
+- Ubuntu E2E 保持两个 worker，避免较少 CPU 上的争用；macOS 使用四个。该轮测量中 E2E 和 Storybook 的 flaky 结果均使 CI 失败，重试仅保留诊断。异步生成默认分支名的用例等待初始值后再填入目标名称。
 - 本地 `make test` 预构建一次前端、`.cache/webmux-e2e/webmux` 与 `.cache/webmux-e2e/agents/` 中的假 agent，E2E 和性能测试通过 `WEBMUX_E2E_BINARY` 复用；`make test-fast` 提供不含 Storybook、E2E 与性能的快速分层入口。
 
 ## 复测

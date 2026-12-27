@@ -129,6 +129,32 @@ async function chatTurn(page: Page, text: string) {
   await expect(working(page)).toHaveCount(0);
 }
 
+async function waitForLayoutCommit(page: Page) {
+  await page.evaluate(() => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    return promise;
+  });
+}
+
+async function waitForDocumentBottom(page: Page) {
+  // 失焦后先等文档接管滚动，再让布局和底部跟随完成一轮渲染。
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.scrollY > 0 &&
+          Math.abs(
+            document.scrollingElement!.scrollHeight -
+              window.innerHeight -
+              window.scrollY,
+          ) <= 1,
+      ),
+    )
+    .toBe(true);
+  await waitForLayoutCommit(page);
+}
+
 test("inspecting a terminal panel does not change its hybrid input view or discard the chat draft", async ({
   page,
   request,
@@ -860,17 +886,7 @@ test.describe("hybrid sessions with the fake agent", () => {
         () => getComputedStyle(document.documentElement).overflow,
       ),
     ).not.toBe("hidden");
-    // Wait for the blur-to-document-scroll handoff and compositor frame commit
-    // so upward wheel input hits the scrollable document layer at the bottom.
-    await expect
-      .poll(() => page.evaluate(() => Math.round(window.scrollY)))
-      .toBeGreaterThan(0);
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    );
+    await waitForDocumentBottom(page);
     const beforeWheel = await page.evaluate(() => Math.round(window.scrollY));
     // Leave automatic following with reader input before resizing the viewport.
     await page.mouse.move(160, 240);
@@ -883,12 +899,7 @@ test.describe("hybrid sessions with the fake agent", () => {
     expect(readingOffset).toBeGreaterThan(0);
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: size.width, height: size.height + 55 });
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    );
+    await waitForLayoutCommit(page);
     expect(await page.evaluate(() => window.scrollY)).toBe(readingOffset);
   });
 
@@ -937,6 +948,7 @@ test.describe("hybrid sessions with the fake agent", () => {
         ),
       )
       .not.toBe("hidden");
+    await waitForDocumentBottom(page);
     const initialMetrics = await page.evaluate(() => ({
       scrollHeight: document.scrollingElement!.scrollHeight,
       innerHeight: window.innerHeight,

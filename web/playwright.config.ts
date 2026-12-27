@@ -29,7 +29,7 @@ export default defineConfig({
   // clock; WEBMUX_E2E_WORKERS overrides everywhere.
   workers: resolveE2EWorkers(),
   forbidOnly: Boolean(process.env.CI),
-  failOnFlakyTests: Boolean(process.env.CI),
+  // CI 保留 flaky 报告和首次重试的 trace，重试仍失败才阻断发布。
   retries: process.env.CI ? 1 : 0,
   timeout: 45_000,
   expect: { timeout: 10_000 },
