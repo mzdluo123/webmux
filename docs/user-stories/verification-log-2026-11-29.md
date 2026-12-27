@@ -307,3 +307,19 @@
 - `pnpm --dir web exec vp test run --config vitest.browser.config.ts` 运行五个 Tern 文件，47 项通过，覆盖停止图标、点按接管、拖选、复制、剪切与替换。
 - `playwright test test/e2e/tern-chat.spec.ts --project=chromium-desktop --repeat-each=3` 通过 9 项，含观察端用快捷指令接管且不自动发送。
 - 用隔离实例和真实 omp 19.8.14 在 Chromium 中操作输入框：拖选、双击选中英文词、三击选行、替换与全选删除均生效，未发送消息。未做真机触屏验证。
+
+## 2026-12-27 一键快速终端（US-B14、US-D13、US-D15）
+
+- 新增 US-B14，故事总数由 272 增至 273。
+- `pnpm --dir web test:unit` 通过 114 个文件，`test:browser` 通过 1235 项，`test:performance` 通过 18 项。
+- `test:e2e` 全量 702 项：625 项通过，70 项按设备条件跳过，7 项失败，处理如下。
+  - 200% 字号、触屏最窄侧栏下，新按钮把刷新按钮挤出侧栏 49px。改为图标按钮成组换行，修复后 `app-shell.spec.ts` 对应用例通过。
+  - 连按用例依赖机器速度，改为扣住创建请求后连按，桌面与手机重复 3 次通过。
+  - `worktrees.spec.ts:99` 与 `git-workbench-commit-push.spec.ts:195` 在并行负载下超时，单独重复 3 次通过。
+  - `app-shell.spec.ts:79` 与 `workspace-discovery.spec.ts:89`（桌面与手机）在改动前的版本上重复运行同样失败。本机 Chromium 版本低于 Playwright 固定版本。
+- `test:storybook` 通过 142 项；`overflow.spec.ts` 的一个用例与 E2E 并行时超时，单独运行该文件 46 项全部通过。
+- `make check` 首次在 lint 停止；修正后逐项运行其全部步骤，均通过。
+- `quick-terminal.spec.ts` 在桌面与 iPhone SE 模拟下通过 8 项：首页、项目行、Git 工作台与后退、聊天旁分屏、终端内快捷键、连按、目录已删除和手机抽屉。
+- `make test` 的 Go 竞态测试中，`TestWireSnapshots` 与两个 `TestCatFilePool*` 失败；改动前的版本结果相同，本机 Git 为 2.43。本次未修改 Go 代码。
+- 对比改动前后的真实服务：1280×900、768×800、390×844 明暗主题，另查 1280×720、768×1024、320×568 与 256px 侧栏，页面无横向溢出，同排按钮尺寸一致。
+- 局限：手机与平板为 Chromium 模拟，悬停提示、触屏软键盘与 macOS `⌘J` 未在真机验证。

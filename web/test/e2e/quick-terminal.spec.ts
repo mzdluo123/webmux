@@ -47,10 +47,9 @@ async function addRepository(request: APIRequestContext, path: string) {
     execFileSync("git", ["-C", path, ...args], { stdio: "pipe" });
   await mkdir(join(path, "packages"), { recursive: true });
   git("init", "-q", "-b", "main");
-  git(
-    ...["-c", "user.name=WebMux QA", "-c", "user.email=qa@example.invalid"],
-    ...["commit", "--allow-empty", "-qm", "Seed"],
-  );
+  git("config", "user.name", "WebMux QA");
+  git("config", "user.email", "qa@example.invalid");
+  git("commit", "--allow-empty", "-qm", "Seed");
   const response = await request.post("/api/repositories", { data: { path } });
   expect(response.status()).toBe(201);
   const repository = await response.json();
@@ -159,9 +158,22 @@ test("the shortcut splits a running terminal and keeps its input clean", async (
   const id = await createShell(page, "Busy shell", workDir);
   const recording = await recordInput(page, workDir);
   await page.locator(".xterm-helper-textarea").focus();
-  // Impatient presses while the first shell is starting add nothing.
+  // Hold the first shell's request: presses while it starts add nothing.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/sessions", async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  const requested = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().endsWith("/api/sessions"),
+  );
+  await shortcut(page);
+  await requested;
   await shortcut(page);
   await shortcut(page);
+  release();
   await expect(page.locator(".split-terminal")).toHaveCount(2);
   await expect(page).toHaveURL(new RegExp(`/s/${id}$`));
   expect(await sessionCount(request)).toBe(2);
