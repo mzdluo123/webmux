@@ -17,6 +17,7 @@
   // actions follow the switch (by `branchActions`).
   let {
     onnewsession,
+    onterminal,
     ondetails,
     onswitch,
     pinned,
@@ -37,14 +38,15 @@
     ondetails?: () => void;
   } = $props();
 
-  const canNewSession = $derived(
-    Boolean(onnewsession && canStartWorktreeSession(worktree)),
-  );
+  const canStart = $derived(canStartWorktreeSession(worktree));
   const canCommit = $derived(Boolean(oncommit && canCommitWorktree(worktree)));
 </script>
 
-{#if canNewSession && onnewsession}<DropdownMenu.Item onSelect={onnewsession}
+{#if canStart && onnewsession}<DropdownMenu.Item onSelect={onnewsession}
     >{m.s8_new_session()}</DropdownMenu.Item
+  >{/if}
+{#if canStart && onterminal}<DropdownMenu.Item onSelect={onterminal}
+    >{m.quick_terminal_open()}</DropdownMenu.Item
   >{/if}
 {#if ongit}<DropdownMenu.Item onSelect={ongit}
     >{m.s8_menu_open_in_git_workbench()}</DropdownMenu.Item

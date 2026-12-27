@@ -183,6 +183,7 @@ function renderPanel(
     onchange: vi.fn(),
     onrefresh: vi.fn(),
     onnewsession: vi.fn(),
+    onterminal: vi.fn(),
     onnewworktree: vi.fn(),
     onrepository: vi.fn(),
     onremoved: vi.fn(),
@@ -330,6 +331,7 @@ test("a worktree row's menu offers new session first, followed by details, branc
     .poll(items)
     .toEqual([
       "新建会话",
+      "打开终端",
       "工作树详情…",
       "切换分支…",
       "发布分支…",
@@ -338,6 +340,12 @@ test("a worktree row's menu offers new session first, followed by details, branc
   await page.getByRole("menuitem", { name: "新建会话" }).click();
   expect(handlers.onnewsession).toHaveBeenCalledWith("clean1");
   await expect.poll(items).toEqual([]);
+  await dialog()
+    .getByRole("button", { name: "工作树操作：wt/clean-feature" })
+    .click();
+  await page.getByRole("menuitem", { name: "打开终端" }).click();
+  expect(handlers.onterminal).toHaveBeenCalledWith("clean1");
+  await expect.poll(items).toEqual([]);
   // A diverged or synced branch offers no sync action.
   for (const name of ["main", "wt/wip-agent"]) {
     await dialog()
@@ -345,7 +353,13 @@ test("a worktree row's menu offers new session first, followed by details, branc
       .click();
     await expect
       .poll(items)
-      .toEqual(["新建会话", "工作树详情…", "切换分支…", "置顶工作树"]);
+      .toEqual([
+        "新建会话",
+        "打开终端",
+        "工作树详情…",
+        "切换分支…",
+        "置顶工作树",
+      ]);
     await userEvent.keyboard("{Escape}");
     await expect.poll(items).toEqual([]);
   }

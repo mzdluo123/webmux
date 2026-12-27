@@ -45,6 +45,7 @@
     onrepositorydetails,
     onrepositorysettings,
     onnewsession,
+    onterminal,
     onworktreedetails,
     onremoveworktree,
     onswitchbranch,
@@ -124,6 +125,11 @@
         node.hostId
           ? onnewsession(repoId, treeId, node.hostId)
           : onnewsession(repoId, treeId))}
+    onterminal={onterminal &&
+      ((repoId, treeId) =>
+        node.hostId
+          ? onterminal(repoId, treeId, node.hostId)
+          : onterminal(repoId, treeId))}
     onworktreedetails={(repoId, treeId) =>
       node.hostId
         ? onworktreedetails(repoId, treeId, node.hostId)

@@ -73,6 +73,12 @@
   const shell: Shell = {
     drafts,
     setActivePane: () => {},
+    quickTerminal: {
+      plan: { kind: "open", location: { kind: "default" } },
+      busy: false,
+      run: () => {},
+      openAt: () => {},
+    },
     sessions: feed,
     archived,
     archiveSignal,

@@ -4,8 +4,7 @@
   import { m } from "$lib/paraglide/messages.js";
   import {
     findSessionSwitcher,
-    sessionSwitcherKeyLabel,
-    sessionSwitcherKeys,
+    sessionSwitcherShortcut,
   } from "../../hooks/shared/session-switcher";
 
   let { size, class: className }: { size: ButtonSize; class?: string } =
@@ -20,9 +19,9 @@
     class={className}
     aria-label={m.s1_quick_switch_session()}
     aria-haspopup="dialog"
-    aria-keyshortcuts={sessionSwitcherKeys}
+    aria-keyshortcuts={sessionSwitcherShortcut.keys}
     title={m.s1_quick_switch_session_shortcut({
-      shortcut: sessionSwitcherKeyLabel,
+      shortcut: sessionSwitcherShortcut.label,
     })}
     onclick={(event) => open(event.currentTarget)}
   >

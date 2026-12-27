@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { SessionInfo } from "../src/contracts/schemas";
 import {
   MAX_PANES,
-  createSplitShellSession,
   layoutGeometry,
   paneIds,
   removePane,
@@ -11,6 +10,7 @@ import {
   splitPane,
   type PaneLayout,
 } from "../src/domains/terminal/terminal-layout";
+import { createShellSession } from "../src/domains/sessions/quick-terminal";
 
 const first: PaneLayout = { kind: "pane", sessionId: "aaaaaaaa" };
 const nested = () =>
@@ -97,7 +97,7 @@ describe("terminal pane layout", () => {
   });
 });
 
-describe("createSplitShellSession", () => {
+describe("a split's shell session", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -141,7 +141,10 @@ describe("createSplitShellSession", () => {
       }),
     );
 
-    const session = await createSplitShellSession(baseSession);
+    const session = await createShellSession({
+      kind: "session",
+      session: baseSession,
+    });
 
     expect(session.id).toBe("bbbbbbbb");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -149,6 +152,7 @@ describe("createSplitShellSession", () => {
     expect(url).toBe("/api/sessions");
     expect(init?.method).toBe("POST");
     expect(JSON.parse(String(init?.body))).toEqual({
+      clientRequestId: expect.any(String),
       cwd: "/work/project/packages/app",
       workspace: { repositoryId: "repo1", worktreeId: "wt1" },
     });
@@ -164,10 +168,11 @@ describe("createSplitShellSession", () => {
       }),
     );
 
-    await createSplitShellSession(direct);
+    await createShellSession({ kind: "session", session: direct });
 
     const [, init] = fetchMock.mock.calls[0]!;
     expect(JSON.parse(String(init?.body))).toEqual({
+      clientRequestId: expect.any(String),
       cwd: "/work/project/packages/app",
     });
   });

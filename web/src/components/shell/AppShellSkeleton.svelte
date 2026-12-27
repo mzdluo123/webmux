@@ -16,6 +16,7 @@
     <Skeleton class="size-9" />
     <Skeleton class="size-9" />
     <Skeleton class="size-9" />
+    <Skeleton class="size-9" />
     <Skeleton class="mt-auto mb-2 size-9" />
   </div>
   <div class="app-sidebar app-sidebar-full flex flex-col" aria-hidden="true">

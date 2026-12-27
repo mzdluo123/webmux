@@ -195,6 +195,17 @@
   - 设置页在「启动配置」（`#launch-configs`）卡片内将已安装工具状态直接融合进对应启动配置行（无对应启动配置的已安装工具作为独立行展示），未安装 Agent 启动配置与未安装工具默认收起在底部可展开折叠区；仅提供可复制的安装/升级命令与官方文档链接，服务端仅执行只读探测与查询；
   - 重扫或检查更新期间保留上次报告并稳定下方设置位置；
   - `webmux agents [--check] [--refresh] [--all] [--json]` 默认列出已安装工具与连接器（`--all` 包含未安装项），`--json` 输出带 `"v": 1` 的 `AgentToolsV1` 对象。
+- **US-B14 一键打开快速终端**：作为使用者，我希望点一次按钮或按一次快捷键就得到一个 Shell，以便在 agent 会话、Git 浏览或首页之外临时执行其他操作。
+  验收要点：
+  - 侧栏「新建会话」旁、收起后的窄栏和手机抽屉常驻「快速终端」按钮，`⌘J` / `Ctrl+Alt+J` 触发同一动作；直接启动服务端默认登录 Shell，不显示对话框；
+  - 会话页在当前活动窗格旁左右分屏，沿用该会话的启动目录与工作树，页面地址、草稿和 agent 运行状态不变；已有 8 个窗格时整页打开；
+  - Git 工作台使用当前工作树，首页使用已选的仓库或工作树，未选范围时使用服务默认目录，均整页打开；只选仓库时使用可用的主工作树，没有时用其他可用且非 bare 的工作树；
+  - 按钮提示写明打开位置与快捷键；仓库没有可用工作树或信息仍在读取时按钮禁用并说明原因，不改用其他目录；
+  - 按会话侧栏的项目标题行提供「在{项目}打开终端」，工作树「⋯」菜单提供「打开终端」，始终整页打开；其他聚合主机的行在该主机创建并切换过去；
+  - 桌面端焦点进入新终端；手机上关闭抽屉、显示新终端，软键盘保持收起；
+  - 创建期间忽略后续触发；失败时保留页面与布局并显示可关闭的原因；等待期间离开发起页面时保留当前页面，新会话出现在列表；
+  - 输入法组合、长按重复、AltGr、菜单或对话框打开时快捷键不触发，按键不传入终端程序；
+  - 新建会话对话框记住的启动方式、自定义命令与最近目录保持原样；可选功能全部关闭时仍可用。
 
 依据：
 
@@ -211,6 +222,9 @@
 - [会话标题来源](../../../internal/hybrid/actor.go)、[核心生命周期](../../../internal/session/lifecycle.go)、[聊天页头](../../../web/src/hooks/sessions/hybrid.svelte.ts)
 - [目录选择](../../../web/src/components/workspace/DirectoryPicker.svelte)、[命令解析](../../../internal/session/run_command.go)、[核心创建编排](../../../internal/sessioncreate/service.go)。
 - [可选创建端口](../../../internal/sessioncreate/types.go)、[工作区位置贡献](../../../internal/workspace/create_location.go)、[功能创建入口](../../../web/src/features/create.ts)。
+
+快速终端来源（US-B14）：[位置规则与创建请求](../../../web/src/domains/sessions/quick-terminal.ts)、[动作控制器](../../../web/src/hooks/shared/quick-terminal.svelte.ts)。
+快速终端界面与回归（US-B14）：[侧栏入口](../../../web/src/components/shell/QuickTerminalTrigger.svelte)、[端到端回归](../../../web/test/e2e/quick-terminal.spec.ts)。
 
 来源补充：[统一创建回归](../../../web/test/e2e/session-creation.spec.ts)。
 

@@ -50,6 +50,7 @@
     pins = worktreePins.value,
     busy = $bindable(false),
     onnewsession,
+    onterminal,
     onopen,
     onswitch,
     onoperation,
@@ -353,6 +354,7 @@
       {busy}
       ontoggle={toggleWorktree}
       {onnewsession}
+      {onterminal}
       {onopen}
       {onswitch}
       {onoperation}

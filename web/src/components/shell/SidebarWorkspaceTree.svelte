@@ -114,6 +114,10 @@
         shell.start({ kind: "worktree", repositoryId, worktreeId }, hostId);
       }
     }}
+    onterminal={(repositoryId, worktreeId, hostId) => {
+      const repo = findRepository(repositoryId, hostId);
+      if (repo) shell.quickTerminal.openAt(repo, worktreeId, hostId);
+    }}
     onworktreedetails={withTree((tree) => shell.worktreeDetails(tree))}
     onremoveworktree={withTree((tree) => shell.removeWorktree(tree))}
     onswitchbranch={withTree((tree) => shell.switchBranch(tree))}

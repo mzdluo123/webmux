@@ -19,11 +19,13 @@
     exposeShell,
     terminalPage = false,
     onSessionSwitcher,
+    onNotice,
   }: {
     drafts: TerminalDrafts;
     exposeShell?: (shell: Shell) => void;
     terminalPage?: boolean;
     onSessionSwitcher?: (invoker: HTMLElement | null) => void;
+    onNotice?: (message: string) => void;
   } = $props();
   if (untrack(() => onSessionSwitcher))
     provideSessionSwitcher((invoker) => onSessionSwitcher?.(invoker));
@@ -50,7 +52,7 @@
   });
 </script>
 
-<AppShell {route} {drafts}>
+<AppShell {route} {drafts} {onNotice}>
   {#if route.name === "terminal" && terminalPage}<Terminal
       id={route.id}
       {drafts}

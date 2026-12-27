@@ -27,6 +27,7 @@
   import SidebarPinnedSessions from "./SidebarPinnedSessions.svelte";
   import SidebarFooter from "./SidebarFooter.svelte";
   import SidebarHeader from "./SidebarHeader.svelte";
+  import QuickTerminalTrigger from "./QuickTerminalTrigger.svelte";
   import OfflineHostsNotice from "./OfflineHostsNotice.svelte";
   import { createSidebarArchiveActions } from "./sidebar-archive-actions.svelte";
   import {
@@ -203,6 +204,7 @@
       >
         <IconPlus aria-hidden="true" />{m.s1_new_session()}
       </Button>
+      <QuickTerminalTrigger variant="outline" />
       {#if workspace && shell.repositories}
         <Button
           variant="outline"
@@ -295,6 +297,8 @@
                   : { kind: "directory", cwd: "", workspace: null },
                 hostId,
               )}
+            onterminal={(repository, hostId) =>
+              shell.quickTerminal.openAt(repository, undefined, hostId)}
             onopen={(session, hostId) => openHostSession(hostId, session)}
             onrename={(session, hostId) => shell.rename(session, hostId)}
             onclose={(session, hostId) => shell.close(session, hostId)}

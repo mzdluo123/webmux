@@ -25,6 +25,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       reference.getByText("⌘ + K / Ctrl + Alt + K", { exact: true }),
     ).toBeVisible();
+    await expect(
+      reference.getByText("⌘ + J / Ctrl + Alt + J", { exact: true }),
+    ).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

@@ -28,6 +28,7 @@ export interface BranchActions {
 
 export interface WorktreeListActionProps {
   onnewsession?: (worktreeId: string) => void;
+  onterminal?: (worktreeId: string) => void;
   onopen: (worktreeId: string) => void;
   onswitch: (worktreeId: string) => void;
   onoperation: (operation: BranchOperation) => void;
@@ -36,6 +37,8 @@ export interface WorktreeListActionProps {
 
 export interface WorktreeMenuActionProps {
   onnewsession?: () => void;
+  /** Opens a login shell here; shown under the same rule as a new session. */
+  onterminal?: () => void;
   onswitch?: () => void;
   /** Whether this worktree is added to the home page (`homeWorktrees`). */
   pinned?: boolean;

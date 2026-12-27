@@ -73,6 +73,7 @@ function renderTree(
     onscope: vi.fn(),
     onopen: vi.fn(),
     onnewsession: vi.fn(),
+    onterminal: vi.fn(),
     onnewworktree: vi.fn(),
     onmanageworktrees: vi.fn(),
     onremoveworktree: vi.fn(),
@@ -253,6 +254,7 @@ test("a linked worktree's menu offers new session first, followed by details, br
       .map((el) => el.textContent?.trim()),
   ).toEqual([
     "新建会话",
+    "打开终端",
     "工作树详情…",
     "切换分支…",
     "置顶工作树",
@@ -261,6 +263,11 @@ test("a linked worktree's menu offers new session first, followed by details, br
   ]);
   await page.getByRole("menuitem", { name: "新建会话" }).click();
   expect(handlers.onnewsession).toHaveBeenCalledWith("repo1", "otter");
+  await tree()
+    .getByRole("button", { name: "工作树操作：wt/brisk-otter" })
+    .click();
+  await page.getByRole("menuitem", { name: "打开终端" }).click();
+  expect(handlers.onterminal).toHaveBeenCalledWith("repo1", "otter");
 
   await tree()
     .getByRole("button", { name: "工作树操作：wt/brisk-otter" })
@@ -332,6 +339,7 @@ test("the main worktree row carries a home icon clear of its hover menu and its 
       .map((el) => el.textContent?.trim()),
   ).toEqual([
     "新建会话",
+    "打开终端",
     "工作树详情…",
     "切换分支…",
     "置顶工作树",
@@ -366,6 +374,9 @@ test("bare, missing and prunable worktrees offer no new session or branch switch
       .element(page.getByRole("menuitem", { name: "工作树详情…" }))
       .toBeVisible();
     expect(page.getByRole("menuitem", { name: "新建会话" }).elements()).toEqual(
+      [],
+    );
+    expect(page.getByRole("menuitem", { name: "打开终端" }).elements()).toEqual(
       [],
     );
     expect(
@@ -774,6 +785,7 @@ test("a worktree's menu offers its branch's sync actions by state", async () => 
       "main",
       [
         "新建会话",
+        "打开终端",
         "工作树详情…",
         "切换分支…",
         "快进到上游",
@@ -785,6 +797,7 @@ test("a worktree's menu offers its branch's sync actions by state", async () => 
       "wt/brisk-otter",
       [
         "新建会话",
+        "打开终端",
         "工作树详情…",
         "切换分支…",
         "推送…",

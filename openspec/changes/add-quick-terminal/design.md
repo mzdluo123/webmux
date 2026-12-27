@@ -60,10 +60,10 @@
 
 | 上下文         | 提示                                       |
 | -------------- | ------------------------------------------ |
-| 会话页         | 快速终端：在当前会话旁打开（⌘J）           |
-| 会话页窗格已满 | 快速终端：窗格已满，将在新页面打开（⌘J）   |
-| 仓库或工作树   | 快速终端：在 demo · main 打开（⌘J）        |
-| 默认目录       | 快速终端：在 ~ 打开（⌘J）                  |
+| 会话页         | 快速终端：在当前会话旁打开（⌘ J）           |
+| 会话页窗格已满 | 快速终端：窗格已满，将在新页面打开（⌘ J）   |
+| 仓库或工作树   | 快速终端：在 demo · main 打开（⌘ J）        |
+| 默认目录       | 快速终端：在 ~ 打开（⌘ J）                  |
 | 仓库不可用     | 快速终端不可用：demo 没有可用工作树        |
 
 ### 2. 位置规则为纯函数
@@ -72,14 +72,15 @@
 
 ```ts
 type ShellLocation =
-  | { kind: "session"; cwd: string; workspace: SessionInfo["workspace"] }
+  | { kind: "session"; session: Pick<SessionInfo, "cwd" | "workspace"> }
   | { kind: "worktree"; repositoryId: string; worktreeId: string }
   | { kind: "default" };
 
 type QuickTerminalPlan =
   | { kind: "split" }
-  | { kind: "open"; location: ShellLocation; label: string }
-  | { kind: "blocked"; reason: "loading" | "no-worktree" };
+  | { kind: "open"; location: ShellLocation; label?: string; full?: boolean }
+  | { kind: "blocked"; reason: "loading" }
+  | { kind: "blocked"; reason: "worktree"; label: string };
 ```
 
 `resolveQuickTerminal()` 接收路由、仓库列表与选择、活动会话和可否分屏，返回计划。按钮提示、禁用状态与执行都读取同一结果。
@@ -90,28 +91,31 @@ type QuickTerminalPlan =
 
 备选方案是在各页面分别判断；会使提示与实际位置产生分歧，未采用。
 
-### 3. `App.svelte` 负责分派
+### 3. 应用外壳控制器负责分派
 
-新增 `hooks/shared/quick-terminal.svelte.ts`，提供 context（`provideQuickTerminal` / `findQuickTerminal`）与控制器：
+`hooks/shared/quick-terminal.svelte.ts` 的 `createQuickTerminal()` 由 `features/shell-controller.svelte.ts` 构造，并作为 `Shell.quickTerminal` 提供：
 
-- `current`：当前计划，供按钮渲染。
-- `busy`：创建进行中。
+- `plan`：当前计划，供按钮渲染。
+- `busy`：创建进行中，包含会话页自身的分屏忙碌状态。
 - `run()`：执行当前计划。
-- `openAt(location, hostId?)`：行内入口，始终整页打开。
+- `openAt(repository, worktreeId?, hostId?)`：行内入口，始终整页打开。
 
-`App.svelte` 构造控制器，因为它同时持有路由、`terminal` 与 `shell`。`AppShell` 导出 `quickTerminalSource()`，形式与现有 `sessionSwitcherSource()` 相同。
-会话页导出 `quickShellTarget()`（活动会话、可否分屏）与 `quickShell()`（内部调用现有 `split("horizontal", active)`）。
+外壳控制器已持有路由、仓库、主机与会话列表，生命周期等于快捷键的生效范围。原方案由 `App.svelte` 分派，需要跨组件导出仓库与会话页状态并新增 context，实现时放弃。
+会话页通过现有的 `Shell.setActivePane(id, pane)` 登记 `SplitPane`（活动会话、窗格是否已满、忙碌状态、分屏函数）。只有登记者能撤销登记，缓存页切换时后到的清理不影响新页面。
+`Terminal.svelte` 接近 499 行上限，分屏逻辑移到 `hooks/terminal/terminal-split.svelte.ts`。
 
 执行顺序：
 
-1. `busy`、会话页自身的分屏忙碌状态或 `blocked` 时返回；由快捷键触发的 `blocked` 显示原因。
+1. `busy` 时返回；`blocked` 时显示原因。
 2. 关闭手机侧栏抽屉。
-3. `split`：调用会话页 `quickShell()`，错误沿用会话页提示条。
+3. `split`：调用会话页的分屏函数，错误沿用会话页提示条。
 4. `open`：记录发起时的主机与路径，创建会话；成功且主机与路径未变时调用 `openHostSession`。失败时写入 `AppOverlays` 现有的浮动提示。
+
+新终端挂载时只在焦点空闲时获取焦点。从聊天输入框触发时焦点仍在输入框，因此分屏创建成功后，若焦点仍在触发时的元素上则先释放；用户已移动焦点时保持不变，触屏设备不处理。
 
 失败时使用浮动提示，没有改为打开预填的新建会话对话框：对话框会默认选中上次的 agent，要覆盖启动方式与错误状态才能保持原意图，改动更大且重试更慢。
 
-会话页尚未取得活动会话信息时，从会话列表按 ID 读取；仍不可得时返回 `loading`。
+会话页尚未取得活动会话信息时返回 `loading`，按钮禁用；信息随终端状态帧到达后恢复。
 
 ### 4. 统一创建请求
 
@@ -124,7 +128,7 @@ type QuickTerminalPlan =
 | `default`  | `{}`                                                   |
 
 - 函数放在 `domains/sessions/quick-terminal.ts`，`terminal` 域已允许依赖 `sessions`。其他主机使用 `hostApi(baseUrl, …)`，与新建会话对话框一致。
-- 每次触发生成新的 `clientRequestId`。连按由 `busy` 拦截；系统不自动重试，因此响应丢失后再次触发可能产生第二个会话，可从列表关闭。
+- 三种请求体都带 `clientRequestId`，每次触发生成新值。连按由 `busy` 拦截；系统不自动重试，因此响应丢失后再次触发可能产生第二个会话，可从列表关闭。
 - 不写 `lastLaunch`、`customCommand` 与 `recentDirs`。
 - `409` 时额外调用 `refreshAllRepositories(true)`，使失效工作树从列表更新。
 
