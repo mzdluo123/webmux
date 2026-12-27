@@ -12,6 +12,7 @@ export function createTerminalSplit(page: {
   ids: () => readonly string[];
   active: () => string;
   source: (id: string) => SessionInfo | undefined;
+  missing: (id: string) => boolean;
   /** The full creation form is open for a pane. */
   creating: () => boolean;
   mounted: () => boolean;
@@ -57,6 +58,9 @@ export function createTerminalSplit(page: {
   const pane: SplitPane = {
     get source() {
       return page.source(page.active());
+    },
+    get missing() {
+      return page.missing(page.active());
     },
     get full() {
       return page.ids().length >= MAX_PANES;

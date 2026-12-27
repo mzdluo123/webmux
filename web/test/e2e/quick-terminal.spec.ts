@@ -200,3 +200,16 @@ test("a deleted starting directory is reported and opens nothing elsewhere", asy
   await expect(page.locator(".split-terminal")).toHaveCount(1);
   expect(await sessionCount(request)).toBe(1);
 });
+
+test("a removed session's page opens the default directory instead", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/s/zzzzzzzz");
+  await expect(page.getByText("会话不存在或已被移除。")).toBeVisible();
+  await clickQuickTerminal(page);
+  await expect(page).not.toHaveURL(/zzzzzzzz$/);
+  await expect(page).toHaveURL(/\/s\/[a-z0-9]+$/);
+  await expectConnected(page);
+  expect(await sessionCount(request)).toBe(1);
+});

@@ -18,7 +18,13 @@ export type ShellLocation =
 
 /** The page the quick terminal is asked for on. */
 export type QuickTerminalPage =
-  | { kind: "session"; session?: SessionInfo; full: boolean }
+  /** `missing`: the server has no such session, so none will be read. */
+  | {
+      kind: "session";
+      session?: SessionInfo;
+      missing?: boolean;
+      full: boolean;
+    }
   | { kind: "git"; repositoryId: string; worktreeId?: string }
   | { kind: "home"; choice: string | null; worktreeId: string | null }
   | { kind: "other" };
@@ -40,7 +46,8 @@ export function resolveQuickTerminal(input: {
   const { page, repositories, settled } = input;
   const fallback = { kind: "open", location: { kind: "default" } } as const;
   if (page.kind === "session") {
-    if (!page.session) return { kind: "blocked", reason: "loading" };
+    if (!page.session)
+      return page.missing ? fallback : { kind: "blocked", reason: "loading" };
     if (!page.full) return { kind: "split" };
     return {
       kind: "open",

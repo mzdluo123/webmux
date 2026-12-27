@@ -42,7 +42,12 @@ export function createQuickTerminal(options: {
     const route = options.route();
     if (route.name === "terminal") {
       const pane = options.pane();
-      return { kind: "session", session: pane?.source, full: !!pane?.full };
+      return {
+        kind: "session",
+        session: pane?.source,
+        missing: pane?.missing,
+        full: !!pane?.full,
+      };
     }
     if (route.name === "git")
       return {

@@ -42,6 +42,9 @@ describe("quick terminal location", () => {
       kind: "blocked",
       reason: "loading",
     });
+    expect(plan({ kind: "session", missing: true, full: false })).toEqual(
+      inDefault,
+    );
     expect(plan({ kind: "session", session: source, full: false })).toEqual({
       kind: "split",
     });

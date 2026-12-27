@@ -188,6 +188,10 @@
   export function focus() {
     input.focus();
   }
+  /** The server has no such session, live or archived. */
+  export function missing() {
+    return hybrid.missing;
+  }
   export function revealChat() {
     revealOnReady = false;
     dock.show(panels.terminal);

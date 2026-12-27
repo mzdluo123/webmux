@@ -303,6 +303,7 @@
     ids: () => ids,
     active: () => active,
     source: (sessionId) => info[sessionId],
+    missing: (sessionId) => !!terminals[sessionId]?.missing(),
     creating: () => creating !== null,
     mounted: () => mounted,
     onStart: (target) => {

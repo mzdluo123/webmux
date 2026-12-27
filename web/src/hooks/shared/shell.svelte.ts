@@ -128,6 +128,8 @@ export interface HostSidebarSource {
 export interface SplitPane {
   /** Its session; undefined until the page has read it. */
   readonly source: SessionInfo | undefined;
+  /** The server has no such session. */
+  readonly missing: boolean;
   /** The page has no room for another pane. */
   readonly full: boolean;
   readonly busy: boolean;
