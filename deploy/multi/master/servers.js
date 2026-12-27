@@ -50,7 +50,7 @@ function render() {
     nodes.append(card);
   }
   status.textContent = !servers.length ? '暂无可访问的服务器' : !nodes.childElementCount ? '没有匹配的服务器' :
-    nodes.childElementCount + ' 台服务器 · 每分钟采样一次，按网关到服务器的 TCP 连接数统计';
+    nodes.childElementCount + ' 台服务器 · 每分钟统计一次并发连接数';
 }
 async function load() {
   if ($('#refresh').disabled) return;

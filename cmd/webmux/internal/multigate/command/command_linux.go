@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -47,7 +48,14 @@ type oidcConfig struct {
 		Domain           string `json:"qualified_domain"`
 	} `json:"auto_sssd,omitempty"`
 }
+type endpoint struct {
+	Origin   string `json:"origin"`
+	BasePath string `json:"base_path,omitempty"`
+}
+
 type config struct {
+	CoordinatorCA     string      `json:"coordinator_ca,omitempty"`
+	Endpoints         []endpoint  `json:"endpoints,omitempty"`
 	Origin            string      `json:"origin"`
 	BasePath          string      `json:"base_path,omitempty"`
 	TLSCert           string      `json:"tls_cert"`
@@ -145,18 +153,24 @@ func trustedNetworks(inputs []string) ([]netip.Prefix, error) {
 	}
 	return out, nil
 }
-func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
+func loadOIDC(c config) (*multigate.OIDCOptions, error) {
 	if c.OIDC == nil {
 		return nil, nil
 	}
-	f, e := os.Open(c.OIDC.SecretFile)
-	if e != nil {
-		return nil, errors.New("cannot open configured OIDC credential")
-	}
-	defer func() { _ = f.Close() }()
-	cred, e := io.ReadAll(io.LimitReader(f, 4097))
-	if e != nil || len(cred) > 4096 || len(strings.TrimSpace(string(cred))) == 0 {
-		return nil, errors.New("invalid OIDC credential file")
+	var cred []byte
+	var e error
+	if c.CoordinatorCA == "" {
+		f, e := os.Open(c.OIDC.SecretFile)
+		if e != nil {
+			return nil, errors.New("cannot open configured OIDC credential")
+		}
+		defer func() { _ = f.Close() }()
+		cred, e = io.ReadAll(io.LimitReader(f, 4097))
+		if e != nil || len(cred) > 4096 || len(strings.TrimSpace(string(cred))) == 0 {
+			return nil, errors.New("invalid OIDC credential file")
+		}
+	} else if c.ProxySocket != "" || c.Password || c.OIDC.SecretFile != "" || c.OIDC.ClientID != "" || c.OIDC.Issuer == "" {
+		return nil, errors.New("invalid coordinator mapping")
 	}
 	if len(c.OIDC.Bindings) > 4096 || len(c.OIDC.Bindings) == 0 && c.OIDC.SSSD == nil || len(c.OIDC.Bindings) > 0 && c.OIDC.SSSD != nil {
 		return nil, errors.New("choose exactly one pinned or automatic SSSD OIDC mapping mode")
@@ -186,14 +200,7 @@ func loadOIDC(ctx context.Context, c config) (multigate.OIDC, error) {
 		}
 		resolver = automatic
 	}
-	a, e := multigate.NewLazyOIDC(ctx, multigate.OIDCOptions{SameNameNSS: c.OIDC.SSSD != nil && c.OIDC.SSSD.SameNameNSS, IssuerDialAddress: c.OIDC.IssuerDialAddress, Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, BasePath: c.BasePath, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver})
-	if e != nil {
-		if automatic != nil {
-			_ = automatic.Close()
-		}
-		return nil, errors.New("invalid OIDC configuration")
-	}
-	return a, nil
+	return &multigate.OIDCOptions{SameNameNSS: c.OIDC.SSSD != nil && c.OIDC.SSSD.SameNameNSS, IssuerDialAddress: c.OIDC.IssuerDialAddress, Issuer: c.OIDC.Issuer, ClientID: c.OIDC.ClientID, ClientSecret: strings.TrimSpace(string(cred)), PublicOrigin: c.Origin, BasePath: c.BasePath, UsernameClaim: c.OIDC.UsernameClaim, Resolver: resolver}, nil
 }
 
 // Run launches the separate unprivileged gateway process in this executable.
@@ -234,15 +241,44 @@ func run(configPath string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
-	o, e := loadOIDC(ctx, c)
+	o, e := loadOIDC(c)
 	if e != nil {
 		return e
+	}
+	if o != nil {
+		if resolver, ok := o.Resolver.(*multigate.SSSDResolver); ok {
+			defer func() { _ = resolver.Close() }()
+		}
 	}
 	trusted, e := trustedNetworks(c.TrustedProxyCIDRs)
 	if e != nil {
 		return e
 	}
-	g, e := multigate.New(multigate.Options{Origin: c.Origin, BasePath: c.BasePath, WorkerDir: c.WorkerDir, TrustedProxies: trusted, Launcher: multigate.LocalLauncher{Socket: c.LauncherSocket}, OIDC: o, Password: c.Password, MinUID: c.MinimumUID, Permitted: multigate.TerminalRoutes, Frontend: http.HandlerFunc(api.ServeFrontend), FrontendVersion: api.SetFrontendVersion})
+	sites := c.Endpoints
+	if c.Origin != "" || c.BasePath != "" {
+		sites = append([]endpoint{{Origin: c.Origin, BasePath: c.BasePath}}, sites...)
+	}
+	options := make([]multigate.Options, 0, len(sites))
+	for _, site := range sites {
+		opt := multigate.Options{WorkerDir: c.WorkerDir, TrustedProxies: trusted, Launcher: multigate.LocalLauncher{Socket: c.LauncherSocket}, Password: c.Password, MinUID: c.MinimumUID, Permitted: multigate.TerminalRoutes, Frontend: http.HandlerFunc(api.ServeFrontend), FrontendVersion: api.SetFrontendVersion}
+		opt.Origin, opt.BasePath = site.Origin, site.BasePath
+		if c.CoordinatorCA != "" {
+			if o == nil {
+				return errors.New("missing coordinator mapping")
+			}
+			opt.ClusterResolver = o.Resolver
+			opt.ClusterIssuer = o.Issuer
+		} else if o != nil {
+			cfg := *o
+			cfg.PublicOrigin, cfg.BasePath = site.Origin, site.BasePath
+			opt.OIDC, e = multigate.NewLazyOIDC(ctx, cfg)
+			if e != nil {
+				return e
+			}
+		}
+		options = append(options, opt)
+	}
+	g, handler, e := multigate.NewEndpoints(options)
 	if e != nil {
 		return e
 	}
@@ -252,7 +288,16 @@ func run(configPath string) error {
 	}
 	defer func() { _ = a.Close() }()
 	go serveAdmin(a, g)
-	s := &http.Server{Addr: c.Listen, Handler: g, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 64 << 10, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
+	s := &http.Server{Addr: c.Listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 64 << 10, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
+	if c.CoordinatorCA != "" {
+		pem, err := os.ReadFile(c.CoordinatorCA)
+		pool := x509.NewCertPool()
+		if err != nil || !pool.AppendCertsFromPEM(pem) {
+			return errors.New("invalid coordinator CA")
+		}
+		s.TLSConfig.ClientCAs = pool
+		s.TLSConfig.ClientAuth = tls.RequireAndVerifyClientCert
+	}
 	exit := make(chan error, 1)
 	if c.ProxySocket != "" {
 		listener, e := openSocket(c.ProxySocket, 0750, 0660)

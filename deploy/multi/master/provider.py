@@ -1,13 +1,21 @@
 """Adapter for a trusted local profile and paginated application catalog."""
 import http.client
 import json
+import re
 from http.cookies import SimpleCookie
 from urllib.parse import urlencode
 
 
 def authorize(cookie, config):
     api = config["api"]
-    session = SimpleCookie(cookie).get(api["cookie"])
+    cookies = SimpleCookie(cookie)
+    name = api["cookie"]
+    if api.get("scoped_cookie"):
+        matches = [k for k in cookies if re.fullmatch(re.escape(name) + "_[0-9a-f]{16}", k)]
+        if len(matches) != 1:
+            return None
+        name = matches[0]
+    session = cookies.get(name)
     if not session:
         return None
 
@@ -37,8 +45,14 @@ def authorize(cookie, config):
         if data is None:
             return None
         for row in data["items"]:
-            url = row.get("url")
-            if row.get("kind") == "application" and row.get("active") is not False and url in targets:
+            if row.get("kind") == "server" and row.get("active") is True:
+                # The portal emits terminal_url only for a granted terminal.
+                url = row.get("terminal_url")
+            elif row.get("kind") == "application" and row.get("active") is not False:
+                url = row.get("url")
+            else:
+                continue
+            if isinstance(url, str) and url in targets:
                 allowed.add(targets[url])
         if not data["items"] or page * 100 >= data["total"]:
             return admin, allowed

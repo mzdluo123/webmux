@@ -11,11 +11,23 @@ import ssl
 import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
 import provider
 
 config = json.loads(Path(os.environ["WEBMUX_CATALOG"]).read_text())
+sites = {}
+for entry in [config, *config.get("endpoints", [])]:
+    origin = entry["origin"]
+    authority = urlsplit(origin).netloc
+    if not authority or origin != "https://" + authority or authority in sites:
+        raise ValueError("Invalid or duplicate catalog authority")
+    sites[authority] = {
+        **config, "site_origin": origin,
+        "public": {**config["public"], **entry.get("public", {})},
+        "api": {**config["api"], **entry.get("api", {})},
+    }
 nodes = config["nodes"]
 state = Path(os.environ["STATE_DIRECTORY"]) / "labels.json"
 labels = json.loads(state.read_text()) if state.exists() else {}
@@ -58,8 +70,14 @@ def sample():
 
 
 class Catalog(http.server.BaseHTTPRequestHandler):
+    @property
+    def site(self):
+        if len(sites) == 1:
+            return next(iter(sites.values()))
+        return sites.get(self.headers.get("Host", ""))
+
     def reply(self, code, **data):
-        payload = json.dumps(dict(config["public"], **data)).encode()
+        payload = json.dumps(dict(self.site["public"] if self.site else {}, **data)).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "private, no-store")
@@ -68,8 +86,11 @@ class Catalog(http.server.BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def identity(self):
+        if not self.site:
+            self.reply(404)
+            return None
         try:
-            result = provider.authorize(self.headers.get("Cookie", ""), config)
+            result = provider.authorize(self.headers.get("Cookie", ""), self.site)
         except Exception:
             self.reply(503)
             return None
@@ -91,7 +112,7 @@ class Catalog(http.server.BaseHTTPRequestHandler):
         self.reply(200, admin=admin, servers=items)
 
     def do_PUT(self):
-        if self.headers.get("Origin") != config["origin"] or self.headers.get_content_type() != "application/json":
+        if not self.site or self.headers.get_all("Origin") != [self.site["site_origin"]] or self.headers.get_content_type() != "application/json":
             return self.reply(403)
         identity = self.identity()
         if identity is None:

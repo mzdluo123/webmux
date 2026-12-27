@@ -32,6 +32,8 @@ type OIDC interface {
 	Finish(http.ResponseWriter, *http.Request) (User, error)
 }
 type Options struct {
+	ClusterResolver SubjectResolver
+	ClusterIssuer   string
 	Origin          string
 	BasePath        string
 	WorkerDir       string
@@ -47,6 +49,7 @@ type Options struct {
 	WorkerDial func(context.Context, string) (net.Conn, error)
 }
 type clientSession struct {
+	endpoint   *Gateway
 	user       User
 	generation string
 	expires    time.Time
@@ -75,21 +78,26 @@ type Gateway struct {
 	gateOrigin *url.URL
 	base       webbase.Prefix
 	mounted    http.Handler
-	mu         sync.Mutex
-	sessions   map[string]*clientSession
-	revoked    map[uint32]User
-	revoking   map[uint32]*User
-	active     map[uint32]int
-	checks     map[validationKey]*validation
-	limits     map[netip.Addr]attempt
-	pam        chan struct{}
+	*gatewayState
+}
+
+type gatewayState struct {
+	workerOrigin *url.URL
+	mu           sync.Mutex
+	sessions     map[string]*clientSession
+	revoked      map[uint32]User
+	revoking     map[uint32]*User
+	active       map[uint32]int
+	checks       map[validationKey]*validation
+	limits       map[netip.Addr]attempt
+	pam          chan struct{}
 }
 
 func New(o Options) (*Gateway, error) {
 	u, e := url.Parse(o.Origin)
 	base, pathErr := webbase.Parse(o.BasePath)
 	if e != nil || pathErr != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
-		o.Launcher == nil || o.Permitted == nil || (!o.Password && o.OIDC == nil) || !filepath.IsAbs(o.WorkerDir) || filepath.Clean(o.WorkerDir) != o.WorkerDir ||
+		o.Launcher == nil || o.Permitted == nil || (!o.Password && o.OIDC == nil && o.ClusterResolver == nil) || !filepath.IsAbs(o.WorkerDir) || filepath.Clean(o.WorkerDir) != o.WorkerDir ||
 		o.WorkerDir == "/" {
 		return nil, errors.New("invalid multi-user gateway configuration")
 	}
@@ -105,8 +113,8 @@ func New(o Options) (*Gateway, error) {
 	if o.WorkerDial == nil {
 		o.WorkerDial = func(ctx context.Context, p string) (net.Conn, error) { return unixDial(ctx, p, 0) }
 	}
-	g := &Gateway{opt: o, gateOrigin: u, base: base, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User), revoking: make(map[uint32]*User),
-		active: make(map[uint32]int), checks: make(map[validationKey]*validation), limits: make(map[netip.Addr]attempt), pam: make(chan struct{}, 16)}
+	g := &Gateway{opt: o, gateOrigin: u, base: base, gatewayState: &gatewayState{workerOrigin: u, sessions: make(map[string]*clientSession), revoked: make(map[uint32]User), revoking: make(map[uint32]*User),
+		active: make(map[uint32]int), checks: make(map[validationKey]*validation), limits: make(map[netip.Addr]attempt), pam: make(chan struct{}, 16)}}
 	g.mounted = base.Handler(http.HandlerFunc(g.serveHTTP))
 	return g, nil
 }
@@ -187,8 +195,18 @@ func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string
 		return false
 	}
 	t := hex.EncodeToString(b[:])
+	if !g.storeSession(t, u, generation, now) {
+		return false
+	}
+	http.SetCookie(w, g.base.Cookie(cookieName, t, 43200))
+	return true
+}
+func (g *Gateway) storeSession(t string, u User, generation string, now time.Time) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if existing := g.sessions[t]; existing != nil {
+		return existing.endpoint == g && existing.user == u && existing.generation == generation && existing.ctx.Err() == nil
+	}
 	pending := g.revoking[u.UID]
 	if _, stop := g.revoked[u.UID]; stop || (pending != nil && pending.Name == u.Name) {
 		return false
@@ -212,7 +230,7 @@ func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string
 	}
 	expires := now.Add(12 * time.Hour)
 	ctx, cancel := context.WithDeadline(context.Background(), expires)
-	sess := &clientSession{u, generation, expires, cancel, ctx, make(map[net.Conn]struct{}), 0}
+	sess := &clientSession{g, u, generation, expires, cancel, ctx, make(map[net.Conn]struct{}), 0}
 	g.sessions[t] = sess
 	context.AfterFunc(ctx, func() {
 		g.mu.Lock()
@@ -222,7 +240,7 @@ func (g *Gateway) createSession(w http.ResponseWriter, u User, generation string
 			delete(g.sessions, t)
 		}
 	})
-	http.SetCookie(w, g.base.Cookie(cookieName, t, 43200))
+
 	return true
 }
 func (g *Gateway) session(r *http.Request) (string, *clientSession) {
@@ -233,6 +251,9 @@ func (g *Gateway) session(r *http.Request) (string, *clientSession) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	s := g.sessions[c.Value]
+	if s != nil && s.endpoint != g {
+		return "", nil
+	}
 	if s != nil && !s.expires.After(time.Now()) {
 		g.closeLocked(s)
 		delete(g.sessions, c.Value)

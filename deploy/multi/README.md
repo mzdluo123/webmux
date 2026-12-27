@@ -88,6 +88,36 @@ guarantee for binaries built on other distributions.
 Job/PTY persistence remains independently owned by launcher; ordinary signout only
 invalidates that gateway session.
 
+## Serving several URLs from one gateway
+
+Keep the existing gateway settings and add the other public URLs to the same
+JSON file. This example shows the routing fields for a node called `build`.
+
+```json
+{
+  "origin": "https://terminal.example.org",
+  "base_path": "/webmux/build",
+  "endpoints": [
+    {"origin": "https://campus.example.org", "base_path": "/lab/webmux/build"}
+  ]
+}
+```
+
+The top-level origin is the launcher's `WEBMUX_PUBLIC_ORIGIN`. If the file
+contains only an endpoints list, the first entry supplies that origin.
+Each HTTPS authority and normalized path must be unique. The longest matching
+path wins at a segment boundary. Existing single-origin files work unchanged.
+
+Forward the original Host (including any non-default port), path, Origin and
+WebSocket upgrade headers to one listener. For standalone OIDC, register each complete URL with
+`/__webmux/callback` appended at the OIDC provider. The gateway keeps browser
+sessions and OIDC transactions separate per endpoint. One administrator socket
+controls revocation across all endpoints. They share login limits, identity
+bindings and workers. Restarting the gateway requires a new browser login
+while the launcher keeps existing terminals running.
+
+See [server selection](master/README.md) for the optional catalog.
+
 ## Fleet coordinator browser terminal
 
 The separate Linux `webmux fleet-coordinator --config /absolute/path.json`
