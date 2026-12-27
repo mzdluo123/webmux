@@ -85,6 +85,7 @@
     onchange,
     onrefresh,
     onnewsession,
+    onterminal,
     onnewworktree,
     onrepository,
     onremoved,
@@ -111,6 +112,8 @@
     onrefresh: () => void;
     /** Closes the panel and opens the new-session dialog for a worktree. */
     onnewsession?: (worktreeId: string) => void;
+    /** Closes the panel and opens a login shell in a worktree. */
+    onterminal?: (worktreeId: string) => void;
     /** Closes the panel and opens the new-worktree dialog with a preset. */
     onnewworktree: (preset: WorktreePreset) => void;
     /** A fetch read the repository again; replaces the listed snapshot. */
@@ -360,6 +363,7 @@
                 {pins}
                 bind:busy
                 {onnewsession}
+                {onterminal}
                 onopen={openWorktree}
                 onswitch={(id) => void push({ kind: "switch", id })}
                 onoperation={openOperation}

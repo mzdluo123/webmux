@@ -282,6 +282,8 @@
         }}
         oncreate={(repoId, hostId) =>
           (lastAction = `新建会话：host=${hostId ?? "local"} repo=${repoId ?? "direct"}`)}
+        onterminal={(repo, hostId) =>
+          (lastAction = `打开终端：host=${hostId ?? "local"} repo=${repo.id}`)}
         onopen={(item, hostId) => {
           activeHostId = hostId ?? "local";
           activeSessionId = item.id;
@@ -306,6 +308,8 @@
         configIcons={new Map()}
         onscope={(scope, wt, hostId) =>
           (lastAction = `切换视图：host=${hostId ?? "local"} scope=${scope} wt=${wt ?? ""}`)}
+        onterminal={(repoId, worktreeId, hostId) =>
+          (lastAction = `打开终端：host=${hostId ?? "local"} repo=${repoId} wt=${worktreeId}`)}
         onopen={(item, hostId) => {
           activeHostId = hostId ?? "local";
           activeSessionId = item.id;

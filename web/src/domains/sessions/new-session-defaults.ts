@@ -57,6 +57,12 @@ export function selectableWorktree(tree: Worktree) {
   return tree.available && tree.kind !== "bare";
 }
 
+/** The main worktree when usable, else another usable one. */
+export function defaultWorktree({ worktrees }: Repository) {
+  const usable = worktrees.filter(selectableWorktree);
+  return usable.find((tree) => tree.kind === "main") ?? usable[0];
+}
+
 export function worktreeLabel(tree: Worktree) {
   const ref =
     tree.branch || tree.head?.slice(0, 12) || m.s3_worktree_no_commits();
@@ -151,15 +157,11 @@ export function resolveInitialTarget(input: {
       repositoryId: "",
       worktreeId: "",
     };
-  const trees = repository.worktrees;
-  const tree =
-    trees.find((item) => item.kind === "main" && selectableWorktree(item)) ??
-    trees.find(selectableWorktree);
   return {
     kind: "worktree",
     cwd: fallbackCwd,
     repositoryId: repository.id,
-    worktreeId: tree?.id ?? "",
+    worktreeId: defaultWorktree(repository)?.id ?? "",
   };
 }
 

@@ -1,33 +1,5 @@
 import { z } from "zod";
-import { api } from "../../platform/api";
-import {
-  CreateSessionRequestSchema,
-  CreateSessionResultSchema,
-  SessionInfoSchema,
-  type SessionInfo,
-} from "../../contracts/schemas";
-
-export async function createSplitShellSession(source: SessionInfo) {
-  const { session } = await api(
-    "/sessions",
-    CreateSessionResultSchema,
-    "POST",
-    {
-      cwd: source.cwd,
-      ...(source.workspace
-        ? {
-            workspace: {
-              repositoryId: source.workspace.repositoryId,
-              worktreeId: source.workspace.worktreeId,
-            },
-          }
-        : {}),
-    },
-    undefined,
-    CreateSessionRequestSchema,
-  );
-  return session;
-}
+import { SessionInfoSchema } from "../../contracts/schemas";
 
 export type PrefixCommand =
   | { kind: "ignore" }

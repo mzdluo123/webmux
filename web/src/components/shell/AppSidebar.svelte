@@ -27,6 +27,7 @@
   import SidebarPinnedSessions from "./SidebarPinnedSessions.svelte";
   import SidebarFooter from "./SidebarFooter.svelte";
   import SidebarHeader from "./SidebarHeader.svelte";
+  import QuickTerminalTrigger from "./QuickTerminalTrigger.svelte";
   import OfflineHostsNotice from "./OfflineHostsNotice.svelte";
   import { createSidebarArchiveActions } from "./sidebar-archive-actions.svelte";
   import {
@@ -187,11 +188,12 @@
       : undefined}
   />
   <div class="sidebar-actions flex flex-col gap-1.5 pt-1">
-    <div class="flex items-center gap-1.5">
+    <!-- Enlarged text moves the icon buttons to a second line together. -->
+    <div class="flex flex-wrap items-center justify-end gap-1.5">
       <Button
         variant="outline"
         size="sm-touch"
-        class="min-w-0 flex-1"
+        class="min-w-fit flex-1"
         aria-current={route.name === "sessions" &&
         queue &&
         workbenchLayout.queueView === "composer" &&
@@ -203,25 +205,28 @@
       >
         <IconPlus aria-hidden="true" />{m.s1_new_session()}
       </Button>
-      {#if workspace && shell.repositories}
-        <Button
-          variant="outline"
-          size="icon-touch"
-          aria-label={m.s1_refresh_workspaces()}
-          title={shell.repositories.refreshing
-            ? m.s1_refreshing_workspaces()
-            : m.s1_refresh_workspaces()}
-          aria-busy={shell.repositories.refreshing}
-          onclick={() => void shell.refreshAllRepositories(true)}
-        >
-          <IconRefresh
-            class={shell.repositories.refreshing
-              ? "animate-spin motion-reduce:animate-none"
-              : ""}
-            aria-hidden="true"
-          />
-        </Button>
-      {/if}
+      <div class="flex items-center gap-1.5">
+        <QuickTerminalTrigger variant="outline" />
+        {#if workspace && shell.repositories}
+          <Button
+            variant="outline"
+            size="icon-touch"
+            aria-label={m.s1_refresh_workspaces()}
+            title={shell.repositories.refreshing
+              ? m.s1_refreshing_workspaces()
+              : m.s1_refresh_workspaces()}
+            aria-busy={shell.repositories.refreshing}
+            onclick={() => void shell.refreshAllRepositories(true)}
+          >
+            <IconRefresh
+              class={shell.repositories.refreshing
+                ? "animate-spin motion-reduce:animate-none"
+                : ""}
+              aria-hidden="true"
+            />
+          </Button>
+        {/if}
+      </div>
     </div>
   </div>
   <OfflineHostsNotice />
@@ -295,6 +300,8 @@
                   : { kind: "directory", cwd: "", workspace: null },
                 hostId,
               )}
+            onterminal={(repository, hostId) =>
+              shell.quickTerminal.openAt(repository, undefined, hostId)}
             onopen={(session, hostId) => openHostSession(hostId, session)}
             onrename={(session, hostId) => shell.rename(session, hostId)}
             onclose={(session, hostId) => shell.close(session, hostId)}

@@ -18,7 +18,9 @@ import {
   shellUi,
   type RepositoryTab,
   type Shell,
+  type SplitPane,
 } from "../hooks/shared/shell.svelte";
+import { createQuickTerminal } from "../hooks/shared/quick-terminal.svelte";
 import { selectHostPath } from "../hooks/shared/hosts.svelte";
 import { workbenchLayout } from "../domains/workspace/workbench-layout.svelte";
 import type { TerminalDrafts } from "../domains/terminal/terminal-draft.svelte";
@@ -62,10 +64,22 @@ export function createShellController(options: {
     { name: "sessions" | "terminal" | "handoff" | "git" }
   >;
   onPendingHostAction: (hostId: string, run: () => void) => void;
+  /** Reports a shell action that failed outside any dialog. */
+  onNotice: (message: string) => void;
 }) {
   const { drafts, fleet, route, onPendingHostAction } = options;
   const archiveSignal = createArchiveSignal();
   let activePane = $state("");
+  let splitPane = $state.raw<SplitPane>();
+  const quickTerminal = createQuickTerminal({
+    route,
+    pane: () => splitPane,
+    repositories: () => fleet.active.repositories,
+    hostSources: () => fleet.hostSources,
+    activeHostId: () => fleet.activeHostId,
+    refreshRepositories: () => void fleet.refreshAllRepositories(true),
+    notify: options.onNotice,
+  });
 
   const dialogs = $state<ShellDialogState>({
     creating: null,
@@ -121,9 +135,14 @@ export function createShellController(options: {
     get activeChat() {
       return activeChat;
     },
-    setActivePane(id) {
+    setActivePane(id, pane) {
+      // Cached pages take over in tree order: the page being left may
+      // report after its successor.
+      if (!id && pane && pane !== splitPane) return;
       activePane = id;
+      splitPane = pane;
     },
+    quickTerminal,
     get sessions() {
       return fleet.active.sessions;
     },

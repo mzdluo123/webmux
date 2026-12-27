@@ -104,6 +104,10 @@
           action: m.s2_sc_switch_session(),
           keys: ["⌘ + K / Ctrl + Alt + K"],
         },
+        {
+          action: m.s2_sc_quick_terminal(),
+          keys: ["⌘ + J / Ctrl + Alt + J"],
+        },
         { action: m.s2_sc_focus_search(), keys: ["/"] },
         { action: m.s2_sc_clear_search(), keys: ["Esc"] },
         { action: m.s2_sc_close_modal(), keys: ["Esc"] },

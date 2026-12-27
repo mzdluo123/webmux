@@ -5,9 +5,9 @@ import {
   type ChatScrollState,
 } from "../../platform/capabilities";
 import { errorMessage } from "../../platform/error";
+import { createShellSession } from "../sessions/quick-terminal";
 import { sessionPanelIds } from "./session-dock";
 import {
-  createSplitShellSession,
   directionalPane,
   MAX_PANES,
   parsePrefixKeydown,
@@ -34,7 +34,10 @@ export async function runTerminalSplit(
 ) {
   hooks.onStart();
   try {
-    const session = await createSplitShellSession(source);
+    const session = await createShellSession({
+      kind: "session",
+      session: source,
+    });
     if (hooks.isMounted()) await hooks.onCreated(session, direction, target);
   } catch (err) {
     if (hooks.isMounted())

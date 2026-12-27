@@ -140,6 +140,7 @@ test("renders Windows and WSL projects in one sidebar with OS/distro icons and r
   );
   const opened: Array<{ id: string; hostId?: string }> = [];
   const created: Array<{ repoId?: string; hostId?: string }> = [];
+  const terminals: Array<{ repoId: string; hostId?: string }> = [];
 
   render(UnifiedSidebarHarness, {
     loading: false,
@@ -155,6 +156,7 @@ test("renders Windows and WSL projects in one sidebar with OS/distro icons and r
     attentionCurrent: false,
     onfilter: () => {},
     oncreate: (repoId, hostId) => created.push({ repoId, hostId }),
+    onterminal: (repo, hostId) => terminals.push({ repoId: repo.id, hostId }),
     onopen: (item, hostId) => opened.push({ id: item.id, hostId }),
     onrename: () => {},
     onclose: () => {},
@@ -177,16 +179,19 @@ test("renders Windows and WSL projects in one sidebar with OS/distro icons and r
   await userEvent.click(wslSessionBtn!);
   expect(opened).toEqual([{ id: "s-wsl-01", hostId: "wsl" }]);
 
-  // Clicking "+" on the WSL project passes repo-wsl and hostId="wsl".
-  const wslSection = document.querySelector(
-    '[data-sidebar-project-id="wsl:repo-wsl"]',
+  // Both buttons on the WSL project pass repo-wsl and hostId="wsl".
+  const wslSection = page.elementLocator(
+    document.querySelector('[data-sidebar-project-id="wsl:repo-wsl"]')!,
   );
-  const wslCreateBtn = wslSection?.querySelector<HTMLButtonElement>(
-    'button[aria-label*="WSL (Debian)"]',
-  );
-  expect(wslCreateBtn).not.toBeNull();
-  await userEvent.click(wslCreateBtn!);
+  const wslProject = "webmux · WSL (Debian)";
+  await wslSection
+    .getByRole("button", { name: `在${wslProject}新建会话`, exact: true })
+    .click();
   expect(created).toEqual([{ repoId: "repo-wsl", hostId: "wsl" }]);
+  await wslSection
+    .getByRole("button", { name: `在${wslProject}打开终端`, exact: true })
+    .click();
+  expect(terminals).toEqual([{ repoId: "repo-wsl", hostId: "wsl" }]);
 });
 
 test("OfflineHostsNotice shows compact offline host strip with distro icon and retry trigger", async () => {

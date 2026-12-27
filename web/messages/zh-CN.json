@@ -935,6 +935,7 @@
   "s2_sc_slash_nav": "斜杠菜单：选择指令",
   "s2_sc_split_h": "左右分屏 · 新建 Shell",
   "s2_sc_split_v": "上下分屏 · 新建 Shell",
+  "s2_sc_quick_terminal": "打开快速终端",
   "s2_sc_switch_session": "快速切换会话",
   "s2_sc_then": "再按",
   "s2_settings_err_conn_changed": "连接已改变，请重新保存",
@@ -4703,5 +4704,15 @@
   "settings_remote_access_desc": "通过公网隧道、私网组网或官方中继访问此主入口实例。",
   "settings_primary_host_scope": "主入口：{name}",
   "settings_drafts_all_hosts_help": "开关作用于本机浏览器；清理将删除所有主机（含已下线或已移除主机）保存的本地草稿与暂存。",
-  "settings_reset_default": "恢复默认"
+  "settings_reset_default": "恢复默认",
+  "quick_terminal": "快速终端",
+  "quick_terminal_blocked_loading": "快速终端暂不可用：正在读取会话与仓库",
+  "quick_terminal_blocked_worktree": "快速终端不可用：{location} 没有可用工作树",
+  "quick_terminal_failed": "打开终端失败：{error}",
+  "quick_terminal_hint_full": "快速终端：窗格已满，将在新页面打开（{shortcut}）",
+  "quick_terminal_hint_open": "快速终端：在 {location} 打开（{shortcut}）",
+  "quick_terminal_hint_split": "快速终端：在当前会话旁打开（{shortcut}）",
+  "quick_terminal_host_offline": "主机当前离线",
+  "quick_terminal_open": "打开终端",
+  "quick_terminal_open_in": "在{project}打开终端"
 }

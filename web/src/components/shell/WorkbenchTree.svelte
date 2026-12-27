@@ -80,6 +80,7 @@
     onrepositorydetails,
     onrepositorysettings,
     onnewsession,
+    onterminal,
     onworktreedetails,
     onremoveworktree,
     onswitchbranch,
@@ -459,6 +460,7 @@
         {onrepositorydetails}
         {onrepositorysettings}
         {onnewsession}
+        {onterminal}
         {onworktreedetails}
         {onremoveworktree}
         {onswitchbranch}

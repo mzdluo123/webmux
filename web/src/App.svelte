@@ -397,6 +397,7 @@
       bind:this={shell}
       route={shellRoute}
       onHiddenSession={(id) => manager.recover(id)}
+      onNotice={(message) => (uploadNotice = message)}
       {drafts}
       reconnection={relayReconnecting()
         ? {

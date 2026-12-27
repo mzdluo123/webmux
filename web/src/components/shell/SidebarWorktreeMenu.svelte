@@ -7,6 +7,11 @@
       worktreeId: string,
       hostId?: string,
     ) => void;
+    onterminal?: (
+      repositoryId: string,
+      worktreeId: string,
+      hostId?: string,
+    ) => void;
     onworktreedetails: (
       repositoryId: string,
       worktreeId: string,
@@ -74,6 +79,7 @@
     home,
     pins,
     onnewsession,
+    onterminal,
     onworktreedetails,
     onswitchbranch,
     onremoveworktree,
@@ -119,6 +125,7 @@
   <WorktreeMenuItems
     onnewsession={onnewsession &&
       (() => onnewsession(repositoryId, worktreeId))}
+    onterminal={onterminal && (() => onterminal(repositoryId, worktreeId))}
     ondetails={() => onworktreedetails(repositoryId, worktreeId)}
     onswitch={worktree && switchableWorktree(worktree)
       ? () => onswitchbranch(repositoryId, worktreeId)

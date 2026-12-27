@@ -32,6 +32,7 @@
     busy,
     ontoggle,
     onnewsession,
+    onterminal,
     onopen,
     onswitch,
     onoperation,
@@ -176,6 +177,7 @@
                 onnewsession={onnewsession
                   ? () => onnewsession(entry.tree.id)
                   : undefined}
+                onterminal={onterminal && (() => onterminal(entry.tree.id))}
                 ondetails={() => onopen(entry.tree.id)}
                 onswitch={switchableWorktree(entry.tree)
                   ? () => onswitch(entry.tree.id)

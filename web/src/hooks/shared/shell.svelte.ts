@@ -14,6 +14,7 @@ import type { ServerSetup } from "./server-setup.svelte";
 import type { HostHealth } from "./host-health.svelte";
 import type { SessionList } from "../sessions/session-list.svelte";
 import type { LaunchEntry } from "../../domains/sessions/new-session-defaults";
+import type { QuickTerminalPlan } from "../../domains/sessions/quick-terminal";
 import type {
   ArchivedSession,
   AgentQuotaReport,
@@ -123,11 +124,40 @@ export interface HostSidebarSource {
   readonly settled: boolean;
 }
 
+/** The focused pane of the open session page, as the shell sees it. */
+export interface SplitPane {
+  /** Its session; undefined until the page has read it. */
+  readonly source: SessionInfo | undefined;
+  /** The server has no such session. */
+  readonly missing: boolean;
+  /** The page has no room for another pane. */
+  readonly full: boolean;
+  readonly busy: boolean;
+  /** Starts a login shell beside this pane. */
+  split(): void;
+}
+
+/** One action that starts a login shell where the user is. */
+export interface QuickTerminal {
+  /** What `run` does on this page. */
+  readonly plan: QuickTerminalPlan;
+  readonly busy: boolean;
+  run(): void;
+  /** Opens a full page in a worktree, or in the repository's default one. */
+  openAt(
+    repository: Repository,
+    worktreeId?: string,
+    hostId?: string | null,
+  ): void;
+}
+
 /** The shell's shared data and the actions its sidebar and pages offer. */
 export interface Shell {
   readonly drafts: TerminalDrafts;
   readonly activeChat?: SessionInfo;
-  setActivePane(id: string): void;
+  /** Reports a page's focused pane; an empty ID withdraws that `pane`. */
+  setActivePane(id: string, pane?: SplitPane): void;
+  readonly quickTerminal: QuickTerminal;
   readonly sessions: SessionList;
   readonly repositories?: Repositories;
   readonly archived?: Archived;

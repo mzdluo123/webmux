@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack, type Snippet } from "svelte";
+  import { onDestroy, onMount, untrack, type Snippet } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import IconLayoutSidebarLeftExpand from "~icons/tabler/layout-sidebar-left-expand";
   import IconPlus from "~icons/tabler/plus";
@@ -22,7 +22,12 @@
   import { featureAvailable } from "../../platform/feature-host.svelte";
   import { hostCatalog } from "../../hooks/shared/hosts.svelte";
   import type { TerminalDrafts } from "../../domains/terminal/terminal-draft.svelte";
-  import type { RelayReconnection } from "../../platform/relay-auth.svelte";
+  import { watchGlobalShortcut } from "../../hooks/shared/global-shortcut";
+  import { quickTerminalShortcut } from "../../hooks/shared/quick-terminal.svelte";
+  import {
+    relayGate,
+    type RelayReconnection,
+  } from "../../platform/relay-auth.svelte";
   import CoreShellDialogs from "./CoreShellDialogs.svelte";
   import { featureContributions } from "../../features/registry.svelte";
   import { createShellHostFleet } from "../../features/shell-host-fleet.svelte";
@@ -32,6 +37,7 @@
   import RelayReconnectIndicator from "./RelayReconnectIndicator.svelte";
   import SidebarFooter from "./SidebarFooter.svelte";
   import SidebarRailSessions from "./SidebarRailSessions.svelte";
+  import QuickTerminalTrigger from "./QuickTerminalTrigger.svelte";
   import SessionSwitcherTrigger from "./SessionSwitcherTrigger.svelte";
   import { m } from "$lib/paraglide/messages.js";
 
@@ -44,6 +50,7 @@
     drafts,
     reconnection,
     onHiddenSession,
+    onNotice = () => {},
     children,
   }: {
     route: Extract<
@@ -53,6 +60,8 @@
     drafts: TerminalDrafts;
     reconnection?: RelayReconnection;
     onHiddenSession?: (id: string) => void;
+    /** Shows a failure of a shell action over the page; "" clears it. */
+    onNotice?: (message: string) => void;
     children: Snippet;
   } = $props();
 
@@ -72,6 +81,7 @@
     onPendingHostAction(hostId, run) {
       pendingHostAction = { hostId, run };
     },
+    onNotice: (message) => onNotice(message),
   });
   const { shell, dialogs } = controller;
 
@@ -114,6 +124,13 @@
 
   setShell(shell);
   provideSidebarProjectAvatars();
+  onMount(() =>
+    watchGlobalShortcut(
+      quickTerminalShortcut,
+      () => !relayGate(),
+      shell.quickTerminal.run,
+    ),
+  );
   onDestroy(() => {
     fleet.dispose();
     shellUi.drawerOpen = false;
@@ -211,6 +228,7 @@
       title={m.s1_new_session()}
       onclick={startFromRail}><IconPlus aria-hidden="true" /></Button
     >
+    <QuickTerminalTrigger variant="ghost" />
 
     <SessionSwitcherTrigger size="icon-touch" />
     <SidebarRailSessions

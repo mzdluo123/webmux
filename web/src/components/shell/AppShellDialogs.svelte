@@ -189,6 +189,10 @@
           });
           viewingRepository = null;
         }}
+        onterminal={(worktreeId) => {
+          shell.quickTerminal.openAt(currentRepo, worktreeId);
+          viewingRepository = null;
+        }}
         onnewworktree={(preset) => {
           // Read the panel's repository before closing the panel clears it.
           shell.start({

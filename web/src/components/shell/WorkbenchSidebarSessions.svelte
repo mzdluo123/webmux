@@ -16,6 +16,10 @@
     Repository,
     SessionInfo,
   } from "../../contracts/schemas";
+  import {
+    openWorktree,
+    quickTerminalBlocked,
+  } from "../../domains/sessions/quick-terminal";
   import { resumesOnOpen } from "../../domains/sessions/archived";
   import {
     queueGroup,
@@ -29,6 +33,7 @@
   import { sessionUnread } from "../../domains/sessions/session-unread.svelte";
   import type { HostSidebarSource } from "../../hooks/shared/shell.svelte";
   import HostPlatformIcon from "../shared/HostPlatformIcon.svelte";
+  import TerminalButton from "../shared/TerminalButton.svelte";
   import SidebarSessionRow from "./SidebarSessionRow.svelte";
   import SidebarProjectAvatar from "./SidebarProjectAvatar.svelte";
 
@@ -61,6 +66,7 @@
     attentionCurrent,
     onfilter,
     oncreate,
+    onterminal,
     onopen,
     onrename,
     onclose,
@@ -81,6 +87,7 @@
     attentionCurrent: boolean;
     onfilter: (filter: QueueFilter) => void;
     oncreate: (repositoryId?: string, hostId?: string) => void;
+    onterminal: (repository: Repository, hostId?: string) => void;
     onopen: (session: SessionInfo, hostId?: string) => void;
     onrename: (session: SessionInfo, hostId?: string) => void;
     onclose: (session: SessionInfo, hostId?: string) => void;
@@ -379,6 +386,20 @@
                 {/snippet}
               </Collapsible.Trigger>
             </h2>
+            {#if group.repository}
+              {@const repository = group.repository}
+              {@const target = openWorktree(repository)}
+              <TerminalButton
+                variant="quiet"
+                size="icon-touch-sm"
+                label={m.quick_terminal_open_in({ project: sectionLabel })}
+                hint={target.kind === "blocked"
+                  ? quickTerminalBlocked(target)
+                  : undefined}
+                disabled={target.kind === "blocked"}
+                onclick={() => onterminal(repository, group.hostId)}
+              />
+            {/if}
             <Button
               variant="quiet"
               size="icon-touch-sm"

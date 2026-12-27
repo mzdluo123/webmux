@@ -41,8 +41,8 @@
     ensureMessagePane,
     handleTerminalPageKeydown,
     resolveTerminalDocumentScroll,
-    runTerminalSplit,
   } from "../domains/terminal/terminal-page-keydown";
+  import { createTerminalSplit } from "../hooks/terminal/terminal-split.svelte";
   import { useTerminalPageFeed } from "../hooks/terminal/terminal-page-feed.svelte";
   import { retainTerminalDrafts } from "../domains/terminal/terminal-draft-owners";
   import {
@@ -88,8 +88,8 @@
   );
   $effect(() => {
     if (!pageActive) return;
-    shell?.setActivePane(active);
-    return () => shell?.setActivePane("");
+    shell?.setActivePane(active, splitter.pane);
+    return () => shell?.setActivePane("", splitter.pane);
   });
   let lastInput = $state(untrack(() => active));
   let info = $state<Record<string, SessionInfo>>({});
@@ -102,7 +102,6 @@
   let showPicker = $state(false);
   const compact = new MediaQuery("(max-width: 639px)");
   let prefix = $state(false);
-  let busy = $state(false);
   let error = $state("");
   let features = $state<TerminalFeatures | undefined>(cachedTerminalFeatures());
   const availableFeatures = $derived(
@@ -129,7 +128,6 @@
   let choosing = $state(false);
   let joinTarget = "";
   let creating = $state<SessionInfo | null>(null);
-  const splitBusy = $derived(busy || creating !== null);
   const desktop = new MediaQuery("(min-width: 1024px)");
   let mounted = false;
   const terminals = $state<Record<string, SessionTerminal | undefined>>({});
@@ -194,7 +192,7 @@
   const dockSessions = $derived(dockSessionLabels(ids, paneTitle));
   function createSession(target: string) {
     const source = info[target];
-    if (splitBusy || ids.length >= MAX_PANES || !source) return;
+    if (splitter.busy || ids.length >= MAX_PANES || !source) return;
     active = target;
     creating = source;
   }
@@ -301,30 +299,23 @@
       : { kind: "pane", sessionId };
     await focus(sessionId);
   }
-  function split(direction: SplitDirection, target: string) {
-    const source = info[target];
-    if (
-      splitBusy ||
-      ids.length >= MAX_PANES ||
-      !ids.includes(target) ||
-      !source
-    )
-      return;
-    void runTerminalSplit(source, direction, target, {
-      isMounted: () => mounted,
-      onStart: () => {
-        active = target;
-        busy = true;
-        error = "";
-      },
-      onCreated: async (s, d, t) => {
-        info[s.id] = s;
-        await add(s.id, d, t);
-      },
-      onError: (msg) => (error = msg),
-      onFinally: () => (busy = false),
-    });
-  }
+  const splitter = createTerminalSplit({
+    ids: () => ids,
+    active: () => active,
+    source: (sessionId) => info[sessionId],
+    missing: (sessionId) => !!terminals[sessionId]?.missing(),
+    creating: () => creating !== null,
+    mounted: () => mounted,
+    onStart: (target) => {
+      active = target;
+      error = "";
+    },
+    onCreated: async (session, direction, target) => {
+      info[session.id] = session;
+      await add(session.id, direction, target);
+    },
+    onError: (message) => (error = message),
+  });
   function keydown(event: KeyboardEvent) {
     if (!pageActive) return;
     handleTerminalPageKeydown(event, {
@@ -332,9 +323,9 @@
       setPrefix: (value) => (prefix = value),
       getActive: () => active,
       getIds: () => ids,
-      isBusy: () => busy,
+      isBusy: () => splitter.busy,
       sendPrefix: (id) => terminals[id]?.send("\x02"),
-      split: (dir, id) => void split(dir, id),
+      split: splitter.split,
       focus: (id) => void focus(id),
       toggleZoom: (id) => dock?.toggleZoom(id),
       close,
@@ -405,11 +396,11 @@
           {@const target = panel ? (panelSession(ids, panel.id) ?? "") : active}
           <TerminalSplitPanel
             compact={compact.current}
-            busy={splitBusy}
+            busy={splitter.busy}
             limit={ids.length >= MAX_PANES}
             ready={!!info[target]}
             oncommand={closePanel}
-            onsplit={(direction) => void split(direction, target)}
+            onsplit={(direction) => splitter.split(direction, target)}
             oncreate={() => createSession(target)}
             onchoose={ids.includes(target)
               ? () => ((joinTarget = target), (choosing = true))
