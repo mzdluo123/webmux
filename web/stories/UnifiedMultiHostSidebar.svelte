@@ -308,8 +308,8 @@
         configIcons={new Map()}
         onscope={(scope, wt, hostId) =>
           (lastAction = `切换视图：host=${hostId ?? "local"} scope=${scope} wt=${wt ?? ""}`)}
-        onterminal={(repo, hostId) =>
-          (lastAction = `打开终端：host=${hostId ?? "local"} repo=${repo.id}`)}
+        onterminal={(repoId, worktreeId, hostId) =>
+          (lastAction = `打开终端：host=${hostId ?? "local"} repo=${repoId} wt=${worktreeId}`)}
         onopen={(item, hostId) => {
           activeHostId = hostId ?? "local";
           activeSessionId = item.id;
