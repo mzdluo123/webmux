@@ -87,7 +87,7 @@ func (g *Gateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	if g.opt.ClusterResolver != nil {
 		s = g.clusterSession(r, source)
 		if s == nil {
-			http.Error(w, "account unavailable", 403)
+			http.Error(w, "account unavailable", http.StatusForbidden)
 			return
 		}
 	} else {

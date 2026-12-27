@@ -177,7 +177,7 @@ func (c *clusterSite) finish(w http.ResponseWriter, r *http.Request) {
 	var dest string
 	actor, err := c.login.exchangeVerified(w, r, &tok, &dest)
 	if err != nil || !validUser(actor.username) || !strings.HasPrefix(dest, c.login.base.URL("/")) || strings.HasPrefix(dest, "//") {
-		http.Error(w, "Sign-in failed", 401)
+		http.Error(w, "Sign-in failed", http.StatusUnauthorized)
 		return
 	}
 	s := &clusterLogin{actor: actor, token: tok, expires: time.Now().Add(8 * time.Hour), handles: map[string]string{}}
@@ -185,7 +185,7 @@ func (c *clusterSite) finish(w http.ResponseWriter, r *http.Request) {
 		s.expires = tok.Expiry
 	}
 	if ok, _ := c.permissions(r.Context(), s, ""); !ok {
-		http.Error(w, "Resource claims unavailable", 403)
+		http.Error(w, "Resource claims unavailable", http.StatusForbidden)
 		return
 	}
 	key, err := newOpaque()
@@ -201,12 +201,12 @@ func (c *clusterSite) finish(w http.ResponseWriter, r *http.Request) {
 		other.mu.Unlock()
 	}
 	if err != nil || len(c.sessions) >= 4096 {
-		http.Error(w, "Busy", 503)
+		http.Error(w, "Busy", http.StatusServiceUnavailable)
 		return
 	}
 	c.sessions[key] = s
 	http.SetCookie(w, c.login.base.Cookie(clusterCookie, key, int(time.Until(s.expires).Seconds())))
-	http.Redirect(w, r, dest, 303)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 }
 
 func (c *clusterSite) watch(ctx context.Context, cancel context.CancelFunc, s *clusterLogin, resource string, interval time.Duration) {
@@ -238,7 +238,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (ws || r.Method != "GET" && r.Method != "HEAD") && (len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != c.login.opts.PublicOrigin) {
-		http.Error(w, "Forbidden", 403)
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 	if rel == "callback" && r.Method == "GET" {
@@ -266,14 +266,14 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !valid {
 		if ws || r.Method != "GET" || slug == "api" || strings.HasPrefix(tail, "api/") {
-			c.reply(w, 401, nil)
+			c.reply(w, http.StatusUnauthorized, nil)
 			return
 		}
 		c.login.Begin(w, r)
 		return
 	}
 	if !allowed {
-		http.Error(w, "Access denied", 403)
+		http.Error(w, "Access denied", http.StatusForbidden)
 		return
 	}
 	if node == nil {
@@ -286,7 +286,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !slash {
-		http.Redirect(w, r, r.URL.Path+"/", 308)
+		http.Redirect(w, r, r.URL.Path+"/", http.StatusPermanentRedirect)
 		return
 	}
 	if r.Method == "POST" && (tail == "api/auth/logout" || tail == strings.TrimPrefix(mount, "/")+"/logout") {
@@ -294,7 +294,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.expires = time.Time{}
 		s.mu.Unlock()
 		http.SetCookie(w, base.Cookie(clusterCookie, "", -1))
-		w.WriteHeader(204)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	s.mu.Lock()
@@ -305,7 +305,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	if err != nil {
-		http.Error(w, "Unavailable", 503)
+		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	identity, _ := json.Marshal(clusterIdentity{handle, s.actor.subject, s.actor.username})

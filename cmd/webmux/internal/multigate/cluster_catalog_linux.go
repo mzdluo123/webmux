@@ -80,20 +80,20 @@ func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLog
 			rows = append(rows, map[string]any{"slug": slug, "online": n.online.Load(), "label": v.Label, "tags": v.Tags, "description": v.Description, "samples": append([]int32{}, n.samples...)})
 		}
 		c.catalog.Unlock()
-		c.reply(w, 200, map[string]any{"servers": rows, "admin": admin})
+		c.reply(w, http.StatusOK, map[string]any{"servers": rows, "admin": admin})
 		return
 	}
 	slug := strings.TrimPrefix(tail, "servers/")
 	n := c.nodes[slug]
 	if !admin || r.Method != "PUT" || tail != "servers/"+slug || n == nil || !allowed[n.resource] {
-		c.reply(w, 403, nil)
+		c.reply(w, http.StatusForbidden, nil)
 		return
 	}
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	var label clusterLabel
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
 	if media != "application/json" || err != nil || json.Unmarshal(b, &label) != nil || strings.TrimSpace(label.Label) == "" || utf8.RuneCountInString(label.Label) > 48 || utf8.RuneCountInString(label.Tags) > 96 || utf8.RuneCountInString(label.Description) > 240 {
-		c.reply(w, 400, nil)
+		c.reply(w, http.StatusBadRequest, nil)
 		return
 	}
 	c.catalog.Lock()
@@ -103,9 +103,9 @@ func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLog
 	b, _ = json.Marshal(next)
 	tmp := c.cfg.Labels + ".tmp"
 	if os.WriteFile(tmp, b, 0600) != nil || os.Rename(tmp, c.cfg.Labels) != nil {
-		c.reply(w, 500, nil)
+		c.reply(w, http.StatusInternalServerError, nil)
 		return
 	}
 	c.labels = next
-	c.reply(w, 200, nil)
+	c.reply(w, http.StatusOK, nil)
 }
