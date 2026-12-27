@@ -29,7 +29,7 @@ func (c *clusterState) sample(ctx context.Context, n *clusterNode, cfg *tls.Conf
 		dial := tls.Dialer{Config: cfg}
 		conn, e := dial.DialContext(probe, "tcp", addr)
 		if e == nil {
-			conn.Close()
+			_ = conn.Close()
 		}
 		cancel()
 		n.online.Store(e == nil)

@@ -26,7 +26,7 @@ func main() {
 	if e = dec.Decode(&cfg); e != nil {
 		log.Fatal(e)
 	}
-	f.Close()
+	_ = f.Close()
 	h, e := multigate.NewCluster(context.Background(), cfg)
 	if e != nil {
 		log.Fatal(e)

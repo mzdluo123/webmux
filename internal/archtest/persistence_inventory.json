@@ -194,6 +194,7 @@
     "frontend-version": "前端版本文件随网页静态资源发布，网关只读取该文件。",
     "multi-fleet-operator-readonly": "Linux 集群管理员配置、授权清单和凭据以已验证的描述符只读访问，不属于业务数据；网页和 worker 不得写入。",
     "multi-gateway-bootstrap": "独立 Linux 多用户网关的管理员配置，不属于单用户 config.toml 生命周期。",
+    "cluster-catalog-labels": "集群主控在管理员指定的 Labels 路径保存节点名称、标签和说明。每个文件由一个主控进程独占，写入时持有进程内互斥锁。",
     "multi-gateway-sssd-bindings": "多用户网关的可选 OIDC 到 NSS 绑定文件及其专用锁，不由普通用户或单用户服务编辑。",
     "multi-unix-transport": "多用户网关与 worker 的运行时 Unix 套接字和继承描述符，不是业务持久化 JSON 存储。",
     "git-index-lock": "暂存和取消暂存重试前查询 Git 索引锁是否已释放。",
@@ -284,6 +285,14 @@
     "internal/fleetpubipc/pair_linux.go|adoptWorker|os.NewFile": {
       "count": 1,
       "owner": "multi-unix-transport"
+    },
+    "cmd/webmux/internal/multigate/cluster_catalog_linux.go|*clusterSite.list|os.Rename": {
+      "count": 1,
+      "owner": "cluster-catalog-labels"
+    },
+    "cmd/webmux/internal/multigate/cluster_catalog_linux.go|*clusterSite.list|os.WriteFile": {
+      "count": 1,
+      "owner": "cluster-catalog-labels"
     },
     "cmd/webmux/internal/multigate/sssd_linux.go|*SSSDResolver.persist|os.CreateTemp": {
       "count": 1,
