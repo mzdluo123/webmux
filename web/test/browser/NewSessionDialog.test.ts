@@ -153,6 +153,8 @@ let removed: unknown[] = [];
 let acpConflict: unknown = null;
 // Session creations answered with this 400 error, when set.
 let sessionFailures = 0;
+// The create fails after its session has started, when set.
+let promptFailure = false;
 const origin = location.pathname + location.search;
 
 beforeEach(async () => {
@@ -163,6 +165,7 @@ beforeEach(async () => {
   removed = [];
   acpConflict = null;
   sessionFailures = 0;
+  promptFailure = false;
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
@@ -185,11 +188,17 @@ beforeEach(async () => {
             { status: 400 },
           );
         }
+        if (promptFailure)
+          return Response.json(
+            { error: "发送失败", step: "prompt", sessionId: session.id },
+            { status: 503 },
+          );
         return Response.json(
           { session, ...tree, configWarnings: [] },
           { status: 201 },
         );
       }
+      if (path === `/api/sessions/${session.id}`) return Response.json(session);
       if (
         path === "/api/repositories/repo-1/worktrees/created/removal-preview"
       ) {
@@ -1265,6 +1274,160 @@ test("a first message and the repository instruction go with the new session", a
     prompt: "修复排序",
     useInitInstruction: true,
   });
+});
+
+// Uploads go through XHR; each waits until the test answers it.
+function stubUploads() {
+  const uploads: { url: string; finish: (status?: number) => void }[] = [];
+  class UploadRequest {
+    upload: { onprogress?: unknown } = {};
+    status = 0;
+    statusText = "";
+    response: unknown = null;
+    onload?: () => void;
+    url = "";
+    open(_method: string, url: string) {
+      this.url = url;
+    }
+    setRequestHeader() {}
+    abort() {}
+    send() {
+      const path = `/staged/file-${uploads.length + 1}`;
+      uploads.push({
+        url: this.url,
+        finish: (status = 201) => {
+          this.status = status;
+          this.response = status === 201 ? { path } : { error: "磁盘已满" };
+          this.onload?.();
+        },
+      });
+    }
+  }
+  vi.stubGlobal("XMLHttpRequest", UploadRequest);
+  return uploads;
+}
+const prompt = () => page.getByLabelText("用户指令", { exact: false });
+const chip = (name: string) =>
+  page.getByRole("button", { name: `移除附件 ${name}`, exact: true });
+async function attach(name = "spec.md") {
+  await page
+    .getByLabelText("选择上传文件", { exact: true })
+    .upload(new File(["# spec"], name, { type: "text/markdown" }));
+}
+
+test("an attachment blocks creation while uploading and without an instruction, then goes with it", async () => {
+  const uploads = stubUploads();
+  open({ status: "ready", configs: [otherConfig] });
+  await prompt().fill("按规格实现");
+  await attach();
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  expect(new URL(uploads[0]!.url, location.href).pathname).toBe("/api/uploads");
+  await expect.element(submit()).toBeDisabled();
+  uploads[0]!.finish();
+  await expect.element(chip("spec.md")).toBeVisible();
+  await expect.element(submit()).toBeEnabled();
+  await prompt().fill("  ");
+  await expect
+    .element(page.getByText("请填写用户指令，附件会随它一起发送。"))
+    .toBeVisible();
+  await expect.element(submit()).toBeDisabled();
+  await prompt().fill("按规格实现");
+  await submit().click();
+  await vi.waitFor(() => expect(created).toHaveLength(1));
+  expect(created[0]).toMatchObject({
+    prompt: "按规格实现",
+    attachments: [{ path: "/staged/file-1", name: "spec.md", kind: "file" }],
+  });
+});
+
+test("switching to a command that is not an agent keeps the attachments and blocks creation", async () => {
+  const uploads = stubUploads();
+  open({ status: "ready", configs: [otherConfig] });
+  await prompt().fill("按规格实现");
+  await attach();
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  uploads[0]!.finish();
+  await expect.element(chip("spec.md")).toBeVisible();
+  await chooseLaunch("自定义命令…");
+  await command().fill("bash");
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("附件仅支持已识别的 agent 启动配置");
+  await expect.element(submit()).toBeDisabled();
+  await expect
+    .element(page.getByRole("button", { name: "上传文件", exact: true }))
+    .toBeDisabled();
+  await chip("spec.md").click();
+  await expect.element(submit()).toBeEnabled();
+  await submit().click();
+  await vi.waitFor(() => expect(created).toHaveLength(1));
+  expect(created[0]).not.toHaveProperty("attachments");
+});
+
+test("a pasted screenshot attaches for an agent and is refused for a plain command", async () => {
+  const uploads = stubUploads();
+  open({ status: "ready", configs: [config, otherConfig] });
+  const paste = () => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File(["x"], "shot.png", { type: "image/png" }));
+    prompt()
+      .element()
+      .dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+  };
+  await expect.element(launchField()).toMatchTextContent(/Claude 恢复/);
+  paste();
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("附件仅支持已识别的 agent 启动配置");
+  expect(uploads).toHaveLength(0);
+  await chooseLaunch(otherConfig.name);
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  paste();
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  uploads[0]!.finish();
+  await expect.element(chip("shot.png")).toBeVisible();
+});
+
+test("a failed upload reports its error and a failed start keeps the attachment for a retry", async () => {
+  const uploads = stubUploads();
+  open({ status: "ready", configs: [otherConfig] });
+  await prompt().fill("按规格实现");
+  await attach("broken.md");
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  uploads[0]!.finish(507);
+  await expect.element(page.getByRole("alert")).toHaveTextContent("磁盘已满");
+  await attach();
+  await vi.waitFor(() => expect(uploads).toHaveLength(2));
+  uploads[1]!.finish();
+  await expect.element(chip("spec.md")).toBeVisible();
+  sessionFailures = 1;
+  await submit().click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent("启动失败");
+  await submit().click();
+  await vi.waitFor(() => expect(created).toHaveLength(2));
+  expect(created[1]).toEqual(created[0]);
+  expect(created[1]).toMatchObject({
+    attachments: [{ path: "/staged/file-2" }],
+  });
+});
+
+test("a create that failed after its session started offers that session instead of another", async () => {
+  promptFailure = true;
+  const oncreated = vi.fn();
+  open({ status: "ready", configs: [otherConfig] }, { oncreated });
+  await submit().click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent("发送失败");
+  await expect.element(submit()).toBeDisabled();
+  await page.getByRole("button", { name: "进入会话", exact: true }).click();
+  await vi.waitFor(() => expect(oncreated).toHaveBeenCalledTimes(1));
+  expect(oncreated.mock.calls[0]![0]).toMatchObject({ id: session.id });
+  expect(created).toHaveLength(1);
 });
 
 test("a terminal start leaves the instruction unticked by default", async () => {

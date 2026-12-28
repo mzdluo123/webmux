@@ -8,8 +8,8 @@ import (
 )
 
 // StagingDir names the folder quick starts upload into before their session
-// exists. A file stays there until a quick start hands it to its new
-// session (Adopt); whatever is left is dropped when the server starts.
+// exists. A file stays there until its new session has started and owns it
+// (Adopt, then Release); whatever is left is dropped when the server starts.
 // The name is never a session ID, so the sweep leaves it alone.
 const StagingDir = "quick-start"
 
@@ -64,10 +64,10 @@ func (s *Service) StagedPath(path string) (string, error) {
 	return clean, nil
 }
 
-// Adopt moves staged files into session id's uploads folder under their
-// names and returns their new paths, which UploadPath accepts. The first
-// file that cannot move stops it; files already moved stay with the
-// session.
+// Adopt links staged files into session id's uploads folder under their
+// names and returns their new paths, which UploadPath accepts. The staged
+// names stay until Release, so a start that fails and removes its session
+// leaves them for a retry. The first file that cannot be linked stops it.
 func (s *Service) Adopt(id string, staged []string) ([]string, error) {
 	if len(staged) == 0 {
 		return nil, nil
@@ -86,12 +86,26 @@ func (s *Service) Adopt(id string, staged []string) ([]string, error) {
 		if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
 			return out, fmt.Errorf("%w: 会话中已有同名上传文件 %s", ErrInvalid, filepath.Base(clean))
 		}
-		if err := os.Rename(clean, dest); err != nil {
+		if err := os.Link(clean, dest); err != nil {
 			return out, fmt.Errorf("%w: 移动上传文件: %v", ErrUnavailable, err)
 		}
 		out = append(out, dest)
 	}
 	return out, nil
+}
+
+// Release drops the staged names of files a session has adopted. A name
+// that cannot be removed waits for the next server start.
+func (s *Service) Release(staged []string) {
+	for _, path := range staged {
+		clean, err := s.StagedPath(path)
+		if err != nil {
+			continue
+		}
+		if err := os.Remove(clean); err != nil {
+			s.log.Warn("staged upload removal failed", "path", clean, "error", err)
+		}
+	}
 }
 
 // clearStaging drops files staged before the server started: no quick

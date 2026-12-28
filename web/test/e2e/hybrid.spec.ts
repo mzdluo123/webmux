@@ -1245,6 +1245,67 @@ test.describe("hybrid sessions with the fake agent", () => {
     });
   }
 
+  for (const start of ["chat", "terminal"] as const) {
+    test(`a new session started on ${start === "chat" ? "chat" : "the terminal"} takes the files attached to its instruction`, async ({
+      page,
+      request,
+      workDir,
+    }) => {
+      await hybridConfig(request, "E2E files", { agent: "claude" });
+      await page.goto("/");
+      await page
+        .getByRole("main")
+        .getByRole("button", { name: "＋ 新建会话", exact: true })
+        .first()
+        .click();
+      await chooseLaunch(page, "E2E files");
+      await page
+        .getByRole("radiogroup", { name: "起始端", exact: true })
+        .getByRole("radio", {
+          name: start === "chat" ? "从聊天开始" : "从终端开始",
+          exact: true,
+        })
+        .click();
+      await useDirectory(page, workDir);
+      const dialog = page.getByRole("dialog");
+      const chooser = page.waitForEvent("filechooser");
+      await dialog
+        .getByRole("button", { name: "上传文件", exact: true })
+        .click();
+      await (
+        await chooser
+      ).setFiles({
+        name: "spec.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from("# spec"),
+      });
+      await expect(
+        dialog.getByRole("list", { name: "待发送附件", exact: true }),
+      ).toContainText("spec.md");
+      const submit = dialog.getByRole("button", { name: "创建并进入 →" });
+      await expect(submit).toBeDisabled();
+      await dialog.getByLabel("用户指令").fill("read the spec");
+      const response = page.waitForResponse(
+        (item) =>
+          item.url().endsWith("/api/sessions") &&
+          item.request().method() === "POST",
+      );
+      await submit.click();
+      const { session } = await (await response).json();
+      await expect(page).toHaveURL(new RegExp(`/s/${session.id}$`));
+      await expectSide(page, start);
+      const folder = await request.post(
+        `/api/sessions/${session.id}/artifacts`,
+      );
+      const stored = join((await folder.json()).path, "uploads", "spec.md");
+      expect(await readFile(stored, "utf8")).toBe("# spec");
+      if (start === "chat")
+        await expect(
+          conversation(page).getByRole("list", { name: "附件", exact: true }),
+        ).toContainText("spec.md");
+    });
+  }
+
   test("Claude replays a long conversation on both sides", async ({
     page,
     request,

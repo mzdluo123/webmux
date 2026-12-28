@@ -34,7 +34,11 @@ import {
   relayAuthRevision,
 } from "./relay-auth";
 import { activeHostInheritsAuth, store, stored, storeRoot } from "./storage";
-import { currentTransport, TransportUploadError } from "./transport";
+import {
+  currentTransport,
+  hostBrowserTransport,
+  TransportUploadError,
+} from "./transport";
 import { hostRoutePath } from "./host-path";
 import {
   APIError,
@@ -132,22 +136,25 @@ export function uploadFile(
     signal,
   );
 }
-/** Stores a quick start attachment before its session exists. */
+/** Stores an attachment before its session exists, on that session's host. */
 export function uploadQuickStartFile(
   file: File,
   progress: (percent: number) => void,
   signal: AbortSignal,
+  baseUrl?: string | null,
 ): Promise<z.infer<typeof UploadSchema>> {
-  return uploadForm("/uploads", file, UploadSchema, progress, signal);
+  return uploadForm("/uploads", file, UploadSchema, progress, signal, baseUrl);
 }
 // Upload progress, authentication and errors stay shared across transports,
 // while the default HTTP transport uses XHR and browser multipart boundaries.
+// baseUrl targets one aggregated host; without it the active host is used.
 export async function uploadForm<T extends z.ZodType>(
   path: string,
   file: File,
   schema: T,
   progress: (percent: number) => void,
   signal: AbortSignal,
+  baseUrl?: string | null,
 ): Promise<z.output<T>> {
   if (signal.aborted)
     throw new DOMException(m.s1_upload_cancelled(), "AbortError");
@@ -156,7 +163,10 @@ export async function uploadForm<T extends z.ZodType>(
   const authRevision = relayAuthRevision();
   let result;
   try {
-    result = await currentTransport().upload({
+    const transport = baseUrl
+      ? hostBrowserTransport(baseUrl)
+      : currentTransport();
+    result = await transport.upload({
       path,
       form,
       token: authenticationToken(),
@@ -178,6 +188,7 @@ export async function uploadForm<T extends z.ZodType>(
       result.body,
       result.statusText,
       authRevision,
+      { ignoreAuthEvent: !!baseUrl },
     );
   return schema.parse(result.body);
 }

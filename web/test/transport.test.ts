@@ -15,6 +15,7 @@ import {
   store,
   uploadFile,
   uploadForm,
+  uploadQuickStartFile,
 } from "../src/platform/api";
 import { setActiveHostId } from "../src/platform/storage";
 import {
@@ -287,6 +288,24 @@ describe("ClientTransport & host base URL abstraction", () => {
     xhr.response = { path: "/tmp/a.txt" };
     xhr.onload?.();
     await expect(uploadPromise).resolves.toEqual({ path: "/tmp/a.txt" });
+
+    // An explicit host wins over the active one, and its 401 stays local.
+    const authEvents = vi.fn();
+    window.addEventListener("webmux:auth", authEvents);
+    const staged = uploadQuickStartFile(
+      new File(["abc"], "a.txt"),
+      progress,
+      uploadController.signal,
+      "https://host-b.example.ts.net",
+    );
+    const stagedXhr = MockXHR.instances[1]!;
+    expect(stagedXhr.url).toBe("https://host-b.example.ts.net/api/uploads");
+    stagedXhr.status = 401;
+    stagedXhr.response = { error: "unauthorized" };
+    stagedXhr.onload?.();
+    await expect(staged).rejects.toMatchObject({ status: 401 });
+    expect(authEvents).not.toHaveBeenCalled();
+    window.removeEventListener("webmux:auth", authEvents);
 
     expect(openSocket("/ws/sessions", false).transportPath).toBe("wss");
     expect(MockWebSocket.instances[1]?.url).toBe(

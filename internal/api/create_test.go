@@ -300,6 +300,8 @@ func (f *failingCreateFiles) Adopt(id string, _ []string) ([]string, error) {
 	return nil, f.err
 }
 
+func (f *failingCreateFiles) Release([]string) {}
+
 func (f *failingCreateFiles) Ensure(id string) (string, error) {
 	f.sessionID, f.calls = id, f.calls+1
 	return "", f.err

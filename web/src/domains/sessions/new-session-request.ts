@@ -1,4 +1,5 @@
 import type {
+  ChatAttachment,
   CreateSessionRequest,
   LaunchConfig,
   LaunchConfigSummary,
@@ -18,6 +19,7 @@ export type SessionBuildFields = {
   cwd: string;
   entryDirectory: { cwd: string; workspace: SessionInfo["workspace"] } | null;
   prompt: string;
+  attachments?: readonly ChatAttachment[];
   hasInstruction: boolean;
   useInstruction: boolean;
   chosenConfig: ChosenLaunchConfig | undefined;
@@ -64,6 +66,9 @@ export function buildCreateSessionRequest(
           };
   const first = {
     ...(input.prompt.trim() ? { prompt: input.prompt.trim() } : {}),
+    ...(input.attachments?.length
+      ? { attachments: [...input.attachments] }
+      : {}),
     ...(input.hasInstruction && input.useInstruction
       ? { useInitInstruction: true }
       : {}),

@@ -334,3 +334,13 @@
 - `TerminalHybrid`、`TerminalTern`、`ChatView` 浏览器测试 78 项通过；`internal/handoff`、`archtest`、`docguard` 的 race 测试通过。
 - `test:unit` 通过 1444 项，`base64url.test.ts` 的 1 项失败：本机为 Node 22，缺少该用例需要的原生 base64 方法。
 - 截图覆盖 1280×900、768×800、390×844，页面无横向溢出，菜单位于视口内。手机与平板为 Chromium 模拟，未做真机验证。
+
+## 2026-12-28 新建会话的用户指令附件（US-B01）
+
+- 新建会话对话框的用户指令支持上传、粘贴和拖放附件，故事数量不变。
+- 混合会话从终端启动失败时，暂存文件此前已移入被删除的会话，重试返回 400。改为会话启动后才释放暂存文件；新增 `TestFailedTerminalStartKeepsStagedAttachment`，在旧实现上失败，修复后通过。
+- `go test -race` 通过 `internal/artifacts`、`internal/sessioncreate`、`internal/archtest`、`internal/docguard`，以及 `internal/api` 中创建、启动、混合会话相关用例。
+- `NewSessionDialog` 与 `ChatUpload` 浏览器测试 70 项通过，覆盖上传中与缺少文字时阻止创建、切到自定义命令、粘贴图片、上传失败、启动失败后重试，以及会话已创建时进入该会话。
+- `transport.test.ts` 覆盖附件上传到指定主机及其 401 不影响当前登录。未用两台真实主机验证。
+- E2E 在桌面与 iPhone SE 模拟下运行 30 项通过，新增用例分别从聊天和终端启动，核对文件已进入会话上传目录。
+- 真实服务截图覆盖 1280×900、768×800、390×844、320×568 明暗主题，页面无横向溢出；同时核对拖放在 agent 下添加附件、在 Shell 下不添加。手机与平板为 Chromium 模拟，未做真机验证。

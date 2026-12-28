@@ -333,6 +333,56 @@ func TestTernLaunchSessionViewsAndPrompt(t *testing.T) {
 	}
 }
 
+// A terminal start that fails removes its session after the prompt named the
+// adopted files; the same staged attachment must still work on a retry.
+func TestFailedTerminalStartKeepsStagedAttachment(t *testing.T) {
+	h := newHybridAPI(t, nil)
+	agent := filepath.Join(t.TempDir(), "omp")
+	cfg, err := h.store.Create(launch.Input{Name: "omp", Cmd: []string{agent}, Hybrid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staging, err := h.folders.EnsureStaging()
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(staging, "example.txt")
+	if err := os.WriteFile(staged, []byte("sample"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	create := func(status int) []byte {
+		body, err := json.Marshal(contract.CreateSessionRequest{
+			ConfigID: &cfg.ID, View: contract.ViewTerminal, Prompt: "inspect file",
+			Attachments: []contract.ChatAttachment{{Path: staged}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.expect(string(body), status)
+	}
+	var failure contract.CreateSessionFailure
+	if err := json.Unmarshal(create(400), &failure); err != nil || failure.Step != contract.CreateStepSession || failure.SessionID != "" {
+		t.Fatalf("failed start: %+v %v", failure, err)
+	}
+	if err := os.WriteFile(agent, []byte("#!/bin/sh\nexec cat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var result contract.CreateSessionResult
+	if err := json.Unmarshal(create(201), &result); err != nil {
+		t.Fatal(err)
+	}
+	uploads, err := h.folders.EnsureUploads(result.Session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(uploads, "example.txt")); err != nil || string(data) != "sample" {
+		t.Fatalf("adopted file: %q %v", data, err)
+	}
+	if _, err := os.Lstat(staged); !os.IsNotExist(err) {
+		t.Fatalf("staged file after success: %v", err)
+	}
+}
+
 func TestTernPromptFallsBackToTerminalInput(t *testing.T) {
 	h := newHybridAPI(t, nil)
 	agent := filepath.Join(t.TempDir(), "omp")

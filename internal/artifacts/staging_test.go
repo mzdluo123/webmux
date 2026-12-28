@@ -50,8 +50,15 @@ func TestStagedUploadsMoveToTheirSession(t *testing.T) {
 	if got, err := s.UploadPath(id, adopted[0]); err != nil || filepath.Base(got) != "spec.md" {
 		t.Fatalf("adopted path %q not an upload: %v", got, err)
 	}
+	if _, err := s.StagedPath(staged); err != nil {
+		t.Fatalf("staged file unavailable for a retry: %v", err)
+	}
+	s.Release([]string{staged})
 	if _, err := os.Lstat(staged); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("staged file still there: %v", err)
+	}
+	if data, err := os.ReadFile(adopted[0]); err != nil || string(data) != "# spec" {
+		t.Fatalf("released upload = %q, %v", data, err)
 	}
 	if _, err := s.Adopt(id, []string{staged}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("adopting twice = %v", err)
