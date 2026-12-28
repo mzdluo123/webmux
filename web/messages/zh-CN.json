@@ -1200,7 +1200,7 @@
   "s3_first_msg_attach_agent_only": "附件仅支持已识别的 agent 启动配置",
   "s3_first_msg_attach_hint": "可粘贴截图或拖入文件",
   "s3_first_msg_attach_needs_text": "请填写用户指令，附件会随它一起发送。",
-  "s3_first_msg_attach_unavailable": "文件功能暂不可用，无法发送附件",
+  "s3_first_msg_attach_unavailable": "暂时无法添加附件",
   "s3_first_msg_help_chat": "作为聊天的第一条消息发送。留空则不发送。",
   "s3_first_msg_help_terminal": "程序启动并安静下来后输入到终端，并自动回车。留空则不发送。",
   "s3_first_msg_init_chat_generic": "创建后先发送仓库的初始化指令，可在仓库设置中修改。",

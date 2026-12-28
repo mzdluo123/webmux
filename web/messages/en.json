@@ -1290,7 +1290,7 @@
   "s3_first_msg_attach_agent_only": "Attachments need a recognized agent launch config",
   "s3_first_msg_attach_hint": "Paste a screenshot or drop files",
   "s3_first_msg_attach_needs_text": "Enter an instruction; the attachments are sent with it.",
-  "s3_first_msg_attach_unavailable": "Files are temporarily unavailable; attachments cannot be sent",
+  "s3_first_msg_attach_unavailable": "Attachments are temporarily unavailable",
   "s3_first_msg_help_chat": "Sent as the first chat message. Leave empty to skip.",
   "s3_first_msg_help_terminal": "Typed into the terminal with Enter once the program starts and settles. Leave empty to skip.",
   "s3_first_msg_init_chat_generic": "Sends the repository's init instruction first after creation; editable in repository settings.",
