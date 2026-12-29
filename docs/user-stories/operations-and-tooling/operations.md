@@ -192,7 +192,7 @@
 - [通道文件](../../../internal/update/channel_unix.go)、[通道命令](../../../cmd/webmux/updatecmd.go)
 - [已安装版本识别](../../../internal/update/installed.go)、[状态输出](../../../internal/clicmd/status.go)、[待生效提示组件](../../../web/src/components/shared/PendingUpdateNotice.svelte)
 - [提示逻辑](../../../web/src/platform/pending-update.ts)、[提示用例](../../../web/test/pending-update.test.ts)
-- [部署指南](../../deployment.md)、[集群部署](../../deployment/fleet.md)、[集群主控](../../../cmd/webmux/cluster/main_linux.go)、[设置页](../../../web/src/pages/Settings.svelte)、[设置导航](../../../web/src/components/settings/SettingsNavigation.svelte)
+- [部署指南](../../deployment.md)、[集群部署](../../deployment/fleet.md)、[集群主控](../../../cmd/webmux/cluster/main.go)、[设置页](../../../web/src/pages/Settings.svelte)、[设置导航](../../../web/src/components/settings/SettingsNavigation.svelte)
 - [导航浏览器回归](../../../web/test/browser/SettingsNavigation.test.ts)。
 - [功能选择](../../../internal/config/features.go)、[固定目录与依赖](../../../internal/builtin/catalog.go)、[装配](../../../cmd/webmux/feature_assembly.go)、[启动](../../../cmd/webmux/feature_start.go)。
 - [能力状态](../../../cmd/webmux/feature_capabilities.go)、[能力接口](../../../internal/api/capabilities.go)、[路由贡献](../../../cmd/webmux/feature_bind.go)、[共享传输](../../../internal/transport/routes.go)。
