@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-WebMux is a single-user Linux/macOS web terminal for persistent PTY sessions, including shells and CLI agents; supported agents also run as hybrid TUI/ACP-chat sessions. Browser disconnection does not end a session; server restart does. The Go binary embeds the browser app. Commands run as the service user. Deploy on loopback or a trusted VPN.
+WebMux is a single-user Linux/macOS web terminal for persistent PTY sessions, including shells and CLI agents; supported agents also run as hybrid TUI/ACP-chat sessions. Sessions survive browser disconnects and, by default, server restarts. The Go binary embeds the browser app. Commands run as the service user. Deploy on loopback or a trusted VPN.
 
 **This file has a hard 10 KiB budget**, enforced by `internal/archtest` (`TestAgentsGuideSize`). Keep only rules needed on almost every change here; put the rest in `docs/agent-rules/` and link it. Index: [docs/agent-rules.md](docs/agent-rules.md).
 

@@ -130,7 +130,7 @@ curl -fsSL https://github.com/mzdluo123/webmux/releases/latest/download/install.
 curl -fsSL https://ghfast.top/https://github.com/mzdluo123/webmux/releases/latest/download/install.sh | sh
 ```
 
-**2. 运行**，在本机打开 <http://localhost:7681>，设置访问密码、创建 Passkey 或选择仅本机免密进入。点「新建会话」，选择项目和已安装的 CLI。
+**2. 运行**，在本机打开 <http://localhost:7681>，输入访问密钥。密钥用 `webmux status --json --reveal-token` 查看，取 `token` 的值；Windows 从托盘打开会自动登录。然后点「新建会话」，选择项目和已安装的 CLI。
 
 ```sh
 webmux
@@ -142,12 +142,12 @@ webmux
 - 从手机访问：先在[安全与登录](docs/images/showcase/security-light.png)设置密码或 Passkey，再配置 Tailscale Serve，见 [远程访问](docs/deployment/remote-access.md)。
 - 在常用终端里启动 agent：`webmux run -- claude`，`Ctrl+]` 分离后去手机上继续，见 [从终端启动与附着](docs/usage/command-line.md)。
 
-其他方式：[deb / rpm](docs/deployment/install-and-upgrade.md#linux-安装包deb--rpm)、[手动下载](docs/deployment/install-and-upgrade.md#手动下载)、[Windows](https://webmux.rainbit.net/windows/)（[切换 WSL](docs/images/showcase/hosts-dark.png)）、[从源码构建](CONTRIBUTING.md#从源码构建)。
+其他方式：[deb / rpm](docs/deployment/install-and-upgrade.md#linux-安装包deb--rpm)、[手动下载](docs/deployment/install-and-upgrade.md#手动下载)、[Windows](https://webmux.rainbit.net/windows/)、[从源码构建](CONTRIBUTING.md#从源码构建)。
 
 > [!WARNING]
 >
 > - WebMux 等同于以当前系统用户身份执行命令；默认仅监听本机回环 `127.0.0.1:7681`。
-> - 首次在本机浏览器打开 `http://localhost:7681` 可直接选择设置访问密码、绑定 Passkey 或仅本机使用；远程或共享主机初始化可通过 `webmux auth setup` 获取一次性认领码。
+> - 首次启动自动生成的访问密钥只在本机直连时有效。登录后请在「设置 → 安全与登录」设置密码或 Passkey，密钥随即失效；新实例监听非回环地址时，用启动输出或 `webmux auth setup` 给出的一次性认领码初始化。
 > - 局域网或远程访问可改为 `0.0.0.0:7681`（或 Windows 托盘勾选“允许局域网访问”），请配合可信 VPN / 防火墙使用。
 > - 公网访问需显式启用。官方 Relay 需要至少 43 个字符的静态 Token 和 GitHub 配对；中转服务终止 TLS，可接触转发内容与凭据。
 > - 详见 [安全策略](SECURITY.md) 与 [Cloudflare Named Tunnel 配置指南](docs/cloudflare-tunnel.md)。

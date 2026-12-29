@@ -62,8 +62,8 @@ provider = "auto" # auto | linux | windows
 ```
 
 - `mode = "off"` 是默认值，不创建入口，也不创建 `tailscale-ownership.json`。
-- `mode != "off"` 视为网络入口：留空 token 时生成本次进程的 256 位 token；
-  显式 token 少于 43 个字符时拒绝启动。
+- `mode != "off"` 视为网络入口：需要先设置密码或 Passkey，
+  或配置至少 43 个字符的显式 token；显式 token 过短时拒绝启动。
 - 手工修改 TOML 后需要重启 WebMux；已有网页设置时，先“恢复配置文件设置”才会
   重新采用 TOML 值。
 - 自动端口会按 443、8443、10000 选择第一个没有其他入口的端口；显式端口冲突

@@ -83,7 +83,7 @@ Claude Code、Codex、GitHub Copilot CLI、Antigravity CLI、Qoder、QoderCN、K
 
 ## 终端、混合会话与提醒
 
-十二款 CLI 都使用持久 PTY 终端：浏览器断线不会结束进程，可重新连接并回放缓冲；服务重启会结束会话。
+十二款 CLI 都使用持久 PTY 终端：浏览器断线不会结束进程，可重新连接并回放缓冲。Linux、macOS 与 WSL 2 上，普通终端默认跨服务重启保留，例外见 [常见问题](faq.md)。
 十二款中 Claude Code、Codex CLI、Antigravity CLI、OpenCode、Qoder、QoderCN、Kimi 与 Devin 提供 WebMux 的混合会话支持，可在终端与聊天视图之间切换；原有 omp 也继续支持混合会话。
 Claude Code 与 Codex CLI 的聊天端需要另外安装第三方 ACP 连接器，见 [混合会话支持的 agent 与连接器](hybrid-sessions/agents.md)。
 Qoder 与 QoderCN 使用内置 `--acp` 标志启动 ACP，Kimi 与 Devin 使用内置 `acp` 子命令，均无需额外连接器。

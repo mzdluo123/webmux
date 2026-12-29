@@ -72,9 +72,9 @@ curl -fsSL https://ghfast.top/https://github.com/mzdluo123/webmux/releases/downl
 
 脚本只安装二进制。完成后按提示运行 `webmux`（默认监听 `127.0.0.1:7681`）。
 
-- 需要后台服务时再执行 `webmux service install`，首次启动会自动生成配置与 Token。
+- 需要后台服务时再执行 `webmux service install`，首次启动会自动生成配置与本机访问密钥。
 - 全部 13 项内置功能默认随服务启动；公网入口与外部服务按各自配置项开启，详见 [内置功能选择](configuration.md#内置功能选择)。
-- 重复执行脚本会升级二进制；正在运行的服务需手动重启，重启会结束现有会话。
+- 重复执行脚本会升级二进制；正在运行的服务需手动重启后才加载新版本，对会话的影响见 [升级](#升级)。
 - 配套版本的签名发行物内置对应架构的受管 `frpc`。官方 Relay 缺少该组件、摘要不符或版本不匹配时保持未就绪，本机 PTY 仍可使用；无需另装系统 frp。
 
 ### 手动下载
@@ -105,15 +105,22 @@ sudo dnf install ./webmux-0.2.0-1.x86_64.rpm
 ```
 
 - 包内有 `/usr/bin/webmux`、systemd 用户单元 `/usr/lib/systemd/user/webmux.service` 与自动更新的系统单元 `webmux-update.service` / `webmux-update.timer`，没有依赖；第一次装上带定时器的版本时启用该定时器，见[自动更新](updates.md)。
-- 安装、升级、卸载都不会为任何用户启用、启动或重启服务。需要开机自启的用户执行一次 `systemctl --user enable --now webmux`；首次启动会在 `~/.config/webmux/config.toml` 生成带随机 Token 的配置。
-- 升级后正在运行的服务继续使用旧进程，执行 `systemctl --user restart webmux`（或 `webmux service restart`）后生效，重启会结束现有会话。
+- 安装、升级、卸载都不会为任何用户启用、启动或重启服务。需要开机自启的用户执行一次 `systemctl --user enable --now webmux`；首次启动会生成 `~/.config/webmux/config.toml`，并在状态目录保存本机访问密钥。
+- 升级后正在运行的服务继续使用旧进程，执行 `systemctl --user restart webmux`（或 `webmux service restart`）后生效，默认保留普通终端，见 [升级](#升级)。
 - `webmux service status|start|stop|restart|logs` 同样作用于包内单元；`webmux service uninstall` 只禁用并停止它，删除请卸载软件包。也可以改用 `webmux service install`，它写入的 `~/.config/systemd/user/webmux.service` 优先于包内单元。
 
 Windows 不使用 `install.sh` 或这些安装包：请使用 `webmux-setup-windows-*.exe` 安装托盘，或下载 `webmux-windows-*.exe` / 独立托盘程序，或按 [Windows（WSL）](windows-wsl.md) 在 WSL 中运行 `install.sh` 或安装 deb / rpm。
 
 ## 升级
 
-替换二进制后重启服务才会加载新版本，**重启会结束所有终端会话**；仓库清单与 worktree 保留，混合会话可在首页所属工作树的“已归档”中恢复（排队消息不保留）。WebMux 会在状态与 Web UI 中提示已安装但尚未生效的版本。
+替换二进制后重启服务才会加载新版本。WebMux 会在状态与 Web UI 中提示已安装但尚未生效的版本。重启对会话的影响：
+
+- **普通终端**：自 v0.21 起，Linux、macOS 与 WSL 2 默认由独立进程托管，重启后自动接回。
+- **会结束普通终端的情况**：从 v0.21 之前的版本升级、使用原生 Windows、配置了 `pty_backend = "inproc"`，或从 Windows 托盘确认结束会话。请先让 agent 告一段落。
+- **混合会话**：重启后先列出此前运行的会话，打开时恢复；排队消息不保留。
+- 仓库清单与 worktree 始终保留。
+
+v0.24 移除了仅本机免密进入。以前使用该方式的实例升级后自动生成访问密钥，登录方法见 [常见问题](../faq.md)。
 
 旧配置文件中遗留的 `[features]`（含 `enabled = []`）或早期 `[plugins]` 表在升级后直接忽略，原文件保持不变，全部内置功能随服务启动，详见 [旧配置兼容](configuration.md#内置功能选择)。
 

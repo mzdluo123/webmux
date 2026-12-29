@@ -69,9 +69,9 @@
   - `listen` 端口无效、`allowed_origins` 条目不是 `scheme://host[:port]` 的精确小写形式（如带尾斜杠、路径或默认端口）时启动即报错；
   - TLS 由外部代理提供，正确保留 Host 并配置 Origin；
   - `version` 与 `help` 提供版本和命令信息，`version --json` 另含控制契约版本且不读取配置；
-  - 替换二进制后需重启，重启结束会话但保留仓库登记与磁盘工作树。
+  - 替换二进制后需重启；Linux、macOS 与 WSL 2 默认保留普通终端，原生 Windows 与 `inproc` 会结束，仓库登记与磁盘工作树始终保留。
   - 网络 MCP 配置和 URL+Bearer 接入见 [MCP 控制](../../usage/mcp.md#外部客户端网络-url)；代理保留 Host / Origin，VPN 不替代认证，OAuth-only 客户端不在此 profile 支持范围。
-  - `[mcp] enabled=false` 并重启撤销入口；回退旧二进制前移除新配置表。MCP 会话不持久化，普通 PTY 不跨重启存活。
+  - `[mcp] enabled=false` 并重启撤销入口；回退旧二进制前移除新配置表。MCP 会话不持久化；普通 PTY 是否跨重启存活取决于 `pty_backend`。
 - **US-K10 定位设置分区**：作为使用者，我希望通过分区导航快速找到设置项，以便在桌面和手机上减少长页面翻找。
   验收要点：
   - 桌面左侧显示固定分区导航，手机顶部显示可横向滚动的吸顶导航；跨 1024 px 切换时保留当前分区和阅读位置，横条呈现在已聚焦的分区标题上方。

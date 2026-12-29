@@ -1,5 +1,7 @@
 # Existing fleet terminal browser acceptance
 
+<!-- site: exclude -->
+
 Fleet terminal attachment is an explicit Linux coordinator option, disabled by
 default. This matrix is for a disposable setup and is not a recommendation to
 open a public test endpoint or configure a real identity provider for tests.

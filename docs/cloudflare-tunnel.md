@@ -13,7 +13,7 @@
 | Quick Tunnel          | 每次启动都变化 | 无，不需要 Cloudflare 账号             | 临时演示、一次性排障                            |
 | Named Tunnel          | 固定           | Cloudflare 账号，域名已接入 Cloudflare | 长期手机访问、Web Push 推送、需要稳定地址的场景 |
 
-无论使用哪种公网方式，WebMux 都要求 Token。公网入口等同于把 shell 暴露给能拿到链接和 Token 的人，请先阅读[安全策略](../SECURITY.md)。
+无论使用哪种公网方式，WebMux 都要求登录。公网入口等同于把 shell 暴露给能拿到链接和登录凭据的人，请先阅读[安全策略](../SECURITY.md)。
 
 Tailscale 与 Web Push 的补充：
 
@@ -37,7 +37,7 @@ WebMux 启动并管理 `cloudflared` 子进程；Cloudflare 边缘把公共主�
 - 先 [选择 `cloudflare` 功能](deployment/configuration.md#内置功能选择) 并重启；网页开关或 `--tunnel` 不会隐式选中它。
 - 一个 Cloudflare 账号。
 - 一个已添加到 Cloudflare 并生效的域名。Cloudflare 只会为已接入的域名提供公共主机名。
-- WebMux 已能正常运行。隧道模式下若显式配置根 `token`，至少需要 43 个字符；留空则每次启动自动生成。`webmux config init` 生成的 Token 满足要求。
+- WebMux 已能正常运行。开启隧道前，先在「设置 → 安全与登录」设置密码或 Passkey；也可以显式配置至少 43 个字符的根 `token`。
 - 允许 `cloudflared` 出站访问 Cloudflare 边缘。除 HTTPS 外，通常还需要放行出站 TCP/UDP 7844。
 - 如果本机尚未安装 `cloudflared`，WebMux 会尝试从 GitHub 下载固定版本，失败时按配置的镜像回退；也可以提前手动安装。
 

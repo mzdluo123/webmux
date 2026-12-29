@@ -17,7 +17,7 @@ webmux service restart
 webmux service uninstall
 ```
 
-- `install` 写入用户服务定义并立即启用、启动；缺少默认配置时与首次 `serve` 共用同一生成逻辑，创建带随机 token 的 0600 配置后重新读取并校验。显式 `--config PATH` 指定的文件必须已经存在且有效，不会自动创建。
+- `install` 写入用户服务定义并立即启用、启动；缺少默认配置时与首次 `serve` 共用同一生成逻辑，创建 `token` 为空的 0600 配置后重新读取并校验；登录用的本机访问密钥由服务首次启动时生成。显式 `--config PATH` 指定的文件必须已经存在且有效，不会自动创建。
 - 服务使用当前可执行文件和配置文件的绝对路径，不复制二进制。移动二进制后，需在新位置执行 `service install --force` 更新定义。
 - 已有服务定义需要 `service install --force` 才能替换，并会重启服务。`service install --dry-run` 只输出服务定义，不写文件、不创建配置、不操作服务；可与 `--config` 配合使用。
 - 在 Linux 与 macOS 默认 `pty_backend = "sidecar"` 下，`stop`、`restart` 与覆盖安装仅分离并重启主服务，运行中的普通 PTY Sidecar 保持存活并在服务重新启动后自动接管；需要一并结束所有存活会话时执行 `webmux stop --kill-sessions`。`uninstall` 保留二进制、配置、日志和状态目录。

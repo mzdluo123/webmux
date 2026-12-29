@@ -34,4 +34,4 @@
 - 文案与截图的单一来源：[README](../README.md)、[项目介绍](overview.md)、[常见问题](faq.md)、`docs/images/`。
 - 视觉方向已于 2026-11-03 选定为“叙事长卷”，规格见 [视觉与品牌规范](website/design.md#选定方向叙事长卷)，原型见 [官网原型](website/prototypes/README.md)。
 - 品牌资产：`docs/images/brand/webmux-logo-{light,dark}.svg`、`web/public/icon.svg`；设计令牌：`web/src/design-tokens.css`；字体：`web/public/fonts/`（OFL 许可，见 `licenses/`）。
-- 安全边界必须原样呈现：WebMux 等同于把 shell 暴露到网络，不是沙箱；服务重启结束终端会话；公网只经隧道且 Token 是唯一屏障（[安全策略](../SECURITY.md)）。
+- 安全边界必须原样呈现：WebMux 等同于把 shell 暴露到网络，不是沙箱；原生 Windows 与进程内模式重启服务会结束普通终端；公网入口只由登录凭据保护（[安全策略](../SECURITY.md)）。

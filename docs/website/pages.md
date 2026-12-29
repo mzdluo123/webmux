@@ -94,7 +94,7 @@
 - 顶部：当前版本、发布日期、`SHA256SUMS` 链接、更新日志链接。
 - 分区按操作系统标签页：Linux / macOS（脚本、手动下载；Release 含资产时增加 deb / rpm）、Windows（Release 含资产时提供安装程序，另有托盘、控制台客户端，说明依赖 WSL 2）、从源码构建（链接到 CONTRIBUTING）。`v0.10.1` 没有安装程序与 deb / rpm，不显示这些空入口；后续版本按实际资产显示。
 - 每个资产一行：名称、架构、大小、SHA-256、下载按钮；资产列表由构建期数据生成，没有任何匹配资产的分组不渲染。
-- 升级提示：升级需重启服务，重启会结束所有终端会话，先让 agent 告一段落。
+- 升级提示：升级需重启服务；说明哪些平台默认保留普通终端、哪些情况会结束，以 [升级](../deployment/install-and-upgrade.md#升级) 为准。
 - 国内镜像：脚本的 `ghfast.top` 入口与 `WEBMUX_MIRRORS` 说明，标注镜像是第三方服务且能看到请求者 IP。
 - 来源：[安装与升级](../deployment/install-and-upgrade.md)、[Windows（WSL）部署](../deployment/windows-wsl.md)。
 

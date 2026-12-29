@@ -15,9 +15,15 @@
 <details>
 <summary><b>重启服务后会话去哪了？</b></summary>
 
-PTY、进程和终端缓冲只保存在内存中，服务重启即结束。WebMux 不做守护进程分离，也不与 tmux 互通；仓库清单、启动配置与偏好等显式登记状态会保存，见 [持久化清单](persistence.md)。
+Linux、macOS 与 WSL 2 上，普通终端默认继续运行，服务重新启动后自动接回，进程和终端缓冲都保留。以下情况会结束普通终端：
 
-启用 `chat` 的 [混合会话](hybrid-sessions.md) 另存恢复身份及规范化历史（SQLite）：启动时恢复此前活动的记录是创建新进程，不是原进程跨重启存活；归档记录可手动恢复。禁用 `chat` 时不读取、恢复或清扫这些记录。
+- 原生 Windows，或配置了 `pty_backend = "inproc"`；
+- 执行 `webmux stop --kill-sessions`，或在 Windows 托盘中确认结束会话；
+- 重启整台机器，或执行 `wsl --shutdown`。
+
+仓库清单、启动配置与偏好等登记状态始终保存，见 [持久化清单](persistence.md)。WebMux 不与 tmux 互通。
+
+启用 `chat` 的 [混合会话](hybrid-sessions.md) 另存恢复身份及规范化历史（SQLite）：重启后先列出此前活动的会话，打开时创建新进程并恢复对话，原进程不会跨重启存活；归档记录可手动恢复。禁用 `chat` 时不读取、恢复或清扫这些记录。
 
 </details>
 
@@ -73,16 +79,22 @@ HTTP 不是浏览器安全上下文，Clipboard API 不可用。WebMux 会回退
 </details>
 
 <details>
-<summary><b>忘了 Token，或者浏览器提示需要登录？</b></summary>
+<summary><b>浏览器要我输入访问密钥，在哪里找？</b></summary>
 
-首次启动生成的 token 持久化在配置文件中，可用 `webmux status --json --reveal-token` 查看，或用 `webmux config path` 找到配置文件。详见 [配置](deployment/configuration.md)。
+在运行 WebMux 的机器上执行 `webmux status --json --reveal-token`，`token` 的值就是访问密钥。Windows 用户点击托盘中的 WebMux 图标会自动登录。
+
+- 密钥在首次启动时生成，保存在 `<state_dir>/auth.json`，重启后不变，只在本机直连时有效。
+- 在「设置 → 安全与登录」设置密码或 Passkey 后，密钥立即失效，之后用新凭据登录。
+- 配置文件中显式设置过 `token` 时，填写该值；用 `webmux config path` 查看配置文件位置。
+
+详见 [配置](deployment/configuration.md)。
 
 </details>
 
 <details>
 <summary><b>升级后会话都没了？</b></summary>
 
-升级需要重启服务，重启会结束所有终端会话。升级前先让 agent 告一段落，见 [升级](deployment/install-and-upgrade.md#升级)。
+自 v0.21 起，Linux、macOS 与 WSL 2 上的普通终端默认跨重启保留。从更早版本升级、使用原生 Windows 或配置了 `pty_backend = "inproc"` 时，重启会结束普通终端，请先让 agent 告一段落。见 [升级](deployment/install-and-upgrade.md#升级)。
 
 </details>
 
