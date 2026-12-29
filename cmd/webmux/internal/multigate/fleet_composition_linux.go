@@ -24,15 +24,16 @@ type FleetCoordinatorConfig struct {
 // FleetCoordinator has no launcher, worker credential, or terminal creation
 // interface. Startup supplies handlers only; it does not bind or mount routes.
 type FleetCoordinator struct {
-	service     context.Context
-	host        string
-	native      *multiregistry.PrivateFleet
-	sessions    *CoordinatorSessions
-	presence    *multiregistry.PresenceHub
-	binding     CoordinatorBindingPolicy
-	visibility  CoordinatorPresencePolicy
-	selection   CoordinatorBindingPolicy
-	assignments map[[2]string][]fleetAssignment
+	service        context.Context
+	host           string
+	native         *multiregistry.PrivateFleet
+	sessions       *CoordinatorSessions
+	presence       *multiregistry.PresenceHub
+	binding        CoordinatorBindingPolicy
+	visibility     CoordinatorPresencePolicy
+	selection      CoordinatorBindingPolicy
+	workspaceRules map[fleetEnrollmentKey]FleetEnrollment
+	assignments    map[[2]string][]fleetAssignment
 }
 
 func NewFleetCoordinator(service context.Context, c FleetCoordinatorConfig) (*FleetCoordinator, error) {
@@ -69,13 +70,6 @@ func fleetHTTPS(raw string, origin bool) (*url.URL, error) {
 		return nil, multiregistry.ErrInvalid
 	}
 	return u, nil
-}
-
-func fleetConfigText(v string, limit int) bool {
-	if len(v) == 0 || len(v) > limit || strings.TrimSpace(v) != v {
-		return false
-	}
-	return !strings.ContainsFunc(v, func(r rune) bool { return r <= 32 || r == 127 })
 }
 
 func (f *FleetCoordinator) ServeNative(w http.ResponseWriter, r *http.Request) {

@@ -31,6 +31,7 @@ const grantFile = "grants.json"
 const credentialFile = "node.credential"
 
 type nodeSettings struct {
+	Mode             string `json:"mode,omitempty"`
 	Version          int    `json:"version"`
 	NodeID           string `json:"node_id"`
 	ControllerOrigin string `json:"controller_origin"`
@@ -80,7 +81,7 @@ func load(path string, gid uint32) (nodeSettings, error) {
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&s) != nil || dec.Decode(new(any)) != io.EOF || s.Version != 1 ||
+	if dec.Decode(&s) != nil || dec.Decode(new(any)) != io.EOF || s.Version != 1 || (s.Mode != "" && s.Mode != "multi-user") ||
 		!origin(s.ControllerOrigin) || !origin(s.BrokerOrigin) || (!s.Password && !s.OIDC) {
 		return nodeSettings{}, fleetbootstrap.ErrUnavailable
 	}

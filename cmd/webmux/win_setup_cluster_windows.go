@@ -1,0 +1,401 @@
+//go:build windows
+
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/rainchan/webmux/cmd/webmux/internal/multigate"
+	"github.com/rainchan/webmux/cmd/webmux/internal/winnode"
+	"github.com/rainchan/webmux/internal/webbase"
+)
+
+var winSetupNodeSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
+func inferNodeAuthType(ep winControllerEndpointConfig) string {
+	if (ep.TLSCert != "" || ep.TLSKey != "") && ep.CredentialFile != "" {
+		return "both"
+	}
+	if ep.TLSCert != "" || ep.TLSKey != "" {
+		return "mtls"
+	}
+	return "bearer"
+}
+
+func readWinSetupNode(configPath string) ([]winINIPair, error) {
+	raw, err := readWinNodeFile(configPath, winMaxClusterNodeConfigBytes)
+	if err != nil {
+		return nil, fmt.Errorf("read node config: %w", err)
+	}
+	cfg, err := parseWinClusterNode(raw)
+	if err != nil {
+		return nil, err
+	}
+	primary := cfg.topLevelController()
+	var failover winControllerEndpointConfig
+	failoverAuth := "none"
+	if len(cfg.Controllers) > 0 {
+		primary = cfg.Controllers[0]
+	}
+	if len(cfg.Controllers) > 1 {
+		failover = cfg.Controllers[1]
+		failoverAuth = inferNodeAuthType(failover)
+	}
+	strategy := cfg.ControllerStrategy
+	if strategy == "" {
+		strategy = "failover"
+	}
+	return []winINIPair{
+		{"NodeMode", cfg.Mode},
+		{"NodeID", cfg.ID},
+		{"ControllerOrigin", primary.Origin},
+		{"BasePath", primary.Base},
+		{"DialAddress", primary.DialAddress},
+		{"AuthType", inferNodeAuthType(primary)},
+		{"TLSCert", primary.TLSCert},
+		{"TLSKey", primary.TLSKey},
+		{"CAFile", primary.CAFile},
+		{"CredentialFile", primary.CredentialFile},
+		{"FailoverOrigin", failover.Origin},
+		{"FailoverBasePath", failover.Base},
+		{"FailoverAuthType", failoverAuth},
+		{"FailoverCredentialFile", failover.CredentialFile},
+		{"FailoverTLSCert", failover.TLSCert},
+		{"FailoverTLSKey", failover.TLSKey},
+		{"FailoverCAFile", failover.CAFile},
+		{"ControllerStrategy", strategy},
+		{"Grant", cfg.Grant},
+		{"ServiceName", winnode.DefaultServiceName},
+	}, nil
+}
+
+func applyEndpointAuth(ep *winControllerEndpointConfig, authType, cert, key, ca, cred string) error {
+	ep.CAFile = cleanOptWinPath(ca)
+	switch strings.ToLower(authType) {
+	case "mtls":
+		ep.TLSCert = cleanOptWinPath(cert)
+		ep.TLSKey = cleanOptWinPath(key)
+		ep.CredentialFile = ""
+	case "bearer":
+		ep.TLSCert = ""
+		ep.TLSKey = ""
+		ep.CredentialFile = cleanOptWinPath(cred)
+	case "both", "":
+		ep.TLSCert = cleanOptWinPath(cert)
+		ep.TLSKey = cleanOptWinPath(key)
+		ep.CredentialFile = cleanOptWinPath(cred)
+	default:
+		return fmt.Errorf("unsupported auth type %q", authType)
+	}
+	return nil
+}
+
+func writeWinSetupNode(vals winINIValues, outPath string) error {
+	var cfg winClusterNodeConfig
+	if raw, err := os.ReadFile(outPath); err == nil {
+		if existing, pErr := parseWinClusterNode(raw); pErr == nil {
+			cfg = existing
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	cfg.Version = 1
+	if m := vals.get("NodeMode"); m != "" {
+		cfg.Mode = m
+	} else if cfg.Mode == "" {
+		cfg.Mode = "multi-user"
+	}
+	if id := vals.get("NodeID"); id != "" {
+		cfg.ID = id
+	}
+	if g := vals.get("Grant"); g != "" {
+		cfg.Grant = g
+	} else if cfg.Grant == "" {
+		cfg.Grant = "workspace"
+	}
+	if s := vals.get("ControllerStrategy"); s != "" {
+		cfg.ControllerStrategy = s
+	}
+	if cfg.Mode == "single-user" {
+		cfg.WorkerDir = ""
+	} else {
+		cfg.Shell = ""
+		cfg.StateDir = ""
+	}
+
+	primary := cfg.topLevelController()
+	if len(cfg.Controllers) > 0 {
+		primary = cfg.Controllers[0]
+	}
+	primary.Origin = vals.get("ControllerOrigin")
+	primary.Base = vals.get("BasePath")
+	primary.DialAddress = vals.get("DialAddress")
+	if err := applyEndpointAuth(&primary, vals.get("AuthType"), vals.get("TLSCert"), vals.get("TLSKey"), vals.get("CAFile"), vals.get("CredentialFile")); err != nil {
+		return err
+	}
+	if fOrigin, fAuth := vals.get("FailoverOrigin"), strings.ToLower(vals.get("FailoverAuthType")); fOrigin != "" && fAuth != "none" {
+		var failover winControllerEndpointConfig
+		if len(cfg.Controllers) > 1 {
+			failover = cfg.Controllers[1]
+		}
+		failover.Origin = fOrigin
+		failover.Base = vals.get("FailoverBasePath")
+		if err := applyEndpointAuth(&failover, fAuth, vals.get("FailoverTLSCert"), vals.get("FailoverTLSKey"), vals.get("FailoverCAFile"), vals.get("FailoverCredentialFile")); err != nil {
+			return fmt.Errorf("failover: %w", err)
+		}
+		var extras []winControllerEndpointConfig
+		if len(cfg.Controllers) > 2 {
+			extras = cfg.Controllers[2:]
+		}
+		cfg.Controllers = append([]winControllerEndpointConfig{primary, failover}, extras...)
+		cfg.Origin, cfg.Base, cfg.DialAddress = "", "", ""
+		cfg.CredentialFile, cfg.TLSCert, cfg.TLSKey, cfg.CAFile, cfg.ServerName = "", "", "", "", ""
+	} else {
+		cfg.Controllers = nil
+		cfg.Origin, cfg.Base, cfg.DialAddress = primary.Origin, primary.Base, primary.DialAddress
+		cfg.CredentialFile, cfg.TLSCert, cfg.TLSKey = primary.CredentialFile, primary.TLSCert, primary.TLSKey
+		cfg.CAFile, cfg.ServerName = primary.CAFile, primary.ServerName
+	}
+	encoded, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	encoded = append(encoded, '\n')
+	if _, err := parseWinClusterNode(encoded); err != nil {
+		return err
+	}
+	return writeAtomicWinFile(outPath, encoded, ".node-json-*")
+}
+
+func readWinSetupController(configPath string) ([]winINIPair, error) {
+	cfg, err := loadWinClusterControllerConfig(configPath)
+	if err != nil {
+		return nil, err
+	}
+	listenTLS := "0"
+	if cfg.ListenTLS {
+		listenTLS = "1"
+	}
+	var siteOrigin, siteBase, ruleSubject, slug string
+	if len(cfg.Sites) > 0 {
+		siteOrigin = cfg.Sites[0].Origin
+		siteBase = cfg.Sites[0].BasePath
+	}
+	authPolicy := "resource_claim"
+	if cfg.ResourceClaim == "" && len(cfg.Rules) > 0 {
+		authPolicy = "static_rule"
+	}
+	if len(cfg.Rules) > 0 {
+		ruleSubject = cfg.Rules[0].Subject
+	}
+	var node multigate.ClusterNodeConfig
+	if len(cfg.Nodes) > 0 {
+		slugs := make([]string, 0, len(cfg.Nodes))
+		for k := range cfg.Nodes {
+			slugs = append(slugs, k)
+		}
+		sort.Strings(slugs)
+		slug = slugs[0]
+		node = cfg.Nodes[slug]
+		if node.Platform == "" {
+			node.Platform = "linux"
+		}
+		if node.Mode == "" {
+			node.Mode = "multi-user"
+		}
+	}
+	nodeAuth := "bearer"
+	if node.ClientCertSHA256 != "" || node.ClientCA != "" {
+		nodeAuth = "mtls"
+	}
+	return []winINIPair{
+		{"Listen", cfg.Listen},
+		{"ListenTLS", listenTLS},
+		{"TunnelListen", cfg.TunnelListen},
+		{"TunnelOrigin", cfg.TunnelOrigin},
+		{"CertFile", cfg.Certificate},
+		{"KeyFile", cfg.Key},
+		{"Issuer", cfg.Issuer},
+		{"ClientID", cfg.ClientID},
+		{"SecretFile", cfg.SecretFile},
+		{"SiteOrigin", siteOrigin},
+		{"SiteBasePath", siteBase},
+		{"AuthPolicy", authPolicy},
+		{"ResourceClaim", cfg.ResourceClaim},
+		{"AdminClaim", cfg.AdminClaim},
+		{"RuleSubject", ruleSubject},
+		{"InitNodeSlug", slug},
+		{"InitNodePlatform", node.Platform},
+		{"InitNodeMode", node.Mode},
+		{"InitNodeAuthType", nodeAuth},
+		{"InitNodeCertSHA256", node.ClientCertSHA256},
+		{"InitNodeCA", node.ClientCA},
+		{"InitNodeCredSHA256", node.CredentialSHA256},
+		{"InitNodeResource", node.Resource},
+		{"AssetsDir", cfg.Assets},
+		{"LabelsFile", cfg.Labels},
+		{"VaultKeyFile", cfg.VaultKeyFile},
+		{"ServiceName", defaultWinControllerServiceName},
+	}, nil
+}
+
+func writeWinSetupController(vals winINIValues, outPath string) error {
+	var cfg multigate.ClusterConfig
+	if raw, err := os.ReadFile(outPath); err == nil {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		_ = dec.Decode(&cfg)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if v := vals.get("Listen"); v != "" {
+		cfg.Listen = v
+	}
+	if vals.has("ListenTLS") {
+		lt := strings.ToLower(vals.get("ListenTLS"))
+		cfg.ListenTLS = lt == "1" || lt == "true" || lt == "yes"
+	}
+	vals.assign(&cfg.TunnelListen, "TunnelListen", false)
+	vals.assign(&cfg.TunnelOrigin, "TunnelOrigin", false)
+	vals.assign(&cfg.Certificate, "CertFile", true)
+	vals.assign(&cfg.Key, "KeyFile", true)
+	vals.assign(&cfg.Issuer, "Issuer", false)
+	vals.assign(&cfg.ClientID, "ClientID", false)
+	vals.assign(&cfg.SecretFile, "SecretFile", true)
+	vals.assign(&cfg.Assets, "AssetsDir", true)
+	vals.assign(&cfg.Labels, "LabelsFile", true)
+	vals.assign(&cfg.VaultKeyFile, "VaultKeyFile", true)
+	if siteOrigin := vals.get("SiteOrigin"); siteOrigin != "" {
+		if len(cfg.Sites) == 0 {
+			cfg.Sites = []multigate.ClusterSiteConfig{{Origin: siteOrigin, BasePath: vals.get("SiteBasePath")}}
+		} else {
+			cfg.Sites[0].Origin = siteOrigin
+			cfg.Sites[0].BasePath = vals.get("SiteBasePath")
+		}
+	}
+	slug := vals.get("InitNodeSlug")
+	if slug != "" {
+		if cfg.Nodes == nil {
+			cfg.Nodes = make(map[string]multigate.ClusterNodeConfig)
+		}
+		node := cfg.Nodes[slug]
+		if p := vals.get("InitNodePlatform"); p != "" {
+			node.Platform = p
+		}
+		if m := vals.get("InitNodeMode"); m != "" {
+			node.Mode = m
+		}
+		vals.assign(&node.Resource, "InitNodeResource", false)
+		switch strings.ToLower(vals.get("InitNodeAuthType")) {
+		case "mtls":
+			node.ClientCertSHA256 = strings.ToLower(vals.get("InitNodeCertSHA256"))
+			node.ClientCA = cleanOptWinPath(vals.get("InitNodeCA"))
+			node.CredentialSHA256 = ""
+		case "bearer":
+			node.CredentialSHA256 = strings.ToLower(vals.get("InitNodeCredSHA256"))
+			node.ClientCertSHA256 = ""
+			node.ClientCA = ""
+		default:
+			node.ClientCertSHA256 = strings.ToLower(vals.get("InitNodeCertSHA256"))
+			node.ClientCA = cleanOptWinPath(vals.get("InitNodeCA"))
+			node.CredentialSHA256 = strings.ToLower(vals.get("InitNodeCredSHA256"))
+		}
+		cfg.Nodes[slug] = node
+	}
+	switch strings.ToLower(vals.get("AuthPolicy")) {
+	case "static_rule":
+		cfg.ResourceClaim = ""
+		cfg.AdminClaim = ""
+		if sub := vals.get("RuleSubject"); sub != "" && slug != "" {
+			upsertWinClusterRule(&cfg.Rules, sub, slug)
+		}
+	case "resource_claim":
+		cfg.ResourceClaim = vals.get("ResourceClaim")
+		cfg.AdminClaim = vals.get("AdminClaim")
+	default:
+		vals.assign(&cfg.ResourceClaim, "ResourceClaim", false)
+		vals.assign(&cfg.AdminClaim, "AdminClaim", false)
+		if sub := vals.get("RuleSubject"); sub != "" && slug != "" {
+			upsertWinClusterRule(&cfg.Rules, sub, slug)
+		}
+	}
+	if err := validateWinSetupClusterConfig(&cfg); err != nil {
+		return err
+	}
+	encoded, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomicWinFile(outPath, append(encoded, '\n'), ".cluster-json-*")
+}
+
+func upsertWinClusterRule(rules *[]multigate.ClusterRule, subject, node string) {
+	for _, r := range *rules {
+		if r.Subject == subject && r.Node == node {
+			return
+		}
+	}
+	*rules = append(*rules, multigate.ClusterRule{Subject: subject, Node: node, Admin: true})
+}
+
+func validateWinSetupClusterConfig(cfg *multigate.ClusterConfig) error {
+	if err := validateWinClusterAddresses(cfg); err != nil {
+		return err
+	}
+	if cfg.TunnelOrigin != "" {
+		if _, err := parseWinWorkerOrigin(cfg.TunnelOrigin); err != nil {
+			return errors.New("invalid TunnelOrigin")
+		}
+	}
+	if u, err := url.Parse(cfg.Issuer); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return errors.New("Issuer must be an https:// URL")
+	}
+	if cfg.ClientID == "" || cfg.SecretFile == "" || cfg.Certificate == "" || cfg.Key == "" {
+		return errors.New("ClientID, SecretFile, CertFile, and KeyFile are required")
+	}
+	if len(cfg.Sites) == 0 || len(cfg.Nodes) == 0 || (cfg.ResourceClaim == "" && len(cfg.Rules) == 0) {
+		return errors.New("at least one site, one node, and ResourceClaim or static Rule are required")
+	}
+	for i, site := range cfg.Sites {
+		if _, err := parseWinWorkerOrigin(site.Origin); err != nil {
+			return fmt.Errorf("Sites[%d].Origin: invalid HTTPS origin", i)
+		}
+		if _, err := webbase.Parse(site.BasePath); err != nil {
+			return fmt.Errorf("Sites[%d].BasePath: %w", i, err)
+		}
+	}
+	for slug, n := range cfg.Nodes {
+		if !winSetupNodeSlugRe.MatchString(slug) || slug == "api" || slug == "callback" || slug == "__webmux" {
+			return fmt.Errorf("invalid node slug %q", slug)
+		}
+		if (n.Platform != "" && n.Platform != "linux" && n.Platform != "windows") ||
+			(n.Mode != "" && n.Mode != "single-user" && n.Mode != "multi-user") {
+			return fmt.Errorf("node %q: invalid platform or mode", slug)
+		}
+		if (n.CredentialSHA256 != "" && !validHexSHA256(n.CredentialSHA256)) ||
+			(n.ClientCertSHA256 != "" && !validHexSHA256(n.ClientCertSHA256)) {
+			return fmt.Errorf("node %q: SHA-256 digest must be 64 lowercase hex characters", slug)
+		}
+		if n.CredentialSHA256 == "" && n.ClientCertSHA256 == "" && n.ClientCA == "" {
+			return fmt.Errorf("node %q: at least one authentication method is required", slug)
+		}
+	}
+	return nil
+}
+
+func validHexSHA256(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	b, err := hex.DecodeString(s)
+	return err == nil && len(b) == 32 && hex.EncodeToString(b) == s
+}

@@ -42,6 +42,17 @@
   - 引用二进制和配置的绝对路径；
   - 默认配置缺失时与首次 `serve` 共用生成逻辑，创建后重新读取并校验，显式配置必须已存在且有效；
   - 保留必要 PATH 与运行环境，停止或重启主服务时由平台隔离机制保活运行中的 PTY Sidecar。
+  - 同一台服务器配置多个 HTTPS 入口时，用户可从任一入口连接自己的终端。每个入口单独验证浏览器会话，管理员撤销权限时所有入口同时生效。参见[网关配置](../../../deploy/multi/README.md#serving-several-urls-from-one-gateway)。
+  - 统一多机集群（`cmd/webmux/cluster` 与 `webmux fleet-coordinator`）由节点通过 `webmux fleet-node --config <路径>` 主动建立出站 WSS 连接（`/__webmux/fleet/control` 与 `/__webmux/fleet/data`）；节点可直接位于 NAT 之后且无需入站监听端口，主控端不主动回连节点；
+  - `single-user` 与 `multi-user` 两类节点共用主控端、出站通道与 `<base_path>/<slug>/` 挂载路径；节点认证均支持 mTLS（`ClientCertSHA256` 或 `ClientCA` + 可选 `ClientDNSName`）、Bearer（`CredentialSHA256`）或两者并用（主控 `AuthMode`/`auth_mode` 默认 `"any"`，设 `"all"` 时须同时通过）；
+  - 节点除单个 `controller_origin` 外，支持 `controllers`（1–8 个端点）与 `controller_strategy`（默认 `"failover"` 按主备切换，连接备用端点期间每 30 秒探测高优先级端点并带防抖动退避自动回切；`"all"` 为多主控双活），各端点独立配置 `controller_origin`、`base_path`、可选 `dial_address` 及认证方式；
+  - 主控端支持基于 OIDC UserInfo 资源声明（`ResourceClaim` 与可选 `AdminClaim`，每 10 秒刷新并在撤销时断开活跃流）和静态主体规则（`Rules`）两种用户授权方式，可独立使用或组合使用；
+  - `single-user` 节点以服务账号运行进程内 Worker（无需 PAM/NSS/Launcher/systemd，支持 OpenWrt `procd`），获授权访问者共享会话与文件，未授权者无法经直达链接进入；
+  - `multi-user` 节点以非特权 `webmux-gateway` 运行（拒绝 root，不监听 TCP 端口），经 `auto_sssd` 或 `subject_bindings` 解析主控端验证后的 OIDC 身份，并委托本地 `multi-launcher` 启动独立 Worker。
+  - Linux 节点通过 `webmux fleet-node service install|uninstall|start|stop|restart|status` 自动适配 `systemd` 与 OpenWrt `procd`。参见[集群部署](../../deployment/fleet.md)。
+  - Windows 集群节点严格按条件编译隔离（`//go:build windows`），通过原生 Windows 服务响应 `start`/`stop`/`pause`/`continue`（`webmux.exe fleet-node service install|uninstall|...`）。
+  - Windows `single-user` 默认以 `LOCAL SYSTEM` 运行 ConPTY Worker；`multi-user` 首次访问经本地凭据（`LogonUserW` + `CreateProcessAsUserW`）启动隔离 Worker，浏览器用主控按 `(issuer, slug, sub)` 派生的临时 AES-256-GCM 密钥加密存于 `localStorage`，同用户自动复用，OIDC 变更或密码失效自动清除。
+  - Windows NSIS 安装程序支持 HiDPI、单机普通/单机全局/集群控制器/集群从节点动态向导、按需 UAC 提权、升级读取旧配置及服务自动装卸。参见[Windows 集群节点部署](../../deployment/fleet-windows.md)。
 - **US-K06 预览与更新服务定义**：作为部署者，我希望先预览服务定义，并明确覆盖旧定义，以便检查安装位置与启动参数。
   验收要点：
   - `service install --dry-run` 只打印定义，不写文件或创建配置；
@@ -181,7 +192,7 @@
 - [通道文件](../../../internal/update/channel_unix.go)、[通道命令](../../../cmd/webmux/updatecmd.go)
 - [已安装版本识别](../../../internal/update/installed.go)、[状态输出](../../../internal/clicmd/status.go)、[待生效提示组件](../../../web/src/components/shared/PendingUpdateNotice.svelte)
 - [提示逻辑](../../../web/src/platform/pending-update.ts)、[提示用例](../../../web/test/pending-update.test.ts)
-- [部署指南](../../deployment.md)、[设置页](../../../web/src/pages/Settings.svelte)、[设置导航](../../../web/src/components/settings/SettingsNavigation.svelte)
+- [部署指南](../../deployment.md)、[集群部署](../../deployment/fleet.md)、[集群主控](../../../cmd/webmux/cluster/main_linux.go)、[设置页](../../../web/src/pages/Settings.svelte)、[设置导航](../../../web/src/components/settings/SettingsNavigation.svelte)
 - [导航浏览器回归](../../../web/test/browser/SettingsNavigation.test.ts)。
 - [功能选择](../../../internal/config/features.go)、[固定目录与依赖](../../../internal/builtin/catalog.go)、[装配](../../../cmd/webmux/feature_assembly.go)、[启动](../../../cmd/webmux/feature_start.go)。
 - [能力状态](../../../cmd/webmux/feature_capabilities.go)、[能力接口](../../../internal/api/capabilities.go)、[路由贡献](../../../cmd/webmux/feature_bind.go)、[共享传输](../../../internal/transport/routes.go)。

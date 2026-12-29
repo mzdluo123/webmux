@@ -1,8 +1,9 @@
+//go:build linux || windows
+
 package multigate
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"io"
 	"maps"
@@ -21,18 +22,14 @@ type clusterLabel struct {
 	Description string `json:"description"`
 }
 
-func (c *clusterState) sample(ctx context.Context, n *clusterNode, cfg *tls.Config, addr string) {
+func (c *clusterState) isOnline(slug string) bool {
+	return c.fleet != nil && c.fleet.IsOnline(slug)
+}
+
+func (c *clusterState) sample(ctx context.Context, n *clusterNode) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
-		probe, cancel := context.WithTimeout(ctx, 4*time.Second)
-		dial := tls.Dialer{Config: cfg}
-		conn, e := dial.DialContext(probe, "tcp", addr)
-		if e == nil {
-			_ = conn.Close()
-		}
-		cancel()
-		n.online.Store(e == nil)
 		c.catalog.Lock()
 		n.samples = append(n.samples, n.active.Load())
 		if len(n.samples) > 60 {
@@ -46,6 +43,7 @@ func (c *clusterState) sample(ctx context.Context, n *clusterNode, cfg *tls.Conf
 		}
 	}
 }
+
 func (c *clusterSite) reply(w http.ResponseWriter, status int, data map[string]any) {
 	if data == nil {
 		data = map[string]any{}
@@ -57,35 +55,49 @@ func (c *clusterSite) reply(w http.ResponseWriter, status int, data map[string]a
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(data)
 }
+
 func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLogin, tail string) {
 	s.mu.Lock()
-	admin, allowed := s.admin, s.allowed
+	oidcAdmin, allowed := s.admin, maps.Clone(s.allowed)
+	subject := s.actor.subject
 	s.mu.Unlock()
-	if r.Method == "GET" && tail == "servers" {
+	if r.Method == http.MethodGet && tail == "servers" {
 		keys := []string{}
 		for slug, n := range c.nodes {
-			if allowed[n.resource] {
+			if c.nodeAllowed(subject, allowed, slug, n) {
 				keys = append(keys, slug)
 			}
 		}
 		sort.Strings(keys)
+		isAdmin := oidcAdmin
 		rows := []any{}
 		c.catalog.Lock()
 		for _, slug := range keys {
 			n := c.nodes[slug]
+			if c.nodeAdmin(subject, oidcAdmin, allowed, slug, n) {
+				isAdmin = true
+			}
 			v, ok := c.labels[slug]
 			if !ok {
 				v.Label = strings.ToUpper(slug)
 			}
-			rows = append(rows, map[string]any{"slug": slug, "online": n.online.Load(), "label": v.Label, "tags": v.Tags, "description": v.Description, "samples": append([]int32{}, n.samples...)})
+			rows = append(rows, map[string]any{
+				"slug":        slug,
+				"online":      c.isOnline(slug),
+				"mode":        n.mode,
+				"label":       v.Label,
+				"tags":        v.Tags,
+				"description": v.Description,
+				"samples":     append([]int32{}, n.samples...),
+			})
 		}
 		c.catalog.Unlock()
-		c.reply(w, http.StatusOK, map[string]any{"servers": rows, "admin": admin})
+		c.reply(w, http.StatusOK, map[string]any{"servers": rows, "admin": isAdmin})
 		return
 	}
 	slug := strings.TrimPrefix(tail, "servers/")
 	n := c.nodes[slug]
-	if !admin || r.Method != "PUT" || tail != "servers/"+slug || n == nil || !allowed[n.resource] {
+	if r.Method != http.MethodPut || tail != "servers/"+slug || n == nil || !c.nodeAdmin(subject, oidcAdmin, allowed, slug, n) {
 		c.reply(w, http.StatusForbidden, nil)
 		return
 	}
@@ -99,12 +111,17 @@ func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLog
 	c.catalog.Lock()
 	defer c.catalog.Unlock()
 	next := maps.Clone(c.labels)
+	if next == nil {
+		next = make(map[string]clusterLabel)
+	}
 	next[slug] = label
-	b, _ = json.Marshal(next)
-	tmp := c.cfg.Labels + ".tmp"
-	if os.WriteFile(tmp, b, 0600) != nil || os.Rename(tmp, c.cfg.Labels) != nil {
-		c.reply(w, http.StatusInternalServerError, nil)
-		return
+	if c.cfg.Labels != "" {
+		encoded, marshalErr := json.Marshal(next)
+		tmp := c.cfg.Labels + ".tmp"
+		if marshalErr != nil || os.WriteFile(tmp, encoded, 0600) != nil || os.Rename(tmp, c.cfg.Labels) != nil {
+			c.reply(w, http.StatusInternalServerError, nil)
+			return
+		}
 	}
 	c.labels = next
 	c.reply(w, http.StatusOK, nil)

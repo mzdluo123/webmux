@@ -2,6 +2,7 @@ package multiregistry
 
 import (
 	"context"
+	"crypto/tls"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -56,6 +57,10 @@ func NewPrivateFleet(basePath string, enrollments []Enrollment) (*PrivateFleet, 
 
 func (f *PrivateFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) { f.handler.ServeHTTP(w, r) }
 
+func (f *PrivateFleet) IsOnline(id string) bool {
+	return f != nil && f.control != nil && f.control.IsOnline(id)
+}
+
 // RunPrivateNode opens outbound WSS only. The caller must provide the local
 // broker's existing-owner resolver; this function will not start terminals.
 func RunPrivateNode(ctx context.Context, publicOrigin, basePath, id, credential string, owner NativeLookup) error {
@@ -72,6 +77,12 @@ func RunPrivateNode(ctx context.Context, publicOrigin, basePath, id, credential 
 // PrivateNodeEndpoints independently validates the fixed outbound WSS pair
 // before the node connects. Callers never accept paths from offer contents.
 func PrivateNodeEndpoints(publicOrigin, basePath, id, credential string) (WorkerControl, string, error) {
+	return PrivateNodeEndpointsWithOptions(publicOrigin, basePath, id, credential, nil, "")
+}
+
+// PrivateNodeEndpointsWithOptions independently validates the fixed outbound
+// WSS pair with optional client TLS configuration and dial address override.
+func PrivateNodeEndpointsWithOptions(publicOrigin, basePath, id, credential string, tlsCfg *tls.Config, dialAddr string) (WorkerControl, string, error) {
 	origin, err := url.Parse(publicOrigin)
 	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || origin.Path != "" || origin.RawPath != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" || origin.RawFragment != "" || origin.Opaque != "" || strings.ContainsAny(publicOrigin, "\\#") {
 		return WorkerControl{}, "", ErrInvalid
@@ -85,7 +96,17 @@ func PrivateNodeEndpoints(publicOrigin, basePath, id, credential string) (Worker
 	control.Path = prefix.URL(controlRoute)
 	data := *origin
 	data.Path = prefix.URL(nodeDataRoute)
-	worker := WorkerControl{URL: control.String(), ID: id, Credential: credential}
+	var clonedTLS *tls.Config
+	if tlsCfg != nil {
+		clonedTLS = tlsCfg.Clone()
+	}
+	worker := WorkerControl{
+		URL:         control.String(),
+		ID:          id,
+		Credential:  credential,
+		TLSConfig:   clonedTLS,
+		DialAddress: dialAddr,
+	}
 	if err := worker.validate(); err != nil {
 		return WorkerControl{}, "", err
 	}
@@ -100,6 +121,7 @@ type ExistingAccess struct {
 	Lifetime context.Context
 	Binding  TerminalBinding
 	SourceIP netip.Addr // Derived by the verified coordinator, never by AttachmentRequest.
+	Identity *DataIdentity
 }
 
 type AttachmentRequest struct {
@@ -107,6 +129,14 @@ type AttachmentRequest struct {
 	Offset         uint64
 }
 type ResolveAuthenticatedAccess func(context.Context, AttachmentRequest) (ExistingAccess, error)
+
+// OpenWorkspace opens one HTTP connection under an explicit workspace grant.
+func (f *PrivateFleet) OpenWorkspace(ctx context.Context, access ExistingAccess) (*DataConn, error) {
+	if f == nil || access.Binding.Terminal != "" || access.Binding.RunGeneration != "" {
+		return nil, ErrAttachment
+	}
+	return f.openData(ctx, access, WorkspaceOperation, 0)
+}
 
 // AttachExisting is private Go composition, not an HTTP route. The caller owns
 // HTTP origin, CSRF, session validation and the stream; cancellation releases it.
@@ -133,12 +163,33 @@ func (f *PrivateFleet) openExisting(ctx context.Context, desired AttachmentReque
 		return nil, ErrAttachment
 	}
 	access, err := resolve(ctx, desired)
-	if err != nil || access.Lifetime == nil || access.Lifetime.Err() != nil || !cleanRef(access.Session) || !ValidSourceIP(access.SourceIP) || access.Binding.Worker != desired.Node || access.Binding.Terminal != desired.Terminal {
+	if err != nil || access.Binding.Worker != desired.Node || access.Binding.Terminal != desired.Terminal {
+		return nil, ErrAttachment
+	}
+	return f.openData(ctx, access, operation, desired.Offset)
+}
+
+func (f *PrivateFleet) openData(ctx context.Context, access ExistingAccess, operation string, offset uint64) (*DataConn, error) {
+	if access.Lifetime == nil || access.Lifetime.Err() != nil || !cleanRef(access.Session) || !ValidSourceIP(access.SourceIP) {
 		return nil, ErrAttachment
 	}
 	bound, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(access.Lifetime, cancel)
-	reply, err := f.data.Open(bound, access.Session, DataSpec{Operation: operation, Worker: access.Binding.Worker, Principal: access.Binding.Principal, Terminal: access.Binding.Terminal, RunGeneration: access.Binding.RunGeneration, Offset: desired.Offset, SourceIP: access.SourceIP})
+	var identity *DataIdentity
+	if access.Identity != nil {
+		cp := *access.Identity
+		identity = &cp
+	}
+	reply, err := f.data.Open(bound, access.Session, DataSpec{
+		Operation:     operation,
+		Worker:        access.Binding.Worker,
+		Principal:     access.Binding.Principal,
+		Terminal:      access.Binding.Terminal,
+		RunGeneration: access.Binding.RunGeneration,
+		Offset:        offset,
+		SourceIP:      access.SourceIP,
+		Identity:      identity,
+	})
 	if err != nil {
 		stop()
 		cancel()

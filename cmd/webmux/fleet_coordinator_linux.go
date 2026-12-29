@@ -12,6 +12,7 @@ import (
 
 	"github.com/rainchan/webmux/cmd/webmux/internal/fleetcoordinatorcmd"
 	"github.com/rainchan/webmux/cmd/webmux/internal/multigate"
+	"github.com/rainchan/webmux/internal/api"
 	"github.com/rainchan/webmux/web"
 )
 
@@ -25,6 +26,7 @@ func fleetCoordinatorDispatch(args []string, stderr io.Writer) (int, bool) {
 		routes := multigate.FleetCoordinatorBrowser{Page: f.StatusPage(), Presence: http.HandlerFunc(f.ServePresence)}
 		if f.HasBrowserAssignments() {
 			if assets, err := f.BrowserTerminalAssets(web.Assets()); err == nil {
+				routes.Frontend = http.HandlerFunc(api.ServeFrontend)
 				routes.Attach = f.BrowserAttachment()
 				routes.Assignments = http.HandlerFunc(f.ServeBrowserAssignments)
 				routes.TerminalAssets = assets

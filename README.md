@@ -118,7 +118,7 @@ WebMux 把终端放在你自己的机器上，用一个二进制文件提供浏�
 - **代码与仓库**：资源管理器（上传、下载、ZIP、重命名、移动、删除）、Git Diff、多格式预览（Markdown、HTML、表格、JSON、PDF、图片）、[会话临时文件夹](docs/usage/terminal.md#会话临时文件夹)、Git worktree。详见 [代码工作区](docs/usage/code.md)、[仓库与 worktree](docs/usage/worktrees.md)。
 - **审阅与交付**：在 [Git 工作台](docs/usage/git-workbench.md) 比较提交、[按代码块暂存](docs/images/showcase/git-light.png)、核对待推送的内容。通过[端口转发预览](docs/images/showcase/forward-dark.png)查看开发中的页面。
 - **多设备**：手机软键栏（可锁定 Shift）与聊天视图、PWA 与 Web Push、偏好跨设备同步、`webmux run` / `attach` 在本机终端接续。详见 [移动端](docs/usage/mobile.md)、[从终端启动与附着](docs/usage/command-line.md)。
-- **部署与访问**：一键安装、deb / rpm 包、systemd / launchd 用户服务、Windows 安装程序与托盘、Tailscale 与 Cloudflare Tunnel 的 HTTPS 入口、经 WebMux 预览服务器上开发服务器的[端口转发](docs/usage/port-forwarding.md)。详见 [部署指南](docs/deployment.md)。
+- **部署与访问**：一键安装、deb / rpm 包、systemd / launchd 用户服务、Windows 托盘、Tailscale / Cloudflare Tunnel、[端口转发](docs/usage/port-forwarding.md)，以及 NAT 友好的[多机集群](docs/deployment/fleet.md)（统一接入单用户与 Linux 多用户节点）。详见 [部署指南](docs/deployment.md)。
 
 ## 快速开始
 
@@ -154,7 +154,7 @@ webmux
 
 ## 文档
 
-- **了解项目**：[项目介绍](docs/overview.md)、[User Stories](docs/user-stories.md)；**安装与访问**：[部署指南](docs/deployment.md)、[配置](docs/deployment/configuration.md)。
+- **了解项目**：[项目介绍](docs/overview.md)、[User Stories](docs/user-stories.md)；**安装与访问**：[部署指南](docs/deployment.md)、[配置](docs/deployment/configuration.md)、[集中管理多台设备](docs/deployment/fleet.md)。
 - **日常使用**：[使用指南](docs/usage.md)、[混合会话](docs/hybrid-sessions.md)；**开发**：[架构设计](docs/architecture.md)、[API 与协议](docs/protocol.md)。
 - **全部文档**：[文档中心](docs/README.md)。
 

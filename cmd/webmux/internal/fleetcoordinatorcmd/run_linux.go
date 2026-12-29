@@ -7,6 +7,7 @@ package fleetcoordinatorcmd
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -43,19 +44,24 @@ type settings struct {
 	ClientSecretFile string   `json:"client_secret_file"`
 	TrustedProxies   []string `json:"trusted_proxy_cidrs"`
 	Nodes            []struct {
-		ID     string `json:"id"`
-		Label  string `json:"label"`
-		Digest string `json:"credential_sha256"`
+		ID               string `json:"id"`
+		Label            string `json:"label"`
+		AuthMode         string `json:"auth_mode,omitempty"`
+		Digest           string `json:"credential_sha256,omitempty"`
+		ClientCertSHA256 string `json:"client_cert_sha256,omitempty"`
+		ClientCA         string `json:"client_ca,omitempty"`
+		ClientDNSName    string `json:"client_dns_name,omitempty"`
 	} `json:"nodes"`
 	Rules []struct {
-		Issuer   string `json:"issuer"`
-		Subject  string `json:"subject"`
-		Node     string `json:"node"`
-		Terminal string `json:"terminal"`
-		Run      string `json:"run"`
-		Grant    string `json:"grant"`
-		Attach   bool   `json:"attach"`
-		Select   bool   `json:"select"`
+		Issuer    string `json:"issuer"`
+		Subject   string `json:"subject"`
+		Node      string `json:"node"`
+		Terminal  string `json:"terminal"`
+		Run       string `json:"run"`
+		Grant     string `json:"grant"`
+		Attach    bool   `json:"attach"`
+		Workspace bool   `json:"workspace,omitempty"`
+		Select    bool   `json:"select"`
 	} `json:"rules"`
 }
 
@@ -109,18 +115,61 @@ func run(ctx context.Context, path string, browser browserFactory) error {
 	var rules []multigate.FleetEnrollment
 	for _, row := range s.Rules {
 		rules = append(rules, multigate.FleetEnrollment{Issuer: row.Issuer, Subject: row.Subject, Node: row.Node,
-			Terminal: row.Terminal, Run: row.Run, Grant: row.Grant, Attach: row.Attach, Select: row.Select})
+			Terminal: row.Terminal, Run: row.Run, Grant: row.Grant, Attach: row.Attach, Select: row.Select, Workspace: row.Workspace})
 	}
 	for _, row := range s.Nodes {
-		if len(row.Digest) != 64 {
+		var requireAllAuth bool
+		switch row.AuthMode {
+		case "", "any":
+			requireAllAuth = false
+		case "all":
+			requireAllAuth = true
+		default:
 			return errConfig
 		}
-		var sum [32]byte
-		n, e := hex.Decode(sum[:], []byte(row.Digest))
-		if e != nil || n != len(sum) || sum == ([32]byte{}) || hex.EncodeToString(sum[:]) != row.Digest {
+		var sum, certSum [32]byte
+		var ok bool
+		if row.Digest != "" {
+			sum, ok = decodeHex32(row.Digest)
+			if !ok {
+				return errConfig
+			}
+		}
+		if row.ClientCertSHA256 != "" {
+			certSum, ok = decodeHex32(row.ClientCertSHA256)
+			if !ok {
+				return errConfig
+			}
+		}
+		var clientCA *x509.CertPool
+		dnsName := row.ClientDNSName
+		if row.ClientCA != "" {
+			caPEM, caErr := readProtected(row.ClientCA, false)
+			if caErr != nil {
+				return errConfig
+			}
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(caPEM) {
+				return errConfig
+			}
+			clientCA = pool
+			if dnsName == "" {
+				dnsName = row.ID
+			}
+		} else if dnsName != "" {
 			return errConfig
 		}
-		config.Enrollments = append(config.Enrollments, multiregistry.Enrollment{Worker: multiregistry.Worker{ID: row.ID, Label: row.Label}, ControlDigest: sum})
+		if sum == ([32]byte{}) && certSum == ([32]byte{}) && clientCA == nil {
+			return errConfig
+		}
+		config.Enrollments = append(config.Enrollments, multiregistry.Enrollment{
+			Worker:           multiregistry.Worker{ID: row.ID, Label: row.Label},
+			ControlDigest:    sum,
+			ClientCertSHA256: certSum,
+			ClientCA:         clientCA,
+			ClientDNSName:    dnsName,
+			RequireAllAuth:   requireAllAuth,
+		})
 	}
 	key, e := readProtected(s.KeyFile, true)
 	if e != nil {
@@ -176,12 +225,29 @@ func parseSettings(raw []byte) (settings, netip.AddrPort, error) {
 	if err != nil || addr.Port() == 0 || addr.Addr().Zone() != "" || addr.Addr().Is4In6() || addr.String() != s.Listen {
 		return settings{}, netip.AddrPort{}, errConfig
 	}
-	for _, s := range []string{s.KeyFile, s.CertFile, s.ClientSecretFile} {
-		if !validPath(s) {
+	for _, p := range []string{s.KeyFile, s.CertFile, s.ClientSecretFile} {
+		if !validPath(p) {
+			return settings{}, netip.AddrPort{}, errConfig
+		}
+	}
+	for _, row := range s.Nodes {
+		if row.ClientCA != "" && !validPath(row.ClientCA) {
 			return settings{}, netip.AddrPort{}, errConfig
 		}
 	}
 	return s, addr, nil
+}
+
+func decodeHex32(raw string) ([32]byte, bool) {
+	if len(raw) != 64 {
+		return [32]byte{}, false
+	}
+	var sum [32]byte
+	n, err := hex.Decode(sum[:], []byte(raw))
+	if err != nil || n != len(sum) || sum == ([32]byte{}) || hex.EncodeToString(sum[:]) != raw {
+		return [32]byte{}, false
+	}
+	return sum, true
 }
 
 func validPath(path string) bool {
@@ -220,7 +286,12 @@ func serveTLS(ctx context.Context, l net.Listener, pair tls.Certificate, h http.
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	stop := context.AfterFunc(ctx, func() { _ = s.Close() })
 	defer stop()
-	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}}
+	cfg := &tls.Config{
+		MinVersion:   tls.VersionTLS13,
+		Certificates: []tls.Certificate{pair},
+		ClientAuth:   tls.RequestClientCert,
+		NextProtos:   []string{"http/1.1"},
+	}
 	if err := s.Serve(tls.NewListener(l, cfg)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return errors.New("coordinator TLS service stopped unexpectedly")
 	}
