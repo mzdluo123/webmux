@@ -21,7 +21,6 @@ import (
 	"github.com/rainchan/webmux/internal/webbase"
 )
 
-const mount = "/__webmux"
 const cookieName = "__Host-webmux-multi"
 const maxSessions = 4096
 
@@ -117,19 +116,6 @@ func New(o Options) (*Gateway, error) {
 		active: make(map[uint32]int), checks: make(map[validationKey]*validation), limits: make(map[netip.Addr]attempt), pam: make(chan struct{}, 16)}}
 	g.mounted = base.Handler(http.HandlerFunc(g.serveHTTP))
 	return g, nil
-}
-func validUser(s string) bool {
-	if len(s) == 0 || len(s) > 128 || strings.HasPrefix(s, "-") {
-		return false
-	}
-	for _, c := range s {
-		letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
-		digit := c >= '0' && c <= '9'
-		if !letter && !digit && !strings.ContainsRune("_.@-", c) {
-			return false
-		}
-	}
-	return s != "root"
 }
 func (g *Gateway) replyUser(v LaunchReply) (User, bool) {
 	u := User{v.UID, v.GID, v.Username}

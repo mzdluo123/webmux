@@ -140,7 +140,7 @@ func pairedNodeTarget(local *CheckedLocalTerminal, spec multiregistry.DataSpec) 
 func prepareNodeAttachment(resolve resolveNodeTerminal, dial dialNodeTerminal) multiregistry.PrepareData {
 	active := make(chan struct{}, nodeAttachLimit)
 	return func(ctx context.Context, spec multiregistry.DataSpec) (func(context.Context, *websocket.Conn) error, error) {
-		if resolve == nil || dial == nil || ctx.Err() != nil || !multiregistry.ValidSourceIP(spec.SourceIP) {
+		if spec.Operation != "" || resolve == nil || dial == nil || ctx.Err() != nil || !multiregistry.ValidSourceIP(spec.SourceIP) {
 			return nil, multiregistry.ErrAttachment
 		}
 		select {

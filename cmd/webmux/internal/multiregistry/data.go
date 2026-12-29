@@ -3,8 +3,6 @@ package multiregistry
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -14,13 +12,15 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	wireprotocol "github.com/mzdluo123/webmux/protocol/relay"
 )
 
 const dataLimit = 64 << 10
-const dataHelloLimit = 1024
+const dataHelloLimit = 2048
 
 // TerminalOutputFrameLimit is the stock multi-worker's bounded 2 MiB replay
 // plus its type byte. It is only used for node-to-coordinator terminal data.
@@ -30,16 +30,48 @@ const TerminalOutputFrameLimit = (2 << 20) + 1
 // Reservation occurs after node authentication, not on public requests.
 const activeWorkerDataLimit = 64
 
+const WorkspaceOperation = "workspace-v1"
+
 const selectExistingOperation = "select-existing"
 
+// DataIdentity carries optional coordinator-verified user identity on
+// WorkspaceOperation data streams for multi-user cluster nodes.
+type DataIdentity struct {
+	Handle   string `json:"handle,omitempty"`
+	Subject  string `json:"subject,omitempty"`
+	Username string `json:"username,omitempty"`
+}
+
+func (id DataIdentity) valid() bool {
+	if len(id.Handle) != 43 || !cleanRef(id.Handle) || strings.IndexFunc(id.Handle, func(r rune) bool { return r <= 32 || r == 127 }) != -1 {
+		return false
+	}
+	if len(id.Subject) == 0 || len(id.Subject) > 255 || !utf8.ValidString(id.Subject) ||
+		strings.IndexFunc(id.Subject, func(r rune) bool { return r <= 32 || r == 127 || unicode.IsControl(r) }) != -1 {
+		return false
+	}
+	if len(id.Username) == 0 || len(id.Username) > 128 || strings.HasPrefix(id.Username, "-") || id.Username == "root" {
+		return false
+	}
+	for _, c := range id.Username {
+		letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+		digit := c >= '0' && c <= '9'
+		if !letter && !digit && !strings.ContainsRune("_.@-", c) {
+			return false
+		}
+	}
+	return true
+}
+
 type DataSpec struct {
-	Operation     string     `json:"operation,omitempty"`
-	Worker        string     `json:"worker"`
-	Principal     string     `json:"principal"`
-	Terminal      string     `json:"terminal"`
-	RunGeneration string     `json:"run_generation"`
-	Offset        uint64     `json:"offset"`
-	SourceIP      netip.Addr `json:"source_ip"`
+	Operation     string        `json:"operation,omitempty"`
+	Worker        string        `json:"worker"`
+	Principal     string        `json:"principal"`
+	Terminal      string        `json:"terminal"`
+	RunGeneration string        `json:"run_generation"`
+	Offset        uint64        `json:"offset"`
+	SourceIP      netip.Addr    `json:"source_ip"`
+	Identity      *DataIdentity `json:"identity,omitempty"`
 }
 
 // ValidSourceIP recognizes only a canonical numeric remote source. Provenance
@@ -49,7 +81,18 @@ func ValidSourceIP(source netip.Addr) bool {
 }
 
 func (s DataSpec) valid() bool {
-	return (s.Operation == "" || s.Operation == selectExistingOperation && s.Offset == 0) && identifier.MatchString(s.Worker) && cleanRef(s.Principal) && cleanRef(s.Terminal) && cleanRef(s.RunGeneration) && ValidSourceIP(s.SourceIP)
+	if !identifier.MatchString(s.Worker) || !cleanRef(s.Principal) || !ValidSourceIP(s.SourceIP) {
+		return false
+	}
+	if s.Identity != nil {
+		if s.Operation != WorkspaceOperation || !s.Identity.valid() {
+			return false
+		}
+	}
+	if s.Operation == WorkspaceOperation {
+		return s.Terminal == "" && s.RunGeneration == "" && s.Offset == 0
+	}
+	return (s.Operation == "" || s.Operation == selectExistingOperation && s.Offset == 0) && cleanRef(s.Terminal) && cleanRef(s.RunGeneration)
 }
 
 type claimData struct {
@@ -161,17 +204,8 @@ func (d *DataEndpoint) Open(ctx context.Context, browserSession string, s DataSp
 // ServeHTTP is worker-only. Mount it on a distinct configured TLS route.
 func (d *DataEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != http.MethodGet || r.TLS == nil || r.URL.RawQuery != "" || r.URL.RawPath != "" || r.URL.ForceQuery ||
-		len(r.Header.Values("Authorization")) != 1 || len(r.Header.Values("X-WebMux-Worker")) != 1 || len(r.Header.Values("Origin")) != 0 {
-		http.Error(w, "worker authentication required", http.StatusUnauthorized)
-		return
-	}
-	id := r.Header.Get("X-WebMux-Worker")
-	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	token, valid := decodeToken(raw)
-	expected, known := d.control.credentials[id]
-	actual := sha256.Sum256(token)
-	if !ok || !valid || !known || subtle.ConstantTimeCompare(actual[:], expected[:]) != 1 {
+	id, ok := d.control.authenticate(r)
+	if !ok {
 		http.Error(w, "worker authentication required", http.StatusUnauthorized)
 		return
 	}
@@ -275,7 +309,7 @@ func (w WorkerControl) RunDataWithSelection(ctx context.Context, dataURL string,
 	return w.runAuthenticatedData(ctx, dataURL, prepare, selectExisting)
 }
 
-func (w WorkerControl) runAuthenticatedData(ctx context.Context, dataURL string, prepare PrepareData, selectExisting func(context.Context, DataSpec) error) error {
+func (w WorkerControl) validateDataURL(dataURL string) error {
 	if err := w.validate(); err != nil {
 		return err
 	}
@@ -283,13 +317,21 @@ func (w WorkerControl) runAuthenticatedData(ctx context.Context, dataURL string,
 	d, err := url.Parse(dataURL)
 	if dataErr != nil || err != nil || d.Scheme != c.Scheme || !strings.EqualFold(d.Host, c.Host) ||
 		d.Path == "" || d.Path == c.Path || path.Clean(d.Path) != d.Path || path.Clean(c.Path) != c.Path || path.Dir(d.Path) != path.Dir(c.Path) ||
-		c.RawPath != "" || c.ForceQuery || d.RawPath != "" || d.RawQuery != "" || d.ForceQuery || d.User != nil || d.Fragment != "" || prepare == nil {
+		c.RawPath != "" || c.ForceQuery || d.RawPath != "" || d.RawQuery != "" || d.ForceQuery || d.User != nil || d.Fragment != "" {
 		return ErrInvalid
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	return nil
+}
+
+func (w WorkerControl) runAuthenticatedData(ctx context.Context, dataURL string, prepare PrepareData, selectExisting func(context.Context, DataSpec) error) error {
+	if prepare == nil {
+		return ErrInvalid
+	}
+	if err := w.validateDataURL(dataURL); err != nil {
+		return err
+	}
+	client, closeIdle := w.httpClient()
+	defer closeIdle()
 	return w.runDataMode(ctx, client, dataURL, prepare, selectExisting)
 }
 
@@ -315,7 +357,9 @@ func (w WorkerControl) dataOne(ctx context.Context, client *http.Client, url, to
 	defer cancel()
 	headers := http.Header{}
 	headers.Set("X-WebMux-Worker", w.ID)
-	headers.Set("Authorization", "Bearer "+w.Credential)
+	if w.Credential != "" {
+		headers.Set("Authorization", "Bearer "+w.Credential)
+	}
 	conn, _, err := websocket.Dial(hs, url, &websocket.DialOptions{HTTPClient: client, HTTPHeader: headers, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return

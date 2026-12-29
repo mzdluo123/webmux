@@ -192,9 +192,10 @@
   ],
   "exceptions": {
     "frontend-version": "前端版本文件随网页静态资源发布，网关只读取该文件。",
-    "multi-fleet-operator-readonly": "Linux 集群管理员配置、授权清单和凭据以已验证的描述符只读访问，不属于业务数据；网页和 worker 不得写入。",
+    "multi-fleet-operator-readonly": "Linux 统一集群（single-user 与 multi-user 节点、主控协调器）的管理员配置、mTLS 证书/私钥、授权清单和共享凭据以已验证的描述符只读访问，不属于业务数据；网页和 worker 不提供写入。",
     "multi-gateway-bootstrap": "独立 Linux 多用户网关的管理员配置，不属于单用户 config.toml 生命周期。",
-    "cluster-catalog-labels": "集群主控在管理员指定的 Labels 路径保存节点名称、标签和说明。每个文件由一个主控进程独占，写入时持有进程内互斥锁。",
+    "cluster-catalog-labels": "统一集群主控（cmd/webmux/cluster）在管理员指定的 Labels 路径保存节点名称、标签和说明。每个文件由一个主控进程独占，写入时持有进程内互斥锁并以临时文件原子替换。",
+    "cluster-windows-vault": "集群主控在 VaultKeyFile（默认与 Labels 同目录的 vault.key）以 0600 临时文件原子写入 32 字节 HKDF 主密钥，仅用于按 (issuer, slug, sub) 向已通过 OIDC 验证的浏览器派生临时 AES-256-GCM 密钥，不保存用户密码。",
     "multi-gateway-sssd-bindings": "多用户网关的可选 OIDC 到 NSS 绑定文件及其专用锁，不由普通用户或单用户服务编辑。",
     "multi-unix-transport": "多用户网关与 worker 的运行时 Unix 套接字和继承描述符，不是业务持久化 JSON 存储。",
     "git-index-lock": "暂存和取消暂存重试前查询 Git 索引锁是否已释放。",
@@ -205,7 +206,7 @@
     "tray-local": "Windows 托盘 tray.json、keepalive.json、临时日志与 updates 中待运行或已运行的已校验安装程序属于设备本地状态；不纳入服务器偏好同步。",
     "download-cache": "下载与解压 cloudflared 可执行缓存；不属于用户设置或所有权 JSON。",
     "user-files": "用户上传文件、失败后的临时目录清理，以及代码树文件操作（描述符相对的上传、新建、重命名、复制、移动与删除）；目标为用户工作区或临时文件夹而非服务端状态。",
-    "service-definition": "systemd/launchd 服务定义与日志；由显式服务管理命令写入。",
+    "service-definition": "systemd/launchd/OpenWrt procd 服务定义、Windows 安装程序向导读写配置与日志；由显式服务管理或安装命令写入。",
     "fresh-log": "createFresh 生成本机控制/日志输出文件；不是新的 JSON 存储。",
     "read-only-codeview": "通过 Open/Openat(O_RDONLY/O_PATH/O_NOFOLLOW) 与 NewFile 进行代码只读访问（阅读、下载、打包与复制源）；登记以防新写入入口被漏过。",
     "pty-descriptor": "将已有 PTY 描述符包装为可轮询文件；不是磁盘持久化。",
@@ -222,7 +223,7 @@
     "perf-logs": "按需开启的本地性能日志与 FlightRecorder 快照（state_dir/perf/），严格限制体积与保留天数且不记录终端输入输出、prompt 或凭据；不属于业务状态存储。"
   },
   "references": {
-    "cmd/webmux/internal/multigate/routes_linux.go|path|/_app/version.json": {
+    "cmd/webmux/internal/multigate/routes.go|path|/_app/version.json": {
       "count": 1,
       "owner": "frontend-version"
     },
@@ -262,15 +263,15 @@
       "count": 2,
       "owner": "multi-unix-transport"
     },
-    "internal/fleetbootstrap/policy_linux.go|ReadNodePolicyFile|os.NewFile": {
+    "internal/fleetbootstrap/policy_linux.go|readPolicy|os.NewFile": {
       "count": 1,
       "owner": "multi-fleet-operator-readonly"
     },
-    "internal/fleetbootstrap/policy_linux.go|ReadNodePolicyFile|syscall.Open": {
+    "internal/fleetbootstrap/policy_linux.go|readPolicy|syscall.Open": {
       "count": 1,
       "owner": "multi-fleet-operator-readonly"
     },
-    "internal/fleetbootstrap/policy_linux.go|ReadNodePolicyFile|syscall.Openat": {
+    "internal/fleetbootstrap/policy_linux.go|readPolicy|syscall.Openat": {
       "count": 2,
       "owner": "multi-fleet-operator-readonly"
     },
@@ -286,13 +287,25 @@
       "count": 1,
       "owner": "multi-unix-transport"
     },
-    "cmd/webmux/internal/multigate/cluster_catalog_linux.go|*clusterSite.list|os.Rename": {
+    "cmd/webmux/internal/multigate/cluster_catalog.go|*clusterSite.list|os.Rename": {
       "count": 1,
       "owner": "cluster-catalog-labels"
     },
-    "cmd/webmux/internal/multigate/cluster_catalog_linux.go|*clusterSite.list|os.WriteFile": {
+    "cmd/webmux/internal/multigate/cluster_catalog.go|*clusterSite.list|os.WriteFile": {
       "count": 1,
       "owner": "cluster-catalog-labels"
+    },
+    "cmd/webmux/internal/multigate/cluster_windows_vault.go|loadOrCreateVaultKey|os.Remove": {
+      "count": 1,
+      "owner": "cluster-windows-vault"
+    },
+    "cmd/webmux/internal/multigate/cluster_windows_vault.go|loadOrCreateVaultKey|os.Rename": {
+      "count": 1,
+      "owner": "cluster-windows-vault"
+    },
+    "cmd/webmux/internal/multigate/cluster_windows_vault.go|loadOrCreateVaultKey|os.WriteFile": {
+      "count": 1,
+      "owner": "cluster-windows-vault"
     },
     "cmd/webmux/internal/multigate/sssd_linux.go|*SSSDResolver.persist|os.CreateTemp": {
       "count": 1,
@@ -330,9 +343,49 @@
       "count": 1,
       "owner": "multi-gateway-bootstrap"
     },
+    "cmd/webmux/multi_node_linux.go|openMultiNodeAdminSocket|os.Remove": {
+      "count": 1,
+      "owner": "multi-unix-transport"
+    },
     "cmd/webmux/multi_worker_linux.go|workerFileListener|os.NewFile": {
       "count": 1,
       "owner": "multi-unix-transport"
+    },
+    "cmd/webmux/single_node_linux.go|readSecureRegularFile|os.NewFile": {
+      "count": 1,
+      "owner": "multi-fleet-operator-readonly"
+    },
+    "cmd/webmux/single_node_linux.go|readSecureRegularFile|syscall.Open": {
+      "count": 1,
+      "owner": "multi-fleet-operator-readonly"
+    },
+    "cmd/webmux/cluster_service_linux.go|clusterServiceEnv.installProcd|os.WriteFile": {
+      "count": 1,
+      "owner": "service-definition"
+    },
+    "cmd/webmux/cluster_service_linux.go|clusterServiceEnv.installSystemd|os.WriteFile": {
+      "count": 1,
+      "owner": "service-definition"
+    },
+    "cmd/webmux/cluster_service_linux.go|clusterServiceEnv.uninstall|os.Remove": {
+      "count": 2,
+      "owner": "service-definition"
+    },
+    "cmd/webmux/internal/winnode/logon_windows.go|*managedWorker.stopAndCleanup|os.Remove": {
+      "count": 1,
+      "owner": "multi-unix-transport"
+    },
+    "cmd/webmux/multi_worker_windows.go|removeStaleWinSocket|os.Remove": {
+      "count": 1,
+      "owner": "multi-unix-transport"
+    },
+    "cmd/webmux/multi_worker_windows.go|runWinMultiWorker|os.Remove": {
+      "count": 1,
+      "owner": "multi-unix-transport"
+    },
+    "cmd/webmux/win_setup_windows.go|writeAtomicWinFile|github.com/rainchan/webmux/internal/statefile.Write": {
+      "count": 1,
+      "owner": "service-definition"
     },
     "internal/workspace/staging_write.go|path|index.lock": {
       "count": 1,

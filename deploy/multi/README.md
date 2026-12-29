@@ -116,25 +116,69 @@ controls revocation across all endpoints. They share login limits, identity
 bindings and workers. Restarting the gateway requires a new browser login
 while the launcher keeps existing terminals running.
 
-See [server selection](master/README.md) for the optional catalog.
+See [server selection and unified cluster coordinator](master/README.md) for the
+multi-machine cluster catalog and tunnel coordinator.
 
-## Fleet coordinator browser terminal
+## Unified NAT-friendly cluster nodes (`fleet-node`)
 
-The separate Linux `webmux fleet-coordinator --config /absolute/path.json`
-configuration defaults to a status page; neither stock single-user nor the
-standalone multi-user gateway serves the fleet terminal UI or assets. Set
-`browser_attach: true` only on a dedicated coordinator with the application
-bundle built and with explicitly enrolled `rules` that allow `attach`.
+Multi-machine cluster deployments use one unified, NAT-friendly outbound
+architecture shared by both `single-user` and `multi-user` nodes. Both node
+modes run `webmux fleet-node --config /path/to/node.json`, establish outbound
+WSS connections to the coordinator (`/__webmux/fleet/control` and
+`/__webmux/fleet/data`), require zero inbound listening ports, and work cleanly
+behind NAT. The coordinator never dials nodes before or after the control
+channel is established.
 
-The list shows only the signed-in identity's configured node and terminal
-assignments. Online status does not prove the terminal is running. A click
-checks the current node grant and running terminal generation before exposing
-any terminal bytes. If the rule permits `select`, that explicit operation may
-publish an existing run; it cannot create a new terminal. Browser reconnect
-rechecks the same run and never resends user input or republishes automatically.
-Disconnecting closes the browser stream, not the local terminal.
+- **Node authentication (both modes)**: Every node supports **mTLS** client
+  certificate authentication (`tls_cert` + `tls_key`, optional `ca_file`,
+  `server_name`, `dial_address`; verified on the coordinator via pinned
+  `ClientCertSHA256`/`client_cert_sha256` or `ClientCA`/`client_ca` with
+  optional `ClientDNSName`/`client_dns_name` defaulting to the node slug)
+  and/or **Bearer** 32-byte Base64URL shared credential (`node.credential` or
+  `credential_file`, verified via `CredentialSHA256`/`credential_sha256`).
+  mTLS is recommended for production clusters. When both are configured on a
+  node, coordinator `AuthMode`/`auth_mode` defaults to `"any"` (allowing Bearer
+  on a non-mTLS ingress or mTLS on an mTLS ingress) and can be set to `"all"`
+  to require both simultaneously. Nodes also support a `controllers` array
+  (1–8 endpoints) with `controller_strategy` (`"failover"` default for ordered
+  primary/standby switching with automatic 30s failback probing and
+  anti-flapping backoff, or `"all"` for active-active) where each endpoint
+  configures its own origin, path, optional `dial_address`, and auth method.
+- **`mode: "multi-user"`**: Runs as unprivileged `webmux-gateway` (refuses
+  root) with no listening TCP port, resolves coordinator-verified OIDC
+  identities via `auto_sssd` or `subject_bindings`, and delegates per-user
+  workers to local `multi-launcher` (`launcher_socket`, `worker_dir`, optional
+  `admin_socket`, `min_uid`).
+- **`mode: "single-user"`**: Runs as the configured service account (e.g.
+  `root` on OpenWrt or a dedicated account) with an in-process worker; requires
+  no PAM, NSS, Launcher, or systemd (supports OpenWrt `procd`) and accepts
+  optional `shell` and `state_dir`. See [cluster deployment](../../docs/deployment/fleet.md).
+- **Coordinators and user authorization**:
+  - `cmd/webmux/cluster` (recommended for multi-site `<base_path>/<slug>/`
+    mounts; see [master/README.md](master/README.md)) terminates browser traffic
+    on `Listen` (loopback HTTP behind Nginx, or HTTPS when `ListenTLS: true`)
+    and node WSS tunnels on `TunnelListen`. It supports dynamic OIDC UserInfo
+    `ResourceClaim`/`AdminClaim` (refreshed every 10 seconds, cutting active
+    streams on revocation) and/or static `Rules` (`Subject`, `Node`, optional
+    `Admin`).
+  - `webmux fleet-coordinator --config /absolute/path.json` provides a
+    single-site TLS coordinator with static `rules`, mTLS (`client_cert_sha256`,
+    `client_ca`, `client_dns_name`) and/or Bearer (`credential_sha256`) node
+    authentication, and optional `browser_attach: true` for workspaces or
+    per-terminal `attach`/`select` rules.
 
-Use the same configured `base_path` for coordinator, node, and the exact OIDC
-callback `<origin><base_path>/__webmux/coordinator/callback`. Keep TLS and the
-verified source address through any approved ingress. The xterm.js assets and
-licenses are bundled locally; there is no CDN or separate JS build at runtime.
+For `webmux fleet-coordinator` per-terminal `attach` rules, the list shows only
+the signed-in identity's configured node and terminal assignments. Online
+status does not prove a terminal is running. A click checks the current node
+grant and running terminal generation before exposing terminal bytes. When a
+rule permits `select`, that explicit action publishes an existing run without
+creating a new terminal. Browser reconnect rechecks the same run without
+resending user input or republishing automatically. Disconnecting closes the
+browser stream while leaving the local terminal running.
+
+Use the same configured `base_path` on coordinator, node, and the exact OIDC
+callback (`<origin><base_path>/callback` for `cmd/webmux/cluster`, or
+`<origin><base_path>/__webmux/coordinator/callback` for
+`webmux fleet-coordinator`). Keep TLS and the verified source address through
+any approved ingress. The xterm.js assets and licenses are bundled locally with
+no CDN or separate JS build at runtime.

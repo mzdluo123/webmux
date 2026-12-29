@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="color-scheme" content="light dark">
+ <title>Windows 凭据验证 · WebMux</title>
+ <style>
+  :root {
+   color-scheme: light dark;
+   --space: #eff3f9;
+   --paper: #ffffff;
+   --ink: #131d2c;
+   --muted: #4f5f73;
+   --line: #b8c3d2;
+   --line-fine: #dce4ee;
+   --accent: #245dc1;
+   --primary: #2358b7;
+   --primary-strong: #174594;
+   --primary-text: #ffffff;
+   --error: #8e1530;
+   --error-bg: #fff1f3;
+   --error-border: #d892a0;
+   --info: #184b8c;
+   --info-bg: #eef5ff;
+   --info-border: #9cbce6;
+   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+   :root {
+    --space: #111923;
+    --paper: #1a2532;
+    --ink: #edf4fc;
+    --muted: #b5c3d4;
+    --line: #6a829a;
+    --line-fine: #3e5269;
+    --accent: #8db4ff;
+    --primary: #99bbff;
+    --primary-strong: #b3cdff;
+    --primary-text: #10284a;
+    --error: #ffbcc8;
+    --error-bg: #492331;
+    --error-border: #cd7f95;
+    --info: #c7ddff;
+    --info-bg: #1e3148;
+    --info-border: #4d709c;
+   }
+  }
+  * { box-sizing: border-box; }
+  body {
+   margin: 0;
+   min-height: 100svh;
+   display: grid;
+   place-items: center;
+   padding: 30px 18px;
+   background: radial-gradient(ellipse at top, var(--paper), transparent 62%), var(--space);
+   color: var(--ink);
+  }
+  .shell { width: min(100%, 445px); }
+  .brand {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   margin: 0 0 18px 4px;
+   color: var(--ink);
+   font-size: 1.25rem;
+   font-weight: 730;
+   letter-spacing: -.03em;
+  }
+  .brand svg { color: #245db8; flex: none; }
+  .box {
+   padding: clamp(24px, 7vw, 34px);
+   background: var(--paper);
+   border: 1px solid var(--line-fine);
+   border-radius: 22px;
+   box-shadow: 0 20px 50px #10203918;
+  }
+  .eyebrow {
+   color: var(--accent);
+   font-size: .77rem;
+   letter-spacing: .12em;
+   font-weight: 750;
+   margin: 0;
+  }
+  h1 {
+   font-size: clamp(1.5rem, 6.5vw, 1.85rem);
+   letter-spacing: -.04em;
+   line-height: 1.22;
+   margin: 6px 0;
+  }
+  .intro {
+   color: var(--muted);
+   font-size: .94rem;
+   margin: 0 0 22px;
+  }
+  .banner {
+   margin: 0 0 18px;
+   padding: 11px 13px;
+   border-radius: 10px;
+   font-size: .92rem;
+  }
+  .banner.error {
+   border: 1px solid var(--error-border);
+   background: var(--error-bg);
+   color: var(--error);
+  }
+  .banner.info {
+   border: 1px solid var(--info-border);
+   background: var(--info-bg);
+   color: var(--info);
+  }
+  .banner[hidden], form[hidden], .actions-row[hidden], .status-panel[hidden] {
+   display: none;
+  }
+  .status-panel {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   padding: 14px;
+   border: 1px solid var(--line-fine);
+   border-radius: 12px;
+   background: var(--space);
+   color: var(--ink);
+   font-size: .94rem;
+  }
+  .spinner {
+   width: 18px;
+   height: 18px;
+   border: 2.5px solid var(--line);
+   border-top-color: var(--accent);
+   border-radius: 50%;
+   flex: none;
+   animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+   .spinner { animation: none; }
+  }
+  form { display: grid; gap: 16px; }
+  label.field-label {
+   display: block;
+   font-weight: 650;
+   margin-bottom: 6px;
+  }
+  .hint {
+   display: block;
+   font-size: .82rem;
+   color: var(--muted);
+   margin-top: 5px;
+  }
+  input, button { font: inherit; }
+  input[type="text"], input[type="password"] {
+   min-width: 0;
+   max-width: 100%;
+   width: 100%;
+   border: 1px solid var(--line);
+   border-radius: 9px;
+   padding: 10px 12px;
+   min-height: 46px;
+   background: var(--paper);
+   color: var(--ink);
+  }
+  .input-group { position: relative; }
+  .input-group input { padding-inline-end: 64px; }
+  .toggle {
+   position: absolute;
+   inset-inline-end: 5px;
+   inset-block: 2px;
+   border: 0;
+   border-radius: 7px;
+   padding: 0 8px;
+   cursor: pointer;
+   background: var(--paper);
+   color: var(--accent);
+   font-size: .9rem;
+  }
+  .check-row {
+   display: flex;
+   align-items: flex-start;
+   gap: 10px;
+   font-size: .9rem;
+   color: var(--muted);
+   cursor: pointer;
+   user-select: none;
+  }
+  .check-row input[type="checkbox"] {
+   width: 18px;
+   height: 18px;
+   margin: 3px 0 0;
+   flex: none;
+   accent-color: var(--primary);
+  }
+  .action {
+   display: inline-flex;
+   width: 100%;
+   min-height: 46px;
+   justify-content: center;
+   align-items: center;
+   border: 1px solid transparent;
+   border-radius: 10px;
+   padding: 10px;
+   text-decoration: none;
+   text-align: center;
+   font-weight: 700;
+   cursor: pointer;
+   line-height: 1.35;
+  }
+  .primary { background: var(--primary); color: var(--primary-text); }
+  .primary:hover { background: var(--primary-strong); }
+  .secondary {
+   background: var(--paper);
+   color: var(--accent);
+   border-color: var(--line);
+  }
+  .secondary:hover, .toggle:hover { background: var(--space); }
+  .action[disabled] { opacity: .68; cursor: wait; }
+  .actions-row { display: grid; gap: 10px; margin-top: 4px; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .footer {
+   font-size: .84rem;
+   color: var(--muted);
+   text-align: center;
+   margin: 18px 0 0;
+  }
+ </style>
+</head>
+<body>
+<main class="shell">
+ <div class="brand" aria-label="WebMux">
+  <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
+   <rect x="0" y="0" width="42" height="42" rx="13" fill="currentColor"/>
+   <path d="m10 15 6 6-6 6m11-1h10" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span>WebMux</span>
+ </div>
+ <section class="box" aria-labelledby="page-title">
+  <header>
+   <p class="eyebrow">Windows 多用户节点</p>
+   <h1 id="page-title">Windows 凭据验证</h1>
+   <p class="intro">OIDC 已验证通过。首次访问此 Windows 多用户节点需要本地 Windows 登录凭据；加密后保存在当前浏览器，下次同一账号登录时自动复用。</p>
+  </header>
+
+  <div id="status-panel" class="status-panel" role="status" aria-live="polite">
+   <span class="spinner" aria-hidden="true"></span>
+   <span id="status-text">正在检查 Windows 会话状态…</span>
+  </div>
+
+  <p id="error-banner" class="banner error" role="alert" tabindex="-1" hidden></p>
+  <p id="info-banner" class="banner info" role="status" aria-live="polite" hidden></p>
+
+  <form id="unlock-form" hidden novalidate>
+   <div>
+    <label class="field-label" for="win-username">Windows 用户名</label>
+    <input id="win-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="256" placeholder="用户名 或 域名\用户名">
+    <span class="hint">支持本地用户名或 <code>域名\用户名</code> 格式。</span>
+   </div>
+   <div>
+    <label class="field-label" for="win-password">密码</label>
+    <div class="input-group">
+     <input id="win-password" name="password" type="password" autocomplete="current-password" required maxlength="1024">
+     <button id="toggle-password" class="toggle" type="button" aria-controls="win-password" aria-pressed="false">显示</button>
+    </div>
+   </div>
+   <label class="check-row" for="remember-cred">
+    <input id="remember-cred" type="checkbox" checked>
+    <span>加密保存在当前浏览器，下次 OIDC 登录后自动解锁</span>
+   </label>
+   <div class="actions-row">
+    <button id="submit-btn" class="action primary" type="submit">验证并解锁会话</button>
+    <button id="clear-cred-btn" class="action secondary" type="button" hidden>清除已保存凭据</button>
+    <a id="enter-workspace-btn" class="action secondary" href="./" hidden>返回工作台</a>
+   </div>
+  </form>
+ </section>
+ <p class="footer">凭据在本地通过 AES-256-GCM 加密保存，密钥按 OIDC 账号与节点隔离派生。</p>
+</main>
+<script>
+(function () {
+ 'use strict';
+
+ var STORAGE_PREFIX = 'webmux.wincred.v1.';
+ var statusPanel = document.getElementById('status-panel');
+ var statusText = document.getElementById('status-text');
+ var errorBanner = document.getElementById('error-banner');
+ var infoBanner = document.getElementById('info-banner');
+ var form = document.getElementById('unlock-form');
+ var userInput = document.getElementById('win-username');
+ var passInput = document.getElementById('win-password');
+ var togglePassBtn = document.getElementById('toggle-password');
+ var rememberBox = document.getElementById('remember-cred');
+ var submitBtn = document.getElementById('submit-btn');
+ var clearBtn = document.getElementById('clear-cred-btn');
+ var enterWorkspaceBtn = document.getElementById('enter-workspace-btn');
+
+ var currentSlug = slugFromLocation();
+ var currentSub = '';
+ var cryptoAvailable = Boolean(window.crypto && window.crypto.subtle);
+
+ function slugFromLocation() {
+  var p = window.location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '');
+  var parts = p.split('/').filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : '';
+ }
+
+ function storageKeyFor(slug) {
+  return STORAGE_PREFIX + slug;
+ }
+
+ function safeGetStorage(key) {
+  try {
+   return window.localStorage.getItem(key);
+  } catch (_) {
+   return null;
+  }
+ }
+
+ function safeSetStorage(key, value) {
+  try {
+   window.localStorage.setItem(key, value);
+   return true;
+  } catch (_) {
+   return false;
+  }
+ }
+
+ function safeRemoveStorage(key) {
+  try {
+   window.localStorage.removeItem(key);
+  } catch (_) {
+   // Ignore storage removal errors in restricted browser contexts.
+  }
+ }
+
+ function setBusyStatus(message) {
+  statusText.textContent = message;
+  statusPanel.hidden = false;
+  form.hidden = true;
+ }
+
+ function showForm() {
+  statusPanel.hidden = true;
+  form.hidden = false;
+  updateClearButton();
+ }
+
+ function showError(message) {
+  if (!message) {
+   errorBanner.hidden = true;
+   errorBanner.textContent = '';
+   return;
+  }
+  errorBanner.textContent = message;
+  errorBanner.hidden = false;
+ }
+
+ function showInfo(message) {
+  if (!message) {
+   infoBanner.hidden = true;
+   infoBanner.textContent = '';
+   return;
+  }
+  infoBanner.textContent = message;
+  infoBanner.hidden = false;
+ }
+
+ function updateClearButton() {
+  if (!currentSlug) {
+   clearBtn.hidden = true;
+   return;
+  }
+  clearBtn.hidden = safeGetStorage(storageKeyFor(currentSlug)) === null;
+ }
+
+ function splitWindowsUser(raw) {
+  var trimmed = String(raw || '').trim();
+  var idx = trimmed.indexOf('\\');
+  if (idx > 0 && idx < trimmed.length - 1) {
+   return {
+    domain: trimmed.slice(0, idx).trim(),
+    username: trimmed.slice(idx + 1).trim()
+   };
+  }
+  return { domain: '', username: trimmed };
+ }
+
+ function base64ToBytes(b64) {
+  var bin = atob(b64);
+  var out = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) {
+   out[i] = bin.charCodeAt(i);
+  }
+  return out;
+ }
+
+ function bytesToBase64(bytes) {
+  var bin = '';
+  for (var i = 0; i < bytes.length; i++) {
+   bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+ }
+
+ async function fetchCredKey() {
+  var res = await fetch('./__webmux/win-cred-key', {
+   method: 'GET',
+   credentials: 'same-origin',
+   cache: 'no-store'
+  });
+  if (res.status === 401) {
+   window.location.replace('./');
+   throw new Error('auth_required');
+  }
+  if (!res.ok) {
+   throw new Error('cred_key_http_' + res.status);
+  }
+  var data = await res.json();
+  if (!data || data.v !== 1 || typeof data.sub !== 'string' || !data.sub ||
+      typeof data.slug !== 'string' || !data.slug || typeof data.key !== 'string' || !data.key) {
+   throw new Error('invalid_cred_key');
+  }
+  return data;
+ }
+
+ async function importAesKey(b64Key) {
+  var raw = base64ToBytes(b64Key);
+  if (raw.byteLength !== 32) {
+   throw new Error('invalid_key_length');
+  }
+  return window.crypto.subtle.importKey(
+   'raw',
+   raw,
+   { name: 'AES-GCM' },
+   false,
+   ['encrypt', 'decrypt']
+  );
+ }
+
+ async function encryptCredential(keyData, cred) {
+  var aesKey = await importAesKey(keyData.key);
+  var iv = window.crypto.getRandomValues(new Uint8Array(12));
+  var aad = new TextEncoder().encode(keyData.sub + ':' + keyData.slug);
+  var plain = new TextEncoder().encode(JSON.stringify({
+   domain: cred.domain || '',
+   username: cred.username || '',
+   password: cred.password || ''
+  }));
+  var cipherBuf = await window.crypto.subtle.encrypt(
+   { name: 'AES-GCM', iv: iv, additionalData: aad },
+   aesKey,
+   plain
+  );
+  return {
+   v: 1,
+   sub: keyData.sub,
+   iv: bytesToBase64(iv),
+   ct: bytesToBase64(new Uint8Array(cipherBuf))
+  };
+ }
+
+ async function decryptCredential(keyData, stored) {
+  if (!stored || stored.v !== 1 || stored.sub !== keyData.sub ||
+      typeof stored.iv !== 'string' || typeof stored.ct !== 'string') {
+   throw new Error('invalid_stored_record');
+  }
+  var iv = base64ToBytes(stored.iv);
+  if (iv.byteLength !== 12) {
+   throw new Error('invalid_iv_length');
+  }
+  var ct = base64ToBytes(stored.ct);
+  var aesKey = await importAesKey(keyData.key);
+  var aad = new TextEncoder().encode(keyData.sub + ':' + keyData.slug);
+  var plainBuf = await window.crypto.subtle.decrypt(
+   { name: 'AES-GCM', iv: iv, additionalData: aad },
+   aesKey,
+   ct
+  );
+  var parsed = JSON.parse(new TextDecoder().decode(plainBuf));
+  if (!parsed || typeof parsed.username !== 'string' || !parsed.username || typeof parsed.password !== 'string') {
+   throw new Error('invalid_decrypted_payload');
+  }
+  return {
+   domain: typeof parsed.domain === 'string' ? parsed.domain : '',
+   username: parsed.username,
+   password: parsed.password
+  };
+ }
+
+ function loadStoredRecord(slug) {
+  var key = storageKeyFor(slug);
+  var raw = safeGetStorage(key);
+  if (raw === null) {
+   return null;
+  }
+  try {
+   var parsed = JSON.parse(raw);
+   if (!parsed || parsed.v !== 1 || typeof parsed.sub !== 'string' || !parsed.sub ||
+       typeof parsed.iv !== 'string' || typeof parsed.ct !== 'string') {
+    safeRemoveStorage(key);
+    return null;
+   }
+   return parsed;
+  } catch (_) {
+   safeRemoveStorage(key);
+   return null;
+  }
+ }
+
+ async function postWinLogin(cred) {
+  var res = await fetch('./__webmux/win-auth/login', {
+   method: 'POST',
+   credentials: 'same-origin',
+   cache: 'no-store',
+   headers: { 'Content-Type': 'application/json' },
+   body: JSON.stringify({
+    domain: cred.domain || '',
+    username: cred.username || '',
+    password: cred.password || ''
+   })
+  });
+  var errMsg = '';
+  if (!res.ok) {
+   try {
+    var ct = res.headers.get('Content-Type') || '';
+    if (ct.indexOf('application/json') !== -1) {
+     var body = await res.json();
+     if (body && typeof body.error === 'string') {
+      errMsg = body.error;
+     }
+    } else {
+     errMsg = (await res.text()).trim();
+    }
+   } catch (_) {
+    errMsg = '';
+   }
+  }
+  return { ok: res.ok, status: res.status, error: errMsg };
+ }
+
+ function formatLoginError(status, detail) {
+  if (status === 401) {
+   return detail ? ('Windows 凭据验证失败：' + detail) : 'Windows 用户名或密码验证失败，请重新输入。';
+  }
+  if (status === 403) {
+   return '当前请求被拒绝，请刷新页面后重试。';
+  }
+  if (status === 429) {
+   return '尝试次数过多，请稍后再试。';
+  }
+  return detail ? ('登录失败：' + detail) : ('登录请求失败（HTTP ' + status + '）。');
+ }
+
+ togglePassBtn.addEventListener('click', function () {
+  var showing = passInput.type === 'text';
+  passInput.type = showing ? 'password' : 'text';
+  togglePassBtn.textContent = showing ? '显示' : '隐藏';
+  togglePassBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+ });
+
+ clearBtn.addEventListener('click', function () {
+  if (currentSlug) {
+   safeRemoveStorage(storageKeyFor(currentSlug));
+  }
+  passInput.value = '';
+  showError('');
+  showInfo('已清除当前浏览器保存的加密凭据。');
+  updateClearButton();
+ });
+
+ form.addEventListener('submit', async function (ev) {
+  ev.preventDefault();
+  showError('');
+  showInfo('');
+  var parsed = splitWindowsUser(userInput.value);
+  var password = passInput.value;
+  if (!parsed.username) {
+   showError('请输入 Windows 用户名。');
+   userInput.focus();
+   return;
+  }
+  if (!password) {
+   showError('请输入 Windows 密码。');
+   passInput.focus();
+   return;
+  }
+  submitBtn.disabled = true;
+  submitBtn.textContent = '正在验证…';
+  try {
+   var loginRes = await postWinLogin({
+    domain: parsed.domain,
+    username: parsed.username,
+    password: password
+   });
+   if (!loginRes.ok) {
+    showError(formatLoginError(loginRes.status, loginRes.error));
+    passInput.focus();
+    return;
+   }
+   if (rememberBox.checked && cryptoAvailable) {
+    try {
+     var keyData = await fetchCredKey();
+     currentSlug = keyData.slug;
+     if (currentSub && keyData.sub !== currentSub) {
+      safeRemoveStorage(storageKeyFor(currentSlug));
+     } else {
+      var encrypted = await encryptCredential(keyData, {
+       domain: parsed.domain,
+       username: parsed.username,
+       password: password
+      });
+      safeSetStorage(storageKeyFor(keyData.slug), JSON.stringify(encrypted));
+     }
+    } catch (_) {
+     // Login already succeeded; proceed even if browser encryption storage failed.
+    }
+   } else if (currentSlug) {
+    safeRemoveStorage(storageKeyFor(currentSlug));
+   }
+   window.location.replace('./');
+  } catch (_) {
+   showError('无法连接到 Windows 节点，请检查网络后重试。');
+  } finally {
+   submitBtn.disabled = false;
+   submitBtn.textContent = '验证并解锁会话';
+  }
+ });
+
+ async function init() {
+  var params = new URLSearchParams(window.location.search);
+  var resetMode = params.get('reset_win_cred') === '1';
+
+  if (!cryptoAvailable) {
+   rememberBox.checked = false;
+   rememberBox.disabled = true;
+  }
+  if (resetMode && currentSlug) {
+   safeRemoveStorage(storageKeyFor(currentSlug));
+  }
+
+  var statusData = null;
+  try {
+   var statusRes = await fetch('./__webmux/win-auth/status', {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store'
+   });
+   if (statusRes.status === 401) {
+    window.location.replace('./');
+    return;
+   }
+   if (statusRes.ok) {
+    statusData = await statusRes.json();
+   }
+  } catch (_) {
+   statusData = null;
+  }
+
+  if (!statusData) {
+   showError('暂时无法获取 Windows 节点状态，仍可尝试输入凭据登录。');
+   showForm();
+   userInput.focus();
+   return;
+  }
+
+  if (typeof statusData.slug === 'string' && statusData.slug) {
+   currentSlug = statusData.slug;
+  }
+  if (typeof statusData.sub === 'string' && statusData.sub) {
+   currentSub = statusData.sub;
+  } else if (typeof statusData.subject === 'string' && statusData.subject) {
+   currentSub = statusData.subject;
+  }
+
+  var hintUser = '';
+  if (typeof statusData.oidc_username === 'string' && statusData.oidc_username) {
+   hintUser = statusData.oidc_username;
+  } else if (typeof statusData.username === 'string' && statusData.username) {
+   hintUser = statusData.username;
+  }
+  if (hintUser && !userInput.value) {
+   userInput.value = hintUser;
+  }
+
+  if (resetMode) {
+   if (currentSlug) {
+    safeRemoveStorage(storageKeyFor(currentSlug));
+   }
+   showInfo('已清除当前浏览器保存的加密凭据。');
+   if (statusData.unlocked === true) {
+    enterWorkspaceBtn.hidden = false;
+   }
+   showForm();
+   userInput.focus();
+   return;
+  }
+
+  if (statusData.unlocked === true) {
+   setBusyStatus('Windows 会话已解锁，正在进入工作台…');
+   window.location.replace('./');
+   return;
+  }
+
+  if (!currentSlug || !cryptoAvailable) {
+   showForm();
+   userInput.focus();
+   return;
+  }
+
+  var stored = loadStoredRecord(currentSlug);
+  if (!stored) {
+   showForm();
+   userInput.focus();
+   return;
+  }
+
+  if (currentSub && stored.sub !== currentSub) {
+   // OIDC user changed on this browser: immediately remove previous user's record.
+   safeRemoveStorage(storageKeyFor(currentSlug));
+   showForm();
+   userInput.focus();
+   return;
+  }
+
+  setBusyStatus('正在使用已保存的加密凭据解锁 Windows 会话…');
+  try {
+   var keyData = await fetchCredKey();
+   currentSlug = keyData.slug;
+   if (stored.sub !== keyData.sub) {
+    safeRemoveStorage(storageKeyFor(currentSlug));
+    showForm();
+    userInput.focus();
+    return;
+   }
+   var cred = await decryptCredential(keyData, stored);
+   var autoRes = await postWinLogin(cred);
+   if (autoRes.ok) {
+    window.location.replace('./');
+    return;
+   }
+   if (autoRes.status === 401) {
+    safeRemoveStorage(storageKeyFor(currentSlug));
+    showError('已保存的 Windows 凭据已失效，已自动清除，请重新输入。');
+   } else {
+    showError(formatLoginError(autoRes.status, autoRes.error));
+   }
+  } catch (err) {
+   if (err && err.message === 'auth_required') {
+    return;
+   }
+   safeRemoveStorage(storageKeyFor(currentSlug));
+   showInfo('已保存的凭据无法解密（可能密钥已轮换），请重新输入 Windows 凭据。');
+  }
+  showForm();
+  passInput.focus();
+ }
+
+ init();
+})();
+</script>
+</body>
+</html>

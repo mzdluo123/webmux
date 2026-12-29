@@ -9,8 +9,8 @@
   <section id="fleet" data-base="{{.Base}}"></section>
   {{if .AttachEnabled}}
   <section id="fleet-terminal" data-base="{{.Base}}" data-style-nonce="{{.TerminalStyleNonce}}">
-    <h2>已配置终端</h2>
-    <p>打开时核验当前运行的终端和权限，不会新建终端。</p>
+    <h2>工作区与终端</h2>
+    <p>选择工作区可新建会话。选择指定终端可连接正在运行的会话。</p>
     <p role="status" data-terminal-status>正在读取…</p>
     <ul data-assignments></ul>
     <button type="button" data-terminal-reconnect disabled>重新连接</button>
