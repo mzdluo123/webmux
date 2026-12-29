@@ -8,14 +8,14 @@
 
 所有节点均运行 `webmux fleet-node --config /path/to/node.json`，主动向主控端建立出站 WSS 连接（`/__webmux/fleet/control` 与 `/__webmux/fleet/data`）。节点位于 NAT 之后即可直接接入，无需开放入站监听端口；主控端在控制通道建立前后均不会主动回连节点。
 
-| 维度       | `single-user` 节点                         | `multi-user` 节点                                     |
-| ---------- | ------------------------------------------ | ----------------------------------------------------- |
-| 适用场景   | OpenWrt 路由器、嵌入式设备、单人或共享主机 | 实验室、团队共享 Linux 计算服务器                     |
-| 运行账号   | 服务账号（专用账号或 OpenWrt `root`）      | 专用非特权账号 `webmux-gateway`（拒绝 `root` 运行）   |
+| 维度       | `single-user` 节点                         | `multi-user` 节点                                      |
+| ---------- | ------------------------------------------ | ------------------------------------------------------ |
+| 适用场景   | OpenWrt 路由器、嵌入式设备、单人或共享主机 | 实验室、团队共享 Linux 计算服务器                      |
+| 运行账号   | 服务账号（专用账号或 OpenWrt `root`）      | 专用非特权账号 `webmux-gateway`（拒绝 `root` 运行）    |
 | 本地进程   | 进程内 Worker；无 PAM/NSS/Launcher/systemd | 本地 `multi-launcher` 按 Linux 系统账号启动独立 Worker |
-| 连接方向   | 出站 WSS 至主控端，无入站端口              | 出站 WSS 至主控端，无入站监听 TCP 端口                |
-| 节点认证   | mTLS、Bearer 共享凭据，或同时启用          | mTLS、Bearer 共享凭据，或同时启用                     |
-| 浏览器入口 | `<base_path>/<slug>/`                      | `<base_path>/<slug>/`                                 |
+| 连接方向   | 出站 WSS 至主控端，无入站端口              | 出站 WSS 至主控端，无入站监听 TCP 端口                 |
+| 节点认证   | mTLS、Bearer 共享凭据，或同时启用          | mTLS、Bearer 共享凭据，或同时启用                      |
+| 浏览器入口 | `<base_path>/<slug>/`                      | `<base_path>/<slug>/`                                  |
 
 ### 节点认证（单用户与多用户通用）
 
