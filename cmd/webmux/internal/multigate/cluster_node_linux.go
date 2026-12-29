@@ -24,9 +24,6 @@ type ClusterIdentity struct {
 	Username string
 }
 
-// A mutually authenticated coordinator assigns an independent handle per node and login.
-type clusterIdentity = ClusterIdentity
-
 const identityHeader = "X-Webmux-Identity"
 
 func (g *Gateway) clusterSession(r *http.Request, source netip.Addr) *clientSession {

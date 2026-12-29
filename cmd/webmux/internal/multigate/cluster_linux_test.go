@@ -408,7 +408,7 @@ func TestClusterWorker(t *testing.T) {
 
 	// Wait until all 3 nodes are online via outbound WSS.
 	deadline := time.Now().Add(5 * time.Second)
-	for !(fleet.IsOnline("mtls-node") && fleet.IsOnline("bearer-node") && fleet.IsOnline("ca-node")) {
+	for !fleet.IsOnline("mtls-node") || !fleet.IsOnline("bearer-node") || !fleet.IsOnline("ca-node") {
 		if time.Now().After(deadline) {
 			t.Fatalf("nodes not online: mtls=%v bearer=%v ca=%v",
 				fleet.IsOnline("mtls-node"), fleet.IsOnline("bearer-node"), fleet.IsOnline("ca-node"))
