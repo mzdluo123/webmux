@@ -87,6 +87,14 @@ export function gitOperationKindLabel(kind: GitOperationKind): string {
       return m.s7_op_kind_discard();
     case "smart_checkout":
       return "Smart Checkout";
+    case "shelf_create":
+      return m.s7_op_kind_shelf_create();
+    case "shelf_apply":
+      return m.s7_op_kind_shelf_apply();
+    case "shelf_delete":
+      return m.s7_op_kind_shelf_delete();
+    case "patch_apply":
+      return m.s7_op_kind_patch_apply();
   }
 }
 

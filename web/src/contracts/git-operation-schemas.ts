@@ -28,6 +28,10 @@ const GitOperationKindSchema = z.enum([
   "remote_remove",
   "discard",
   "smart_checkout",
+  "shelf_create",
+  "shelf_apply",
+  "shelf_delete",
+  "patch_apply",
 ]);
 export type GitOperationKind = z.infer<typeof GitOperationKindSchema>;
 

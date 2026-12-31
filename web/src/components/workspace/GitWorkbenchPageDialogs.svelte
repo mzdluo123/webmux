@@ -302,6 +302,57 @@
   </LazyDialog>
 {/if}
 
+{#if controller.shelf.dialog.state.mode}
+  <LazyDialog
+    load={() => import("./GitPatchDialog.svelte")}
+    label={dialogLabel}
+    onclose={controller.shelf.dialog.close}
+  >
+    {#snippet children(page)}<page.default
+        dialog={controller.shelf.dialog}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.shelf.deleteTarget}
+  {@const entry = controller.shelf.deleteTarget}
+  <LazyDialog
+    load={() => import("./GitShelfDeleteDialog.svelte")}
+    label={dialogLabel}
+    onclose={controller.shelf.closeDelete}
+  >
+    {#snippet children(page)}<page.default
+        {entry}
+        submitting={controller.shelf.deleting}
+        dialogError={controller.shelf.deleteError}
+        onConfirm={() => void controller.shelf.confirmDelete()}
+        onClose={controller.shelf.closeDelete}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.changelists.dialog}
+  {@const changelist = controller.changelists.dialog}
+  <LazyDialog
+    load={() => import("./GitChangelistDialog.svelte")}
+    label={dialogLabel}
+    onclose={controller.changelists.closeDialog}
+  >
+    {#snippet children(page)}<page.default
+        kind={changelist.kind}
+        name={changelist.name}
+        lists={controller.changelists.tools.lists}
+        submitting={controller.changelists.saving}
+        dialogError={controller.changelists.dialogError}
+        onNameChange={controller.changelists.setDialogName}
+        onMove={(listId) => void controller.changelists.moveTo(listId)}
+        onNewList={controller.changelists.nameNewList}
+        onConfirm={() => void controller.changelists.confirmDialog()}
+        onClose={controller.changelists.closeDialog}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
 {#if controller.discard.open}
   <LazyDialog
     load={() => import("./GitDiscardPreviewDialog.svelte")}

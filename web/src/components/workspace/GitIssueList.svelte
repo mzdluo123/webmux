@@ -11,10 +11,10 @@
   } = $props();
 </script>
 
-{#each blockers as blocker (blocker.code)}
+{#each blockers as blocker (`${blocker.code}:${blocker.message}`)}
   <InlineNotice tone="danger">{blocker.message}</InlineNotice>
 {/each}
 
-{#each warnings as warning (warning.code)}
+{#each warnings as warning (`${warning.code}:${warning.message}`)}
   <InlineNotice tone="warning">{warning.message}</InlineNotice>
 {/each}

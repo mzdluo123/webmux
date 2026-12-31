@@ -6,6 +6,7 @@ import type {
 } from "../../contracts/schemas";
 import type { writeGitTargetMemory } from "../../domains/workspace/git-workbench-memory";
 import type { buildGitRouteHref } from "../shared/route";
+import { createGitChangelistsController } from "./git-changelists-controller.svelte";
 import { createGitCommitDraftController } from "./git-commit-draft.svelte";
 import { createGitCommitOptionsController } from "./git-commit-options.svelte";
 import { createGitConflictController } from "./git-conflict-controller.svelte";
@@ -19,6 +20,7 @@ import { createGitOperationsController } from "./git-operations-controller.svelt
 import { createGitPushController } from "./git-push-controller.svelte";
 import { createGitRefsManageController } from "./git-refs-manage-controller.svelte";
 import { createGitReviewSyncController } from "./git-review-sync.svelte";
+import { createGitShelfController } from "./git-shelf-controller.svelte";
 import { createGitStashController } from "./git-stash-controller.svelte";
 import { createGitTaskReviewController } from "./git-task-review.svelte";
 import { createGitStagingController } from "./git-workbench-staging.svelte";
@@ -241,6 +243,25 @@ export function createGitWorkbenchSubControllers(
       ]);
     },
   });
+  const changelists = createGitChangelistsController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+  });
+  const shelf = createGitShelfController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    patchView: deps.patchView,
+    getEntryIdentity: (changeId) => staging.getEntry(changeId)?.identity,
+    operations,
+    onRefreshChanges: async () => {
+      deps.onRefreshRepositories?.();
+      await Promise.all([
+        staging.refreshActiveSnapshot(),
+        taskReview.refresh(),
+        changelists.refresh(),
+      ]);
+    },
+  });
 
   function disposeAll() {
     commitDraft.dispose();
@@ -259,6 +280,8 @@ export function createGitWorkbenchSubControllers(
     refsManage.dispose();
     fileInspector.dispose();
     discard.dispose();
+    changelists.dispose();
+    shelf.dispose();
   }
 
   function resetAllTargets() {
@@ -278,6 +301,8 @@ export function createGitWorkbenchSubControllers(
     refsManage.resetTarget();
     fileInspector.resetTarget();
     discard.resetTarget();
+    changelists.resetTarget();
+    shelf.resetTarget();
   }
 
   return {
@@ -297,6 +322,8 @@ export function createGitWorkbenchSubControllers(
     refsManage,
     fileInspector,
     discard,
+    changelists,
+    shelf,
     disposeAll,
     resetAllTargets,
   };
