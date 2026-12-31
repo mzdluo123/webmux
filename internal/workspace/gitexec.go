@@ -51,7 +51,9 @@ func runGitProcess(ctx context.Context, p gitProcess) gitExit {
 	stderr := &boundedOutput{limit: p.stderrLimit, cancel: cancel}
 	cmd.Stdout, cmd.Stderr = p.stdout, stderr
 	started := time.Now()
-	err := session.RunCommand(cmd)
+	tracker := gitChildTrackerFrom(ctx)
+	tracker.forget()
+	err := session.RunCommandStarted(cmd, tracker.remember)
 	perf.RecordGit(ctx, gitPerfOp(p.args), time.Since(started), err != nil)
 	if cmd.Process != nil && (ctx.Err() != nil || errors.Is(err, exec.ErrWaitDelay)) {
 		_ = killGitProcessGroup(cmd)

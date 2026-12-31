@@ -157,7 +157,7 @@ func (s *Service) runRemoteUpdate(ctx context.Context, r *repositoryState, u rem
 	if shouldAbortBeforeGit(ctx, op.ID) {
 		return RemoteUpdateResult{}, errSimulatedCrash
 	}
-	stdout, stderr, failure := s.remoteGitOutput(runCtx, anchor, args...)
+	stdout, stderr, failure := s.remoteGitOutput(s.trackGitChild(runCtx, op.ID), anchor, args...)
 	if shouldAbortAfterGit(ctx, op.ID) {
 		return RemoteUpdateResult{}, errSimulatedCrash
 	}

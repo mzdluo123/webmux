@@ -134,6 +134,10 @@
     - 输出摘要经凭据脱敏并截断至 `<= 4 KiB`，绝不持久化环境变量、原始凭据、Diff 正文或文件内容；开放 `GET /api/repositories/{id}/git/operations?worktreeId&limit` 与 `GET /api/repositories/{id}/git/operations/{operationId}`（跨仓库访问返回 404）；
   - 服务启动真实 Git 引用与 reflog 只读对账（零自动重跑、零 `git reset`）：
     - 服务启动加载遗留 `pending`/`running` 条目时，绝不重新执行原 Git 写命令或执行任何 `git reset`；
+    - 原 Git 命令在重启后仍在运行（例如等待 `pre-commit`、`pre-merge-commit` 或 `pre-rebase` 钩子）时，记录保持 `running` 并说明命令仍在运行，不结束该命令；命令结束后只读对账一次，所有已打开的页面自动显示同一 `operationId` 的最终结果；
+    - 只有确认原 Git 进程已退出且仓库未变化时才记为 `failed`；无法确认时记为 `uncertain`；重启后新写的提交草稿不因旧提交落盘而清空；
+    - 撤销提交、重置、整理提交、改写与删除远端分支同样适用；原命令仍在运行时，同一工作树不能继续、中止、重置或整理提交；整理提交的继续或中止在重启后完成时，所属计划的记录一并更新；
+    - 搁置与补丁不启动此类 Git 进程，服务退出即停止写入；确认工作树与搁置架未变化时记为 `failed`；
     - `commit` 结合 `GIT_REFLOG_ACTION=webmux-commit:<operationId>` 与 `{oid, parents, tree}` 核对收敛为 `succeeded`、`needs_review`、`failed` 或 `uncertain`；
     - `push`、`fast_forward` 与 `switch` 依据本地跟踪引用、上游配置及工作树 `HEAD`/洁净度只读收敛；`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort` 结合 Git 序列目录状态、`ORIG_HEAD` 与分支引用日志只读收敛；`fetch` 中断统一标记为 `uncertain`；
   - 顶栏操作账本浮层、断线自动查询恢复与 `uncertain` 安全门禁：

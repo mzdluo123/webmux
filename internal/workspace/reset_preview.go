@@ -141,6 +141,9 @@ func (s *Service) buildResetState(ctx context.Context, r *repositoryState, loc W
 	if err := checkWorktreeIndexLock(gitDir); err != nil {
 		state.block("locked", err.Error())
 	}
+	if issue := s.survivingGit(loc.Path); issue != nil {
+		state.blockers = append(state.blockers, *issue)
+	}
 	if op := detectOperation(loc.Path); op != nil {
 		state.block("operation_in_progress", fmt.Sprintf("工作树存在未完成的 %s 操作，请先继续完成或中止", *op))
 	}

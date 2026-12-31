@@ -247,6 +247,9 @@ func (s *Service) buildAbortPreviewState(ctx context.Context, loc WorktreeLocati
 	if err := checkWorktreeIndexLock(gitDir); err != nil {
 		blockers = append(blockers, Issue{Code: "locked", Message: err.Error()})
 	}
+	if issue := s.survivingGit(loc.Path); issue != nil {
+		blockers = append(blockers, *issue)
+	}
 	if restoreOID == "" {
 		blockers = append(blockers, Issue{
 			Code:    "missing_orig_head",

@@ -75,7 +75,7 @@ func (s *Service) remoteGitOutput(ctx context.Context, cwd string, args ...strin
 	if s.gitPath == "" {
 		return nil, "", &RemoteFailure{Status: remoteError, Message: remoteMessage(remoteErrorText, s.Capability().GitError)}
 	}
-	stdout, run := s.runGit(ctx, cwd, s.remoteEnv(ctx, cwd), args...)
+	stdout, run := s.runGit(ctx, cwd, s.remoteEnv(untrackedGit(ctx), cwd), args...)
 	if run.err == nil {
 		return stdout.Bytes(), run.stderr, nil
 	}

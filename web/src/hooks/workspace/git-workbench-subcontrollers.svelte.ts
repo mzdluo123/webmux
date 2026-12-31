@@ -78,6 +78,13 @@ export function createGitWorkbenchSubControllers(
     onRepositoryUpdated: deps.onRepositoryUpdated,
     onReloadTarget: (repo, wt, sessions = []) =>
       deps.onReloadTarget(repo, wt, sessions),
+    onFollowedSettled: async () => {
+      const repo = deps.getRepository();
+      const id = deps.getEffectiveWorktreeId();
+      const wt = repo?.worktrees.find((tree) => tree.id === id);
+      deps.onRefreshRepositories?.();
+      await deps.onReloadTarget(repo, wt, deps.getSessions());
+    },
   });
   const logDiff = createGitLogDiffController({
     getRepoId: deps.getRepoId,

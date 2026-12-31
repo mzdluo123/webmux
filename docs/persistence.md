@@ -95,7 +95,10 @@
   - 覆盖搁置与补丁操作（`shelf_create`、`shelf_apply`、`shelf_delete`、`patch_apply`），只记录条目 ID、名称、路径摘要与结果，不记录补丁内容；
   - 单条输出上限 4 KiB，单库最多 100 条、全局最多 1000 条、已终结记录保留 7 天，且整体受 2 MiB `Fits` 上界约束；
   - 移除仓库登记时同步清理该仓库记录，不保存环境变量、原始凭据、Diff 或文件正文；
-  - 服务启动时对遗留的 `pending`/`running` 条目结合本地 reflog、分支/标签/`refs/stash` 引用、远程配置、`.git/MERGE_HEAD` / `rebase-merge` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` 执行只读对账，绝不自动重试或 `git reset`。
+  - 服务启动时对遗留的 `pending`/`running` 条目结合本地 reflog、分支/标签/`refs/stash` 引用、远程配置、`.git/MERGE_HEAD` / `rebase-merge` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` 执行只读对账，绝不自动重试或 `git reset`；
+  - 运行期间在 `gitChild` 保存当前 Git 子进程的 PID 与启动时间，操作终结时删除。systemd 只停止服务主进程（`KillMode=process`），等待钩子的 Git 会继续运行：重启后该进程仍在时，记录保持 `running`，每 500 ms 查询一次，进程退出后再对账；服务不结束该进程，也不删除 Git 锁文件。
+  - 没有 `gitChild` 的遗留记录（旧版本写入，或进程启动后尚未记录便中断）不能证明写入未发生，仓库未变化时记为 `uncertain`，不记为 `failed`；
+  - 搁置与补丁操作（`shelf_create`、`shelf_apply`、`shelf_delete`、`patch_apply`）由服务进程自己写入，随服务一起结束，因此没有 `gitChild` 时仍可记为 `failed`。
 - 恢复引用保存在仓库内，不属于 `state_dir`：
   - `refs/webmux/recovery/<operationId>` 指向改写历史前的 HEAD，由合并、变基、整理提交、遴选、还原、中止、撤销提交与重置分支写入；改写或删除远端分支时指向原远端提交；
   - `refs/webmux/recovery-snapshot/<operationId>` 指向重置前的未提交修改快照；

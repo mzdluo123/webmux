@@ -181,7 +181,7 @@ func (s *Service) runMutatingGit(ctx context.Context, cwd, reflogTag string, tim
 		"GIT_REFLOG_ACTION="+reflogTag,
 	)
 	env = append(env, extraEnv...)
-	run := runGitProcess(runCtx, gitProcess{
+	run := runGitProcess(s.trackGitChild(runCtx, operationIDFromReflogTag(reflogTag)), gitProcess{
 		path:        s.gitPath,
 		args:        fullArgs,
 		env:         env,

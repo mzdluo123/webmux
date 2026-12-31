@@ -119,6 +119,8 @@ type GitOperation struct {
 	CommitterName   string              `json:"committerName,omitempty"`
 	CommitterEmail  string              `json:"committerEmail,omitempty"`
 	ReviewReasons   []string            `json:"reviewReasons,omitempty"`
+	// GitChild is set while a Git write runs and removed with the result.
+	GitChild *gitChild `json:"gitChild,omitempty"`
 }
 
 type gitOperationLedger struct {
@@ -175,6 +177,10 @@ func cloneGitOperation(op GitOperation) GitOperation {
 	}
 	if op.ReviewReasons != nil {
 		op.ReviewReasons = append([]string(nil), op.ReviewReasons...)
+	}
+	if op.GitChild != nil {
+		child := *op.GitChild
+		op.GitChild = &child
 	}
 	if op.FinishedAt != nil {
 		t := *op.FinishedAt
@@ -297,6 +303,12 @@ func (s *Service) recordOperationStart(op GitOperation) error {
 }
 
 func (s *Service) finalizeOperation(id string, update func(*GitOperation)) {
+	s.finalizeOperationInLedger(id, func(operations []GitOperation, i int) { update(&operations[i]) })
+}
+
+// finalizeOperationInLedger settles entry id together with the entries that
+// depend on it, in one commit. update gets the index of id.
+func (s *Service) finalizeOperationInLedger(id string, update func(operations []GitOperation, i int)) {
 	s.opsSaveMu.Lock()
 	defer s.opsSaveMu.Unlock()
 	s.opsMu.Lock()
@@ -316,11 +328,14 @@ func (s *Service) finalizeOperation(id string, update func(*GitOperation)) {
 	if idx < 0 {
 		return
 	}
-	update(&next[idx])
+	update(next, idx)
 	next[idx].SanitizedOutput = sanitizeOperationOutput(next[idx].SanitizedOutput)
-	if next[idx].FinishedAt == nil && isTerminalOpStatus(next[idx].Status) {
-		now := time.Now().UTC()
-		next[idx].FinishedAt = &now
+	if isTerminalOpStatus(next[idx].Status) {
+		next[idx].GitChild = nil
+		if next[idx].FinishedAt == nil {
+			now := time.Now().UTC()
+			next[idx].FinishedAt = &now
+		}
 	}
 	if err := s.commitOperationsLocked(next); err != nil {
 		slog.Warn("failed to finalize git operation", "operation", id, "err", err)

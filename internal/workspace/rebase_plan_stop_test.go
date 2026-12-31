@@ -306,7 +306,7 @@ func TestRebasePlanRestartReconcilesWithoutRepeating(t *testing.T) {
 		steps func(f *planFixture) []RebasePlanStep
 		want  string
 	}{
-		{name: "before Git", hook: beforeOperationGitHookKey{}, steps: reword, want: GitOpFailed},
+		{name: "before Git", hook: beforeOperationGitHookKey{}, steps: reword, want: GitOpUncertain},
 		{name: "after Git finished", hook: afterOperationGitHookKey{}, steps: reword, want: GitOpSucceeded},
 		{name: "after Git stopped", hook: afterOperationGitHookKey{}, steps: conflict, want: GitOpNeedsReview},
 	}
@@ -322,11 +322,11 @@ func TestRebasePlanRestartReconcilesWithoutRepeating(t *testing.T) {
 			head := f.head()
 			f.restart()
 			op := f.planOperation()
-			if op.Status != tt.want || f.head() != head || f.git("rev-parse", op.RecoveryRef) != old {
+			if op.Status != tt.want || f.head() != head || f.git("rev-parse", op.RecoveryRef) != old || op.RecoveryOID != old {
 				t.Fatalf("operation %+v, want %s", op, tt.want)
 			}
 			res, err := f.execute(context.Background(), preview, tt.steps(f)...)
-			if tt.want == GitOpFailed && err == nil || tt.want != GitOpFailed && (err != nil || res.OperationID != op.ID) || f.head() != head {
+			if unsure := tt.want == GitOpUncertain; unsure != isSubkind(err, ErrUncertain) || !unsure && (err != nil || res.OperationID != op.ID) || f.head() != head {
 				t.Fatalf("retry: %+v %v", res, err)
 			}
 			if tt.want != GitOpNeedsReview {

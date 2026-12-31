@@ -174,7 +174,7 @@ func (s *Service) executeCommitOnce(ctx context.Context, req ExecuteCommitReques
 
 	commitCtx, commitCancel := context.WithTimeout(context.WithoutCancel(ctx), commitExecuteTimeout)
 	stdout := &boundedOutput{limit: maxWorkspaceGitOutput, cancel: commitCancel}
-	run := runGitProcess(commitCtx, gitProcess{
+	run := runGitProcess(s.trackGitChild(commitCtx, opID), gitProcess{
 		path:        s.gitPath,
 		args:        gitArgs,
 		env:         append(append([]string{}, gitEnv...), "GIT_REFLOG_ACTION="+reflogTag),

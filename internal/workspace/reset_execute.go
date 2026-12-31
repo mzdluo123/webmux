@@ -131,7 +131,7 @@ func (s *Service) executeResetOnce(ctx context.Context, req resetRequest, opID, 
 		return ResetResult{}, errSimulatedCrash
 	}
 
-	review, err := s.applyReset(execCtx, loc, opID, &state)
+	review, err := s.applyReset(s.trackGitChild(execCtx, opID), loc, opID, &state)
 	if errors.Is(err, errSimulatedCrash) {
 		return ResetResult{}, err
 	}
@@ -271,7 +271,7 @@ func (s *Service) settleContentUpdate(loc WorktreeLocation, opID string, state *
 		if state.targetOID == state.headOID {
 			return "", cause
 		}
-		if s.moveBranchRef(ctx, loc.Path, state.branch, state.targetOID, state.headOID, resetRollbackTag(opID)) == nil {
+		if s.moveBranchRef(s.trackGitChild(ctx, opID), loc.Path, state.branch, state.targetOID, state.headOID, resetRollbackTag(opID)) == nil {
 			return "", problemf(errorSubkind(cause), "%s；分支已回到原提交，未提交修改保持不变", cause.Error())
 		}
 	}

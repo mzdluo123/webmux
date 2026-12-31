@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rainchan/webmux/internal/statefile"
 )
@@ -211,6 +212,45 @@ func TestShelfCrashNeverLosesChanges(t *testing.T) {
 			}
 			sameTree(t, "recovered", f.tree(), changed)
 		})
+	}
+}
+
+// Shelf writes end with the server: an unchanged worktree proves that nothing
+// happened, although no Git process was ever recorded.
+func TestShelfInterruptedBeforeAnyWriteIsReportedAsFailed(t *testing.T) {
+	t.Parallel()
+	f := newPatchRepo(t, map[string]string{"a.txt": "a\n"})
+	f.write("a.txt", "a changed\n")
+	preview := f.previewShelf(ChangeSelection{Identities: f.identities(StageAreaUnstaged)})
+	stopped := context.WithValue(context.Background(), beforeOperationGitHookKey{}, func(string) bool { return false })
+	if _, err := f.s.ExecuteShelfCreate(stopped, f.request(preview, "crash")); !errors.Is(err, errSimulatedCrash) {
+		t.Fatalf("crash: %v", err)
+	}
+	kept, err := f.s.ExecuteShelfCreate(context.Background(), f.request(f.previewShelf(ChangeSelection{Identities: f.identities(StageAreaUnstaged)}), "kept"))
+	if err != nil || kept.Shelf == nil {
+		t.Fatalf("shelve: %+v %v", kept, err)
+	}
+	for _, kind := range []string{GitOpShelfApply, GitOpShelfDelete} {
+		if err := f.s.recordOperationStart(GitOperation{
+			ID: kind, RepositoryID: f.repo.ID, WorktreeID: f.wt, Kind: kind, Status: GitOpRunning, StartedAt: time.Now().UTC(),
+			Preview: GitOperationPreview{WorktreePath: f.dir, Target: kept.Shelf.ID},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.reopen()
+	operations, err := f.s.ListGitOperations(f.repo.ID, f.wt, 10)
+	if err != nil || len(operations) != 4 {
+		t.Fatalf("operations: %+v %v", operations, err)
+	}
+	for _, op := range operations {
+		want := GitOpFailed
+		if op.ID == kept.OperationID {
+			want = GitOpSucceeded
+		}
+		if op.Status != want || want == GitOpFailed && op.FailureKind != "interrupted" {
+			t.Fatalf("%s: %+v, want %s", op.Kind, op, want)
+		}
 	}
 }
 

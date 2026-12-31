@@ -175,6 +175,8 @@
 - **持久操作账本（`git-operations.json`）与跨设备状态（`git-workbench-state.json`）**：
   - 所有受控 Git 写操作（含 `discard`、`smart_checkout`、`undo_commit`、`reset`、`force_push` 与 `remote_branch_delete`）统一写入 `git-operations.json`：
     - 同一 `(repositoryId, clientRequestId)` 参数一致时合并在途请求或幂等重放结果，参数不一致返回 409（`reason: "idempotency_conflict"`）；
-    - 服务启动按真实引用、`refs/stash` 与 reflog 执行只读对账，从不自动重跑或执行 `git reset`。
+    - 服务启动按真实引用、`refs/stash` 与 reflog 执行只读对账，从不自动重跑或执行 `git reset`；
+    - 重启后原 Git 命令仍在运行时，记录保持 `running`（`finishedAt` 为 `null`），命令结束后转为对账结果；其间重放同一 `clientRequestId`，提交、改写与删除远端分支返回 200 且 `outcome: "uncertain"`，其他操作返回 409（`reason: "uncertain"`）；
+    - 该命令运行期间，同一工作树的继续、中止、撤销提交、重置与整理提交预览返回阻止项 `git_running`。
   - `POST /commit` 使用 2 分钟受控执行窗口，日志与持久账本绝不记录文件内容、Diff 正文、草稿正文或凭据（输出摘要脱敏并截断 ≤ 4 KiB）。
   - `git-workbench-state.json` 保存工作树审阅标记（绑定模式、blob OID 与 SHA-256，过期 `mark` 返回 200 `{applied: false, staleRejected: true}`）与乐观锁提交草稿（`baseRevision` 冲突返回 409 `reason: "draft_conflict"` 并附带 `currentDraft`；仅真实提交落盘后清空草稿）。

@@ -21,9 +21,16 @@ func StartCommand(cmd *exec.Cmd) (func() error, error) {
 // RunCommand protects a service-owned child from the adopted-process reaper
 // until exec.Cmd has collected its exit status and finished pipe handling.
 func RunCommand(cmd *exec.Cmd) error {
+	return RunCommandStarted(cmd, func(int) {})
+}
+
+// RunCommandStarted is RunCommand calling started with the child's PID before
+// waiting. The PID stays reserved until started returns.
+func RunCommandStarted(cmd *exec.Cmd, started func(pid int)) error {
 	if err := startChild(cmd); err != nil {
 		return err
 	}
 	defer releaseLeader(cmd.Process.Pid)
+	started(cmd.Process.Pid)
 	return cmd.Wait()
 }

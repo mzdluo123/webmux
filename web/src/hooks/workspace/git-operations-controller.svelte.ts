@@ -37,9 +37,13 @@ export interface GitOperationsControllerDeps {
     wt?: Worktree,
     sessions?: readonly SessionInfo[],
   ) => Promise<void>;
+  /** An operation this page only followed has settled; HEAD may have moved. */
+  onFollowedSettled?: () => Promise<void>;
 }
 
 const POLL_DELAYS_MS = [150, 300, 600, 1000, 1500, 2000];
+/** Interval for an operation the server still reports as unfinished. */
+const UNFINISHED_POLL_MS = 2000;
 
 function delayMs(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -65,6 +69,7 @@ export function createGitOperationsController(
   const listReq = new LatestRequest();
   let activeFetchSeq = 0;
   let disposed = false;
+  let unfinishedTimer: ReturnType<typeof setTimeout> | undefined;
 
   function isSameTarget(repoId: string, wtId: string | undefined): boolean {
     return (
@@ -74,11 +79,13 @@ export function createGitOperationsController(
 
   function dispose() {
     disposed = true;
+    clearTimeout(unfinishedTimer);
     activeFetchSeq += 1;
     listReq.dispose();
   }
 
   function resetTarget() {
+    clearTimeout(unfinishedTimer);
     activeFetchSeq += 1;
     listReq.cancel();
     operations = [];
@@ -107,6 +114,28 @@ export function createGitOperationsController(
 
   function clearActive() {
     active = null;
+  }
+
+  /**
+   * Follows an operation this page did not start (another device, or a Git
+   * command that outlived a server restart) until the server settles it.
+   */
+  function pollUnfinished(operationId: string, repoId: string, wtId?: string) {
+    clearTimeout(unfinishedTimer);
+    const poll = async () => {
+      if (!isSameTarget(repoId, wtId)) return;
+      const next = (await refreshOperations(repoId, wtId)).find(
+        (op) => op.id === operationId,
+      );
+      if (!next || !isSameTarget(repoId, wtId)) return;
+      if (!isTerminalGitOperationStatus(next.status)) {
+        pollUnfinished(operationId, repoId, wtId);
+        return;
+      }
+      if (active?.operationId === operationId) active = null;
+      await deps.onFollowedSettled?.();
+    };
+    unfinishedTimer = setTimeout(() => void poll(), UNFINISHED_POLL_MS);
   }
 
   async function refreshOperations(
@@ -149,6 +178,7 @@ export function createGitOperationsController(
             }),
         };
       }
+      if (inFlight) pollUnfinished(inFlight.id, repoId, wtId);
       const attention = findRestorableAttentionOperation(
         res.operations,
         acknowledgedIds,
@@ -210,8 +240,14 @@ export function createGitOperationsController(
       );
     }
 
-    for (const wait of POLL_DELAYS_MS) {
+    let unfinished = false;
+    for (
+      let attempt = 0;
+      attempt < POLL_DELAYS_MS.length || (unfinished && sameTarget());
+      attempt += 1
+    ) {
       if (disposed || options.signal?.aborted) break;
+      unfinished = false;
       try {
         let matched: GitOperation | undefined;
         if (options.operationId) {
@@ -245,6 +281,7 @@ export function createGitOperationsController(
             }
             return matched;
           }
+          unfinished = true;
           if (sameTarget()) {
             setPhase(
               "running",
@@ -263,7 +300,10 @@ export function createGitOperationsController(
       } catch {
         /* Network may still be reconnecting; wait for next poll */
       }
-      await delayMs(wait, options.signal);
+      await delayMs(
+        POLL_DELAYS_MS[attempt] ?? UNFINISHED_POLL_MS,
+        options.signal,
+      );
     }
     if (sameTarget()) {
       clearActive();

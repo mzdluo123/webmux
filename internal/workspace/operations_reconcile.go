@@ -86,6 +86,10 @@ func runIdempotentOperation[T any](
 			}
 			copied := cloneGitOperation(op)
 			s.opsMu.Unlock()
+			if !isTerminalOpStatus(copied.Status) {
+				// Its Git process survived a restart: the result is still open.
+				copied.Status = GitOpUncertain
+			}
 			return replay(copied)
 		}
 	}
@@ -198,12 +202,18 @@ func (s *Service) reconcileOperationsOnStartup() {
 	}
 
 	dirty := false
+	surviving := make(map[string]gitChild)
 	now := time.Now().UTC()
 	for i := range next {
 		if isTerminalOpStatus(next[i].Status) {
 			continue
 		}
 		dirty = true
+		if child := next[i].GitChild; child != nil && child.running() {
+			next[i].Summary = gitChildRunningSummary(*child)
+			surviving[next[i].ID] = *child
+			continue
+		}
 		s.reconcileSingleOperation(&next[i], byRepo[next[i].RepositoryID], now)
 		settleRebasePlanEntry(next, next[i])
 	}
@@ -213,11 +223,41 @@ func (s *Service) reconcileOperationsOnStartup() {
 	if err := s.commitOperationsLocked(next); err != nil {
 		slog.Warn("failed to persist reconciled git operations", "err", err)
 	}
+	for id, child := range surviving {
+		s.settleWhenGitExits(id, child)
+	}
 }
 
+// reconcileSingleOperation settles op from Git's state. Its Git process must
+// have exited. Without a recorded process the command may still be running, so
+// an unchanged repository does not prove that the write failed, and what the
+// entry offers for recovery has to stay.
 func (s *Service) reconcileSingleOperation(op *GitOperation, r *repositoryState, now time.Time) {
+	recoveryOID, recoveryCommand := op.RecoveryOID, op.RecoveryCommand
+	s.reconcileFromGitState(op, r, now)
+	if op.Status == GitOpFailed && op.GitChild == nil && !serverWritesItself(op.Kind) {
+		op.RecoveryOID, op.RecoveryCommand = recoveryOID, recoveryCommand
+		op.Status = GitOpUncertain
+		op.FailureKind = ""
+		op.Summary = "服务重启前未记录 Git 进程，无法确认命令是否仍在运行，请刷新并核对仓库状态"
+		op.ReviewReasons = []string{op.Summary}
+	}
+	op.GitChild = nil
+}
+
+// serverWritesItself reports that the server process does all writes of kind.
+// They ended with it, so an entry without a Git process is no sign of doubt.
+func serverWritesItself(kind string) bool {
+	switch kind {
+	case GitOpShelfCreate, GitOpShelfApply, GitOpShelfDelete, GitOpPatchApply:
+		return true
+	}
+	return false
+}
+
+func (s *Service) reconcileFromGitState(op *GitOperation, r *repositoryState, now time.Time) {
 	op.FinishedAt = &now
-	if s.gitPath == "" || !s.capability.RegistryAvailable {
+	if s.gitPath == "" || !s.Capability().RegistryAvailable {
 		op.Status = GitOpUncertain
 		op.Summary = "服务重启时 Git 或仓库清单不可用，无法自动对账，请人工核对仓库状态"
 		return
@@ -332,7 +372,9 @@ func (s *Service) reconcileCommitOperation(ctx context.Context, r *repositorySta
 			op.Status = GitOpSucceeded
 			op.Summary = "服务重启对账确认提交已完成"
 		}
-		s.clearWorktreeCommitDraftBestEffort(op.RepositoryID, op.WorktreeID)
+		if !s.commitDraftEditedSince(op.RepositoryID, op.WorktreeID, op.StartedAt) {
+			s.clearWorktreeCommitDraftBestEffort(op.RepositoryID, op.WorktreeID)
+		}
 		return
 	}
 

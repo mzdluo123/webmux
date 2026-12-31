@@ -131,6 +131,9 @@ func (s *Service) inspectInProgressLocked(ctx context.Context, loc WorktreeLocat
 			Message: "工作树索引锁文件正被其他进程占用",
 		})
 	}
+	if issue := s.survivingGit(loc.Path); issue != nil {
+		out.ContinueBlockers = append(out.ContinueBlockers, *issue)
+	}
 	if out.ConflictedCount > 0 {
 		out.ContinueBlockers = append(out.ContinueBlockers, Issue{
 			Code:    "conflicted",

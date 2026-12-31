@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -18,27 +19,39 @@ const maxSocketPath = 107
 // ProcessIdentity combines the boot-relative start time with the executable
 // path, ignoring the " (deleted)" suffix an upgraded binary leaves behind.
 func ProcessIdentity(pid int) (Identity, error) {
-	dir := "/proc/" + strconv.Itoa(pid)
-	data, err := os.ReadFile(dir + "/stat")
+	start, err := ProcessStart(pid)
 	if err != nil {
-		return Identity{}, fmt.Errorf("%w: PID %d", ErrNoProcess, pid)
+		return Identity{}, err
 	}
-	end := strings.LastIndexByte(string(data), ')')
-	if end < 0 {
-		return Identity{}, fmt.Errorf("parse /proc/%d/stat", pid)
-	}
-	fields := strings.Fields(string(data[end+1:]))
-	if len(fields) < 20 {
-		return Identity{}, fmt.Errorf("parse /proc/%d/stat", pid)
-	}
-	if fields[0] == "Z" || fields[0] == "X" {
-		return Identity{}, fmt.Errorf("%w: PID %d has exited", ErrNoProcess, pid)
-	}
-	exe, err := os.Readlink(dir + "/exe")
+	exe, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/exe")
 	if err != nil {
 		return Identity{}, fmt.Errorf("read executable of PID %d: %w", pid, err)
 	}
-	return Identity{Start: fields[19], Exe: strings.TrimSuffix(exe, " (deleted)")}, nil
+	return Identity{Start: start, Exe: strings.TrimSuffix(exe, " (deleted)")}, nil
+}
+
+// ProcessStart returns the boot-relative start time in clock ticks. Any error
+// other than ErrNoProcess leaves open whether the process is running.
+func ProcessStart(pid int) (string, error) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) {
+		return "", fmt.Errorf("%w: PID %d", ErrNoProcess, pid)
+	}
+	if err != nil {
+		return "", fmt.Errorf("read status of PID %d: %w", pid, err)
+	}
+	end := strings.LastIndexByte(string(data), ')')
+	if end < 0 {
+		return "", fmt.Errorf("parse /proc/%d/stat", pid)
+	}
+	fields := strings.Fields(string(data[end+1:]))
+	if len(fields) < 20 {
+		return "", fmt.Errorf("parse /proc/%d/stat", pid)
+	}
+	if fields[0] == "Z" || fields[0] == "X" {
+		return "", fmt.Errorf("%w: PID %d has exited", ErrNoProcess, pid)
+	}
+	return fields[19], nil
 }
 
 // PeerCred returns the effective UID and PID of the connected process.

@@ -115,7 +115,7 @@ func TestResetRestartReconcilesWithoutRepeating(t *testing.T) {
 		want  string
 		head  func(f *resetFixture) string
 	}{
-		{name: "before Git", mode: ResetHard, hook: beforeOperationGitHookKey{}, want: GitOpFailed, head: func(f *resetFixture) string { return f.second }},
+		{name: "before Git", mode: ResetHard, hook: beforeOperationGitHookKey{}, want: GitOpUncertain, head: func(f *resetFixture) string { return f.second }},
 		{name: "between branch and files", mode: ResetHard, hook: afterResetMoveHookKey{}, want: GitOpNeedsReview, head: func(f *resetFixture) string { return f.first }},
 		{name: "after hard reset", mode: ResetHard, hook: afterOperationGitHookKey{}, want: GitOpSucceeded, head: func(f *resetFixture) string { return f.first }},
 		{name: "after mixed reset", mode: ResetMixed, hook: afterOperationGitHookKey{}, want: GitOpSucceeded, head: func(f *resetFixture) string { return f.first }},
@@ -155,14 +155,14 @@ func TestResetRestartReconcilesWithoutRepeating(t *testing.T) {
 			if op.Status != tt.want || f.git("rev-parse", op.RecoveryRef) != f.second || f.head() != tt.head(f) {
 				t.Fatalf("operation %+v, want %s", op, tt.want)
 			}
-			if tt.want == GitOpNeedsReview && (op.RecoveryCommand == "" || f.git("rev-parse", op.SnapshotRef) != op.SnapshotOID) {
+			if tt.want != GitOpSucceeded && (op.RecoveryCommand == "" || f.git("rev-parse", op.SnapshotRef) != op.SnapshotOID) {
 				t.Fatalf("operation offers no recovery: %+v", op)
 			}
 			if tt.mode == "" && (op.DraftOutcome != DraftOutcomeUnknown || !strings.Contains(op.Summary, shortOID(f.second))) {
 				t.Fatalf("lost draft not reported: %+v", op)
 			}
 			res, err := run(context.Background())
-			if tt.want == GitOpFailed && err == nil || tt.want != GitOpFailed && (err != nil || res.OperationID != op.ID) {
+			if unsure := tt.want == GitOpUncertain; unsure != isSubkind(err, ErrUncertain) || !unsure && (err != nil || res.OperationID != op.ID) {
 				t.Fatalf("retry: %+v %v", res, err)
 			}
 			f.sameContent(left, "retry must not run again")

@@ -270,8 +270,9 @@ func TestOperationsStartupReconciliationCommitThreeTimings(t *testing.T) {
 	isolateGit(t)
 	ctx := context.Background()
 
-	// Timing 1: Crash after writing running ledger entry, BEFORE git commit runs -> reconciled to "failed".
-	t.Run("BeforeGitCommitConvergesToFailed", func(t *testing.T) {
+	// Timing 1: Crash after writing running ledger entry, BEFORE a Git process is recorded -> "uncertain":
+	// an unmoved HEAD does not prove that no Git command is still running.
+	t.Run("BeforeGitCommitConvergesToUncertain", func(t *testing.T) {
 		stateDir := t.TempDir()
 		dir := initRepo(t)
 		s1, _ := testService(t, stateDir, dir)
@@ -303,8 +304,8 @@ func TestOperationsStartupReconciliationCommitThreeTimings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetGitOperation after restart: %v", err)
 		}
-		if op.Status != GitOpFailed || op.FinishedAt == nil {
-			t.Fatalf("expected failed status after restart before git commit, got %+v", op)
+		if op.Status != GitOpUncertain || op.FinishedAt == nil {
+			t.Fatalf("expected uncertain status after restart before git commit, got %+v", op)
 		}
 		if got := strings.TrimSpace(gitTest(t, dir, "rev-list", "--count", "HEAD")); got != "1" {
 			t.Fatalf("expected 1 commit (no auto-retry), got %s", got)
