@@ -63,7 +63,10 @@
   class="sm:max-w-[min(680px,calc(100vw-2rem))]"
   onclose={() => reset.close()}
 >
-  <GitReviewBody testId="git-reset-dialog" resetScrollOn={reset.dialogError}>
+  <GitReviewBody
+    testId="git-reset-dialog"
+    resetScrollOn={reset.dialogError || reset.result?.operationId}
+  >
     {#if reset.dialogError}
       <InlineNotice tone="danger">
         {reset.dialogError}

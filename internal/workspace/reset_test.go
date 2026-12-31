@@ -322,6 +322,65 @@ func TestResetCountsOnlyThePushedCommitsThatLeave(t *testing.T) {
 	}
 }
 
+func TestResetTellsWhetherTheUpstreamWillDiverge(t *testing.T) {
+	t.Parallel()
+	const behind, diverged = "只会落后于 origin/main，普通拉取或快进会把这些提交带回来", "与 origin/main 分叉，普通推送会被拒绝"
+	for _, tc := range []struct {
+		name    string
+		setup   func(*resetFixture)
+		preview func(*resetFixture) ResetPreview
+		want    string
+	}{
+		{"undo", nil, (*resetFixture).previewUndo, behind},
+		{"reset to an ancestor", nil, func(f *resetFixture) ResetPreview { return f.previewReset(f.first, ResetMixed) }, behind},
+		{"upstream has newer commits", func(f *resetFixture) {
+			f.git("commit", "--allow-empty", "-m", "third")
+			f.git("push", "origin", "main")
+			f.git("reset", "--hard", f.second)
+		}, (*resetFixture).previewUndo, behind},
+		{"target has its own commit", func(f *resetFixture) {
+			f.git("tag", "other", f.git("commit-tree", "-p", f.first, "-m", "other", f.first+"^{tree}"))
+		}, func(f *resetFixture) ResetPreview {
+			return f.previewReset(f.git("rev-parse", "other"), ResetMixed)
+		}, diverged},
+		{"no upstream", func(f *resetFixture) { f.git("branch", "--unset-upstream") }, (*resetFixture).previewUndo, ""},
+		{"upstream gone", func(f *resetFixture) {
+			f.git("push", "origin", "main:kept")
+			f.git("update-ref", "-d", "refs/remotes/origin/main")
+		}, (*resetFixture).previewUndo, ""},
+		{"pushed only elsewhere", func(f *resetFixture) {
+			f.git("push", "origin", "main:kept")
+			f.git("push", "--force", "origin", f.first+":main")
+		}, (*resetFixture).previewUndo, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newResetFixture(t)
+			remote := filepath.Join(t.TempDir(), "remote.git")
+			f.git("init", "--bare", remote)
+			f.git("remote", "add", "origin", remote)
+			f.git("push", "-u", "origin", "main")
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			preview := tc.preview(f)
+			i := slices.IndexFunc(preview.Warnings, func(issue Issue) bool { return issue.Code == "pushed" })
+			if i < 0 {
+				t.Fatalf("warnings %+v", preview.Warnings)
+			}
+			message := preview.Warnings[i].Message
+			for _, claim := range []string{behind, diverged} {
+				if strings.Contains(message, claim) != (claim == tc.want) {
+					t.Fatalf("want %q in %q", tc.want, message)
+				}
+			}
+			if !strings.Contains(message, "还原提交 (Revert)") {
+				t.Fatalf("no way forward: %q", message)
+			}
+		})
+	}
+}
+
 func TestUndoCommitNeverOverwritesAnotherDraftSilently(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
