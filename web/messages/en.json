@@ -3408,7 +3408,7 @@
   "s6_reset_mode_mixed_desc": "Move the branch and reset the index; files stay as they are.",
   "s6_reset_mode_soft": "Soft",
   "s6_reset_mode_soft_desc": "Only move the branch; the index and files stay as they are.",
-  "s6_reset_pushed_ack": "I understand: the remote keeps these commits, and later pushes will be rejected because the histories diverge.",
+  "s6_reset_pushed_ack": "I understand: the remote keeps these commits, and a later pull can bring them back.",
   "s6_reset_pushed_badge": "Pushed",
   "s6_reset_recovery_command": "Recovery command",
   "s6_reset_recovery_note": "Run it in this worktree. If you committed or edited files since, save those changes before recovering.",

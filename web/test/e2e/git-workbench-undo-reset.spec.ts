@@ -95,7 +95,7 @@ test("undoes the last commit into the index and its message into the draft, and 
   await expect(dialog.getByText(second.slice(0, 8)).first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await dialog.getByRole("button", { name: "撤销提交" }).click();
-  await expect(dialog.getByText("原提交说明已写回提交草稿。")).toBeVisible();
+  await expect(dialog.getByText("原提交说明已写回提交草稿。")).toBeInViewport();
 
   expect(git(root, "rev-parse", "HEAD")).toBe(first);
   expect(git(root, "diff", "--cached", "--name-only")).toBe("added.ts\napp.ts");
@@ -173,3 +173,55 @@ test("hard reset refuses a changed branch, then removes exactly the listed chang
     "export const version = 'mine';\n",
   );
 });
+
+for (const { mode, name, status } of [
+  { mode: "soft", name: "软重置 (Soft)", status: "AM added.ts\nM  app.ts" },
+  { mode: "mixed", name: "混合重置 (Mixed)", status: "M app.ts\n?? added.ts" },
+])
+  test(`${mode} reset keeps every file, says the pushed branch only falls behind, and can be recovered (#552)`, async ({
+    page,
+    request,
+    workDir,
+  }) => {
+    const { root, first, second, url } = await seedRepo(
+      request,
+      workDir,
+      `${mode}-reset`,
+    );
+    git(root, "push", "origin", "main");
+    await writeFile(join(root, "added.ts"), "export const added = 'mine';\n");
+    await page.goto(url);
+    await openCommit(page, "feat: first version");
+    await page.getByTestId("git-log-detail-reset-btn").click();
+
+    const dialog = page.getByRole("dialog", { name: "重置当前分支" });
+    const confirm = dialog.getByTestId("git-reset-confirm-btn");
+    await dialog.getByRole("radio", { name }).click();
+    await expect(dialog.getByText(/只会落后于 origin\/main/)).toBeVisible();
+    await expect(
+      dialog.getByText("feat: second version").first(),
+    ).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    await dialog.getByTestId("git-reset-ack-pushed").click();
+    await expectNoHorizontalOverflow(page);
+    await confirm.click();
+    const recovery = dialog.getByTestId("git-reset-recovery-cmd");
+    await expect(recovery).toBeVisible();
+    const command = (await recovery.textContent()) ?? "";
+
+    expect(git(root, "rev-parse", "HEAD")).toBe(first);
+    expect(git(root, "rev-parse", "origin/main")).toBe(second);
+    expect(git(root, "status", "--porcelain")).toBe(status);
+    const files = async () =>
+      [
+        await readFile(join(root, "app.ts"), "utf8"),
+        await readFile(join(root, "added.ts"), "utf8"),
+      ].join("");
+    const kept = "export const version = 2;\nexport const added = 'mine';\n";
+    expect(await files()).toBe(kept);
+
+    runRecovery(root, command);
+    expect(git(root, "rev-parse", "HEAD")).toBe(second);
+    expect(git(root, "status", "--porcelain")).toBe("M added.ts");
+    expect(await files()).toBe(kept);
+  });

@@ -33,6 +33,8 @@ export class GitConfirmedDialog {
   error = $state("");
   #deps: GitConfirmedDialogDeps;
   #previewReq = new LatestRequest();
+  /** Changes when the dialog runs again or closes. */
+  #run = 0;
   #disposed = false;
 
   constructor(deps: GitConfirmedDialogDeps) {
@@ -75,6 +77,10 @@ export class GitConfirmedDialog {
     });
   }
 
+  /**
+   * `onDone` shows the result and refreshes the page behind it. The dialog is
+   * free again as soon as the server answered, so it closes during that refresh.
+   */
   async run<T>(options: {
     kind: GitOperationKind;
     send: (target: GitDialogTarget, clientRequestId: string) => Promise<T>;
@@ -83,13 +89,15 @@ export class GitConfirmedDialog {
   }): Promise<void> {
     const target = this.#target();
     if (!target) return;
+    const run = ++this.#run;
     this.submitting = true;
     this.error = "";
+    let refreshed: Promise<void> | undefined;
     try {
       const result = await this.#sendOnce(target, options.kind, (id) =>
         options.send(target, id),
       );
-      if (this.#shows(target)) await options.onDone(result, target);
+      if (this.#shows(target)) refreshed = options.onDone(result, target);
     } catch (err) {
       if (!this.#shows(target)) return;
       options.onFailed?.();
@@ -103,6 +111,12 @@ export class GitConfirmedDialog {
           target.worktreeId,
         );
       }
+    }
+    try {
+      await refreshed;
+    } catch (err) {
+      if (run === this.#run && this.#shows(target))
+        this.error = parseGitManageError(err);
     }
   }
 
@@ -138,6 +152,7 @@ export class GitConfirmedDialog {
   }
 
   reset() {
+    this.#run++;
     this.#previewReq.cancel();
     this.loading = false;
     this.submitting = false;

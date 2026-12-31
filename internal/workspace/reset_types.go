@@ -192,6 +192,7 @@ type resetState struct {
 	leaving           ResetCommitList
 	joining           CommitList
 	push              PushCheck
+	upstream          resetUpstream
 	otherBranches     []string
 	otherBranchesMore int
 	stagedCount       int
@@ -203,6 +204,13 @@ type resetState struct {
 	sessions          []session.Info
 	blockers          []Issue
 	warnings          []Issue
+}
+
+// resetUpstream tells how the branch relates to its upstream once moved. name is
+// "" unless the upstream holds commits that leave the branch.
+type resetUpstream struct {
+	name     string
+	diverges bool
 }
 
 // resetContent fingerprints the uncommitted state. Neither digest depends on
