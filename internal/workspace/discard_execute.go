@@ -422,7 +422,7 @@ func formatDiscardRecoveryCommand(commitOID string, paths []string) string {
 }
 
 func shellQuoteArg(s string) string {
-	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!&*()[]{};|<>?") {
+	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!&*()[]{};|<>?#~") {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"

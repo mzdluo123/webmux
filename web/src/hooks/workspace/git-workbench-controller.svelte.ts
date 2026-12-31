@@ -342,6 +342,7 @@ export function createGitWorkbenchController(
     refsManage: sub.refsManage,
     reset: sub.reset,
     rebasePlan: sub.rebasePlan,
+    remoteUpdate: sub.remoteUpdate,
     fileInspector: sub.fileInspector,
     discard: sub.discard,
     logDiff: sub.logDiff,

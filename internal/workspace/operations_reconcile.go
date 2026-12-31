@@ -258,6 +258,8 @@ func (s *Service) reconcileSingleOperation(op *GitOperation, r *repositoryState,
 		s.reconcileV3Operation(ctx, r, op)
 	case GitOpUndoCommit, GitOpReset:
 		s.reconcileResetOperation(ctx, r, op)
+	case GitOpForcePush, GitOpRemoteBranchDelete:
+		s.reconcileRemoteUpdate(ctx, r, op)
 	case GitOpRebasePlan:
 		s.reconcileRebasePlanOperation(ctx, r, op)
 	default:

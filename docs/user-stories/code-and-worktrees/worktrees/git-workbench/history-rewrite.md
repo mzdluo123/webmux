@@ -1,6 +1,6 @@
-# 撤销提交、重置分支与整理提交（US-J30、US-J32）
+# 撤销提交、重置分支、整理提交与改写远端分支（US-J30、US-J32、US-J33）
 
-本页收录 Git 工作台改写本地分支历史的故事。
+本页收录 Git 工作台改写本地与远端分支历史的故事。
 基础故事见[Git 工作台基础闭环与账本](core.md)，分索引见[Git 工作台与仓库级接口](../git-workbench.md)。
 
 ## J. 改写本地分支历史
@@ -84,3 +84,47 @@
   - 契约与控制器：[契约](../../../../../web/src/contracts/git-rebase-plan-schemas.ts)、[计划模型](../../../../../web/src/domains/workspace/git-rebase-plan-model.ts)、[控制器](../../../../../web/src/hooks/workspace/git-rebase-plan-controller.svelte.ts)；
   - 对话框：[主体](../../../../../web/src/components/workspace/GitRebasePlanDialog.svelte)、[提交行](../../../../../web/src/components/workspace/GitRebasePlanRow.svelte)；
   - 测试：[模型测试](../../../../../web/test/git-rebase-plan-model.test.ts)、[对话框测试](../../../../../web/test/browser/GitRebasePlan.test.ts)、[全流程 E2E](../../../../../web/test/e2e/git-workbench-rebase-plan.spec.ts)。
+
+## J. 改写远端分支
+
+- **US-J33 改写分叉的远端分支与删除远端分支**：作为整理过本地历史、需要更新远端分支的使用者，我希望先看清远端会失去什么再执行，并确信不会覆盖别人刚推送的提交。远端分支不再需要时，也能单独删除。
+  验收要点：
+  - 入口：
+    - 普通推送始终不强制。只有本地分支与上游分叉时，分支菜单才出现“改写远端分支…”，推送确认框才出现“高级”区域。
+    - “删除远端分支…”只在远端分支自己的菜单中。删除本地分支不影响远端，反之亦然。
+    - 没有可写工作树时不显示这两个入口。
+  - 改写前的预览：
+    - 列出远程名、脱敏后的推送地址、远端分支、提交变化与上次获取时间，并列出将从远端移除和将推送的提交、仍指向被移除提交的标签、使用该分支的会话。
+    - 预览只读取本地引用，不联网。本地没有远端提交时显示“未知”，不显示为 0 个，并须另行确认。
+    - 分支没有分叉、没有上游或上游记录已消失时，说明原因并停用确认。
+    - 默认分支，以及名为 `main`、`master`、`trunk`、`develop`、`production` 的分支，须输入完整的远端分支名才能确认。
+  - 删除前的预览：
+    - 列出远程、分支、本地记录的提交、不在其他分支或标签中的提交、跟踪它的本地分支与工作树、会话。有独有提交时须另行确认。
+    - 默认分支与上述名称的分支不能删除。
+    - 远端分支按远程的获取配置确定。无法唯一确定时不能删除。
+  - 执行：
+    - 每次只更新一个分支，并以完整引用名和完整提交 ID 作为租约。不使用无条件强制、空租约或 `+` 引用规则。
+    - 用户的 `push.default`、`push.followTags`、`push.pushOption`、`push.recurseSubmodules` 与 `remote.*.push` 不会让推送超出已确认的范围。
+    - 远程有多个推送地址、配置为镜像或使用自定义传输程序时，说明原因并停用确认。
+    - `pre-push` 与服务器钩子照常运行。凭据不可用时直接失败，不等待输入。
+    - 预览后本地分支、远端记录、推送地址、会话或保护状态有变化时，拒绝执行并要求重新核对。
+  - 远端已变化：
+    - Git 拒绝更新，远端不变。页面说明远端现在的提交，并提供“获取远程并重新核对”。
+    - 获取后重新预览并清除全部确认，不自动重试。获取失败时留在原页并说明原因。
+  - 结果与恢复：
+    - 本地有原提交时，执行前写入 `refs/webmux/recovery/<operationId>`，写入失败则不执行；完成页与操作记录提供恢复命令。本地没有原提交时，说明没有恢复引用。
+    - 推送结果丢失时读取远端分支：已是目标状态则确认完成；仍是原提交、已是其他提交或无法读取时标为无法确认。
+    - 相同 `clientRequestId` 重试返回原结果；服务重启后只用本地引用对账，不重复执行。
+
+依据：
+
+- 服务端：
+  - 预览：[改写](../../../../../internal/workspace/force_push.go)、[删除](../../../../../internal/workspace/remote_branch_delete.go)、[推送目标与保护](../../../../../internal/workspace/push_destination.go)；
+  - 执行：[租约推送与对账](../../../../../internal/workspace/remote_update.go)、[结果判定](../../../../../internal/workspace/remote_update_outcome.go)；
+  - 契约：[契约](../../../../../internal/contract/git_remote_update.go)、[路由](../../../../../internal/featureapi/git_remote_update.go)；
+  - 测试：[真实远端测试](../../../../../internal/workspace/remote_update_test.go)、[接口测试](../../../../../internal/api/git_remote_update_test.go)。
+- 前端：
+  - 契约与控制器：[契约](../../../../../web/src/contracts/git-remote-update-schemas.ts)、[控制器](../../../../../web/src/hooks/workspace/git-remote-update-controller.svelte.ts)、[菜单条件](../../../../../web/src/domains/workspace/git-branches-model.ts)；
+  - 对话框：[主体](../../../../../web/src/components/workspace/GitRemoteUpdateDialog.svelte)、[改写](../../../../../web/src/components/workspace/GitForcePushReview.svelte)；
+  - 对话框的删除与结果部分：[删除](../../../../../web/src/components/workspace/GitRemoteBranchDeleteReview.svelte)、[结果](../../../../../web/src/components/workspace/GitRemoteUpdateOutcome.svelte)；
+  - 测试：[对话框测试](../../../../../web/test/browser/GitRemoteUpdate.test.ts)、[全流程 E2E](../../../../../web/test/e2e/git-workbench-force-with-lease.spec.ts)。

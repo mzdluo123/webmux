@@ -472,6 +472,14 @@ func wireSchema(name string) wireRules {
 		add("/inProgress", "id", "worktreeId")
 		add("/inProgress", "path", "worktreePath")
 		worktreeFields("/worktree")
+	case "git-force-push-preview", "git-remote-branch-delete-preview":
+		add("", "id", "confirmationId")
+		add("", "time", "expiresAt", "lastFetchedAt")
+		add("", "path", "pushUrl")
+	case "git-force-push", "git-remote-branch-delete":
+		add("", "id", "operationId", "recoveryRef")
+		add("", "time", "recoveryExpiresAt")
+		repositoryFields("/repository")
 	case "git-smart-checkout-preview":
 		add("", "id", "confirmationId", "repositoryId", "worktreeId")
 		add("", "time", "expiresAt")

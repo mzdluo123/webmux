@@ -31,6 +31,8 @@ const GitOperationKindSchema = z.enum([
   "undo_commit",
   "reset",
   "interactive_rebase",
+  "force_push",
+  "remote_branch_delete",
 ]);
 export type GitOperationKind = z.infer<typeof GitOperationKindSchema>;
 
@@ -62,6 +64,8 @@ const GitOperationPreviewSchema = z.object({
   publish: z.boolean().optional(),
   detached: z.boolean().optional(),
   resetMode: z.string().optional(),
+  expectedOid: z.string().optional(),
+  trackingRef: z.string().optional(),
 });
 
 export const GitCommitOutcomeIdentityFields = {

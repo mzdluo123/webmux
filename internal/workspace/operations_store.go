@@ -40,6 +40,9 @@ const (
 	GitOpUndoCommit     = "undo_commit"
 	GitOpReset          = "reset"
 	GitOpRebasePlan     = "interactive_rebase"
+	GitOpForcePush      = "force_push"
+	// GitOpRemoteBranchDelete deletes a branch at a remote.
+	GitOpRemoteBranchDelete = "remote_branch_delete"
 
 	GitOpPending     = "pending"
 	GitOpRunning     = "running"
@@ -76,6 +79,8 @@ type GitOperationPreview struct {
 	Publish         bool     `json:"publish,omitempty"`
 	Detached        bool     `json:"detached,omitempty"`
 	ResetMode       string   `json:"resetMode,omitempty"`
+	ExpectedOID     string   `json:"expectedOid,omitempty"` // the remote commit a lease named
+	TrackingRef     string   `json:"trackingRef,omitempty"`
 }
 
 // GitOperation is one durable entry in git-operations.json.

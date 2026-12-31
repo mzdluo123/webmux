@@ -39,6 +39,30 @@
 - 省略 `worktreeId` 时为仓库级只读上下文：允许 `compare` 与 `source=commit:{oid}`；调用工作区 `tree`、`files`、`changes`、`diff` 或 `source=worktree` 返回 409（`reason: "readonly"`）。
 - 跨仓库复用 `contextId` / `snapshotId` 返回 404；同仓库跨工作树混用返回 409（`reason: "context_mismatch"`）；上下文或快照过期返回 409（`reason: "stale"`）。只读 JSON 路由 10 秒超时。
 
+## 改写与删除远端分支（`/api/repositories/{id}/git`）
+
+| 路径                                                                  | 说明                                                                                                                                                         |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /force-push-preview {branch}`                                   | 预览用本地分支替换分叉的上游：返回远程、脱敏 `pushUrl`、`expectedOid`、`replaced`、`pushing`、`tags`、`protection`、`lastFetchedAt`、会话与 `confirmationId` |
+| `POST /force-push {confirmationId, acknowledgeReplaced, ...}`         | 以 `--force-with-lease=<完整引用>:<expectedOid>` 推送预览中的提交，返回更新结果                                                                              |
+| `POST /remote-branch-delete-preview {trackingRef}`                    | 预览删除一个远端分支（`trackingRef` 为完整的 `refs/remotes/...`）：返回 `unmerged`、`trackers`、`protection` 等                                              |
+| `POST /remote-branch-delete {confirmationId, acknowledgeDelete, ...}` | 以同样的租约删除远端分支，返回更新结果                                                                                                                       |
+
+- 预览只读本地引用，不联网。`replaced` 或 `unmerged` 为 `null` 表示本地没有远端提交，内容未知；空列表表示没有提交。
+- `protection` 为空字符串、`default`（远端默认分支）或 `name`（常见共享分支名）。改写时须以 `branchName` 传回完整的远端分支名；删除时直接阻止。
+- 确认字段缺失时返回 409（`reason: "blocked"`）：
+  - `replaced` 为 `null` 时需要 `acknowledgeUnknown`；`unmerged` 为 `null` 或不为空时需要 `acknowledgeUnmerged`；
+  - `sessions` 不为空时需要 `acknowledgeSessions`。
+- 阻止原因包括 `multiple_push_urls`、`mirror`、`transport`、`not_diverged`、`protected` 与 `upstreamGone`。
+- 执行时复核本地分支、远端记录、推送地址、会话与保护状态，变化时返回 409（`reason: "stale"`）。
+- 远端拒绝也返回 200，由 `outcome` 说明：
+  - `completed`：远端已更新；
+  - `remote_moved`：远端已不在 `previousOid`，未改动。`remoteOid` 为读到的提交，`remoteOidKnown` 说明本地是否有它；
+  - `rejected`：钩子或服务器拒绝；
+  - `failed`：未能发送更新；
+  - `uncertain`：结果丢失，且读取远端后仍无法确认。
+- 本地有原提交时先写入 `refs/webmux/recovery/<operationId>`，再推送。没有时 `recoveryRef` 为空，`recoveryExpiresAt` 为 `null`。
+
 ## 工作树真实 `index` 暂存、丢弃更改与高级操作（`/api/repositories/{id}/worktrees/{worktreeId}/git`）
 
 | 路由                                                                        | 说明                                                                                                                                  |
@@ -149,7 +173,7 @@
   - `POST /commit` 当 `amend: true` 且 `amendPushed: true` 时强制校验 `acknowledgePushedAmend: true`（否则 409 `reason: "pushed_amend_ack_required"`）；`authorOverride` 校验 `Name <email>` 格式并拒绝 `--` 选项注入（400）。
   - `GET /blame` 显式附加 `--no-optional-locks` 执行只读 `git blame --porcelain`。
 - **持久操作账本（`git-operations.json`）与跨设备状态（`git-workbench-state.json`）**：
-  - 所有受控 Git 写操作（含 `discard`、`smart_checkout`、`undo_commit` 与 `reset`）统一写入 `git-operations.json`：
+  - 所有受控 Git 写操作（含 `discard`、`smart_checkout`、`undo_commit`、`reset`、`force_push` 与 `remote_branch_delete`）统一写入 `git-operations.json`：
     - 同一 `(repositoryId, clientRequestId)` 参数一致时合并在途请求或幂等重放结果，参数不一致返回 409（`reason: "idempotency_conflict"`）；
     - 服务启动按真实引用、`refs/stash` 与 reflog 执行只读对账，从不自动重跑或执行 `git reset`。
   - `POST /commit` 使用 2 分钟受控执行窗口，日志与持久账本绝不记录文件内容、Diff 正文、草稿正文或凭据（输出摘要脱敏并截断 ≤ 4 KiB）。

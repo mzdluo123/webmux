@@ -527,6 +527,28 @@
       }
     ]
   },
+  "gitForcePushPreview": {
+    "confirmationId": "",
+    "expiresAt": null,
+    "branch": "topic",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "remote": "origin",
+    "pushUrl": "",
+    "target": "topic",
+    "expectedOid": "fedcba9876543210fedcba9876543210fedcba98",
+    "replaced": null,
+    "pushing": {
+      "total": 0,
+      "items": []
+    },
+    "tags": [],
+    "tagsMore": 0,
+    "protection": "",
+    "lastFetchedAt": null,
+    "sessions": [],
+    "blockers": [],
+    "warnings": []
+  },
   "gitHistory": {
     "status": "ready",
     "scope": "all",
@@ -600,8 +622,50 @@
     "blockers": [],
     "warnings": []
   },
+  "gitRemoteBranchDeletePreview": {
+    "confirmationId": "",
+    "expiresAt": null,
+    "remote": "origin",
+    "pushUrl": "",
+    "target": "topic",
+    "trackingRef": "refs/remotes/origin/topic",
+    "expectedOid": "fedcba9876543210fedcba9876543210fedcba98",
+    "unmerged": null,
+    "trackers": [],
+    "protection": "",
+    "lastFetchedAt": null,
+    "sessions": [],
+    "blockers": [],
+    "warnings": []
+  },
   "gitRemoteMutationResult": {
     "remotes": [],
+    "repository": {
+      "id": "",
+      "name": "",
+      "commonDir": "",
+      "anchorPath": "",
+      "availability": "unavailable",
+      "error": "",
+      "checkedAt": "0001-01-01T00:00:00Z",
+      "worktrees": [],
+      "initInstruction": "",
+      "lastFetchedAt": null
+    }
+  },
+  "gitRemoteUpdateResult": {
+    "operationId": "op000001",
+    "kind": "force_push",
+    "outcome": "uncertain",
+    "summary": "",
+    "remote": "origin",
+    "target": "topic",
+    "previousOid": "fedcba9876543210fedcba9876543210fedcba98",
+    "remoteOid": "",
+    "remoteOidKnown": false,
+    "recoveryRef": "",
+    "recoveryCommand": "",
+    "recoveryExpiresAt": null,
     "repository": {
       "id": "",
       "name": "",

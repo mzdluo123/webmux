@@ -6,12 +6,16 @@
 
   // Where the replaced commits stay reachable and how to return to them.
   let {
+    refLabel,
+    note,
     recoveryRef,
     snapshotRef,
     expiresAt,
     command,
     testId,
   }: {
+    refLabel?: string;
+    note?: string;
     recoveryRef: string;
     snapshotRef?: string;
     expiresAt: string;
@@ -22,7 +26,11 @@
 
 <KeyValueSummary
   rows={[
-    { label: m.s6_reset_recovery_ref(), value: recoveryRef, mono: true },
+    {
+      label: refLabel ?? m.s6_reset_recovery_ref(),
+      value: recoveryRef,
+      mono: true,
+    },
     ...(snapshotRef
       ? [{ label: m.s6_reset_snapshot_ref(), value: snapshotRef, mono: true }]
       : []),
@@ -38,4 +46,6 @@
   {command}
   {testId}
 />
-<p class="text-xs text-muted-foreground">{m.s6_reset_recovery_note()}</p>
+<p class="text-xs text-muted-foreground">
+  {note ?? m.s6_reset_recovery_note()}
+</p>

@@ -231,6 +231,43 @@ describe("shared branch upstream & action rules (UI-05, U08)", () => {
     expect(actions.map((a) => a.kind)).not.toContain("push");
     expect(actions.at(-1)?.kind).toBe("delete");
   });
+
+  test("offers replacing or deleting a remote branch only where it applies", () => {
+    const kinds = (patch: Record<string, unknown>) =>
+      resolveGitBranchActions({
+        item: GitBranchItemSchema.parse({
+          name: "topic",
+          kind: "local",
+          head: "aaaa",
+          shortHead: "aaaa",
+          subject: "topic",
+          committedAt: "2026-11-12T10:00:00Z",
+          upstream: "origin/topic",
+          ahead: 0,
+          behind: 0,
+          upstreamGone: false,
+          mergedIntoDefault: false,
+          favorite: false,
+          ...patch,
+        }),
+        context: makeContext(),
+      }).map((action) => action.kind);
+    expect(kinds({ ahead: 1, behind: 1 })).toContain("force-push");
+    for (const patch of [
+      { ahead: 1 },
+      { behind: 1 },
+      {},
+      { upstream: undefined },
+      { ahead: 1, behind: 1, upstreamGone: true },
+      { ahead: undefined, behind: undefined },
+      { kind: "remote", upstream: undefined },
+    ])
+      expect(kinds(patch)).not.toContain("force-push");
+    expect(kinds({ kind: "remote", upstream: undefined })).toContain(
+      "delete-remote",
+    );
+    expect(kinds({ ahead: 1, behind: 1 })).not.toContain("delete-remote");
+  });
 });
 
 describe("staging & commit preview adapter (A01, A12)", () => {
