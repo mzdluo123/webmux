@@ -99,17 +99,15 @@ test("replaces a diverged remote branch only at the reviewed commit (#552)", asy
   await expect(confirm).toBeDisabled();
   await expectNoHorizontalOverflow(page);
 
-  // Another device pushes while the review is open.
-  const theirs = git(
-    root,
-    "commit-tree",
-    "-p",
-    old,
-    "-m",
-    "feat: from another device",
-    `${old}^{tree}`,
-  );
-  git(root, "push", remote, `${theirs}:refs/heads/topic`);
+  // Another device pushes while the review is open. It needs its own clone:
+  // newer Git moves origin/topic here even for a push to the remote's path.
+  const device = join(workDir, "other-device");
+  git(workDir, "clone", "--branch", "topic", remote, device);
+  git(device, "config", "user.name", "Bob Builder");
+  git(device, "config", "user.email", "bob@example.invalid");
+  git(device, "commit", "--allow-empty", "-m", "feat: from another device");
+  git(device, "push");
+  const theirs = git(device, "rev-parse", "HEAD");
   await dialog.getByTestId("git-remote-update-ack").click();
   await confirm.click();
   await expect(dialog.getByTestId("git-remote-update-outcome")).toContainText(
