@@ -28,7 +28,7 @@
 >
   <GitReviewBody
     testId="git-remote-update-dialog"
-    resetScrollOn={update.dialog.error}
+    resetScrollOn={update.dialog.error || update.result?.operationId}
   >
     {#if update.dialog.error}
       <InlineNotice tone="danger">

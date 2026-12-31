@@ -124,12 +124,20 @@ test("replaces a diverged remote branch only at the reviewed commit (#552)", asy
   await dialog.getByTestId("git-remote-update-ack").click();
   await confirm.click();
   const recovery = dialog.getByTestId("git-remote-update-recovery-cmd");
-  await expect(recovery).toBeVisible();
+  const command = (await recovery.textContent()) ?? "";
+  await expect(dialog.getByText(/^已将远端分支/)).toBeInViewport();
   expect(remoteTip(remote, "topic")).toBe(tip);
   await expectNoHorizontalOverflow(page);
-  execFileSync("sh", ["-c", (await recovery.textContent()) ?? ""], {
-    cwd: root,
-  });
+  const row = page.getByRole("button", { name: "分支操作 topic", exact: true });
+  await dialog.getByRole("button", { name: "关闭" }).last().click();
+  await row.click();
+  await expect(
+    page.getByRole("menuitem", { name: "重命名本地分支…" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "改写远端分支…" }),
+  ).toHaveCount(0);
+  execFileSync("sh", ["-c", command], { cwd: root });
   expect(remoteTip(remote, "topic")).toBe(theirs);
 });
 
@@ -189,6 +197,13 @@ test("deletes a remote branch from its own menu and protects the default one (#5
   await expect(recovery).toBeVisible();
   expect(remoteTip(remote, "topic")).toBe("");
   expect(git(root, "rev-parse", "topic")).toBe(tip);
+  await expect(
+    page.getByRole("button", {
+      name: "分支操作 origin/topic",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toHaveCount(0);
   execFileSync("sh", ["-c", (await recovery.textContent()) ?? ""], {
     cwd: root,
   });

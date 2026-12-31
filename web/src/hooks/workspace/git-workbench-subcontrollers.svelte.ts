@@ -263,11 +263,16 @@ export function createGitWorkbenchSubControllers(
         deps.getSessions(),
       );
     },
-    onUpdated: async (result) => {
-      deps.onRepositoryUpdated?.(result.repository);
-      deps.patchView({ statusBanner: result.summary });
-      deps.onRefreshRepositories?.();
-      await logHistory.reloadHistory("refresh");
+    onUpdated: async ({ repository, summary }) => {
+      const worktreeId = deps.getWorktreeTargetId();
+      deps.onRepositoryUpdated?.(repository);
+      deps.patchView({ statusBanner: summary });
+      // The branch list and the counts in the top bar follow the remote.
+      await deps.onReloadTarget(
+        repository,
+        repository.worktrees.find((tree) => tree.id === worktreeId),
+        deps.getSessions(),
+      );
     },
   });
   const fileInspector = createGitFileInspectorController({
