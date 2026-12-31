@@ -17,12 +17,16 @@
 
 ### Requirement: 收到推送时显示通知
 
-Service Worker 收到推送后 SHALL 立即用负载中的 `notification.title`、`notification.body` 与 `notification.tag` 显示通知，显示前 MUST NOT 等待任何网络请求。负载缺失或无法解析时，SHALL 显示标题“WebMux”、正文“有会话需要关注”的通知，以免浏览器因静默推送撤销订阅。
+Service Worker 收到推送后 SHALL 立即用负载中的 `notification.title`、`notification.body` 与 `notification.tag` 显示通知，显示前 MUST NOT 等待任何网络请求。
+
+- 替换同一 `tag` 的旧通知时 SHALL 再次提醒；`tag` 缺失或为空时 SHALL 使用 `webmux`。
+
+负载缺失或无法解析时，SHALL 显示标题“WebMux”、正文“有会话需要关注”的通知，以免浏览器因静默推送撤销订阅。
 
 #### Scenario: 正常负载
 
 - **WHEN** 收到会话 `abcdefgh` 的 question 推送
-- **THEN** 设备显示标题为会话标题、正文为“需要回答 · Agent 正在等待你的输入”的通知，同一会话的后续通知替换前一条
+- **THEN** 设备显示标题为会话标题、正文为“需要回答 · Agent 正在等待你的输入”的通知，同一会话的后续通知替换前一条并再次提醒
 
 #### Scenario: 无法解析的负载
 
@@ -106,12 +110,18 @@ Service Worker 收到推送后 SHALL 立即用负载中的 `notification.title`�
 
 ### Requirement: 订阅同步
 
-应用启动和打开设置页时，若通知权限已授予且已有推送订阅，前端 SHALL 把当前订阅幂等登记到服务端，并更新本机保存的订阅 ID。若浏览器订阅使用的公钥与服务端公钥不同，前端 SHALL 取消该订阅，卡片提示“推送密钥已变更，请重新开启”。没有已有订阅时，同步 MUST NOT 注册 Service Worker 或请求权限。
+应用启动和打开设置页时，若通知权限已授予且已有推送订阅，前端 SHALL 把当前订阅幂等登记到服务端，并更新本机保存的订阅 ID。若浏览器订阅使用的公钥与服务端公钥不同，前端 SHALL 取消该订阅，并在会话页面右上角与卡片中提示“推送密钥已变更，请重新开启”。
+
+- 右上角提示 SHALL 提供推送设置入口，并在用户关闭或重新开启推送后消失。
+- 每次密钥变更 SHALL 只由实际取消订阅的页面提示；刷新或其他标签页 MUST NOT 重复提示。
+- 提示 MUST NOT 自动请求通知权限。
+
+没有已有订阅时，同步 MUST NOT 注册 Service Worker 或请求权限。
 
 #### Scenario: 服务端订阅丢失
 
 - **WHEN** 服务端推送存储被重建后，已开启推送的设备打开应用
-- **THEN** 若公钥未变，订阅被重新登记；若公钥已变，卡片提示重新开启
+- **THEN** 若公钥未变，订阅被重新登记；若公钥已变，右上角提示重新开启并给出推送设置入口
 
 #### Scenario: 未开启的设备
 

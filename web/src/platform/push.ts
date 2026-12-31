@@ -168,7 +168,9 @@ export type SyncResult = "none" | "unavailable" | "synced" | "key-changed";
 
 // sync re-registers an existing subscription idempotently, for example after
 // the server rebuilt its store. Without one it does nothing: no worker
-// registration and no permission prompt.
+// registration and no permission prompt. "key-changed" goes only to the caller
+// that cancelled the subscription: when tabs race, the browser answers false
+// to the others.
 export async function sync(signal?: AbortSignal): Promise<SyncResult> {
   if (
     typeof Notification === "undefined" ||
@@ -188,7 +190,7 @@ export async function sync(signal?: AbortSignal): Promise<SyncResult> {
   if (!status.available || !status.publicKey) return "unavailable";
   signal?.throwIfAborted();
   if (!sameKey(subscription.options.applicationServerKey, status.publicKey)) {
-    await subscription.unsubscribe();
+    if (!(await subscription.unsubscribe())) return "none";
     store(SUBSCRIPTION_KEY, "");
     return "key-changed";
   }

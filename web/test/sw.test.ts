@@ -21,10 +21,35 @@ type SW = {
 
 // sw.js is a classic script served as-is; evaluate it outside a service
 // worker scope so it registers no listeners and exposes its pure functions.
+const source = readFileSync(
+  new URL("../public/sw.js", import.meta.url),
+  "utf8",
+);
 const sw = new Function(
-  readFileSync(new URL("../public/sw.js", import.meta.url), "utf8") +
-    "\nreturn { parsePush, clickPath, chooseClient };",
+  source + "\nreturn { parsePush, clickPath, chooseClient };",
 )() as SW;
+
+// Runs the worker's real push listener and returns the shown notification.
+function receivePush(text: string) {
+  const listeners = new Map<string, (event: unknown) => void>();
+  const shown: { title: string; options: NotificationOptions }[] = [];
+  const scope = {
+    addEventListener: (type: string, listener: (event: unknown) => void) =>
+      listeners.set(type, listener),
+    registration: {
+      scope: "https://term.example.com/",
+      showNotification: async (title: string, options: NotificationOptions) => {
+        shown.push({ title, options });
+      },
+    },
+  };
+  new Function("self", "ServiceWorkerGlobalScope", source)(scope, class {});
+  listeners.get("push")?.({
+    data: { text: () => text },
+    waitUntil: () => undefined,
+  });
+  return shown;
+}
 
 const payload = (sessionId: string, navigate = "", hostId?: string) =>
   JSON.stringify({
@@ -73,6 +98,35 @@ describe("push payload", () => {
       });
     },
   );
+});
+
+describe("shown notification", () => {
+  it("alerts again when it replaces the session's previous one", () => {
+    expect(receivePush(payload("abcdefgh"))).toEqual([
+      {
+        title: "deploy",
+        options: expect.objectContaining({
+          tag: "webmux-abcdefgh",
+          renotify: true,
+        }),
+      },
+    ]);
+  });
+
+  // Browsers throw a TypeError for renotify with an empty tag, and a push that
+  // shows nothing can cost the subscription.
+  it.each([
+    ["missing", { title: "deploy" }],
+    ["empty", { title: "deploy", tag: "" }],
+    ["not a string", { title: "deploy", tag: 7 }],
+  ])("uses the fallback tag when the tag is %s", (_, notification) => {
+    expect(receivePush(JSON.stringify({ notification }))).toEqual([
+      {
+        title: "deploy",
+        options: expect.objectContaining({ tag: "webmux", renotify: true }),
+      },
+    ]);
+  });
 });
 
 describe("notification click", () => {

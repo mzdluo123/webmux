@@ -135,6 +135,8 @@
   - `webmux notify` 带消息时正文改为该消息（US-S13），同样只在 `include_title = true` 时发送；
   - 等待浏览器授权时即时显示提示，长说明可在卡内滚动，测试通知按钮保留位置。权限请求结束后，原开关可继续接收键盘焦点；
   - 测试通知说明推送已生效；
+  - 同一会话的新提醒替换旧通知时再次提醒；
+  - 服务端推送密钥变更使本设备订阅失效时，下次打开应用在页面右上角提示一次，并提供推送设置入口；提示在手动关闭或重新开启推送后消失，从未开启推送的设备不显示；
   - 点击通知聚焦或打开 `/s/<ID>`，不跟随负载中的其他地址；
   - 负载不含 cwd、命令、预览、OSC 正文或终端输出；
   - 送达为尽力而为，列表状态仍是唯一准确来源。
@@ -279,7 +281,8 @@
 - [标签页指示](../../../web/src/platform/browser-chrome.ts)、[终端状态接线](../../../web/src/hooks/terminal/terminal-socket.svelte.ts)、[指示浏览器用例](../../../web/test/browser/BrowserChrome.test.ts)
 - [指示端到端用例](../../../web/test/e2e/browser-chrome.spec.ts)、[推送与设置卡片](../../../web/src/platform/push.ts)、[推送卡片](../../../web/src/components/settings/PushSettings.svelte)
 - 弹窗与待处理收件箱：[弹窗组件](../../../web/src/components/notifications/AttentionToasts.svelte)、[待处理收件箱](../../../web/src/components/notifications/AttentionInbox.svelte)、[状态跟踪](../../../web/src/domains/notifications/attention-toast.svelte.ts)；
-  [纯函数](../../../web/src/domains/notifications/attention-toast.ts)、[浏览器用例](../../../web/test/browser/AttentionToasts.test.ts)。
+  [纯函数](../../../web/src/domains/notifications/attention-toast.ts)、[浏览器用例](../../../web/test/browser/AttentionToasts.test.ts)；
+  [推送密钥变更提示](../../../web/src/domains/notifications/push-key-notice.svelte.ts)、[密钥变更用例](../../../web/test/browser/PushKeyNotice.test.ts)。
 - 页面提示音与自定义音频：
   - 基础设施：[音频播放](../../../web/src/platform/audio-playback.ts)、[本地音频存储](../../../web/src/platform/attention-sound-store.ts)；
   - 领域与界面：[规则纯函数](../../../web/src/domains/notifications/attention-sound.ts)、[运行时状态](../../../web/src/domains/notifications/attention-sound.svelte.ts)、[设置组件](../../../web/src/components/settings/AttentionSoundSettings.svelte)；
