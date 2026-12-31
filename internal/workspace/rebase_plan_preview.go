@@ -56,6 +56,9 @@ func (st *rebasePlanState) preview(repositoryID, worktreeID string) RebasePlanPr
 		Commits: make([]RebasePlanCommit, 0, len(st.commits)),
 		Push:    st.push, Sessions: st.sessions, Blockers: st.blockers, Warnings: st.warnings,
 	}
+	if st.upstream.Commits > 0 {
+		preview.Upstream = &st.upstream
+	}
 	for _, commit := range st.commits {
 		preview.Commits = append(preview.Commits, RebasePlanCommit{
 			Hash: commit.oid, Subject: strings.ToValidUTF8(commit.subject, "\uFFFD"), Message: strings.ToValidUTF8(commit.message, "\uFFFD"),
@@ -276,6 +279,23 @@ func (s *Service) checkRebaseOverwrites(ctx context.Context, cwd string, overvie
 	return nil
 }
 
+// describeRebaseUpstream counts the commits of the range the branch's upstream
+// holds. In a linear range these are always the oldest ones.
+func (s *Service) describeRebaseUpstream(ctx context.Context, anchor string, state *rebasePlanState) error {
+	b, err := s.readBranch(ctx, anchor, state.branch)
+	if err != nil || b.upstreamCommit == "" {
+		return err
+	}
+	missing, err := s.countCommits(ctx, anchor, state.headOID, "^"+state.baseOID, "^"+b.upstreamCommit)
+	if err != nil {
+		return err
+	}
+	if held := len(state.commits) - missing; held > 0 {
+		state.upstream = RebasePlanUpstream{Name: b.upstreamShort, Commits: held}
+	}
+	return nil
+}
+
 // describeRebaseRange marks the pushed commits and warns about everything the
 // rewritten commits leave behind.
 func (s *Service) describeRebaseRange(ctx context.Context, r *repositoryState, cwd string, state *rebasePlanState) error {
@@ -300,7 +320,10 @@ func (s *Service) describeRebaseRange(ctx context.Context, r *repositoryState, c
 	}
 	if total > 0 {
 		state.push = s.checkPushed(ctx, r, newestPushed)
-		state.warn("pushed", fmt.Sprintf("范围内有 %d 个提交已推送到远端（%s）。改写它们只影响本地分支，远端不会撤回；之后本地与远端将分叉，普通推送会被拒绝", total, strings.Join(state.push.Branches, "、")))
+		state.warn("pushed", fmt.Sprintf("范围内有 %d 个提交已推送到远端（%s）。改写或移除它们只影响本地分支，远端不会撤回", total, strings.Join(state.push.Branches, "、")))
+		if err := s.describeRebaseUpstream(ctx, r.entry.AnchorPath, state); err != nil {
+			return err
+		}
 	} else if state.push.State == PushUnknown {
 		state.warn("push_unknown", "无法确认这些提交是否已推送，请按已推送处理：远端不会随本地改写更新")
 	}

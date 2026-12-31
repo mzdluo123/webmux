@@ -44,6 +44,10 @@ export const GitRebasePlanPreviewSchema =
     baseOid: z.string(),
     baseSubject: z.string(),
     commits: z.array(GitRebasePlanCommitSchema),
+    /** Holds the oldest `commits` commits of the range; absent for none. */
+    upstream: z
+      .object({ name: z.string(), commits: z.number().int().positive() })
+      .optional(),
     push: PushCheckSchema,
     recoveryHint: z.string(),
     sessions: z.array(SessionInfoSchema),
