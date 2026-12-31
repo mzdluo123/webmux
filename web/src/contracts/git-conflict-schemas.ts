@@ -39,6 +39,7 @@ const GitDivergenceOutcomeSchema = z.enum([
   "completed",
   "already_up_to_date",
   "conflicted",
+  "needs_review",
   "aborted",
 ]);
 
@@ -84,6 +85,8 @@ export const GitInProgressOperationSchema = z.object({
   canContinue: z.boolean(),
   canAbort: z.boolean(),
   continueBlockers: z.array(IssueSchema),
+  /** A rebase running a plan confirmed here; steps count its lines. */
+  interactive: z.boolean().optional(),
 });
 export type GitInProgressOperation = z.infer<
   typeof GitInProgressOperationSchema
@@ -187,6 +190,11 @@ export const GitDivergenceResultSchema = z.object({
   recoveryRef: z.string().optional(),
   inProgress: GitInProgressOperationSchema,
   worktree: WorktreeSchema,
+  // Set once an interactive rebase finished.
+  previousHeadOid: z.string().optional(),
+  recoveryCommand: z.string().optional(),
+  recoveryExpiresAt: z.iso.datetime({ offset: true }).optional(),
+  reviewReasons: z.array(z.string()).optional(),
 });
 export type GitDivergenceResult = z.infer<typeof GitDivergenceResultSchema>;
 

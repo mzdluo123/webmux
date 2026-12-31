@@ -449,6 +449,27 @@ func wireGitWorkbench(f *wireFixture) {
 		ClientRequestID: "wire-reset-1",
 		AcknowledgeHard: true,
 	}, 200)
+
+	// Combine two new commits into one.
+	f.git("commit", "--allow-empty", "-m", "feat: part one")
+	f.git("commit", "--allow-empty", "-m", "fix: part two\n\nwith a body")
+	planPrev := f.call("git-rebase-plan-preview", "POST", writeBase+"/rebase-plan-preview", contract.GitRebasePlanPreviewRequest{
+		BaseOID: str(undoPrev, "targetOid"),
+	}, 200)
+	steps := []contract.GitRebasePlanStep{}
+	for i, commit := range planPrev.(map[string]any)["commits"].([]any) {
+		step := contract.GitRebasePlanStep{OID: str(commit, "hash"), Action: "squash"}
+		if i == 0 {
+			step.Action, step.Message = "pick", "feat: both parts"
+		}
+		steps = append(steps, step)
+	}
+	f.call("git-rebase-plan", "POST", writeBase+"/rebase-plan", contract.GitRebasePlanRequest{
+		ConfirmationID:    str(planPrev, "confirmationId"),
+		ClientRequestID:   "wire-rebase-plan-1",
+		Steps:             steps,
+		AcknowledgePushed: true,
+	}, 200)
 }
 
 func decodeIdentity(f *wireFixture, raw any) contract.GitStageFileIdentity {

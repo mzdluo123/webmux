@@ -132,6 +132,18 @@
   </LazyDialog>
 {/if}
 
+{#if controller.rebasePlan.open}
+  <LazyDialog
+    load={() => import("./GitRebasePlanDialog.svelte")}
+    label={dialogLabel}
+    onclose={() => controller.rebasePlan.close()}
+  >
+    {#snippet children(page)}<page.default
+        plan={controller.rebasePlan}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
 {#if controller.stash.dialogs.createOpen}
   <LazyDialog
     load={() => import("./GitStashCreateDialog.svelte")}

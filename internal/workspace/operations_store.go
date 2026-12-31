@@ -39,6 +39,7 @@ const (
 	GitOpSmartCheckout  = "smart_checkout"
 	GitOpUndoCommit     = "undo_commit"
 	GitOpReset          = "reset"
+	GitOpRebasePlan     = "interactive_rebase"
 
 	GitOpPending     = "pending"
 	GitOpRunning     = "running"
@@ -100,6 +101,7 @@ type GitOperation struct {
 	SnapshotRef     string              `json:"snapshotRef,omitempty"`
 	RecoveryCommand string              `json:"recoveryCommand,omitempty"`
 	DraftOutcome    string              `json:"draftOutcome,omitempty"`
+	PlanOperationID string              `json:"planOperationId,omitempty"` // the interactive rebase a continue or abort acts on
 	RemoteStatus    string              `json:"remoteStatus,omitempty"`
 	FetchResults    []FetchResult       `json:"fetchResults,omitempty"`
 	Preview         GitOperationPreview `json:"preview"`

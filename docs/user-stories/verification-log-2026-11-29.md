@@ -351,3 +351,20 @@
 - `git-workbench-undo-reset.spec.ts` 在桌面与 iPhone SE 模拟下通过 4 项：撤销后草稿与暂存区、外部提交后拒绝重置、重置后运行界面给出的恢复命令。
 - PR 截图在选项间距调整后全部重拍，覆盖 1280×900、768×800、390×844 的明暗主题，每张截图前检查页面无横向溢出。
 - 局限：未在 Windows 上运行，未做真机验证，未运行全量测试与完整 E2E。
+
+## 2027-01-01 Git 工作台整理提交（US-J31）
+
+- 新增 US-J31，故事总数由 274 增至 275，同步更新 J 组索引、覆盖索引、协议、持久化与使用说明。
+- 实测 Git 2.47.3 的 `git rebase --interactive`，以下情况不能直接交给 `git rebase --continue`，现由 WebMux 先处理或停用继续：
+  - 冲突解决后没有改动的提交会被丢弃，随后并入它的提交会改写前一个无关提交；
+  - 冲突后写入的说明会带上 `# Conflicts` 列表；
+  - Git 在写入提交前被终止时，直接继续会丢失该提交；
+  - 范围内曾有同名路径的被忽略文件会被覆盖，现在预览会阻止。
+- `internal/workspace`、`pathutil`、`featureapi`、`featurewire`、`contract`、`wire`、`api`、`archtest`、`docguard`、`transport` 的 race 测试与 `go vet` 通过；`internal/workspace` 另以 `GOOS=windows` 通过 `go vet`。
+  - 真实仓库用例覆盖重排、改写、并入、移除、空提交、非 UTF-8 说明、含 shell 语法的说明与相冲突的 `rebase.*` 设置。
+  - 停下与恢复用例覆盖连续冲突、服务重启、钩子拒绝或改写、签名失败、终止 Git、分支被其他进程移动、中止，以及逐条 Git 命令失败。
+- `golangci-lint` 报告 0 项，本机版本为 2.15.0，仓库指定 2.16.0。
+- 前端 `check`、`check:test`、`lint`、`check:arch` 与格式检查通过；相关单元测试 494 项、浏览器测试 84 项通过。
+- `git-workbench-rebase-plan.spec.ts` 与撤销重置、冲突、历史、贮藏共 5 个 spec 在桌面与手机模拟下通过 30 项。
+- 查看 1280×900、768×800、390×844、320×568 明暗主题的计划对话框与完成页，页面无横向溢出。手机上的进行中状态条原先把说明挤成窄列，现改为按钮另起一行。
+- 局限：未在 Windows 上运行，未做真机验证，未使用真实 GPG 或 SSH 密钥签名，未运行全量测试与完整 E2E。

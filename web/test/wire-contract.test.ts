@@ -357,6 +357,7 @@ const groups: Array<[z.ZodType, string[]]> = [
       "git-cherry-pick-conflicted",
       "git-operation-continue",
       "git-operation-abort",
+      "git-rebase-plan",
     ],
   ],
   [S.GitConflictFileDetailSchema, ["git-conflict-detail"]],
@@ -388,6 +389,7 @@ const groups: Array<[z.ZodType, string[]]> = [
   [S.GitSmartCheckoutPreviewSchema, ["git-smart-checkout-preview"]],
   [S.GitSmartCheckoutResultSchema, ["git-smart-checkout"]],
   [S.GitResetPreviewSchema, ["git-undo-commit-preview", "git-reset-preview"]],
+  [S.GitRebasePlanPreviewSchema, ["git-rebase-plan-preview"]],
   [S.GitResetResultSchema, ["git-undo-commit", "git-reset"]],
   [
     S.GitConflictSchema,

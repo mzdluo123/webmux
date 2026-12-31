@@ -1,9 +1,9 @@
-# 撤销提交与重置分支（US-J30）
+# 撤销提交、重置分支与整理提交（US-J30、US-J31）
 
 本页收录 Git 工作台改写本地分支历史的故事。
 基础故事见[Git 工作台基础闭环与账本](core.md)，分索引见[Git 工作台与仓库级接口](../git-workbench.md)。
 
-## J. 撤销提交与重置分支
+## J. 改写本地分支历史
 
 - **US-J30 撤销上一次提交与受控重置当前分支**：作为提交后发现内容或说明有误、或需要让分支回到某个提交的使用者，我希望先看清影响再撤销或重置，并始终拿到准确的恢复入口。
   验收要点：
@@ -47,3 +47,40 @@
   - 对话框：[主体](../../../../../web/src/components/workspace/GitResetDialog.svelte)、[影响说明](../../../../../web/src/components/workspace/GitResetImpact.svelte)；
   - 草稿与结果：[草稿选择](../../../../../web/src/components/workspace/GitUndoDraftChoice.svelte)、[完成页](../../../../../web/src/components/workspace/GitResetOutcome.svelte)；
   - 测试：[对话框测试](../../../../../web/test/browser/GitReset.test.ts)、[全流程 E2E](../../../../../web/test/e2e/git-workbench-undo-reset.spec.ts)。
+
+- **US-J31 整理提交（交互式变基）**：作为推送前想把零散提交理清楚的使用者，我希望在界面里调整顺序、改写说明、合并或移除提交，中途有冲突也能接着处理，并能随时回到原来的提交。
+  验收要点：
+  - 入口与计划：
+    - 提交行菜单与提交详情提供“整理此后的提交…”，所选提交作为基底。当前 HEAD 提交、只读仓库、已锁定或不可用的工作树不显示此入口。
+    - 计划从最早的提交开始列出，每个提交可上移、下移，并选择保留、修改说明、并入、并入弃说明（保留前一个提交的说明）或移除。按钮支持键盘操作，移动后焦点跟随该提交。
+    - 并入时预先填好合并后的说明。手动改过的说明在调整顺序或重新预览后保留；分支上的提交变化后，计划重新开始并给出提示。
+    - 开头的提交没有可并入的对象、说明为空、移除全部提交或没有任何改动时，说明原因并停用确认。
+  - 预览说明影响并停用无法执行的情况：
+    - 标出已推送的提交和空提交，列出仍指向原提交的其他本地分支、会话、签名变化与无法解读的说明。计划会改写已推送或无法确认推送状态的提交时，须另行确认。
+    - 工作树有已暂存或未暂存修改时要求先处理，不自动贮藏。
+    - 范围内有合并提交、提交超过 100 个、基底不在当前分支历史中、游离 HEAD、进行中的 Git 操作、缺少提交身份、分支被其他工作树检出或 Git 低于 2.36 时，说明原因。
+    - 范围内曾有同名路径时，未跟踪或被忽略的文件会阻止执行；带有隐藏本地修改的文件同样阻止执行。
+  - 执行：
+    - 服务端核对计划恰好包含预览中的每个提交一次，再写入 `refs/webmux/recovery/<operationId>` 与 `refs/webmux/rebase-plan/<operationId>`，任一写入失败时不执行。
+    - 不打开交互编辑器，提交说明不经过 shell。用户的 `rebase.*`、注释符与说明清理设置不改变已确认的计划。
+    - 新说明先经过 `commit-msg` 钩子，拒绝时仓库保持不变，钩子补充的内容写入结果。`pre-rebase` 拒绝时同样不改动。
+    - 作者与作者日期沿用每组第一个提交，空提交保留。提交签名沿用当前配置。
+  - 停下后继续或中止：
+    - 冲突交给现有的进行中状态条与冲突解决器，步骤数按计划计算。刷新页面或重启服务后仍可继续，说明不丢失。
+    - 签名失败或 Git 被终止后，能确认状态时重做当前步骤；无法确认时停用“继续操作”，保留中止入口。
+    - 中止后分支、HEAD 与已跟踪文件回到原提交。分支在期间被其他进程移动时停用中止，并给出终端处理方法。
+  - 完成与重试：
+    - 完成后核对提交数量、作者、日期与说明，写明最终文件内容是否与整理前一致。不符时标为待核对。
+    - 完成页与操作记录提供恢复命令。相同 `clientRequestId` 重试返回原结果；服务重启后只读对账，不重复执行。
+
+依据：
+
+- 服务端：
+  - 计划：[类型](../../../../../internal/workspace/rebase_plan_types.go)、[预览](../../../../../internal/workspace/rebase_plan_preview.go)、[读取提交](../../../../../internal/workspace/rebase_plan_commits.go)、[校验](../../../../../internal/workspace/rebase_plan_resolve.go)；
+  - 执行：[保存计划](../../../../../internal/workspace/rebase_plan_store.go)、[执行](../../../../../internal/workspace/rebase_plan_execute.go)、[停下与继续](../../../../../internal/workspace/rebase_plan_progress.go)、[核对与对账](../../../../../internal/workspace/operations_rebase_plan.go)；
+  - 契约：[契约](../../../../../internal/contract/git_rebase_plan.go)；
+  - 测试：[计划测试](../../../../../internal/workspace/rebase_plan_test.go)、[冲突、中断与故障测试](../../../../../internal/workspace/rebase_plan_stop_test.go)、[接口测试](../../../../../internal/api/git_rebase_plan_test.go)。
+- 前端：
+  - 契约与控制器：[契约](../../../../../web/src/contracts/git-rebase-plan-schemas.ts)、[计划模型](../../../../../web/src/domains/workspace/git-rebase-plan-model.ts)、[控制器](../../../../../web/src/hooks/workspace/git-rebase-plan-controller.svelte.ts)；
+  - 对话框：[主体](../../../../../web/src/components/workspace/GitRebasePlanDialog.svelte)、[提交行](../../../../../web/src/components/workspace/GitRebasePlanRow.svelte)；
+  - 测试：[模型测试](../../../../../web/test/git-rebase-plan-model.test.ts)、[对话框测试](../../../../../web/test/browser/GitRebasePlan.test.ts)、[全流程 E2E](../../../../../web/test/e2e/git-workbench-rebase-plan.spec.ts)。

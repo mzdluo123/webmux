@@ -341,6 +341,7 @@ export function createGitWorkbenchController(
     stash: sub.stash,
     refsManage: sub.refsManage,
     reset: sub.reset,
+    rebasePlan: sub.rebasePlan,
     fileInspector: sub.fileInspector,
     discard: sub.discard,
     logDiff: sub.logDiff,

@@ -18,6 +18,7 @@ import { createGitLogHistoryController } from "./git-log-history.svelte";
 import { createGitOperationsController } from "./git-operations-controller.svelte";
 import { createGitPushController } from "./git-push-controller.svelte";
 import { createGitRefsManageController } from "./git-refs-manage-controller.svelte";
+import { createGitRebasePlanController } from "./git-rebase-plan-controller.svelte";
 import { createGitResetController } from "./git-reset-controller.svelte";
 import { createGitReviewSyncController } from "./git-review-sync.svelte";
 import { createGitStashController } from "./git-stash-controller.svelte";
@@ -239,6 +240,16 @@ export function createGitWorkbenchSubControllers(
       ]);
     },
   });
+  const rebasePlan = createGitRebasePlanController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    operations,
+    onResult: async (repoId, wtId, result) => {
+      // Amending would now rewrite a different commit than the one chosen.
+      void commitOptions.toggleAmend(false);
+      await divergence.applyResult(repoId, wtId, result);
+    },
+  });
   const fileInspector = createGitFileInspectorController({
     getRepoId: deps.getRepoId,
     getWorktreeId: deps.getWorktreeTargetId,
@@ -277,6 +288,7 @@ export function createGitWorkbenchSubControllers(
     stash.dispose();
     refsManage.dispose();
     reset.dispose();
+    rebasePlan.dispose();
     fileInspector.dispose();
     discard.dispose();
   }
@@ -297,6 +309,7 @@ export function createGitWorkbenchSubControllers(
     stash.resetTarget();
     refsManage.resetTarget();
     reset.resetTarget();
+    rebasePlan.resetTarget();
     fileInspector.resetTarget();
     discard.resetTarget();
   }
@@ -317,6 +330,7 @@ export function createGitWorkbenchSubControllers(
     stash,
     refsManage,
     reset,
+    rebasePlan,
     fileInspector,
     discard,
     disposeAll,

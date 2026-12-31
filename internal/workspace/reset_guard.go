@@ -37,12 +37,7 @@ func (s *Service) checkResetOverwrites(ctx context.Context, cwd string, overview
 	if err != nil {
 		return err
 	}
-	if len(hidden.assumed) > 0 {
-		state.block("hidden_changes", "以下文件标记为 assume-unchanged 且含有 Git 状态不显示的本地修改，重置会覆盖或拒绝处理它们："+listPaths(hidden.assumed)+"；请先用 git update-index --no-assume-unchanged 取消标记")
-	}
-	if len(hidden.skipped) > 0 {
-		state.block("hidden_changes", "以下文件标记为 skip-worktree 且含有 Git 状态不显示的本地修改，重置会覆盖或拒绝处理它们："+listPaths(hidden.skipped)+"；请先用 git update-index --no-skip-worktree 取消标记")
-	}
+	state.blockers = append(state.blockers, hidden.issues("重置")...)
 	if state.mode != ResetHard {
 		return nil
 	}
@@ -120,6 +115,17 @@ type hiddenChanges struct {
 	// replaced are files standing where a skip-worktree entry has a parent
 	// directory.
 	replaced []string
+}
+
+func (h hiddenChanges) issues(action string) []Issue {
+	var issues []Issue
+	if len(h.assumed) > 0 {
+		issues = append(issues, Issue{Code: "hidden_changes", Message: "以下文件标记为 assume-unchanged 且含有 Git 状态不显示的本地修改，" + action + "会覆盖或拒绝处理它们：" + listPaths(h.assumed) + "；请先用 git update-index --no-assume-unchanged 取消标记"})
+	}
+	if len(h.skipped) > 0 {
+		issues = append(issues, Issue{Code: "hidden_changes", Message: "以下文件标记为 skip-worktree 且含有 Git 状态不显示的本地修改，" + action + "会覆盖或拒绝处理它们：" + listPaths(h.skipped) + "；请先用 git update-index --no-skip-worktree 取消标记"})
+	}
+	return issues
 }
 
 // readHiddenChanges finds the hidden changes a mixed or hard reset would

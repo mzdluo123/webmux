@@ -12,6 +12,7 @@ const (
 	DivergenceOutcomeCompleted       = "completed"
 	DivergenceOutcomeAlreadyUpToDate = "already_up_to_date"
 	DivergenceOutcomeConflicted      = "conflicted"
+	DivergenceOutcomeNeedsReview     = "needs_review"
 	DivergenceOutcomeAborted         = "aborted"
 
 	ConflictKindText         = "text"
@@ -63,6 +64,10 @@ type InProgressOperation struct {
 	CanContinue      bool                  `json:"canContinue"`
 	CanAbort         bool                  `json:"canAbort"`
 	ContinueBlockers []Issue               `json:"continueBlockers"`
+	// Interactive marks a rebase that runs a plan confirmed in WebMux.
+	Interactive bool `json:"interactive,omitempty"`
+
+	plan *activeRebasePlan
 }
 
 // DivergencePreviewRequest identifies the branch or commit for Merge, Rebase,
@@ -182,6 +187,7 @@ type abortPreviewState struct {
 	sessions         []session.Info
 	blockers         []Issue
 	warnings         []Issue
+	planOperationID  string
 }
 
 // ExecuteAbortOperationRequest confirms and executes an operation abort.
@@ -198,11 +204,16 @@ type ExecuteAbortOperationRequest struct {
 type DivergenceResult struct {
 	OperationID string              `json:"operationId,omitempty"`
 	Kind        string              `json:"kind"`
-	Outcome     string              `json:"outcome"` // "completed" | "already_up_to_date" | "conflicted" | "aborted"
+	Outcome     string              `json:"outcome"` // "completed" | "already_up_to_date" | "conflicted" | "needs_review" | "aborted"
 	Summary     string              `json:"summary"`
 	HeadOID     string              `json:"headOid,omitempty"`
 	Subject     string              `json:"subject,omitempty"`
 	RecoveryRef string              `json:"recoveryRef,omitempty"`
 	InProgress  InProgressOperation `json:"inProgress"`
 	Worktree    Worktree            `json:"worktree"`
+	// The rest is set once an interactive rebase finished.
+	PreviousHeadOID   string     `json:"previousHeadOid,omitempty"`
+	RecoveryCommand   string     `json:"recoveryCommand,omitempty"`
+	RecoveryExpiresAt *time.Time `json:"recoveryExpiresAt,omitempty"`
+	ReviewReasons     []string   `json:"reviewReasons,omitempty"`
 }

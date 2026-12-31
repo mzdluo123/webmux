@@ -210,6 +210,7 @@
     onRevertCommit={props.onRevertCommit}
     onUndoLastCommit={props.onUndoLastCommit}
     onResetToCommit={props.onResetToCommit}
+    onPlanAfterCommit={props.onPlanAfterCommit}
   />
 {/snippet}
 
@@ -231,6 +232,10 @@
       ? props.onUndoLastCommit
       : undefined}
     onResetToCommit={props.onResetToCommit}
+    onPlanAfterCommit={selectedDetail &&
+    selectedDetail.oid !== props.context?.headOid
+      ? props.onPlanAfterCommit
+      : undefined}
     onCreateTagCommit={props.onCreateTagCommit}
   >
     {#snippet afterDetails()}

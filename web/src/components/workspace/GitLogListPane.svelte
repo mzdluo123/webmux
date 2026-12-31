@@ -45,6 +45,7 @@
     onRevertCommit,
     onUndoLastCommit,
     onResetToCommit,
+    onPlanAfterCommit,
     ...filterProps
   }: GitLogFilterFields &
     GitLogCommitActions &
@@ -267,6 +268,9 @@
               ? onUndoLastCommit
               : undefined}
             {onResetToCommit}
+            onPlanAfterCommit={row.oid === headOid
+              ? undefined
+              : onPlanAfterCommit}
           />
         {/each}
       {/if}

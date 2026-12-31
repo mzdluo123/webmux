@@ -14,7 +14,10 @@ const (
 	// recoverySnapshotPrefix holds, under the same operationId, the
 	// uncommitted changes a reset replaced.
 	recoverySnapshotPrefix = "refs/webmux/recovery-snapshot/"
-	// RecoveryRefTTL is how long both stay at least. It matches the ledger, so
+	// rebasePlanPrefix holds, under the same operationId, the plan and the
+	// messages of an interactive rebase.
+	rebasePlanPrefix = "refs/webmux/rebase-plan/"
+	// RecoveryRefTTL is how long all stay at least. It matches the ledger, so
 	// a listed operation never names a recovery ref that expired before it.
 	RecoveryRefTTL = OperationTTL
 )
@@ -60,7 +63,7 @@ func (s *Service) saveRecoveryRefBestEffort(ctx context.Context, cwd, opID, comm
 // A ref stays while the ledger still lists its operation, and also when its
 // reflog does not prove its age: refs of earlier releases have no reflog.
 func (s *Service) pruneRecoveryRefsBestEffort(ctx context.Context, cwd string, now time.Time) {
-	data, err := ReadGit(ctx, cwd, maxWorkspaceGitOutput, "for-each-ref", "--format=%(objectname) %(refname)", recoveryRefPrefix, recoverySnapshotPrefix)
+	data, err := ReadGit(ctx, cwd, maxWorkspaceGitOutput, "for-each-ref", "--format=%(objectname) %(refname)", recoveryRefPrefix, recoverySnapshotPrefix, rebasePlanPrefix)
 	if err != nil {
 		return
 	}

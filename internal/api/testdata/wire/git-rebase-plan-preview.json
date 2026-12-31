@@ -1,0 +1,49 @@
+{
+  "status": 200,
+  "body": {
+    "baseOid": "e1a44d3f9e2472de4f251ee9c56351c59225a847",
+    "baseSubject": "feat: amend merge commit with author override",
+    "blockers": [],
+    "commits": [
+      {
+        "authorEmail": "wire@example.invalid",
+        "authorName": "Wire test",
+        "authoredAt": "2026-01-02T03:04:05Z",
+        "empty": true,
+        "hash": "9fcfaa35b5cc1d39b8dc3cbf936f2f54ee0c8217",
+        "message": "feat: part one",
+        "messageLossy": false,
+        "pushed": false,
+        "signed": false,
+        "subject": "feat: part one"
+      },
+      {
+        "authorEmail": "wire@example.invalid",
+        "authorName": "Wire test",
+        "authoredAt": "2026-01-02T03:04:05Z",
+        "empty": true,
+        "hash": "6fe272f92d988f8af308f206442c40e585e524ee",
+        "message": "fix: part two\n\nwith a body",
+        "messageLossy": false,
+        "pushed": false,
+        "signed": false,
+        "subject": "fix: part two"
+      }
+    ],
+    "confirmationId": "<confirmationId#17>",
+    "currentBranch": "feat-smart-target",
+    "expiresAt": "<time>",
+    "headOid": "6fe272f92d988f8af308f206442c40e585e524ee",
+    "push": {
+      "branches": [],
+      "more": 0,
+      "state": "noRemote"
+    },
+    "recoveryHint": "执行前会把当前 HEAD 6fe272f9 记录到 refs/webmux/recovery/<操作 ID>，至少保留 7 天。中途停下时可以中止并回到该提交，完成后给出恢复命令。",
+    "repositoryId": "<id#1>",
+    "sessions": [],
+    "warnings": [],
+    "worktreeId": "<id#2>",
+    "worktreePath": "<repo>"
+  }
+}

@@ -37,6 +37,7 @@ func GitInProgressOperation(p workspace.InProgressOperation) contract.GitInProgr
 		CanContinue:      p.CanContinue,
 		CanAbort:         p.CanAbort,
 		ContinueBlockers: Issues(p.ContinueBlockers),
+		Interactive:      p.Interactive,
 	}
 }
 
@@ -98,6 +99,11 @@ func GitDivergenceResult(r workspace.DivergenceResult) contract.GitDivergenceRes
 		RecoveryRef: r.RecoveryRef,
 		InProgress:  GitInProgressOperation(r.InProgress),
 		Worktree:    Worktree(r.Worktree),
+
+		PreviousHeadOID:   r.PreviousHeadOID,
+		RecoveryCommand:   r.RecoveryCommand,
+		RecoveryExpiresAt: r.RecoveryExpiresAt,
+		ReviewReasons:     r.ReviewReasons,
 	}
 }
 

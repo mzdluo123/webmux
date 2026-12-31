@@ -234,6 +234,9 @@
           onResetToCommit={writableWorktree
             ? (oid) => void controller.reset.openReset(oid)
             : undefined}
+          onPlanAfterCommit={writableWorktree
+            ? (oid) => void controller.rebasePlan.openPlan(oid)
+            : undefined}
           onCreateTagCommit={(oid, subject) =>
             controller.refsManage.openCreateTagDialog(
               oid,
