@@ -89,7 +89,9 @@
   - 覆盖贮藏、受控丢弃与智能切换等操作（`stash_push`、`stash_apply`、`stash_pop`、`stash_drop`、`discard`、`smart_checkout`、`branch_rename`、`branch_upstream`、`tag_create`、`tag_delete`、`remote_add`、`remote_update`、`remote_remove`）；
   - 单条输出上限 4 KiB，单库最多 100 条、全局最多 1000 条、已终结记录保留 7 天，且整体受 2 MiB `Fits` 上界约束；
   - 移除仓库登记时同步清理该仓库记录，不保存环境变量、原始凭据、Diff 或文件正文；
-  - 服务启动时对遗留的 `pending`/`running` 条目结合本地 reflog、分支/标签/`refs/stash` 引用、远程配置、`.git/MERGE_HEAD` / `rebase-merge` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` 与恢复锚点 `refs/webmux/recovery/<worktreeId>/<kind>` 执行只读对账，绝不自动重试或 `git reset`。
+  - 服务启动时对遗留的 `pending`/`running` 条目结合本地 reflog、分支/标签/`refs/stash` 引用、远程配置、`.git/MERGE_HEAD` / `rebase-merge` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` 与恢复锚点 `refs/webmux/recovery/<worktreeId>/<kind>` 执行只读对账，绝不自动重试或 `git reset`；
+  - 运行期间在 `gitChild` 保存当前 Git 子进程的 PID 与启动时间，操作终结时删除。systemd 只停止服务主进程（`KillMode=process`），等待钩子的 Git 会继续运行：重启后该进程仍在时，记录保持 `running`，每 500 ms 查询一次，进程退出后再对账；服务不结束该进程，也不删除 Git 锁文件。
+  - 没有 `gitChild` 的遗留记录（旧版本写入，或进程启动后尚未记录便中断）不能证明写入未发生，仓库未变化时记为 `uncertain`，不记为 `failed`。
 - `git-task-baselines.json` 记录各工作树的固定任务审阅基线（`baselineId`、`repositoryId`、`worktreeId`、`worktreePath`、`baseOid` / `unborn`、`capturedAt`、`source`、`cleanAtStart` 与启动前脏改动计数摘要）：
   - 新建工作树或显式设定任务起点时写入并同步维护仓库私有保护引用 `refs/webmux/baselines/<worktreeId>`（`unborn` 基线不伪造空 OID 且不保留旧引用），全局最多 2000 条并受 2 MiB `Fits` 上界约束；
   - 归档单个会话不删除基线；工作树移除（`remove`、`batch-remove`、`release`）、仓库取消登记（`DELETE /api/repositories/{id}`）或显式清除（`DELETE .../task-baseline`）时同步清理记录与私有引用，不保存文件或 Diff 正文。

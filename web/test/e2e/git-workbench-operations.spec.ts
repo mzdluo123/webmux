@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./fixtures";
@@ -175,4 +175,97 @@ test("records persistent operationId in header operation ledger, survives reload
       .getByTestId("git-operations-popover")
       .getByTestId("git-operation-output"),
   ).toContainText("idempotent recovery after dropped response");
+});
+
+test("keeps a commit open across a server restart while its hook runs, then reports the landed commit to a second browser (US-J23)", async ({
+  page,
+  browser,
+  request,
+  server,
+  workDir,
+}) => {
+  test.setTimeout(90_000);
+  const { repo, mainWt, mainPath } = await createRepoWithBareRemote(
+    request,
+    workDir,
+    "ops-restart",
+  );
+  const started = join(workDir, "hook-started");
+  const release = join(workDir, "hook-release");
+  const hook = join(mainPath, ".git", "hooks", "pre-commit");
+  await writeFile(
+    hook,
+    `#!/bin/sh\n: > '${started}'\nwhile [ ! -e '${release}' ]; do sleep 0.1; done\n`,
+  );
+  await chmod(hook, 0o755);
+  const exists = (path: string) =>
+    access(path).then(
+      () => true,
+      () => false,
+    );
+
+  try {
+    await writeFile(join(mainPath, "held.ts"), "export const held = 1;\n");
+    git(mainPath, ["add", "held.ts"]);
+    const head = git(mainPath, ["rev-parse", "HEAD"]).trim();
+    const url = `/git/${repo.id}/worktrees/${mainWt.id}?view=commit`;
+    await page.goto(url);
+    await page
+      .getByRole("textbox", { name: "提交说明标题" })
+      .fill("feat: outlive the server");
+    await page.getByRole("button", { name: "提交预览…" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "确认本地提交" })
+      .click();
+    await expect.poll(() => exists(started)).toBe(true);
+
+    // Stops only the main process, as the systemd unit does (KillMode=process).
+    await server.restart();
+    expect(git(mainPath, ["rev-parse", "HEAD"]).trim()).toBe(head);
+    const list = `/api/repositories/${repo.id}/git/operations`;
+    const listed = await request.get(list, {
+      params: { worktreeId: mainWt.id },
+    });
+    const [operation] = (await listed.json()).operations;
+    expect(operation).toMatchObject({ kind: "commit", status: "running" });
+
+    const other = await browser.newContext({ baseURL: server.baseURL });
+    try {
+      const second = await other.newPage();
+      const query = async () =>
+        (await other.request.get(`${list}/${operation.id}`)).json();
+      expect(await query()).toMatchObject({
+        id: operation.id,
+        status: "running",
+      });
+      await second.goto(url);
+      const trigger = second.getByTestId("git-operations-popover-trigger");
+      await expect(trigger).toHaveAttribute("title", /执行中/);
+      await trigger.click();
+      const detail = second.getByTestId("git-operation-detail");
+      await expect(detail).toContainText("仍在运行");
+
+      await writeFile(release, "");
+      await expect
+        .poll(async () => (await query()).status, { timeout: 15_000 })
+        .toBe("succeeded");
+      const landed = git(mainPath, ["rev-parse", "HEAD"]).trim();
+      expect((await query()).actualOid).toBe(landed);
+      expect(git(mainPath, ["rev-parse", "HEAD^"]).trim()).toBe(head);
+      // Both pages follow the record without a reload.
+      await expect(detail).toContainText("提交 · 已完成", { timeout: 15_000 });
+      await expect(trigger).not.toHaveAttribute("title", /执行中/);
+      await expect(page.getByRole("dialog")).toHaveCount(0, {
+        timeout: 15_000,
+      });
+      await expect(
+        page.getByRole("textbox", { name: "提交说明标题" }),
+      ).toHaveValue("");
+    } finally {
+      await other.close();
+    }
+  } finally {
+    await writeFile(release, "");
+  }
 });

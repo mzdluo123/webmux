@@ -174,7 +174,7 @@ func (s *Service) runNonInteractiveMutatingGit(ctx context.Context, cwd, reflogT
 		"GIT_SEQUENCE_EDITOR=true",
 		"GIT_REFLOG_ACTION="+reflogTag,
 	)
-	run := runGitProcess(runCtx, gitProcess{
+	run := runGitProcess(s.trackGitChild(runCtx, operationIDFromReflogTag(reflogTag)), gitProcess{
 		path:        s.gitPath,
 		args:        fullArgs,
 		env:         env,

@@ -101,17 +101,22 @@ func (s *Service) reconcileDivergenceOperation(ctx context.Context, r *repositor
 		return
 	}
 
+	reflogTag := fmt.Sprintf("webmux-%s:%s", op.Kind, op.ID)
+	matches, _ := s.scanCommitReflogWithBranch(ctx, wtPath, true, r.entry.AnchorPath, op.Preview.Branch, reflogTag)
 	if inProg.Active || inProg.ConflictedCount > 0 {
 		op.Status = GitOpNeedsReview
 		op.FailureKind = "conflicted"
 		op.ActualOID = inProg.HeadOID
 		op.Summary = fmt.Sprintf("服务重启对账检测到进行中的 %s 操作（%d 个冲突文件），请继续解决冲突或中止", inProg.Kind, inProg.ConflictedCount)
+		if op.Kind == GitOpMerge && len(matches) > 0 && inProg.ConflictedCount == 0 {
+			// Git lost its output pipe with the server and died between moving
+			// HEAD and removing MERGE_HEAD. Continuing would commit once more.
+			op.Summary = fmt.Sprintf("合并提交 %s 已写入，但 Git 未能清除合并状态；请选择中止以清除，合并提交会保留", shortOID(inProg.HeadOID))
+		}
 		op.ReviewReasons = []string{op.Summary}
 		return
 	}
 
-	reflogTag := fmt.Sprintf("webmux-%s:%s", op.Kind, op.ID)
-	matches, _ := s.scanCommitReflogWithBranch(ctx, wtPath, true, r.entry.AnchorPath, op.Preview.Branch, reflogTag)
 	if len(matches) > 0 {
 		op.Status = GitOpSucceeded
 		op.ActualOID = inProg.HeadOID

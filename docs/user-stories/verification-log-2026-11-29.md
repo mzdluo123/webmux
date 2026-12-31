@@ -334,3 +334,12 @@
 - `TerminalHybrid`、`TerminalTern`、`ChatView` 浏览器测试 78 项通过；`internal/handoff`、`archtest`、`docguard` 的 race 测试通过。
 - `test:unit` 通过 1444 项，`base64url.test.ts` 的 1 项失败：本机为 Node 22，缺少该用例需要的原生 base64 方法。
 - 截图覆盖 1280×900、768×800、390×844，页面无横向溢出，菜单位于视口内。手机与平板为 Chromium 模拟，未做真机验证。
+
+## 2027-01-01 重启后仍在运行的 Git 命令（US-J23）
+
+- 复现：提交、合并、变基停在钩子时，用 SIGTERM 或 SIGKILL 停止服务主进程并重启。改动前记录为 `failed`（“未产生新提交”），钩子结束后 `HEAD` 仍移动，记录不再更新。
+- 修复后三种操作的记录在钩子期间均为 `running`。提交在钩子结束后变为 `succeeded`，`actualOid` 等于新 `HEAD`，只有一个新提交。
+- 合并与变基在钩子结束后变为 `needs_review`：服务退出使输出管道断开，Git 在合并提交写入后未清除 `MERGE_HEAD`，或在变基开始后停止。实测变基可继续或中止；合并只应中止，继续会多出一个空提交，记录已按此提示。
+- `TestOperationsWaitForGitThatOutlivesRestart` 在 `-race` 下覆盖提交、合并、变基、推送、切换与智能切换，含钩子拒绝时记为 `failed`；让进程检查恒为“已退出”后，8 个子用例全部失败。
+- `git-workbench-operations.spec.ts` 新增用例：真实服务重启、第二个浏览器上下文查询同一 `operationId`，桌面与手机各重复 2 次通过。
+- 局限：钩子在服务停止后继续输出时，也可能因管道断开而失败，提交随之失败并如实记录。未在 macOS、Windows 与真实 systemd 单元上运行；系统重启会结束 Git 命令，记录按仓库状态对账。
