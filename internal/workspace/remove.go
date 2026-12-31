@@ -81,6 +81,7 @@ type confirmation struct {
 	rebasePlan         *rebasePlanState
 	forcePush          *forcePushState
 	remoteBranchDelete *remoteBranchDeleteState
+	patch              *patchConfirmation
 	timer              *time.Timer
 }
 
@@ -398,6 +399,7 @@ func (s *Service) executeLockedRemoval(ctx context.Context, r *repositoryState, 
 	s.purgeWorktreeBaseline(ctx, r, repositoryID, worktreeID)
 	s.clearUnstashRefBestEffort(ctx, r.entry.AnchorPath, worktreeID)
 	s.purgeWorktreeCollabState(repositoryID, worktreeID)
+	s.purgeChangelists(repositoryID, worktreeID)
 	s.notifyWorkspaces()
 	return nil
 }

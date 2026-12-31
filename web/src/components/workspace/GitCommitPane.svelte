@@ -72,6 +72,8 @@
     onDiscardChanges,
     onDiscardHunk,
     onDiscardLines,
+    patchTools,
+    changelists,
     onRefreshSnapshot,
     onOpenPush,
     onOpenConflictResolver,
@@ -288,6 +290,8 @@
       {onOpenStashCreate}
       {onInspectFile}
       {onDiscardChanges}
+      {patchTools}
+      {changelists}
       {onRefreshSnapshot}
       {onOpenPush}
       {onOpenConflictResolver}
@@ -373,6 +377,7 @@
               : undefined}
             {onDiscardHunk}
             {onDiscardLines}
+            {patchTools}
             {onRefreshSnapshot}
             {onOpenConflictResolver}
             {onOpenWorktreeTerminal}

@@ -18,6 +18,7 @@ export * from "./git-v3-schemas";
 export * from "./git-reset-schemas";
 export * from "./git-rebase-plan-schemas";
 export * from "./git-remote-update-schemas";
+export * from "./git-shelf-schemas";
 export * from "./p2p-schemas";
 export * from "./handoff-schemas";
 export * from "./native-history-schemas";

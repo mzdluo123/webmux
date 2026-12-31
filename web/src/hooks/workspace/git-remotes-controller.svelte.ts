@@ -6,7 +6,11 @@ import {
   gitRemoteRemove,
   gitRemoteUpdate,
 } from "../../platform/git-v2-api";
-import { GitConflictSchema, type Remote } from "../../contracts/schemas";
+import {
+  GitConflictSchema,
+  type GitOperationKind,
+  type Remote,
+} from "../../contracts/schemas";
 import { generateGitClientRequestId } from "../../domains/workspace/git-operations-model";
 import { containsRedactedRemoteMask } from "../../domains/workspace/git-v2-adapter";
 import { LatestRequest } from "../shared/remote-request.svelte";
@@ -53,14 +57,7 @@ export async function executeTrackedGitMutation<T>(options: {
   getWorktreeId?: () => string | undefined;
   isAlive?: () => boolean;
   operations?: GitOperationsController;
-  opKind:
-    | "branch_rename"
-    | "branch_upstream"
-    | "tag_create"
-    | "tag_delete"
-    | "remote_add"
-    | "remote_update"
-    | "remote_remove";
+  opKind: GitOperationKind;
   progressText: string;
   setSubmitting: (busy: boolean) => void;
   setDialogError: (msg: string) => void;

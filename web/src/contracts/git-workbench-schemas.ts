@@ -48,6 +48,7 @@ export const GitWorkbenchModeSchema = z.enum([
   "commit",
   "branches",
   "stash",
+  "shelf",
 ]);
 export type GitWorkbenchMode = z.infer<typeof GitWorkbenchModeSchema>;
 

@@ -1,0 +1,33 @@
+{
+  "status": 200,
+  "body": {
+    "entry": {
+      "additions": 1,
+      "branch": "main",
+      "createdAt": "<time>",
+      "deletions": 0,
+      "fileCount": 1,
+      "headOid": "2de8fe1f09b18871f913bbafa26fee479279c2b6",
+      "id": "<operationId#1>",
+      "name": "半成品",
+      "patchBytes": 191,
+      "patchSha256": "b663fdf6537c8eaa04c5499975513aec118344a4930200aa2eaecd07cac32bbc",
+      "state": "complete",
+      "worktreeId": "<id#2>",
+      "worktreePath": "<repo>"
+    },
+    "files": [
+      {
+        "additions": 1,
+        "binary": false,
+        "deletions": 0,
+        "newMode": "100644",
+        "oldMode": "100644",
+        "path": "sub/b.txt",
+        "status": "M"
+      }
+    ],
+    "patchText": "diff --git a/sub/b.txt b/sub/b.txt\nindex af9c6fd168ea28cf99aa2c2dd9057a8b720e2262..f62912d4c25fc2791d78a4fe322928b68a25313d 100644\n--- a/sub/b.txt\n+++ b/sub/b.txt\n@@ -1 +1,2 @@\n bee\n+shelved\n",
+    "patchTooLarge": false
+  }
+}

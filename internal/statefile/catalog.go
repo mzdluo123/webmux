@@ -24,6 +24,8 @@ const (
 	GitOperations      ID = "git-operations"
 	GitTaskBaselines   ID = "git-task-baselines"
 	GitWorkbenchState  ID = "git-workbench-state"
+	GitShelf           ID = "git-shelf"
+	GitChangelists     ID = "git-changelists"
 )
 
 // Descriptor is the single runtime source of storage paths and policy.
@@ -52,6 +54,8 @@ var catalog = []Descriptor{
 	{GitOperations, "git-operations.json", "internal/workspace", "unavailable", "paths/urls", 1, "v", 2 << 20, true, "", 0},
 	{GitTaskBaselines, "git-task-baselines.json", "internal/workspace", "unavailable", "paths", 1, "v", 2 << 20, true, "", 0},
 	{GitWorkbenchState, "git-workbench-state.json", "internal/workspace", "unavailable", "paths/commit-draft", 1, "v", 2 << 20, true, "", 0},
+	{GitShelf, "git-shelf.json", "internal/workspace", "unavailable", "paths/patch-content", 1, "v", 32 << 20, true, "", 0},
+	{GitChangelists, "git-changelists.json", "internal/workspace", "unavailable", "paths", 1, "v", 2 << 20, true, "", 0},
 	{Tunnel, "tunnel-settings.json", "internal/tunnelsettings", "fail_closed", "token", 1, "v", 64 << 10, true, "tunnel.json", 0},
 	{TailscaleSettings, "tailscale-settings.json", "internal/tailscalesettings", "fail_closed", "none", 1, "v", 64 << 10, true, "", 0},
 	{VoiceSettings, "voice-settings.json", "internal/voicesettings", "fail_closed", "env", 1, "v", 64 << 10, true, "", 0},

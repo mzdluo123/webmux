@@ -5,7 +5,7 @@
 - 仓库级只读接口（`/api/repositories/{id}/git`）；
 - 工作树级真实 `index` 暂存、提交、丢弃更改、受控贮藏、分叉冲突裁决及 `Smart Checkout` 接口（`/api/repositories/{id}/worktrees/{worktreeId}/git`）。
 
-仓库登记、工作树生命周期、普通原地切换（`switch`）与会话内代码工作区见 [HTTP API：仓库与代码工作区](http-workspace.md)。
+搁置架、变更集与补丁接口见 [HTTP API：搁置架、变更集与补丁](http-git-shelf.md)。仓库登记、工作树生命周期、普通原地切换（`switch`）与会话内代码工作区见 [HTTP API：仓库与代码工作区](http-workspace.md)。
 
 这些 Git 工作台接口需要同时选择 `workspace`、`code`；缺少任一项时组合路由返回 404，不打开专属 Git 工作台存储。仓库/worktree 基础管理仍可单独使用 `workspace`；见 [能力发现](../protocol.md#能力发现)。
 

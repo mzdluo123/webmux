@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconBoxSeam from "~icons/tabler/box-seam";
   import IconMinus from "~icons/tabler/minus";
   import IconPlus from "~icons/tabler/plus";
   import IconTrash from "~icons/tabler/trash";
@@ -36,6 +37,7 @@
     onStageLines,
     onUnstageLines,
     onDiscardLines,
+    onShelveLines,
   }: {
     changeId: string;
     hunks: readonly GitChangeHunk[];
@@ -48,6 +50,10 @@
       selections: readonly GitLineSelection[],
     ) => void;
     onUnstageLines?: (
+      changeId: string,
+      selections: readonly GitLineSelection[],
+    ) => void;
+    onShelveLines?: (
       changeId: string,
       selections: readonly GitLineSelection[],
     ) => void;
@@ -165,6 +171,12 @@
     onDiscardLines(changeId, selections);
     clearSelection();
   }
+
+  function runShelveSelected() {
+    if (selections.length === 0 || !onShelveLines) return;
+    onShelveLines(changeId, selections);
+    clearSelection();
+  }
 </script>
 
 {#snippet countLabel(reservedLabel: string, label: string)}
@@ -214,6 +226,23 @@
         <IconX aria-hidden="true" />
         {m.s6_line_selector_clear()}
       </Button>
+
+      {#if onShelveLines}
+        <Button
+          size="sm"
+          variant="outline"
+          wrap
+          disabled={busy || stale || selectedCount === 0}
+          onclick={runShelveSelected}
+          data-testid="git-line-shelve-btn"
+        >
+          <IconBoxSeam aria-hidden="true" />
+          {@render countLabel(
+            m.s7_shelf_shelve_lines({ count: "8".repeat(countDigits) }),
+            m.s7_shelf_shelve_lines({ count: String(selectedCount) }),
+          )}
+        </Button>
+      {/if}
 
       {#if canDiscardLines && onDiscardLines}
         <Button

@@ -22,6 +22,7 @@
   const loadGitCommitPane = () => import("./GitCommitPane.svelte");
   const loadGitBranchesPane = () => import("./GitBranchesPane.svelte");
   const loadGitStashPane = () => import("./GitStashPane.svelte");
+  const loadGitShelfPane = () => import("./GitShelfPane.svelte");
 
   let {
     controller,
@@ -114,11 +115,13 @@
   let visitedCommit = $state(false);
   let visitedBranches = $state(false);
   let visitedStash = $state(false);
+  let visitedShelf = $state(false);
   $effect(() => {
     const mode = controller.view.mode;
     if (mode === "commit") visitedCommit = true;
     else if (mode === "branches") visitedBranches = true;
     else if (mode === "stash") visitedStash = true;
+    else if (mode === "shelf") visitedShelf = true;
   });
 </script>
 
@@ -159,6 +162,7 @@
       value={controller.view.mode}
       onValueChange={(next) => controller.setMode(next)}
       stashCount={controller.stash.entries.length}
+      shelfCount={controller.shelf.entries.length}
       workingChanges={controller.view.workingChanges}
     >
       {#snippet log()}
@@ -332,6 +336,8 @@
                   controller.discard.openDiscardHunk(id, hId)}
                 onDiscardLines={(id, sel) =>
                   controller.discard.openDiscardLines(id, sel)}
+                patchTools={controller.shelf.tools}
+                changelists={controller.changelists.tools}
                 onRefreshSnapshot={() =>
                   void controller.refreshActiveSnapshot()}
                 onCommitMessageChange={(msg) =>
@@ -447,6 +453,33 @@
                   : undefined}
                 onOpenDrop={(entry) =>
                   void controller.stash.dialogs.openDropDialog(entry)}
+              />{/snippet}
+          </LazyModule>
+        {/if}
+      {/snippet}
+
+      {#snippet shelf()}
+        {#if visitedShelf}
+          <LazyModule load={loadGitShelfPane} label={m.s7_git_workbench()}>
+            {#snippet children(page)}<page.default
+                entries={controller.shelf.entries}
+                selectedId={controller.shelf.selectedId}
+                detail={controller.shelf.detail}
+                loadingList={controller.shelf.loadingList}
+                loadingDetail={controller.shelf.loadingDetail}
+                listError={controller.shelf.listError}
+                full={controller.shelf.full}
+                exporting={controller.shelf.exporting}
+                onRefresh={() => void controller.shelf.refresh()}
+                onSelect={(id) => void controller.shelf.select(id)}
+                onImport={writableWorktree
+                  ? controller.shelf.dialog.openImport
+                  : undefined}
+                onApply={writableWorktree
+                  ? controller.shelf.dialog.openUnshelve
+                  : undefined}
+                onExport={controller.shelf.exportEntry}
+                onDelete={controller.shelf.openDelete}
               />{/snippet}
           </LazyModule>
         {/if}

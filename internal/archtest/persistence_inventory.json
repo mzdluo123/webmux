@@ -82,6 +82,24 @@
       "source": "internal/workspace/workbench_collab_store.go"
     },
     {
+      "id": "git-shelf",
+      "path": "git-shelf.json",
+      "lock": "git-shelf.json.lock",
+      "owner": "internal/workspace",
+      "failure": "unavailable",
+      "web": "是",
+      "source": "internal/workspace/shelf_store.go"
+    },
+    {
+      "id": "git-changelists",
+      "path": "git-changelists.json",
+      "lock": "git-changelists.json.lock",
+      "owner": "internal/workspace",
+      "failure": "unavailable",
+      "web": "是",
+      "source": "internal/workspace/changelists.go"
+    },
+    {
       "id": "tunnel",
       "path": "tunnel-settings.json",
       "lock": "tunnel-settings.json.lock",
@@ -1166,6 +1184,54 @@
     "internal/workspace/workbench_collab_store.go|*Service.loadWorkbenchCollab|github.com/rainchan/webmux/internal/statefile.Open": {
       "count": 1,
       "owner": "git-workbench-state"
+    },
+    "internal/statefile/catalog.go|path|git-changelists.json": {
+      "count": 1,
+      "owner": "git-changelists"
+    },
+    "internal/statefile/catalog.go|path|git-shelf.json": {
+      "count": 1,
+      "owner": "git-shelf"
+    },
+    "internal/workspace/changelists.go|*Service.loadChangelists|github.com/rainchan/webmux/internal/statefile.Open": {
+      "count": 1,
+      "owner": "git-changelists"
+    },
+    "internal/workspace/inspect.go|InspectGitChangelists|github.com/rainchan/webmux/internal/statefile.ReadSnapshot": {
+      "count": 1,
+      "owner": "git-changelists"
+    },
+    "internal/workspace/inspect.go|InspectGitShelf|github.com/rainchan/webmux/internal/statefile.ReadSnapshot": {
+      "count": 1,
+      "owner": "git-shelf"
+    },
+    "internal/workspace/shelf_store.go|*Service.loadShelves|github.com/rainchan/webmux/internal/statefile.Open": {
+      "count": 1,
+      "owner": "git-shelf"
+    },
+    "internal/workspace/shelf_store.go|*Service.persistShelf|github.com/rainchan/webmux/internal/statefile.ReadSnapshot": {
+      "count": 1,
+      "owner": "git-shelf"
+    },
+    "internal/worktreefs/entry_unix.go|Publish|golang.org/x/sys/unix.Linkat": {
+      "count": 1,
+      "owner": "user-files"
+    },
+    "internal/worktreefs/entry_unix.go|Publish|golang.org/x/sys/unix.Renameat": {
+      "count": 2,
+      "owner": "user-files"
+    },
+    "internal/worktreefs/entry_unix.go|Publish|golang.org/x/sys/unix.Unlinkat": {
+      "count": 1,
+      "owner": "user-files"
+    },
+    "internal/worktreefs/entry_unix.go|readEntryAt|golang.org/x/sys/unix.Openat": {
+      "count": 1,
+      "owner": "read-only-codeview"
+    },
+    "internal/worktreefs/entry_unix.go|stageRegularAt|golang.org/x/sys/unix.Openat": {
+      "count": 1,
+      "owner": "user-files"
     },
     "internal/worktreefs/write_unix.go|RemoveEntry|golang.org/x/sys/unix.Unlinkat": {
       "count": 1,

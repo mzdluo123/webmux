@@ -160,6 +160,7 @@ const groups: Array<[z.ZodType, string[]]> = [
     [
       "repository-register-again",
       "repository-register-git",
+      "repository-register-patch",
       "repository-register-instruction",
       "repository-register",
       "repository-register-release",
@@ -301,6 +302,7 @@ const groups: Array<[z.ZodType, string[]]> = [
       "git-staging-diff-staged",
       "git-staging-diff-v3",
       "git-staging-diff-v3-staged",
+      "git-staging-diff-patch",
     ],
   ],
   [
@@ -397,6 +399,19 @@ const groups: Array<[z.ZodType, string[]]> = [
     ["git-force-push", "git-remote-branch-delete"],
   ],
   [S.GitResetResultSchema, ["git-undo-commit", "git-reset"]],
+  [S.GitPatchExportSchema, ["git-patch-export"]],
+  [
+    S.GitPatchPreviewSchema,
+    ["git-patch-preview", "git-shelf-preview", "git-shelf-apply-preview"],
+  ],
+  [
+    S.GitPatchWriteResultSchema,
+    ["git-patch-apply", "git-shelf-create", "git-shelf-apply"],
+  ],
+  [S.GitShelfListSchema, ["git-shelves"]],
+  [S.GitShelfDetailSchema, ["git-shelf-detail"]],
+  [S.GitShelfDeleteResultSchema, ["git-shelf-delete"]],
+  [S.GitChangelistsSchema, ["git-changelists", "git-changelists-update"]],
   [
     S.GitConflictSchema,
     [
@@ -408,6 +423,7 @@ const groups: Array<[z.ZodType, string[]]> = [
       "error-409-git-no-task-baseline",
       "error-409-git-readonly",
       "error-409-git-stale",
+      "error-409-git-changelists-stale",
     ],
   ],
   [

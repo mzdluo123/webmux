@@ -262,6 +262,8 @@ func (s *Service) reconcileSingleOperation(op *GitOperation, r *repositoryState,
 		s.reconcileRemoteUpdate(ctx, r, op)
 	case GitOpRebasePlan:
 		s.reconcileRebasePlanOperation(ctx, r, op)
+	case GitOpShelfCreate, GitOpShelfApply, GitOpShelfDelete, GitOpPatchApply:
+		s.reconcilePatchOperation(ctx, r, op)
 	default:
 		op.Status = GitOpUncertain
 		op.Summary = "服务重启时操作状态未知，请刷新核对"

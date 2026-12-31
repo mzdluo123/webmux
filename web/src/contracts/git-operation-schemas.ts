@@ -33,6 +33,10 @@ const GitOperationKindSchema = z.enum([
   "interactive_rebase",
   "force_push",
   "remote_branch_delete",
+  "shelf_create",
+  "shelf_apply",
+  "shelf_delete",
+  "patch_apply",
 ]);
 export type GitOperationKind = z.infer<typeof GitOperationKindSchema>;
 

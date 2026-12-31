@@ -1,5 +1,6 @@
 <script lang="ts">
   import IconArrowLeft from "~icons/tabler/arrow-left";
+  import type { FileDiffMetadata } from "@pierre/diffs";
   import { Button } from "$lib/components/ui/button";
   import { m } from "$lib/paraglide/messages.js";
   import GitFileStatusIcon from "../shared/GitFileStatusIcon.svelte";
@@ -12,6 +13,7 @@
   let {
     logDiff,
     fallbackFile = null,
+    fallbackDiff,
     fallbackLeftLabel = "",
     fallbackRightLabel = "",
     backLabel: rawBackLabel,
@@ -20,6 +22,8 @@
   }: {
     logDiff?: GitDiffPanelReader;
     fallbackFile?: GitCommitFile | null;
+    /** An already parsed diff of fallbackFile, for example from a patch. */
+    fallbackDiff?: FileDiffMetadata;
     fallbackLeftLabel?: string;
     fallbackRightLabel?: string;
     backLabel?: string;
@@ -42,7 +46,7 @@
   $effect(() => {
     const file = fallbackFile;
     return offline.load({
-      disabled: Boolean(logDiff),
+      disabled: Boolean(logDiff || fallbackDiff),
       hasTarget: Boolean(file),
       binary: Boolean(file?.binary),
       binaryReason: m.s6_binary_no_text_diff(),
@@ -55,9 +59,15 @@
     });
   });
 
-  const phase = $derived(logDiff ? logDiff.state.phase : offline.state.phase);
+  const phase = $derived(
+    logDiff
+      ? logDiff.state.phase
+      : fallbackDiff
+        ? "ready"
+        : offline.state.phase,
+  );
   const activeFileDiff = $derived(
-    logDiff ? logDiff.state.fileDiff : offline.state.fileDiff,
+    logDiff ? logDiff.state.fileDiff : (fallbackDiff ?? offline.state.fileDiff),
   );
   const activeReason = $derived(
     logDiff ? logDiff.state.reason : offline.state.reason,

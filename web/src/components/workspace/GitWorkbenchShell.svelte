@@ -47,6 +47,7 @@
   import GitCommitPane from "./GitCommitPane.svelte";
   import GitConflictView from "./GitConflictView.svelte";
   import GitInProgressBanner from "./GitInProgressBanner.svelte";
+  import GitShelfPane from "./GitShelfPane.svelte";
   import GitStashPane from "./GitStashPane.svelte";
   import GitWorkbenchModeTabs from "./GitWorkbenchModeTabs.svelte";
   import GitWorkbenchShellDialogs from "./GitWorkbenchShellDialogs.svelte";
@@ -431,6 +432,10 @@
           onOpenDrop={(entry) =>
             (view = applyShellStashBanner(view, "drop", entry.stashRef))}
         />
+      {/snippet}
+
+      {#snippet shelf()}
+        <GitShelfPane storageKey="git.fixture.shelf" />
       {/snippet}
     </GitWorkbenchModeTabs>
   {/if}

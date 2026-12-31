@@ -123,7 +123,8 @@ export function parseGitRouteQuery(search: string): GitRouteQuery {
     rawView === "log" ||
     rawView === "commit" ||
     rawView === "branches" ||
-    rawView === "stash"
+    rawView === "stash" ||
+    rawView === "shelf"
   ) {
     out.view = rawView;
   }

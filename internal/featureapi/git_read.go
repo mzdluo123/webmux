@@ -63,6 +63,7 @@ func (s *Server) gitRoutes(mux transport.Registrar) {
 	s.gitV3Routes(mux)
 	s.gitResetRoutes(mux)
 	s.gitRemoteUpdateRoutes(mux)
+	s.gitPatchRoutes(mux)
 	s.gitTaskRoutes(mux)
 	s.gitCollabRoutes(mux)
 }
