@@ -191,17 +191,6 @@ func (s *Service) runNonInteractiveMutatingGit(ctx context.Context, cwd, reflogT
 	return run
 }
 
-func (s *Service) saveRecoveryRefBestEffort(ctx context.Context, cwd, opID, commitOID string) string {
-	if !isObjectID(commitOID) || opID == "" {
-		return ""
-	}
-	ref := "refs/webmux/recovery/" + opID
-	if _, _, err := s.gitInputOutput(ctx, cwd, nil, nil, "update-ref", "-m", "webmux recovery anchor", ref, commitOID); err != nil {
-		return ""
-	}
-	return ref
-}
-
 func (s *Service) evaluateDivergenceRun(
 	r *repositoryState,
 	loc WorktreeLocation,

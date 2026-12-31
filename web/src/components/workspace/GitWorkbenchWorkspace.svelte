@@ -228,6 +228,12 @@
           onRevertCommit={writableWorktree
             ? (oid) => void controller.divergence.openRevertPreview(oid)
             : undefined}
+          onUndoLastCommit={writableWorktree
+            ? () => void controller.reset.openUndo()
+            : undefined}
+          onResetToCommit={writableWorktree
+            ? (oid) => void controller.reset.openReset(oid)
+            : undefined}
           onCreateTagCommit={(oid, subject) =>
             controller.refsManage.openCreateTagDialog(
               oid,

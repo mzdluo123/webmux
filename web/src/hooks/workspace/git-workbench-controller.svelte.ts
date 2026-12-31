@@ -340,6 +340,7 @@ export function createGitWorkbenchController(
     conflict: sub.conflict,
     stash: sub.stash,
     refsManage: sub.refsManage,
+    reset: sub.reset,
     fileInspector: sub.fileInspector,
     discard: sub.discard,
     logDiff: sub.logDiff,

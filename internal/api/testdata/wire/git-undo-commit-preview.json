@@ -1,0 +1,57 @@
+{
+  "status": 200,
+  "body": {
+    "blockers": [],
+    "confirmationId": "<confirmationId#15>",
+    "currentBranch": "feat-smart-target",
+    "discardedPaths": [],
+    "discardedTotal": 0,
+    "draft": {
+      "currentBody": "",
+      "currentSubject": "",
+      "message": "feat: undo me\n\nwith a body",
+      "state": "empty"
+    },
+    "expiresAt": "<time>",
+    "headOid": "06bed22b1514d581a5a2c4d99df399207e543bc6",
+    "headSubject": "feat: undo me",
+    "joining": {
+      "items": [],
+      "total": 0
+    },
+    "kind": "undo_commit",
+    "leaving": {
+      "items": [
+        {
+          "author": "Wire test",
+          "committedAt": "2026-01-02T03:04:05Z",
+          "hash": "06bed22b1514d581a5a2c4d99df399207e543bc6",
+          "pushed": false,
+          "subject": "feat: undo me"
+        }
+      ],
+      "pushed": 0,
+      "total": 1
+    },
+    "mode": "soft",
+    "otherBranches": [],
+    "otherBranchesMore": 0,
+    "push": {
+      "branches": [],
+      "more": 0,
+      "state": "noRemote"
+    },
+    "recoveryHint": "执行前会把当前 HEAD 06bed22b 记录到 refs/webmux/recovery/<操作 ID>，至少保留 7 天，完成后给出恢复命令。",
+    "repositoryId": "<id#1>",
+    "sessions": [],
+    "snapshotPlanned": false,
+    "stagedCount": 0,
+    "targetOid": "e1a44d3f9e2472de4f251ee9c56351c59225a847",
+    "targetSubject": "feat: amend merge commit with author override",
+    "unstagedCount": 0,
+    "untrackedCount": 1,
+    "warnings": [],
+    "worktreeId": "<id#2>",
+    "worktreePath": "<repo>"
+  }
+}

@@ -64,15 +64,19 @@ func (s *Service) GetCommitDraft(ctx context.Context, repositoryID, worktreeID s
 	if _, err := s.locateEditableWorktree(ctx, repositoryID, worktreeID); err != nil {
 		return CommitDraft{}, err
 	}
+	return s.storedCommitDraft(repositoryID, worktreeID), nil
+}
+
+func (s *Service) storedCommitDraft(repositoryID, worktreeID string) CommitDraft {
 	s.collabMu.Lock()
 	defer s.collabMu.Unlock()
 	for i := range s.collabDrafts {
 		if s.collabDrafts[i].RepositoryID == repositoryID && s.collabDrafts[i].WorktreeID == worktreeID {
 			copyRec := s.collabDrafts[i]
-			return recordToCommitDraft(repositoryID, worktreeID, &copyRec), nil
+			return recordToCommitDraft(repositoryID, worktreeID, &copyRec)
 		}
 	}
-	return recordToCommitDraft(repositoryID, worktreeID, nil), nil
+	return recordToCommitDraft(repositoryID, worktreeID, nil)
 }
 
 // PutCommitDraft updates worktreeID's commit draft when req.BaseRevision matches
@@ -96,7 +100,11 @@ func (s *Service) PutCommitDraft(ctx context.Context, repositoryID, worktreeID s
 	if _, err := s.locateEditableWorktree(ctx, repositoryID, worktreeID); err != nil {
 		return CommitDraft{}, err
 	}
+	return s.storeCommitDraft(repositoryID, worktreeID, req)
+}
 
+// storeCommitDraft saves an already validated draft of a located worktree.
+func (s *Service) storeCommitDraft(repositoryID, worktreeID string, req PutCommitDraftRequest) (CommitDraft, error) {
 	s.collabSaveMu.Lock()
 	defer s.collabSaveMu.Unlock()
 	if err := s.requireWorkbenchCollab(); err != nil {

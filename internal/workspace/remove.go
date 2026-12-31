@@ -37,6 +37,8 @@ const (
 	purposeBranchRename  purpose = "branch-rename"
 	purposeDiscard       purpose = "discard"
 	purposeSmartCheckout purpose = "smart-checkout"
+	purposeUndoCommit    purpose = "undo-commit"
+	purposeReset         purpose = "reset"
 )
 
 type batchTarget struct {
@@ -72,6 +74,7 @@ type confirmation struct {
 	branchRename  *branchRenameState
 	discard       *discardPreviewState
 	smartCheckout *smartCheckoutState
+	reset         *resetState
 	timer         *time.Timer
 }
 

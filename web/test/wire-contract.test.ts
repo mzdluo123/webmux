@@ -387,6 +387,8 @@ const groups: Array<[z.ZodType, string[]]> = [
   [S.GitDiscardResultSchema, ["git-discard"]],
   [S.GitSmartCheckoutPreviewSchema, ["git-smart-checkout-preview"]],
   [S.GitSmartCheckoutResultSchema, ["git-smart-checkout"]],
+  [S.GitResetPreviewSchema, ["git-undo-commit-preview", "git-reset-preview"]],
+  [S.GitResetResultSchema, ["git-undo-commit", "git-reset"]],
   [
     S.GitConflictSchema,
     [

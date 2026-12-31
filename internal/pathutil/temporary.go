@@ -55,9 +55,17 @@ func (d *TemporaryDirectory) Snapshot(source string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = io.Copy(out, in)
+	info, err = in.Stat()
+	if err == nil {
+		_, err = io.Copy(out, in)
+	}
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
+	}
+	if err == nil {
+		// Git compares files changed in the second an index was written only
+		// when the index keeps its own time.
+		err = os.Chtimes(target, info.ModTime(), info.ModTime())
 	}
 	return target, err
 }

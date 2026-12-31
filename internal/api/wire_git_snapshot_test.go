@@ -430,6 +430,25 @@ func wireGitWorkbench(f *wireFixture) {
 		ConfirmationID:  str(scPrev, "confirmationId"),
 		ClientRequestID: "wire-smart-checkout-1",
 	}, 200)
+
+	// Undo the last commit, then reset the staged result away.
+	f.git("commit", "--allow-empty", "-m", "feat: undo me\n\nwith a body")
+	undoPrev := f.call("git-undo-commit-preview", "POST", writeBase+"/undo-commit-preview", contract.GitUndoCommitPreviewRequest{}, 200)
+	f.call("git-undo-commit", "POST", writeBase+"/undo-commit", contract.GitUndoCommitRequest{
+		ConfirmationID:    str(undoPrev, "confirmationId"),
+		ClientRequestID:   "wire-undo-commit-1",
+		AcknowledgePushed: true,
+	}, 200)
+	f.git("add", "smart-note.txt")
+	resetPrev := f.call("git-reset-preview", "POST", writeBase+"/reset-preview", contract.GitResetPreviewRequest{
+		TargetOID: str(undoPrev, "targetOid"),
+		Mode:      "hard",
+	}, 200)
+	f.call("git-reset", "POST", writeBase+"/reset", contract.GitResetRequest{
+		ConfirmationID:  str(resetPrev, "confirmationId"),
+		ClientRequestID: "wire-reset-1",
+		AcknowledgeHard: true,
+	}, 200)
 }
 
 func decodeIdentity(f *wireFixture, raw any) contract.GitStageFileIdentity {
