@@ -36,6 +36,8 @@ interface RebasePlanReview {
   problem?: RebasePlanProblem;
   /** A commit that is, or may be, on a remote gets a new hash. */
   rewritesPushed: boolean;
+  /** Where the branch ends up when the plan changes commits of its upstream. */
+  upstreamAfter?: "behind" | "diverged";
   runnable: boolean;
 }
 
@@ -84,6 +86,7 @@ export function reviewRebasePlan(
   items: readonly RebasePlanItem[],
   commits: readonly GitRebasePlanCommit[],
   pushUnknown: boolean,
+  upstreamCommits = 0,
 ): RebasePlanReview {
   const lines: RebasePlanLine[] = items.map((item) => ({ ...item }));
   let leader: RebasePlanLine | undefined;
@@ -126,15 +129,24 @@ export function reviewRebasePlan(
       : firstChanged === lines.length
         ? "unchanged"
         : undefined;
+  const changed = lines.slice(firstChanged);
+  const held = new Set(
+    commits.slice(0, upstreamCommits).map((commit) => commit.hash),
+  );
+  let upstreamAfter: RebasePlanReview["upstreamAfter"];
+  if (changed.some((line) => held.has(line.commit.hash)))
+    upstreamAfter = changed.every((line) => line.action === "drop")
+      ? "behind"
+      : "diverged";
   return {
     lines,
     resulting,
     dropped: lines.filter((line) => line.action === "drop").length,
     problem,
     rewritesPushed:
-      firstChanged < lines.length &&
-      (pushUnknown ||
-        lines.slice(firstChanged).some((line) => line.commit.pushed)),
+      changed.length > 0 &&
+      (pushUnknown || changed.some((line) => line.commit.pushed)),
+    upstreamAfter,
     runnable:
       lines.length > 0 && !problem && lines.every((line) => !line.problem),
   };

@@ -20,6 +20,7 @@ func GitRebasePlanPreview(p workspace.RebasePlanPreview, project func(session.In
 		Commits: each(p.Commits, func(c workspace.RebasePlanCommit) contract.GitRebasePlanCommit {
 			return contract.GitRebasePlanCommit(c)
 		}),
+		Upstream:     (*contract.GitRebasePlanUpstream)(p.Upstream),
 		Push:         PushCheck(p.Push),
 		RecoveryHint: p.RecoveryHint,
 		Sessions:     projectedSessions(p.Sessions, project),

@@ -38,6 +38,20 @@
       : m.s6_plan_summary(counts);
   });
 
+  const consequence = $derived.by(() => {
+    const upstream = plan.preview?.upstream?.name ?? "";
+    if (review.upstreamAfter === "behind")
+      return m.s6_plan_upstream_behind({ upstream });
+    if (review.upstreamAfter === "diverged")
+      return m.s6_plan_upstream_diverged({ upstream });
+    return "";
+  });
+  const pushedAck = $derived.by(() => {
+    if (review.upstreamAfter === "behind") return m.s6_reset_pushed_ack();
+    if (review.upstreamAfter === "diverged") return m.s6_plan_pushed_ack();
+    return m.s6_plan_pushed_ack_kept();
+  });
+
   // The buttons travel with their row, so repeated presses keep moving the
   // same commit.
   async function move(hash: string, offset: -1 | 1) {
@@ -177,9 +191,12 @@
             plan.acknowledge("sessions", checked)}
         />
         {#if review.rewritesPushed}
+          {#if consequence}
+            <InlineNotice tone="warning">{consequence}</InlineNotice>
+          {/if}
           <GitAcknowledgement
             checked={plan.acknowledged.pushed}
-            label={m.s6_plan_pushed_ack()}
+            label={pushedAck}
             disabled={plan.dialog.submitting}
             testId="git-rebase-plan-ack-pushed"
             onChange={(checked) => plan.acknowledge("pushed", checked)}

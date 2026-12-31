@@ -46,15 +46,23 @@ export function createGitRebasePlanController(
   let items = $state.raw<RebasePlanItem[]>([]);
   let replaced = $state(false);
   let result = $state<GitDivergenceResult | null>(null);
-  let acknowledged = $state({ sessions: false, pushed: false });
+  let acknowledgedSessions = $state(false);
+  // The consequence that was accepted; editing the plan can change it.
+  let acknowledgedPushed = $state<string | null>(null);
 
   const review = $derived(
     reviewRebasePlan(
       items,
       preview?.commits ?? [],
       preview?.push.state === "unknown",
+      preview?.upstream?.commits,
     ),
   );
+  const pushedOutcome = $derived(review.upstreamAfter ?? "kept");
+  const acknowledged = $derived({
+    sessions: acknowledgedSessions,
+    pushed: acknowledgedPushed === pushedOutcome,
+  });
   const canConfirm = $derived(
     canConfirmPreviewModel(
       preview,
@@ -74,13 +82,18 @@ export function createGitRebasePlanController(
     items = [];
     replaced = false;
     result = null;
-    acknowledged = { sessions: false, pushed: false };
+    clearAcknowledged();
+  }
+
+  function clearAcknowledged() {
+    acknowledgedSessions = false;
+    acknowledgedPushed = null;
   }
 
   async function refreshPreview() {
     const base = baseOid;
     if (!base) return;
-    acknowledged = { sessions: false, pushed: false };
+    clearAcknowledged();
     await dialog.preview({
       isActive: () => baseOid === base,
       load: ({ repositoryId, worktreeId }, signal) =>
@@ -170,7 +183,8 @@ export function createGitRebasePlanController(
       patch(hash, { action }),
     setMessage: (hash: string, message: string) => patch(hash, { message }),
     acknowledge(what: "sessions" | "pushed", checked: boolean) {
-      acknowledged = { ...acknowledged, [what]: checked };
+      if (what === "sessions") acknowledgedSessions = checked;
+      else acknowledgedPushed = checked ? pushedOutcome : null;
     },
     confirm,
     close() {

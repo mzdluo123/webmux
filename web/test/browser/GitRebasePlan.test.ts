@@ -184,6 +184,39 @@ test("moves with the keyboard, combines commits and asks once a pushed one is re
   expect(onResult).toHaveBeenCalledOnce();
 });
 
+test("says whether the branch falls behind or diverges, and asks again when that changes", async () => {
+  await openPlan(() =>
+    Response.json(
+      planPreview({
+        commits: ["a", "b", "c"].map((letter) =>
+          commit(letter, { pushed: true }),
+        ),
+        upstream: { name: "origin/main", commits: 3 },
+      }),
+    ),
+  );
+  const dialog = page.getByTestId("git-rebase-plan-dialog");
+  const acknowledge = page.getByTestId("git-rebase-plan-ack-pushed");
+  await actionOf("c").selectOptions("drop");
+  await expect
+    .element(dialog)
+    .toMatchTextContent(
+      /只会落后于 origin\/main，普通拉取或快进会把这些提交带回来/,
+    );
+  await expect.element(dialog).not.toMatchTextContent(/分叉/);
+  await acknowledge.click();
+  await expect.element(confirmButton()).toBeEnabled();
+
+  await actionOf("b").selectOptions("reword");
+  await expect
+    .element(dialog)
+    .toMatchTextContent(/本地与 origin\/main 分叉，普通推送会被拒绝/);
+  await expect.element(dialog).not.toMatchTextContent(/只会落后于/);
+  await expect.element(confirmButton()).toBeDisabled();
+  await acknowledge.click();
+  await expect.element(confirmButton()).toBeEnabled();
+});
+
 test("explains a line that cannot run", async () => {
   await openPlan(() => Response.json(planPreview()));
   await actionOf("a").selectOptions("fixup");

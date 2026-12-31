@@ -126,6 +126,38 @@ describe("interactive rebase plan", () => {
     expect(review(melted).rewritesPushed).toBe(true);
   });
 
+  test("tells a branch that falls behind its upstream from one that diverges", () => {
+    const after = (
+      upstreamCommits: number,
+      ...lines: Parameters<typeof plan>
+    ) =>
+      reviewRebasePlan(plan(...lines), commits, false, upstreamCommits)
+        .upstreamAfter;
+    const dropNewest: Parameters<typeof plan> = [
+      ["a", "pick"],
+      ["b", "pick"],
+      ["c", "drop"],
+      ["d", "drop"],
+    ];
+    expect(after(4, ...dropNewest)).toBe("behind");
+    expect(after(3, ...dropNewest)).toBe("behind");
+    expect(after(2, ...dropNewest)).toBeUndefined();
+    expect(after(0, ...dropNewest)).toBeUndefined();
+    const dropEarlier: Parameters<typeof plan> = [
+      ["a", "pick"],
+      ["b", "drop"],
+      ["c", "pick"],
+      ["d", "drop"],
+    ];
+    expect(after(2, ...dropEarlier)).toBe("diverged");
+    expect(
+      after(4, ["a", "pick"], ["b", "pick"], ["d", "drop"], ["c", "fixup"]),
+    ).toBe("diverged");
+    expect(
+      after(4, ["a", "pick"], ["b", "pick"], ["c", "pick"], ["d", "reword"]),
+    ).toBe("diverged");
+  });
+
   test("keeps edits only for the same set of commits", () => {
     const items = createRebasePlan(commits);
     expect(sameRebaseRange(items, [...commits].reverse())).toBe(true);

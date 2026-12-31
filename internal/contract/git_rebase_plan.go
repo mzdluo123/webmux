@@ -39,11 +39,21 @@ type GitRebasePlanPreview struct {
 	BaseOID        string                `json:"baseOid"`
 	BaseSubject    string                `json:"baseSubject"`
 	Commits        []GitRebasePlanCommit `json:"commits"`
-	Push           PushCheck             `json:"push"`
-	RecoveryHint   string                `json:"recoveryHint"`
-	Sessions       []SessionInfo         `json:"sessions"`
-	Blockers       []Issue               `json:"blockers"`
-	Warnings       []Issue               `json:"warnings"`
+	// Upstream is omitted unless it holds commits of the range.
+	Upstream     *GitRebasePlanUpstream `json:"upstream,omitempty"`
+	Push         PushCheck              `json:"push"`
+	RecoveryHint string                 `json:"recoveryHint"`
+	Sessions     []SessionInfo          `json:"sessions"`
+	Blockers     []Issue                `json:"blockers"`
+	Warnings     []Issue                `json:"warnings"`
+}
+
+// GitRebasePlanUpstream says that the branch's upstream holds the oldest Commits
+// commits of the range. A plan that changes one of them makes the branch
+// diverge, or only fall behind when it just drops the newest commits.
+type GitRebasePlanUpstream struct {
+	Name    string `json:"name"`
+	Commits int    `json:"commits"`
 }
 
 // GitRebasePlanStep is one line of a plan. Message is the new message of the
