@@ -2957,7 +2957,7 @@
   "s6_reset_mode_mixed_desc": "移动分支并重置暂存区，文件保持不变。",
   "s6_reset_mode_soft": "软重置 (Soft)",
   "s6_reset_mode_soft_desc": "只移动分支，暂存区和文件保持不变。",
-  "s6_reset_pushed_ack": "我已知晓：远端不会撤回这些提交，之后推送会因历史分叉被拒绝。",
+  "s6_reset_pushed_ack": "我已知晓：远端不会撤回这些提交，之后拉取仍可能把它们带回来。",
   "s6_reset_pushed_badge": "已推送",
   "s6_reset_recovery_command": "恢复命令",
   "s6_reset_recovery_note": "请在此工作树中运行。之后又提交或修改过文件时，先保存新的改动再恢复。",

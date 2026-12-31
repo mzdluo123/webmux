@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -178,6 +179,9 @@ func (s *Service) buildResetState(ctx context.Context, r *repositoryState, loc W
 		return state, err
 	}
 	if err := s.describeResetGraph(ctx, r, &state); err != nil {
+		return state, err
+	}
+	if err := s.describeResetUpstream(ctx, r.entry.AnchorPath, &state); err != nil {
 		return state, err
 	}
 	if state.hasNoEffect() {
@@ -382,6 +386,32 @@ func (s *Service) describeResetGraph(ctx context.Context, r *repositoryState, st
 	return nil
 }
 
+// describeResetUpstream compares the target with the branch's upstream. Commits
+// that leave the branch but stay there come back with the next pull.
+func (s *Service) describeResetUpstream(ctx context.Context, anchor string, state *resetState) error {
+	if state.leaving.Pushed == 0 {
+		return nil
+	}
+	b, err := s.readBranch(ctx, anchor, state.branch)
+	if err != nil || b.upstreamCommit == "" {
+		return err
+	}
+	ahead, behind, err := s.aheadBehind(ctx, anchor, state.targetOID, b.upstreamCommit)
+	if err != nil {
+		return err
+	}
+	// What the old HEAD lacked as well does not leave with this reset.
+	data, err := s.git(ctx, anchor, "rev-list", "--count", b.upstreamCommit, "^"+state.targetOID, "^"+state.headOID)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(data)) == strconv.Itoa(behind) {
+		return nil
+	}
+	state.upstream = resetUpstream{name: b.upstreamShort, diverges: ahead > 0}
+	return nil
+}
+
 func (st *resetState) warn() {
 	add := func(code, message string) {
 		st.warnings = append(st.warnings, Issue{Code: code, Message: message})
@@ -392,11 +422,18 @@ func (st *resetState) warn() {
 		if len(st.push.Branches) > 0 {
 			where = "（" + strings.Join(st.push.Branches, "、") + "）"
 		}
+		message := fmt.Sprintf("移出的提交中有 %d 个已推送到远端%s。重置只移动本地分支，远端不会撤回", st.leaving.Pushed, where)
 		if st.kind == GitOpUndoCommit {
-			add("pushed", fmt.Sprintf("该提交已推送到远端%s。撤销只移动本地分支，远端上的提交不会撤回；之后本地与远端将分叉，普通推送会被拒绝。需要在远端抵消改动时请改用还原提交 (Revert)", where))
-		} else {
-			add("pushed", fmt.Sprintf("移出的提交中有 %d 个已推送到远端%s。重置只移动本地分支，远端不会撤回；之后本地与远端将分叉，普通推送会被拒绝", st.leaving.Pushed, where))
+			message = fmt.Sprintf("该提交已推送到远端%s。撤销只移动本地分支，远端上的提交不会撤回", where)
 		}
+		switch {
+		case st.upstream.name == "":
+		case st.upstream.diverges:
+			message += fmt.Sprintf("；之后本地与 %s 分叉，普通推送会被拒绝", st.upstream.name)
+		default:
+			message += fmt.Sprintf("；之后本地分支只会落后于 %s，普通拉取或快进会把这些提交带回来。要重写它们，请先提交新内容，不要拉取", st.upstream.name)
+		}
+		add("pushed", message+"。要在远端抵消改动，请改用还原提交 (Revert)")
 	case st.leaving.Total > 0 && st.push.State == PushUnknown:
 		add("push_unknown", "无法确认移出的提交是否已推送，请按已推送处理：远端不会随本地重置撤回")
 	}
