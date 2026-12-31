@@ -79,6 +79,7 @@ async function openDialog(
   kind: "force" | "delete",
   handler: (path: string, call: number) => unknown,
   fetchRemotes: () => Promise<FetchResult[] | null> = async () => [],
+  onUpdated: () => Promise<void> = async () => {},
 ) {
   const sent: { path: string; body: Record<string, unknown> }[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -100,14 +101,17 @@ async function openDialog(
       onStatusBanner: () => {},
     }),
     fetchRemotes,
-    onUpdated: async () => {},
+    onUpdated,
   });
   void (kind === "force"
     ? update.openForcePush("feat/x")
     : update.openRemoteDelete("refs/remotes/origin/feat/x"));
   await render(GitRemoteUpdateDialog, { update });
-  return (path: string) =>
-    sent.filter((call) => call.path === path).map((call) => call.body);
+  return Object.assign(
+    (path: string) =>
+      sent.filter((call) => call.path === path).map((call) => call.body),
+    { update },
+  );
 }
 
 const confirm = () => page.getByTestId("git-remote-update-confirm-btn");
@@ -259,4 +263,17 @@ test("a blocked branch cannot be confirmed", async () => {
   await expect.element(page.getByText(/默认分支/)).toBeVisible();
   await expect.element(accept()).not.toBeInTheDocument();
   await expect.element(confirm()).toBeDisabled();
+});
+
+test("the result closes while the page behind it still refreshes", async () => {
+  const { update } = await openDialog(
+    "force",
+    (path) => (path.endsWith("preview") ? forcePreview() : updated()),
+    undefined,
+    () => new Promise(() => {}),
+  );
+  await accept().click();
+  await confirm().click();
+  await page.getByText("关闭", { exact: true }).last().click();
+  await expect.poll(() => update.kind).toBeNull();
 });
