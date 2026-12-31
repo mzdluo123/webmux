@@ -132,6 +132,7 @@
   - 带有本地修改的 `assume-unchanged` 或 `skip-worktree` 文件不出现在 Git 状态与快照中。重置会覆盖或被 Git 拒绝时，`mixed` 与 `hard` 预览返回阻止原因 `hidden_changes`。
   - `recovery` 与 `recovery-snapshot` 引用至少保留 7 天。之后的撤销、重置、合并类操作会清理已过期且不在操作账本中的引用；没有引用日志的旧引用保留。
 - **整理提交（`rebase-plan`）**：
+  - 上游包含范围内的提交时，预览返回 `upstream: {name, commits}`，`commits` 是上游包含的提交数，总是范围内最早的几个；否则省略。
   - `steps` 每项为 `{oid, action, message?}`，`action` 为 `pick`、`reword`、`squash`、`fixup` 或 `drop`，须恰好包含预览中的每个提交一次，否则返回 400。
   - `message` 只写在开启一组的 `pick` 或 `reword` 上：`reword` 或组内有 `squash` 时必填，其他情况拒绝。每条最多 32 KiB，请求体最多 512 KiB。
   - 计划改写已推送或无法确认推送状态的提交时，缺少 `acknowledgePushed` 返回 409（`reason: "blocked"`）。只改写未推送的提交时不需要。

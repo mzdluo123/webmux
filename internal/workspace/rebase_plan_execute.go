@@ -132,7 +132,7 @@ func verifyRebasePlanConfirmation(confirmed, current *rebasePlanState) error {
 	if !sameSessions(confirmed.sessions, current.sessions) {
 		return problemf(ErrStale, "活跃会话已变化，请重新预览")
 	}
-	if current.push.State != confirmed.push.State {
+	if current.push.State != confirmed.push.State || current.upstream != confirmed.upstream {
 		return problemf(ErrStale, "提交的推送状态已变化，请重新预览")
 	}
 	for i := range current.commits {

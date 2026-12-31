@@ -412,6 +412,76 @@ func TestRebasePlanPushedCommits(t *testing.T) {
 	}
 }
 
+// What the preview says about the upstream has to match the branch a plan
+// leaves: rewriting makes it diverge, dropping the newest commits does not.
+func TestRebasePlanTellsWhatTheUpstreamHolds(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T) *planFixture {
+		f := newPlanFixture(t)
+		remote := filepath.Join(t.TempDir(), "remote.git")
+		f.git("init", "--bare", remote)
+		f.git("remote", "add", "origin", remote)
+		f.git("push", "-u", "origin", "main")
+		return f
+	}
+	upstream := func(f *planFixture) RebasePlanUpstream {
+		preview := f.preview()
+		if i := slices.IndexFunc(preview.Warnings, func(issue Issue) bool { return issue.Code == "pushed" }); i < 0 || strings.Contains(preview.Warnings[i].Message, "分叉") {
+			f.t.Fatalf("the outcome depends on the plan: %+v", preview.Warnings)
+		}
+		if preview.Upstream == nil {
+			return RebasePlanUpstream{}
+		}
+		return *preview.Upstream
+	}
+	for _, tc := range []struct {
+		name          string
+		setup         func(*planFixture)
+		want          RebasePlanUpstream
+		steps         func(*planFixture) []RebasePlanStep
+		ahead, behind string
+	}{
+		{"dropping the newest", nil, RebasePlanUpstream{"origin/main", 5}, func(f *planFixture) []RebasePlanStep {
+			return append(f.picks(0)[:3], f.step(3, RebaseDrop), f.step(4, RebaseDrop))
+		}, "0", "2"},
+		{"dropping an earlier one", nil, RebasePlanUpstream{"origin/main", 5}, func(f *planFixture) []RebasePlanStep {
+			return append(f.picks(0)[:2], f.step(2, RebaseDrop), f.step(3, RebasePick), f.step(4, RebasePick))
+		}, "2", "3"},
+		{"dropping local and pushed ones", func(f *planFixture) {
+			f.git("push", "--force", "origin", f.commits[2]+":main")
+		}, RebasePlanUpstream{"origin/main", 3}, func(f *planFixture) []RebasePlanStep {
+			return append(f.picks(0)[:2], f.step(2, RebaseDrop), f.step(3, RebaseDrop), f.step(4, RebaseDrop))
+		}, "0", "1"},
+		{"pushed only elsewhere", func(f *planFixture) {
+			f.git("push", "origin", "main:kept")
+			f.git("push", "--force", "origin", f.base+":main")
+		}, RebasePlanUpstream{}, nil, "", ""},
+		{"no upstream", func(f *planFixture) { f.git("branch", "--unset-upstream") }, RebasePlanUpstream{}, nil, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := setup(t)
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			if got := upstream(f); got != tc.want {
+				t.Fatalf("upstream %+v, want %+v", got, tc.want)
+			}
+			if tc.steps == nil {
+				return
+			}
+			if _, err := f.s.ExecuteRebasePlan(context.Background(), ExecuteRebasePlanRequest{
+				RepositoryID: f.repo, WorktreeID: f.tree, ConfirmationID: f.preview().ConfirmationID, Steps: tc.steps(f), AcknowledgePushed: true,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.git("rev-list", "--left-right", "--count", "HEAD...origin/main"); got != tc.ahead+"\t"+tc.behind {
+				t.Fatalf("ahead and behind %q, want %s and %s", got, tc.ahead, tc.behind)
+			}
+		})
+	}
+}
+
 func TestRebasePlanRefusesStalePreview(t *testing.T) {
 	t.Parallel()
 	f := newPlanFixture(t)

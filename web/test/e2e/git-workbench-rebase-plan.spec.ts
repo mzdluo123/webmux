@@ -148,6 +148,34 @@ test("a fixup joins the previous commit, drops its own message and can be undone
   expect(git(root, "rev-parse", "HEAD")).toBe(docs);
 });
 
+test("dropping the newest pushed commit says the branch only falls behind, and a pull brings it back (#552)", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const { root, oids, url } = await seedRepo(request, workDir, "plan-behind");
+  const [, , , scratch, docs] = oids;
+  git(root, "push", "origin", "main");
+  await page.goto(url);
+  const dialog = await openPlan(page, "chore: base");
+  await row(dialog, docs).getByRole("combobox").selectOption("drop");
+  await expect(
+    dialog.getByText(
+      /只会落后于 origin\/main，普通拉取或快进会把这些提交带回来/,
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByText(/分叉/)).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await dialog.getByTestId("git-rebase-plan-ack-pushed").click();
+  await dialog.getByTestId("git-rebase-plan-confirm-btn").click();
+  await expect(
+    dialog.getByTestId("git-rebase-plan-recovery-cmd"),
+  ).toBeVisible();
+  expect(git(root, "rev-parse", "HEAD")).toBe(scratch);
+  git(root, "pull", "--ff-only");
+  expect(git(root, "rev-parse", "HEAD")).toBe(docs);
+});
+
 test("a conflicting plan survives a reload, continues with its messages, and aborts to the exact commit (#552)", async ({
   page,
   request,

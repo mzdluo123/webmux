@@ -60,12 +60,22 @@ type RebasePlanPreview struct {
 	BaseSubject    string
 	// Commits runs from the oldest to the newest, the order they apply in.
 	Commits []RebasePlanCommit
+	// Upstream is nil unless it holds commits of the range.
+	Upstream *RebasePlanUpstream
 	// Push classifies HEAD, or the newest pushed commit when HEAD is not.
 	Push         PushCheck
 	RecoveryHint string
 	Sessions     []session.Info
 	Blockers     []Issue
 	Warnings     []Issue
+}
+
+// RebasePlanUpstream lets a plan tell whether the branch will diverge from its
+// upstream or only fall behind it. The upstream holds the oldest Commits
+// commits of the range.
+type RebasePlanUpstream struct {
+	Name    string
+	Commits int
 }
 
 // RebasePlanStep is one line of the confirmed plan. Message belongs to the
@@ -99,6 +109,7 @@ type rebasePlanState struct {
 	baseSubject  string
 	commits      []planCommit
 	push         PushCheck
+	upstream     RebasePlanUpstream // zero unless it holds commits of the range
 	sessions     []session.Info
 	blockers     []Issue
 	warnings     []Issue
