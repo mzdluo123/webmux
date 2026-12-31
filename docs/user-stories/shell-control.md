@@ -99,7 +99,7 @@
   - `webmux rm SESSION --forget` 调用 `DELETE /api/sessions/{id}?forget=1`，同时删除归档记录与临时文件夹（运行中的带聊天视图会话先关闭）；终端上先确认，非交互时需要 `--yes`，否则以 2 结束；
     不带 `--forget` 对已归档会话执行时以 1 结束并提示改用 `--forget`；
   - 普通 rm 清理临时目录，kill/退出而未移除时保留；混合 rm/archive 保留目录，resume 沿用，forget/记录淘汰清理，重启按可恢复记录清扫，不把目录当长期存储。
-  - `webmux events [--session ID]...` 把 `/ws/sessions` 事件逐行输出为 JSON，可按会话筛选，断线后重连并输出新的快照；
+  - `webmux events [--session ID]...` 把 `/ws/sessions` 事件逐行输出为 JSON，可按会话筛选，断线后重连并输出新的快照；连续 5 次重连都没有收到事件时以 1 结束，收到任一事件后重新计数；
   - `webmux api [-X METHOD] PATH [-d DATA|@FILE|-]` 只接受 `/api/` 与 `/local/v1/` 路径并原样输出响应，`-d` 须为 JSON，非 2xx 以 1 退出，WebSocket 路径以 2 拒绝；会话内的现有限制照常生效。
 - **US-S12 shell 补全**：作为命令行使用者，我希望按 Tab 补全命令、选项与会话 ID，以便少记少打。
   - `webmux completion bash|zsh|fish` 输出补全脚本；隐藏的 `__complete` 给出命令、子命令、选项、枚举值，并向服务查询会话 ID（附标题；`resume` 与 `rm --forget` 补全 `GET /api/sessions?state=archived` 中的已归档会话）、启动配置、仓库、worktree 与手册主题；
