@@ -334,3 +334,16 @@
 - `TerminalHybrid`、`TerminalTern`、`ChatView` 浏览器测试 78 项通过；`internal/handoff`、`archtest`、`docguard` 的 race 测试通过。
 - `test:unit` 通过 1444 项，`base64url.test.ts` 的 1 项失败：本机为 Node 22，缺少该用例需要的原生 base64 方法。
 - 截图覆盖 1280×900、768×800、390×844，页面无横向溢出，菜单位于视口内。手机与平板为 Chromium 模拟，未做真机验证。
+
+## 2027-01-01 搁置架、变更集与补丁（US-J31，#552）
+
+- 新增 US-J31，故事总数由 273 增至 274。
+- `go test -race` 通过 `workspace`、`worktreefs`、`statefile`、`featureapi`、`featurewire`、`contract`、`api`、`archtest` 与 `cmd/webmux`。
+  - 搁置用真实临时仓库验证文本、二进制、权限、符号链接、新增与删除的逐字节往返，以及在每个落盘步骤模拟进程停止后的重启核对。
+  - 导入覆盖冲突、预览后变化、`..`、`.git` 路径与符号链接目录；导出结果由 `git apply` 应用到另一份仓库。
+- `golangci-lint` 对上述包报告 0 项；`make persistence-check` 与 `docguard` 通过。
+- 前端 `check`、`check:test`、`lint`、`format:check`、`check:arch`、`check:storybook` 通过；相关单测 471 项、Git 浏览器测试 74 项、`git-workbench.spec.ts` Storybook 用例 26 项通过。
+- `playwright test test/e2e/git-workbench` 在桌面与 iPhone SE 模拟下通过 66 项，其中 `git-workbench-shelf.spec.ts` 覆盖搁置与取回、单代码块搁置与冲突、补丁往返、变更集与完整提交。
+- 截图检查 1280×720、768×1024、390×844、320×568，桌面含明暗主题，页面无横向溢出。
+  - 首版在 320px 下打开「移到变更集」子菜单会产生横向溢出，已改为对话框。
+- 局限：手机与平板为 Chromium 模拟。Windows 与 macOS 仅通过编译与 `vet` 检查文件替换代码，未实际运行。未运行全仓测试。
