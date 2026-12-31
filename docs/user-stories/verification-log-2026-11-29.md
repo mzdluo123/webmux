@@ -351,4 +351,4 @@
   - 导入时同时暂存的文件被标为「CLI 预暂存」；改为按 WebMux 暂存记录。
 - 修复后 Git 浏览器测试 73 项通过；`test/e2e/git-workbench` 66 项中 65 项通过，1 项失败。
   - 失败用例为 `git-workbench-stash-blame.spec.ts:256`（手机），日志显示提交草稿的保存请求被中止后返回 409；单独重复 8 次通过。相关草稿代码未在本次修改。
-- 局限：手机与平板为 Chromium 模拟。Windows 与 macOS 仅通过编译与 `vet` 检查文件替换代码，未实际运行。未运行全仓测试。
+- 局限：手机与平板为 Chromium 模拟。Windows 仅由 CI 运行 `worktreefs` 测试，未运行完整搁置流程；macOS 仅通过交叉 `vet`。本地未运行全仓测试。

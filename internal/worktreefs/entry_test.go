@@ -4,8 +4,18 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
+
+// diskPerm is the mode a file created with perm reports. Windows only keeps
+// the read-only attribute.
+func diskPerm(perm os.FileMode) os.FileMode {
+	if runtime.GOOS == "windows" {
+		return 0o666
+	}
+	return perm
+}
 
 func TestPublishReplacesOnlyTheExpectedState(t *testing.T) {
 	t.Parallel()
@@ -15,7 +25,7 @@ func TestPublishReplacesOnlyTheExpectedState(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := ReadEntry(root, "sub/file", 64)
-	if err != nil || !created.Exists || created.Perm != 0o600 || string(created.Content) != "one" {
+	if err != nil || !created.Exists || created.Perm != diskPerm(0o600) || string(created.Content) != "one" {
 		t.Fatalf("created: %+v %v", created, err)
 	}
 	if err := Publish(root, "sub/file", Expect{}, Entry{Content: []byte("two")}, 64); !errors.Is(err, ErrStale) {
@@ -25,7 +35,7 @@ func TestPublishReplacesOnlyTheExpectedState(t *testing.T) {
 	if err := Publish(root, "sub/file", expect, Entry{Executable: true, Content: []byte("two")}, 64); err != nil {
 		t.Fatal(err)
 	}
-	if replaced, err := ReadEntry(root, "sub/file", 64); err != nil || replaced.Perm != 0o700 || string(replaced.Content) != "two" {
+	if replaced, err := ReadEntry(root, "sub/file", 64); err != nil || replaced.Perm != diskPerm(0o700) || string(replaced.Content) != "two" {
 		t.Fatalf("private file widened or not replaced: %+v %v", replaced, err)
 	}
 	if err := Publish(root, "sub/file", expect, Entry{Content: []byte("three")}, 64); !errors.Is(err, ErrStale) {
