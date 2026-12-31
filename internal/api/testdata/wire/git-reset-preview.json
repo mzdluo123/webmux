@@ -1,0 +1,48 @@
+{
+  "status": 200,
+  "body": {
+    "blockers": [],
+    "confirmationId": "<confirmationId#16>",
+    "currentBranch": "feat-smart-target",
+    "discardedPaths": [
+      "smart-note.txt"
+    ],
+    "discardedTotal": 1,
+    "draft": null,
+    "expiresAt": "<time>",
+    "headOid": "e1a44d3f9e2472de4f251ee9c56351c59225a847",
+    "headSubject": "feat: amend merge commit with author override",
+    "joining": {
+      "items": [],
+      "total": 0
+    },
+    "kind": "reset",
+    "leaving": {
+      "items": [],
+      "pushed": 0,
+      "total": 0
+    },
+    "mode": "hard",
+    "otherBranches": [
+      "main"
+    ],
+    "otherBranchesMore": 0,
+    "push": {
+      "branches": [],
+      "more": 0,
+      "state": "noRemote"
+    },
+    "recoveryHint": "执行前会把当前 HEAD e1a44d3f 记录到 refs/webmux/recovery/<操作 ID>，至少保留 7 天，完成后给出恢复命令。已跟踪文件的未提交修改会先保存为快照，无法保存时不会执行。",
+    "repositoryId": "<id#1>",
+    "sessions": [],
+    "snapshotPlanned": true,
+    "stagedCount": 1,
+    "targetOid": "e1a44d3f9e2472de4f251ee9c56351c59225a847",
+    "targetSubject": "feat: amend merge commit with author override",
+    "unstagedCount": 0,
+    "untrackedCount": 0,
+    "warnings": [],
+    "worktreeId": "<id#2>",
+    "worktreePath": "<repo>"
+  }
+}

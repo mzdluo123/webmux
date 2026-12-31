@@ -85,6 +85,8 @@ func TestDirectConversionsKeepFieldOrder(t *testing.T) {
 		{"GitConflictSide", workspace.ConflictSide{}, contract.GitConflictSide{}},
 		{"GitConflictSnapshotIdentity", workspace.ConflictSnapshotIdentity{}, contract.GitConflictSnapshotIdentity{}},
 		{"GitOperationPreview", workspace.GitOperationPreview{}, contract.GitOperationPreview{}},
+		{"GitResetCommit", workspace.ResetCommit{}, contract.GitResetCommit{}},
+		{"GitUndoDraft", workspace.UndoDraftPreview{}, contract.GitUndoDraft{}},
 		{"Tag", workspace.Tag{}, contract.Tag{}},
 		{"GitStashFileChange", workspace.StashFileChange{}, contract.GitStashFileChange{}},
 		{"GitBlameCommit", workspace.BlameCommit{}, contract.GitBlameCommit{}},

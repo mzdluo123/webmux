@@ -116,6 +116,22 @@
   </LazyDialog>
 {/if}
 
+{#if controller.reset.kind}
+  <LazyDialog
+    load={() => import("./GitResetDialog.svelte")}
+    label={dialogLabel}
+    onclose={() => controller.reset.close()}
+  >
+    {#snippet children(page)}<page.default
+        reset={controller.reset}
+        onOpenCommit={() => {
+          controller.reset.close();
+          controller.setMode("commit");
+        }}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
 {#if controller.stash.dialogs.createOpen}
   <LazyDialog
     load={() => import("./GitStashCreateDialog.svelte")}

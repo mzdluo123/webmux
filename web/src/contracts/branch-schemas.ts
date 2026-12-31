@@ -100,7 +100,6 @@ export const CommitListSchema = z.object({
   total: z.number().int().nonnegative(),
   items: z.array(CommitSchema),
 });
-export type CommitList = z.infer<typeof CommitListSchema>;
 
 const PreviewConfirmation = {
   confirmationId: z.string(),

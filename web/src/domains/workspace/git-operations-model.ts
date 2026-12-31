@@ -87,6 +87,10 @@ export function gitOperationKindLabel(kind: GitOperationKind): string {
       return m.s7_op_kind_discard();
     case "smart_checkout":
       return "Smart Checkout";
+    case "undo_commit":
+      return m.s7_op_kind_undo_commit();
+    case "reset":
+      return m.s7_op_kind_reset();
   }
 }
 

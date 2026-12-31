@@ -37,6 +37,8 @@ const (
 	GitOpRemoteRemove   = "remote_remove"
 	GitOpDiscard        = "discard"
 	GitOpSmartCheckout  = "smart_checkout"
+	GitOpUndoCommit     = "undo_commit"
+	GitOpReset          = "reset"
 
 	GitOpPending     = "pending"
 	GitOpRunning     = "running"
@@ -72,6 +74,7 @@ type GitOperationPreview struct {
 	TargetOID       string   `json:"targetOid,omitempty"`
 	Publish         bool     `json:"publish,omitempty"`
 	Detached        bool     `json:"detached,omitempty"`
+	ResetMode       string   `json:"resetMode,omitempty"`
 }
 
 // GitOperation is one durable entry in git-operations.json.
@@ -92,7 +95,11 @@ type GitOperation struct {
 	FailureKind     string              `json:"failureKind,omitempty"`
 	StashOID        string              `json:"stashOid,omitempty"`
 	RecoveryOID     string              `json:"recoveryOid,omitempty"`
+	RecoveryRef     string              `json:"recoveryRef,omitempty"`
+	SnapshotOID     string              `json:"snapshotOid,omitempty"`
+	SnapshotRef     string              `json:"snapshotRef,omitempty"`
 	RecoveryCommand string              `json:"recoveryCommand,omitempty"`
+	DraftOutcome    string              `json:"draftOutcome,omitempty"`
 	RemoteStatus    string              `json:"remoteStatus,omitempty"`
 	FetchResults    []FetchResult       `json:"fetchResults,omitempty"`
 	Preview         GitOperationPreview `json:"preview"`

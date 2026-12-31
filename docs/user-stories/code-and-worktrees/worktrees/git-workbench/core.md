@@ -122,6 +122,7 @@
     - `confirmationId` 仅负责两阶段预览快照绑定（防过期/防错库）；
     - 基础与序列操作（`commit`、`push`、`fetch`、`fast_forward`、`switch`、`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort`）统一生成持久 `operationId` 并记录 `clientRequestId`；
     - 贮藏、引用远程与 V3 高级操作（`stash_create`、`stash_apply`、`stash_pop`、`stash_drop`、`branch_rename`、`branch_upstream`、`tag_create`、`tag_delete`、`remote_add`、`remote_set_url`、`remote_remove`、`discard`、`smart_checkout`）同样纳入持久账本（US-J27、US-J28）；
+    - 撤销提交与重置分支（`undo_commit`、`reset`）记录恢复引用、快照引用与恢复命令（US-J30）；
     - 同一 `(repositoryId, clientRequestId)` 且参数摘要一致时，并发在途请求合并等待同一执行实例，已完成操作在断线重连或服务重启后直接重放持久结果，绝不二次执行底层 Git 写命令；
     - 复用相同 `clientRequestId` 但参数变化时返回 HTTP `409`（`reason: "idempotency_conflict"`）；
   - 有界 `statefile` 持久账本与隐私边界：
@@ -131,7 +132,7 @@
   - 服务启动真实 Git 引用与 reflog 只读对账（零自动重跑、零 `git reset`）：
     - 服务启动加载遗留 `pending`/`running` 条目时，绝不重新执行原 Git 写命令或执行任何 `git reset`；
     - `commit` 结合 `GIT_REFLOG_ACTION=webmux-commit:<operationId>` 与 `{oid, parents, tree}` 核对收敛为 `succeeded`、`needs_review`、`failed` 或 `uncertain`；
-    - `push`、`fast_forward` 与 `switch` 依据本地跟踪引用、上游配置及工作树 `HEAD`/洁净度只读收敛；`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort` 结合 Git 序列目录状态、`ORIG_HEAD` 与 `refs/webmux/recovery/<worktreeId>/<kind>` 恢复锚点只读收敛；`fetch` 中断统一标记为 `uncertain`；
+    - `push`、`fast_forward` 与 `switch` 依据本地跟踪引用、上游配置及工作树 `HEAD`/洁净度只读收敛；`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort` 结合 Git 序列目录状态、`ORIG_HEAD` 与分支引用日志只读收敛；`fetch` 中断统一标记为 `uncertain`；
   - 顶栏操作账本浮层、断线自动查询恢复与 `uncertain` 安全门禁：
     - 「Git 操作记录」独立于「更多 Git 操作」，前者查询执行结果和恢复命令，后者提供贮藏更改、新建标签等操作；
     - 顶栏操作记录入口与同排工具等高，点击展开操作账本浮层展示工作树路径与最近 `FETCH` 时间；进行中或异常时入口提示当前阶段（`等待校验` / `执行中` / `重连核对中`）或摘要，并保留左侧仓库与工作树切换入口；

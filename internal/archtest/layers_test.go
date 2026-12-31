@@ -160,6 +160,7 @@ var webmux = manifest{
 		"internal/featureapi.decodeStrict":   {arg: 2},
 		"internal/featureapi.serveCode":      {typeArgs: []int{0}},
 		"internal/featureapi.serveGit":       {typeArgs: []int{0}},
+		"internal/featureapi.serveGitPost":   {typeArgs: []int{0, 1}},
 		"internal/featureapi.serve":          {typeArgs: []int{0}},
 		"internal/featureapi.serveIn":        {typeArgs: []int{0, 1}},
 		"internal/featureapi.serveInDone":    {typeArgs: []int{0}},

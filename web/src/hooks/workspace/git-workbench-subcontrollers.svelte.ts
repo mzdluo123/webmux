@@ -18,6 +18,7 @@ import { createGitLogHistoryController } from "./git-log-history.svelte";
 import { createGitOperationsController } from "./git-operations-controller.svelte";
 import { createGitPushController } from "./git-push-controller.svelte";
 import { createGitRefsManageController } from "./git-refs-manage-controller.svelte";
+import { createGitResetController } from "./git-reset-controller.svelte";
 import { createGitReviewSyncController } from "./git-review-sync.svelte";
 import { createGitStashController } from "./git-stash-controller.svelte";
 import { createGitTaskReviewController } from "./git-task-review.svelte";
@@ -220,6 +221,24 @@ export function createGitWorkbenchSubControllers(
       void logHistory.reloadHistory("refresh");
     },
   });
+  const reset = createGitResetController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    operations,
+    flushCommitDraft: () => commitDraft.flushSave(),
+    onStatusBanner: (statusBanner) => deps.patchView({ statusBanner }),
+    onAfterReset: async (result) => {
+      // Amending would now rewrite a different commit than the one chosen.
+      void commitOptions.toggleAmend(false);
+      deps.onRefreshRepositories?.();
+      await Promise.all([
+        commitDraft.load(),
+        staging.refreshActiveSnapshot(),
+        logHistory.reloadHistory("refresh", result.headOid),
+        taskReview.refresh(),
+      ]);
+    },
+  });
   const fileInspector = createGitFileInspectorController({
     getRepoId: deps.getRepoId,
     getWorktreeId: deps.getWorktreeTargetId,
@@ -257,6 +276,7 @@ export function createGitWorkbenchSubControllers(
     conflict.dispose();
     stash.dispose();
     refsManage.dispose();
+    reset.dispose();
     fileInspector.dispose();
     discard.dispose();
   }
@@ -276,6 +296,7 @@ export function createGitWorkbenchSubControllers(
     conflict.resetTarget();
     stash.resetTarget();
     refsManage.resetTarget();
+    reset.resetTarget();
     fileInspector.resetTarget();
     discard.resetTarget();
   }
@@ -295,6 +316,7 @@ export function createGitWorkbenchSubControllers(
     conflict,
     stash,
     refsManage,
+    reset,
     fileInspector,
     discard,
     disposeAll,

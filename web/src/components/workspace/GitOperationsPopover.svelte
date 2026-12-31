@@ -315,6 +315,19 @@
                 </p>
               {/if}
 
+              {#if inspectedOp.recoveryRef}
+                <div class="font-mono break-all text-muted-foreground">
+                  <p>
+                    {m.s6_ops_recovery_ref({ ref: inspectedOp.recoveryRef })}
+                  </p>
+                  {#if inspectedOp.snapshotRef}
+                    <p>
+                      {m.s6_ops_snapshot_ref({ ref: inspectedOp.snapshotRef })}
+                    </p>
+                  {/if}
+                </div>
+              {/if}
+
               {#if inspectedOp.recoveryCommand}
                 <GitRecoveryCommandBox
                   label={m.s6_ops_recovery_cmd_label()}

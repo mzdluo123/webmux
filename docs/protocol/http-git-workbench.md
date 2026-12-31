@@ -41,46 +41,50 @@
 
 ## 工作树真实 `index` 暂存、丢弃更改与高级操作（`/api/repositories/{id}/worktrees/{worktreeId}/git`）
 
-| 路由                                                                     | 说明                                                                                                                                  |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /staging`                                                           | 读取真实 Git `index` 与工作区的已暂存、未暂存（含未跟踪）及冲突列表，签发 `StageFileIdentity`                                         |
-| `GET /staging/diff?area&path&oldPath`                                    | 单文件 `unstaged` / `staged` 统一 Hunk 列表、行尾标记与可逐块/逐行暂存判定（`hunkStageAvailable`）                                    |
-| `POST /stage {identity, hunkIds?, lineSelections?}`                      | 整文件、指定 `hunkIds` 或任意逐行 `lineSelections: [{hunkId, lineIndices}]` 暂存到真实 `index`（工作区原文件零改动），204             |
-| `POST /unstage {identity, hunkIds?, lineSelections?}`                    | 整文件、指定 `hunkIds` 或任意逐行 `lineSelections` 从真实 `index` 取消暂存（含 `unborn HEAD`，工作区原文件零改动），204               |
-| `POST /discard-preview {scope, paths?, identities?, identity?, ...}`     | 两阶段预览丢弃未暂存修改或未跟踪文件（支持 `files` / `hunks` / `lines`），列出覆盖/删除清单、活跃会话与限时 `confirmationId`          |
-| `POST /discard {confirmationId, acknowledgeSessions?, clientRequestId?}` | 写盘前复核全部目标 SHA-256（防 409 误覆盖）、将原内容保存至 `refs/webmux/discard-recovery/<opId>` 后改写工作区，绝不触碰已暂存索引    |
-| `POST /smart-checkout-preview {target, includeUntracked?}`               | 当未提交改动阻断普通切换时，预览三阶段受控贮藏原地切换（统计暂存/未暂存/未跟踪数量、活跃会话与 `confirmationId`）                     |
-| `POST /smart-checkout {confirmationId, acknowledgeSessions?, ...}`       | 执行三阶段 `stashing -> switching -> unstashing` 原地切换：切换失败自动回放恢复原状，目标冲突时保留受控贮藏并返回三方冲突状态         |
-| `POST /commit-preview {amend?, authorOverride?, signoff?}`               | 基于完整 `HEAD -> index`（`amend` 时为 `HEAD^ -> index`）生成预览，返回 `amendPushed`、`headCommitMessage`、`signoffTrailer` 与确认码 |
-| `POST /commit {confirmationId, message, amend?, ..., clientRequestId?}`  | 复核快照、高级提交参数与已推送 `acknowledgePushedAmend` 后执行提交，返回 `{operationId?, outcome}`                                    |
-| `POST /stashes/create-preview {message?, includeUntracked?, keepIndex?}` | 预览将当前工作树改动打包为新贮藏（统计已暂存/未暂存/未跟踪数量与活跃会话确认）                                                        |
-| `POST /stashes/create {confirmationId, acknowledgeSessions?, ...}`       | 执行 `git stash push` 创建贮藏条目并返回新 `entry` 与 `operationId`                                                                   |
-| `POST /stashes/apply-preview {stashRef, expectedOid, mode, ...}`         | 预览 `apply` 或安全两步 `pop`（含 `--index` 选项、重叠文件预判与活跃会话确认）                                                        |
-| `POST /stashes/apply {confirmationId, acknowledgeSessions?, ...}`        | 执行应用或安全两步弹出：若遇合并冲突绝不丢弃原贮藏，返回 `status: "conflicted"` 与 `operation-state`（`kind: "unstash"`）             |
-| `GET /task-baseline`                                                     | 读取工作树固定任务审阅基线 `{baseline}`（未记录时 `baseline: null`，仍为 200）                                                        |
-| `PUT /task-baseline {baseOid?}`                                          | 将指定完整提交 OID（省略时取当前 `HEAD`，含 `unborn` 空仓）设为工作树任务基线，返回 `{baseline}`                                      |
-| `DELETE /task-baseline`                                                  | 清除该工作树的任务审阅基线与私有保护引用，204                                                                                         |
-| `GET /task-changes?cursor&q&nodeId`                                      | 计算相对任务起点的单份净变更分页列表（含 `commitCount`、`uncommittedCount` 与 `no_task_baseline` 状态）                               |
-| `GET /task-diff?path&changeId`                                           | 读取单份任务净变更文件（`baseOid`/空树 → 当前工作区）冻结双侧原文，并写入 `/git/snapshots/{snapshotId}`                               |
-| `GET /reviews?scope=uncommitted\|task`                                   | 读取工作树跨设备共享的已审阅文件列表与汇总计数（`totalFiles`、`reviewedFiles`、`files`）                                              |
-| `PUT /reviews {scope, action, item?, path?}`                             | 按内容身份标记/取消标记已审阅（`mark` / `unmark` / `clear`）；文件已变化时返回 200 `{applied: false, staleRejected: true}`            |
-| `GET /commit-draft`                                                      | 读取工作树跨设备同步的提交说明草稿 `{repositoryId, worktreeId, subject, body, revision, updatedAt}`                                   |
-| `PUT /commit-draft {subject, body, baseRevision}`                        | 乐观锁保存提交说明草稿（上限 32 KiB）；`baseRevision` 不匹配时返回 409（`reason: "draft_conflict"`）并附带 `currentDraft`             |
-| `GET /operation-state`                                                   | 无状态探查进行中的 `merge` / `rebase` / `cherry_pick` / `revert` / `unstash` 进度、冲突列表与继续/中止门禁                            |
-| `POST /merge-preview {refKind, refName}`                                 | 预览将本地/远端分支合入当前工作树分支：返回方向语句、提交数、`git merge-tree` 冲突预判、活跃会话与限时 `confirmationId`               |
-| `POST /merge {confirmationId, acknowledgeSessions?, clientRequestId?}`   | 复核快照与会话确认后执行非交互合并，返回 `{operationId?, status, inProgress, summary}`                                                |
-| `POST /rebase-preview {refKind, refName}`                                | 预览将当前工作树分支变基到目标分支基底：返回方向语句、待重放提交列表、冲突预判、活跃会话与限时 `confirmationId`                       |
-| `POST /rebase {confirmationId, acknowledgeSessions?, clientRequestId?}`  | 复核快照与会话确认后执行非交互变基，返回 `{operationId?, status, inProgress, summary}`                                                |
-| `POST /cherry-pick-preview {commitOid}`                                  | 预览将指定提交遴选到当前工作树分支（合并提交需先按单亲提交拆解，否则返回阻塞提示）                                                    |
-| `POST /cherry-pick {confirmationId, acknowledgeSessions?, ...}`          | 复核快照与会话确认后执行遴选，返回 `{operationId?, status, inProgress, summary}`                                                      |
-| `POST /revert-preview {commitOid}`                                       | 预览在当前工作树分支生成还原指定提交的反向更改                                                                                        |
-| `POST /revert {confirmationId, acknowledgeSessions?, clientRequestId?}`  | 复核快照与会话确认后执行还原，返回 `{operationId?, status, inProgress, summary}`                                                      |
-| `POST /operation-continue {kind?, clientRequestId?}`                     | 仅当未合并索引条目（`1..3` 阶）清零时继续完成进行中的序列操作，返回 `{operationId?, status, inProgress, summary}`                     |
-| `POST /operation-abort-preview {}`                                       | 预览中止进行中操作的回退锚点 OID（`ORIG_HEAD` 或 `refs/webmux/recovery/*`）、将回滚的路径清单、活跃会话与 `confirmationId`            |
-| `POST /operation-abort {confirmationId, acknowledgeSessions?, ...}`      | 复核确认码与会话确认后中止进行中操作并清理 `refs/webmux/recovery/*` 锚点                                                              |
-| `GET /conflict?path`                                                     | 读取单文件三方冲突详情：索引 `1/2/3` 阶与工作区快照、真实分支/提交角色标签、三方分段（`segments`）及非文本冲突变体                    |
-| `POST /conflict/save {path, stageIdentityKey, content}`                  | 校验无遗留冲突标记且 `1..3` 阶身份未变后，经 `os.Root` 原子写回工作区文件（**不暂存**，保留 `1..3` 阶）                               |
-| `POST /conflict/resolve {path, stageIdentityKey, resolution, diskSHA?}`  | 将已保存合并文本或显式 `choose_left` / `choose_right` / `delete` 写入索引 `0` 阶（或移除条目）并清除 `1..3` 阶，返回最新 `operation`  |
+| 路由                                                                        | 说明                                                                                                                                  |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /staging`                                                              | 读取真实 Git `index` 与工作区的已暂存、未暂存（含未跟踪）及冲突列表，签发 `StageFileIdentity`                                         |
+| `GET /staging/diff?area&path&oldPath`                                       | 单文件 `unstaged` / `staged` 统一 Hunk 列表、行尾标记与可逐块/逐行暂存判定（`hunkStageAvailable`）                                    |
+| `POST /stage {identity, hunkIds?, lineSelections?}`                         | 整文件、指定 `hunkIds` 或任意逐行 `lineSelections: [{hunkId, lineIndices}]` 暂存到真实 `index`（工作区原文件零改动），204             |
+| `POST /unstage {identity, hunkIds?, lineSelections?}`                       | 整文件、指定 `hunkIds` 或任意逐行 `lineSelections` 从真实 `index` 取消暂存（含 `unborn HEAD`，工作区原文件零改动），204               |
+| `POST /discard-preview {scope, paths?, identities?, identity?, ...}`        | 两阶段预览丢弃未暂存修改或未跟踪文件（支持 `files` / `hunks` / `lines`），列出覆盖/删除清单、活跃会话与限时 `confirmationId`          |
+| `POST /discard {confirmationId, acknowledgeSessions?, clientRequestId?}`    | 写盘前复核全部目标 SHA-256（防 409 误覆盖）、将原内容保存至 `refs/webmux/discard-recovery/<opId>` 后改写工作区，绝不触碰已暂存索引    |
+| `POST /smart-checkout-preview {target, includeUntracked?}`                  | 当未提交改动阻断普通切换时，预览三阶段受控贮藏原地切换（统计暂存/未暂存/未跟踪数量、活跃会话与 `confirmationId`）                     |
+| `POST /smart-checkout {confirmationId, acknowledgeSessions?, ...}`          | 执行三阶段 `stashing -> switching -> unstashing` 原地切换：切换失败自动回放恢复原状，目标冲突时保留受控贮藏并返回三方冲突状态         |
+| `POST /commit-preview {amend?, authorOverride?, signoff?}`                  | 基于完整 `HEAD -> index`（`amend` 时为 `HEAD^ -> index`）生成预览，返回 `amendPushed`、`headCommitMessage`、`signoffTrailer` 与确认码 |
+| `POST /commit {confirmationId, message, amend?, ..., clientRequestId?}`     | 复核快照、高级提交参数与已推送 `acknowledgePushedAmend` 后执行提交，返回 `{operationId?, outcome}`                                    |
+| `POST /stashes/create-preview {message?, includeUntracked?, keepIndex?}`    | 预览将当前工作树改动打包为新贮藏（统计已暂存/未暂存/未跟踪数量与活跃会话确认）                                                        |
+| `POST /stashes/create {confirmationId, acknowledgeSessions?, ...}`          | 执行 `git stash push` 创建贮藏条目并返回新 `entry` 与 `operationId`                                                                   |
+| `POST /stashes/apply-preview {stashRef, expectedOid, mode, ...}`            | 预览 `apply` 或安全两步 `pop`（含 `--index` 选项、重叠文件预判与活跃会话确认）                                                        |
+| `POST /stashes/apply {confirmationId, acknowledgeSessions?, ...}`           | 执行应用或安全两步弹出：若遇合并冲突绝不丢弃原贮藏，返回 `status: "conflicted"` 与 `operation-state`（`kind: "unstash"`）             |
+| `GET /task-baseline`                                                        | 读取工作树固定任务审阅基线 `{baseline}`（未记录时 `baseline: null`，仍为 200）                                                        |
+| `PUT /task-baseline {baseOid?}`                                             | 将指定完整提交 OID（省略时取当前 `HEAD`，含 `unborn` 空仓）设为工作树任务基线，返回 `{baseline}`                                      |
+| `DELETE /task-baseline`                                                     | 清除该工作树的任务审阅基线与私有保护引用，204                                                                                         |
+| `GET /task-changes?cursor&q&nodeId`                                         | 计算相对任务起点的单份净变更分页列表（含 `commitCount`、`uncommittedCount` 与 `no_task_baseline` 状态）                               |
+| `GET /task-diff?path&changeId`                                              | 读取单份任务净变更文件（`baseOid`/空树 → 当前工作区）冻结双侧原文，并写入 `/git/snapshots/{snapshotId}`                               |
+| `GET /reviews?scope=uncommitted\|task`                                      | 读取工作树跨设备共享的已审阅文件列表与汇总计数（`totalFiles`、`reviewedFiles`、`files`）                                              |
+| `PUT /reviews {scope, action, item?, path?}`                                | 按内容身份标记/取消标记已审阅（`mark` / `unmark` / `clear`）；文件已变化时返回 200 `{applied: false, staleRejected: true}`            |
+| `GET /commit-draft`                                                         | 读取工作树跨设备同步的提交说明草稿 `{repositoryId, worktreeId, subject, body, revision, updatedAt}`                                   |
+| `PUT /commit-draft {subject, body, baseRevision}`                           | 乐观锁保存提交说明草稿（上限 32 KiB）；`baseRevision` 不匹配时返回 409（`reason: "draft_conflict"`）并附带 `currentDraft`             |
+| `GET /operation-state`                                                      | 无状态探查进行中的 `merge` / `rebase` / `cherry_pick` / `revert` / `unstash` 进度、冲突列表与继续/中止门禁                            |
+| `POST /merge-preview {refKind, refName}`                                    | 预览将本地/远端分支合入当前工作树分支：返回方向语句、提交数、`git merge-tree` 冲突预判、活跃会话与限时 `confirmationId`               |
+| `POST /merge {confirmationId, acknowledgeSessions?, clientRequestId?}`      | 复核快照与会话确认后执行非交互合并，返回 `{operationId?, status, inProgress, summary}`                                                |
+| `POST /rebase-preview {refKind, refName}`                                   | 预览将当前工作树分支变基到目标分支基底：返回方向语句、待重放提交列表、冲突预判、活跃会话与限时 `confirmationId`                       |
+| `POST /rebase {confirmationId, acknowledgeSessions?, clientRequestId?}`     | 复核快照与会话确认后执行非交互变基，返回 `{operationId?, status, inProgress, summary}`                                                |
+| `POST /cherry-pick-preview {commitOid}`                                     | 预览将指定提交遴选到当前工作树分支（合并提交需先按单亲提交拆解，否则返回阻塞提示）                                                    |
+| `POST /cherry-pick {confirmationId, acknowledgeSessions?, ...}`             | 复核快照与会话确认后执行遴选，返回 `{operationId?, status, inProgress, summary}`                                                      |
+| `POST /revert-preview {commitOid}`                                          | 预览在当前工作树分支生成还原指定提交的反向更改                                                                                        |
+| `POST /revert {confirmationId, acknowledgeSessions?, clientRequestId?}`     | 复核快照与会话确认后执行还原，返回 `{operationId?, status, inProgress, summary}`                                                      |
+| `POST /undo-commit-preview {}`                                              | 预览把当前分支移回父提交：返回原 HEAD 与目标 OID、推送状态、其他引用分支、会话、原提交说明与现有草稿的关系及 `confirmationId`         |
+| `POST /undo-commit {confirmationId, draftAction?, acknowledgePushed?, ...}` | 移动分支，暂存区与文件不变，并把原提交说明写回草稿；草稿冲突时 `draftAction` 必填（`keep` / `replace` / `merge`）                     |
+| `POST /reset-preview {targetOid, mode}`                                     | 预览 `soft` / `mixed` / `hard` 重置：返回移出与进入分支的提交、未提交修改计数、`hard` 丢弃路径、快照计划与 `confirmationId`           |
+| `POST /reset {confirmationId, acknowledgeHard?, acknowledgePushed?, ...}`   | 执行重置，返回 `recoveryRef`、`snapshotRef?`、`recoveryCommand` 与 `outcome`（`completed` / `needs_review`）                          |
+| `POST /operation-continue {kind?, clientRequestId?}`                        | 仅当未合并索引条目（`1..3` 阶）清零时继续完成进行中的序列操作，返回 `{operationId?, status, inProgress, summary}`                     |
+| `POST /operation-abort-preview {}`                                          | 预览中止进行中操作的回退锚点 OID（`ORIG_HEAD`）、将回滚的路径清单、活跃会话与 `confirmationId`                                        |
+| `POST /operation-abort {confirmationId, acknowledgeSessions?, ...}`         | 复核确认码与会话确认后中止进行中操作，返回中止前 `HEAD` 的 `recoveryRef`                                                              |
+| `GET /conflict?path`                                                        | 读取单文件三方冲突详情：索引 `1/2/3` 阶与工作区快照、真实分支/提交角色标签、三方分段（`segments`）及非文本冲突变体                    |
+| `POST /conflict/save {path, stageIdentityKey, content}`                     | 校验无遗留冲突标记且 `1..3` 阶身份未变后，经 `os.Root` 原子写回工作区文件（**不暂存**，保留 `1..3` 阶）                               |
+| `POST /conflict/resolve {path, stageIdentityKey, resolution, diskSHA?}`     | 将已保存合并文本或显式 `choose_left` / `choose_right` / `delete` 写入索引 `0` 阶（或移除条目）并清除 `1..3` 阶，返回最新 `operation`  |
 
 ## 安全与一致性不变量
 
@@ -109,17 +113,28 @@
   - 身份或确认码过期返回 `reason: "stale"`；存在未解决冲突条目返回 `reason: "conflicted"`；
   - 活跃会话未勾选 `acknowledgeSessions: true` 返回 `reason: "session_ack_required"`；Hook 或签名失败返回 `reason: "commit_failed"`。
 - **分叉序列操作与三方冲突裁决**：
-  - 发起序列操作前将原 `HEAD` 写入 `refs/webmux/recovery/<worktreeId>/<kind>`；完成、中止或删树时同步清理。
+  - 发起序列操作前将原 `HEAD` 写入 `refs/webmux/recovery/<operationId>`；写入失败不阻止序列操作，此时结果不含 `recoveryRef`。
   - `GET /conflict` 在 `rebase` 期间保持界面左右列稳定（`left` 映射 `stage 3` 当前分支重放提交，`right` 映射 `stage 2` 变基目标基底）。
   - `POST /conflict/save` 拒绝含遗留 `<<<<<<<` / `=======` / `>>>>>>>` 标记的文本（409 `reason: "conflict_markers_present"`），经 `internal/worktreefs` 的 `os.Root` 原子写回工作区文件且不修改 `.git/index`。
   - `POST /conflict/resolve` 支持 `"text"`、`"choose_left"`、`"choose_right"` 与 `"delete"`；仍有未合并条目时 `POST /operation-continue` 返回 409（`reason: "unmerged_entries"`）。
+- **撤销提交与重置分支（`undo-commit` / `reset`）**：
+  - 两组接口共用响应结构。`kind` 为 `undo_commit` 或 `reset`；撤销提交的 `mode` 固定为 `soft`。
+  - 缺少 `acknowledgeSessions`、`acknowledgePushed`、`acknowledgeHard` 或草稿选择时返回 409（`reason: "blocked"`）。无法确认推送状态时同样要求 `acknowledgePushed`。
+  - 分支、HEAD、目标提交、暂存区、会话、推送状态或草稿版本在预览后变化时返回 409（`reason: "stale"`）；`hard` 还核对已跟踪文件的内容。
+  - 执行顺序：
+    1. 将原 HEAD 写入 `refs/webmux/recovery/<operationId>`，被替换的未提交内容写入 `refs/webmux/recovery-snapshot/<operationId>`，任一失败即停止；
+    2. 按原 OID 比较并更新分支引用，同时更新 `ORIG_HEAD`；
+    3. `mixed` 与 `hard` 更新索引和文件，这一步不写任何引用。
+  - 第 3 步失败且内容未变时，按目标 OID 比较后退回分支并返回错误。内容已部分更新时返回 200（`outcome: "needs_review"`），不再改动。
+  - 未跟踪和被忽略的文件不进入快照。`hard` 遇到会被目标提交覆盖的此类文件时，预览返回阻止原因 `untracked_overwrite`。
+  - `recovery` 与 `recovery-snapshot` 引用至少保留 7 天。之后的撤销、重置、合并类操作会清理已过期且不在操作账本中的引用；没有引用日志的旧引用保留。
 - **贮藏、高级提交与只读文件溯源**：
   - `POST /stashes/create` 与 `POST /smart-checkout` 在贮藏命令已执行、结果无法读取时返回 409（`reason: "uncertain"`），账本状态为 `uncertain`；修改可能已进入贮藏，客户端应刷新 `GET /stashes` 核对。
   - `POST /stashes/apply` 的 `mode: "pop"` 先 `apply --quiet <expectedOid>`，仅无冲突成功时清理条目，冲突时 100% 保留原贮藏并报告 `kind: "unstash"`（`canContinue: false`）。
   - `POST /commit` 当 `amend: true` 且 `amendPushed: true` 时强制校验 `acknowledgePushedAmend: true`（否则 409 `reason: "pushed_amend_ack_required"`）；`authorOverride` 校验 `Name <email>` 格式并拒绝 `--` 选项注入（400）。
   - `GET /blame` 显式附加 `--no-optional-locks` 执行只读 `git blame --porcelain`。
 - **持久操作账本（`git-operations.json`）与跨设备状态（`git-workbench-state.json`）**：
-  - 所有受控 Git 写操作（含 `discard` 与 `smart_checkout`）统一写入 `git-operations.json`：
+  - 所有受控 Git 写操作（含 `discard`、`smart_checkout`、`undo_commit` 与 `reset`）统一写入 `git-operations.json`：
     - 同一 `(repositoryId, clientRequestId)` 参数一致时合并在途请求或幂等重放结果，参数不一致返回 409（`reason: "idempotency_conflict"`）；
     - 服务启动按真实引用、`refs/stash` 与 reflog 执行只读对账，从不自动重跑或执行 `git reset`。
   - `POST /commit` 使用 2 分钟受控执行窗口，日志与持久账本绝不记录文件内容、Diff 正文、草稿正文或凭据（输出摘要脱敏并截断 ≤ 4 KiB）。

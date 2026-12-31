@@ -208,6 +208,8 @@
     onCreateBranchFromCommit={props.onCreateBranchFromCommit}
     onCherryPickCommit={props.onCherryPickCommit}
     onRevertCommit={props.onRevertCommit}
+    onUndoLastCommit={props.onUndoLastCommit}
+    onResetToCommit={props.onResetToCommit}
   />
 {/snippet}
 
@@ -224,6 +226,11 @@
     onJumpToCommit={props.onSelectCommit}
     onCherryPickCommit={props.onCherryPickCommit}
     onRevertCommit={props.onRevertCommit}
+    onUndoLastCommit={selectedDetail &&
+    selectedDetail.oid === props.context?.headOid
+      ? props.onUndoLastCommit
+      : undefined}
+    onResetToCommit={props.onResetToCommit}
     onCreateTagCommit={props.onCreateTagCommit}
   >
     {#snippet afterDetails()}

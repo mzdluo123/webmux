@@ -334,3 +334,15 @@
 - `TerminalHybrid`、`TerminalTern`、`ChatView` 浏览器测试 78 项通过；`internal/handoff`、`archtest`、`docguard` 的 race 测试通过。
 - `test:unit` 通过 1444 项，`base64url.test.ts` 的 1 项失败：本机为 Node 22，缺少该用例需要的原生 base64 方法。
 - 截图覆盖 1280×900、768×800、390×844，页面无横向溢出，菜单位于视口内。手机与平板为 Chromium 模拟，未做真机验证。
+
+## 2027-01-01 Git 工作台撤销提交与重置分支（US-J30）
+
+- 新增 US-J30，故事总数由 273 增至 274，同步更新 J 组索引、覆盖索引、协议、持久化与使用说明。
+- 协议、持久化与 US-J23、US-J26 原写恢复引用按工作树命名、完成后清理，与实现不符。现改为按操作 ID 命名并至少保留 7 天。
+- `internal/workspace`、`featureapi`、`featurewire`、`contract`、`wire`、`api`、`archtest`、`docguard` 的 race 测试与 `go vet` 通过；`internal/workspace` 另以 `GOOS=windows` 通过 `go vet`。
+  - 覆盖三种重置方式、恢复命令还原、并发提交、保存快照失败、Git 拒绝更新、部分更新、重试、重启对账，以及逐条 Git 命令失败。
+- `golangci-lint` 对改动的 Go 包报告 0 项，本机版本为 2.15.0，仓库指定 2.16.0。
+- 前端 `check`、`check:test`、`lint`、`check:arch` 与格式检查通过；相关单元测试 485 项、浏览器测试 91 项通过。
+- `git-workbench-undo-reset.spec.ts` 在桌面与 iPhone SE 模拟下通过 4 项：撤销后草稿与暂存区、外部提交后拒绝重置、重置后运行界面给出的恢复命令。
+- 截图覆盖 1280×900、768×800、390×844 的明暗主题，抽查 7 张。选项间距调整后，重拍 1440、768、320 px 宽的硬重置对话框。均未见横向溢出。
+- 局限：未在 Windows 上运行，未做真机验证，未运行全量测试与完整 E2E。

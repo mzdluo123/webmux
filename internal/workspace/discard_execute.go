@@ -317,13 +317,7 @@ func (s *Service) saveDiscardRecoverySnapshot(
 	}
 
 	msg := fmt.Sprintf("webmux-discard-recovery:%s\n", opID)
-	commitEnv := []string{
-		"GIT_AUTHOR_NAME=WebMux Recovery",
-		"GIT_AUTHOR_EMAIL=recovery@webmux.local",
-		"GIT_COMMITTER_NAME=WebMux Recovery",
-		"GIT_COMMITTER_EMAIL=recovery@webmux.local",
-	}
-	commitOut, _, err := s.gitInputOutput(ctx, cwd, strings.NewReader(msg), commitEnv, "commit-tree", treeOID)
+	commitOut, _, err := s.gitInputOutput(ctx, cwd, strings.NewReader(msg), recoveryCommitEnv, "commit-tree", treeOID)
 	if err != nil {
 		return "", "", "", err
 	}
