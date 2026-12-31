@@ -22,7 +22,8 @@
   - 重置分支：
     - `hard` 须单独勾选确认，按钮使用危险样式。
     - 已跟踪文件的未提交修改先保存为快照；快照无法保存时不执行。`mixed` 会替换已暂存内容时，同样先保存快照。
-    - 目标提交包含同名路径时，未跟踪或被忽略的文件会阻止 `hard`。`git add -N` 的文件与带本地修改的 `assume-unchanged` 文件也会阻止执行。
+    - 目标提交包含同名路径时，未跟踪或被忽略的文件会阻止 `hard`。`git add -N` 的文件也会阻止执行。
+    - 标记为 `assume-unchanged` 或 `skip-worktree` 的文件带有本地修改、且重置会覆盖或拒绝处理它们时，列出文件并停用确认。稀疏检出中不在磁盘上的文件不影响重置。
   - 恢复入口：
     - 执行前把原 HEAD 写入 `refs/webmux/recovery/<operationId>`，快照写入 `refs/webmux/recovery-snapshot/<operationId>`，至少保留 7 天。任一引用写入失败时不执行。
     - 完成页与操作记录都显示恢复引用和同一条恢复命令。
@@ -39,7 +40,8 @@
   - 执行与恢复：[执行](../../../../../internal/workspace/reset_execute.go)、[保存恢复信息](../../../../../internal/workspace/reset_recovery.go)；
   - 引用与对账：[恢复引用](../../../../../internal/workspace/recovery_ref.go)、[重放与对账](../../../../../internal/workspace/operations_reset.go)；
   - 路由与契约：[路由](../../../../../internal/featureapi/git_reset.go)、[契约](../../../../../internal/contract/git_reset.go)；
-  - 测试：[行为测试](../../../../../internal/workspace/reset_test.go)、[并发与故障测试](../../../../../internal/workspace/reset_failure_test.go)、[接口测试](../../../../../internal/api/git_reset_test.go)。
+  - 测试：[行为测试](../../../../../internal/workspace/reset_test.go)、[隐藏修改与稀疏检出测试](../../../../../internal/workspace/reset_guard_test.go)；
+  - 故障与接口测试：[并发与故障测试](../../../../../internal/workspace/reset_failure_test.go)、[接口测试](../../../../../internal/api/git_reset_test.go)。
 - 前端：
   - 契约与控制器：[契约](../../../../../web/src/contracts/git-reset-schemas.ts)、[控制器](../../../../../web/src/hooks/workspace/git-reset-controller.svelte.ts)；
   - 对话框：[主体](../../../../../web/src/components/workspace/GitResetDialog.svelte)、[影响说明](../../../../../web/src/components/workspace/GitResetImpact.svelte)；

@@ -127,6 +127,7 @@
     3. `mixed` 与 `hard` 更新索引和文件，这一步不写任何引用。
   - 第 3 步失败且内容未变时，按目标 OID 比较后退回分支并返回错误。内容已部分更新时返回 200（`outcome: "needs_review"`），不再改动。
   - 未跟踪和被忽略的文件不进入快照。`hard` 遇到会被目标提交覆盖的此类文件时，预览返回阻止原因 `untracked_overwrite`。
+  - 带有本地修改的 `assume-unchanged` 或 `skip-worktree` 文件不出现在 Git 状态与快照中。重置会覆盖或被 Git 拒绝时，`mixed` 与 `hard` 预览返回阻止原因 `hidden_changes`。
   - `recovery` 与 `recovery-snapshot` 引用至少保留 7 天。之后的撤销、重置、合并类操作会清理已过期且不在操作账本中的引用；没有引用日志的旧引用保留。
 - **贮藏、高级提交与只读文件溯源**：
   - `POST /stashes/create` 与 `POST /smart-checkout` 在贮藏命令已执行、结果无法读取时返回 409（`reason: "uncertain"`），账本状态为 `uncertain`；修改可能已进入贮藏，客户端应刷新 `GET /stashes` 核对。

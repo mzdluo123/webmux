@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -28,23 +29,19 @@ func (s *Service) checkResetOverwrites(ctx context.Context, cwd string, overview
 	if err != nil {
 		return err
 	}
-	hidden, err := s.hiddenModifiedPaths(ctx, cwd)
+	guard, err := s.newPathGuard(ctx, cwd, diff)
 	if err != nil {
 		return err
 	}
-	if state.mode == ResetMixed {
-		// Only the index entries a mixed reset rewrites matter; Git would
-		// refuse halfway, after the branch already moved.
-		kept := hidden[:0]
-		for _, path := range hidden {
-			if diff.differs(path) {
-				kept = append(kept, path)
-			}
-		}
-		hidden = kept
+	hidden, err := s.readHiddenChanges(ctx, cwd, state.mode, diff, guard)
+	if err != nil {
+		return err
 	}
-	if len(hidden) > 0 {
-		state.block("hidden_changes", "以下文件标记为 assume-unchanged 且含有 Git 状态不显示的本地修改，重置会覆盖或拒绝处理它们："+listPaths(hidden)+"；请先用 git update-index --no-assume-unchanged 取消标记")
+	if len(hidden.assumed) > 0 {
+		state.block("hidden_changes", "以下文件标记为 assume-unchanged 且含有 Git 状态不显示的本地修改，重置会覆盖或拒绝处理它们："+listPaths(hidden.assumed)+"；请先用 git update-index --no-assume-unchanged 取消标记")
+	}
+	if len(hidden.skipped) > 0 {
+		state.block("hidden_changes", "以下文件标记为 skip-worktree 且含有 Git 状态不显示的本地修改，重置会覆盖或拒绝处理它们："+listPaths(hidden.skipped)+"；请先用 git update-index --no-skip-worktree 取消标记")
 	}
 	if state.mode != ResetHard {
 		return nil
@@ -59,7 +56,7 @@ func (s *Service) checkResetOverwrites(ctx context.Context, cwd string, overview
 	if len(added) > 0 {
 		state.block("intent_to_add", "以下文件仅标记为将要添加 (git add -N)，无法保存为快照："+listPaths(added)+"；请先暂存或取消标记")
 	}
-	inTheWay, err := s.untrackedInTheWay(ctx, cwd, diff, overview)
+	inTheWay, err := untrackedInTheWay(guard, diff, overview, hidden.replaced)
 	if err != nil {
 		return err
 	}
@@ -115,22 +112,77 @@ func readTargetDiff(ctx context.Context, cwd, targetOID string) (targetDiff, err
 	return diff, nil
 }
 
-// hiddenModifiedPaths lists files whose assume-unchanged flag hides local
-// modifications from every status and snapshot command.
-func (s *Service) hiddenModifiedPaths(ctx context.Context, cwd string) ([]string, error) {
+// hiddenChanges are changes an index flag keeps out of every status and
+// snapshot command.
+type hiddenChanges struct {
+	assumed []string // modified files marked assume-unchanged
+	skipped []string // modified files marked skip-worktree
+	// replaced are files standing where a skip-worktree entry has a parent
+	// directory.
+	replaced []string
+}
+
+// readHiddenChanges finds the hidden changes a mixed or hard reset would
+// overwrite or be refused for. Skip-worktree entries missing on disk are what
+// a sparse checkout looks like and never count.
+func (s *Service) readHiddenChanges(ctx context.Context, cwd, mode string, diff targetDiff, guard *pathGuard) (hiddenChanges, error) {
+	var hidden hiddenChanges
 	data, err := ReadGit(ctx, cwd, maxWorkspaceGitOutput, "ls-files", "-v", "-z")
 	if err != nil {
-		return nil, err
+		return hidden, err
 	}
-	var flagged []string
-	for _, record := range bytes.Split(data, []byte{0}) {
-		if len(record) > 2 && record[0] >= 'a' && record[0] <= 'z' {
-			flagged = append(flagged, string(record[2:]))
+	sparse, sparseSet, err := s.configValue(ctx, cwd, "core.sparseCheckout")
+	if err != nil {
+		return hidden, err
+	}
+	// With sparse checkout on, a hard reset applies the patterns again and
+	// writes entries that no longer match their flag, whatever the target.
+	sparseOn := sparseSet && !slices.Contains([]string{"false", "no", "off", "0"}, strings.ToLower(sparse))
+
+	for record := range bytes.SplitSeq(data, []byte{0}) {
+		if len(record) <= 2 {
+			continue
+		}
+		path := string(record[2:])
+		switch tag := record[0]; {
+		case tag == 'S' || tag == 's':
+			if !diff.differs(path) && (mode != ResetHard || !sparseOn) {
+				continue // Git keeps the file as it is.
+			}
+			parentFile, info, err := guard.locate(path)
+			switch {
+			case err != nil:
+				return hidden, err
+			case parentFile != "":
+				hidden.replaced = append(hidden.replaced, parentFile)
+			case info != nil:
+				hidden.skipped = append(hidden.skipped, path)
+			}
+		case tag >= 'a' && tag <= 'z':
+			// Git refuses only what the target changes; a hard reset
+			// overwrites the rest.
+			if mode == ResetHard || diff.differs(path) {
+				hidden.assumed = append(hidden.assumed, path)
+			}
 		}
 	}
-	if len(flagged) == 0 {
-		return nil, nil
+	if len(hidden.assumed) == 0 && len(hidden.skipped) == 0 {
+		return hidden, nil
 	}
+
+	unmodified, err := s.unmodifiedIgnoringFlags(ctx, cwd, hidden.skipped)
+	if err != nil {
+		return hidden, err
+	}
+	hidden.assumed = slices.DeleteFunc(hidden.assumed, unmodified)
+	hidden.skipped = slices.DeleteFunc(hidden.skipped, unmodified)
+	return hidden, nil
+}
+
+// unmodifiedIgnoringFlags compares files with a private copy of the index
+// whose assume-unchanged flags are ignored and whose skip-worktree flag is
+// cleared on skipped. Files missing on disk count as unmodified.
+func (s *Service) unmodifiedIgnoringFlags(ctx context.Context, cwd string, skipped []string) (func(path string) bool, error) {
 	tmp, err := pathutil.MakeTemporaryDirectory("", "webmux-index-")
 	if err != nil {
 		return nil, fmt.Errorf("创建 Git 索引临时目录: %w", err)
@@ -140,60 +192,62 @@ func (s *Service) hiddenModifiedPaths(ctx context.Context, cwd string) ([]string
 	if err != nil {
 		return nil, fmt.Errorf("读取 Git 索引快照: %w", err)
 	}
-	stdout, run := s.runGit(ctx, cwd, []string{"GIT_INDEX_FILE=" + index}, "update-index", "--really-refresh")
+	env := []string{"GIT_INDEX_FILE=" + index}
+	if len(skipped) > 0 {
+		paths := strings.NewReader(strings.Join(skipped, "\x00") + "\x00")
+		if _, _, err := s.gitInputOutput(ctx, cwd, paths, env, "update-index", "--no-skip-worktree", "-z", "--stdin"); err != nil {
+			return nil, err
+		}
+	}
+	stdout, run := s.runGit(ctx, cwd, env, "update-index", "--really-refresh")
 	if run.ctxErr != nil {
 		return nil, problemf(ErrTimeout, "Git 读取取消或超时")
 	}
 	if run.err != nil && strings.TrimSpace(run.stderr) != "" {
-		return nil, problemf(ErrInternal, "无法核对 assume-unchanged 文件: %s", firstGitLine(redactLine(run.stderr)))
+		return nil, problemf(ErrInternal, "无法核对隐藏的本地修改: %s", firstGitLine(redactLine(run.stderr)))
 	}
 	report := "\n" + stdout.String()
-	var modified []string
-	for _, path := range flagged {
+	return func(path string) bool {
 		if !strings.Contains(report, "\n"+path+": needs update\n") {
-			continue
+			return true
 		}
-		if _, err := os.Lstat(filepath.Join(cwd, filepath.FromSlash(path))); err == nil {
-			modified = append(modified, path)
-		}
-	}
-	return modified, nil
+		_, err := os.Lstat(filepath.Join(cwd, filepath.FromSlash(path)))
+		return err != nil
+	}, nil
 }
 
 // untrackedInTheWay lists untracked and ignored paths that checking out the
-// target would replace.
-func (s *Service) untrackedInTheWay(ctx context.Context, cwd string, diff targetDiff, overview StagingOverview) ([]string, error) {
-	ignoreCase, _, err := s.configValue(ctx, cwd, "core.ignorecase")
-	if err != nil {
-		return nil, err
-	}
-	guard := pathGuard{ctx: ctx, cwd: cwd, fold: ignoreCase == "true", tracked: map[string]bool{}, dirs: map[string]bool{}}
-	for path := range diff.outgoing {
-		guard.tracked[guard.key(path)] = true
-	}
+// target would replace, including the replaced parents already found.
+func untrackedInTheWay(guard *pathGuard, diff targetDiff, overview StagingOverview, replaced []string) ([]string, error) {
 	var found []string
 	seen := make(map[string]bool)
-	check := func(path string, gitlink bool) error {
-		blocking, err := guard.blocking(path, gitlink)
-		if err == nil && blocking != "" && !seen[blocking] {
-			seen[blocking] = true
-			found = append(found, blocking)
+	add := func(path string) {
+		if path != "" && !seen[path] {
+			seen[path] = true
+			found = append(found, path)
 		}
-		return err
+	}
+	for _, path := range replaced {
+		add(path)
 	}
 	for path, mode := range diff.incoming {
-		if err := check(path, mode == gitlinkMode); err != nil {
+		blocking, err := guard.blocking(path, mode == gitlinkMode)
+		if err != nil {
 			return nil, err
 		}
+		add(blocking)
 	}
 	// A tracked file missing on disk is written back; something untracked
 	// may have taken its place.
 	for _, entry := range overview.Unstaged {
-		if entry.Status == "D" && !diff.outgoing[entry.Path] {
-			if err := check(entry.Path, entry.Identity.BaseMode == gitlinkMode); err != nil {
-				return nil, err
-			}
+		if entry.Status != "D" || diff.outgoing[entry.Path] {
+			continue
 		}
+		blocking, err := guard.blocking(entry.Path, entry.Identity.BaseMode == gitlinkMode)
+		if err != nil {
+			return nil, err
+		}
+		add(blocking)
 	}
 	return found, nil
 }
@@ -204,7 +258,23 @@ type pathGuard struct {
 	cwd     string
 	fold    bool
 	tracked map[string]bool
-	dirs    map[string]bool // parents already known to be directories
+	dirs    map[string]bool // parents known to be directories
+	missing map[string]bool // parents known not to exist
+}
+
+func (s *Service) newPathGuard(ctx context.Context, cwd string, diff targetDiff) (*pathGuard, error) {
+	ignoreCase, _, err := s.configValue(ctx, cwd, "core.ignorecase")
+	if err != nil {
+		return nil, err
+	}
+	guard := &pathGuard{
+		ctx: ctx, cwd: cwd, fold: ignoreCase == "true",
+		tracked: map[string]bool{}, dirs: map[string]bool{}, missing: map[string]bool{},
+	}
+	for path := range diff.outgoing {
+		guard.tracked[guard.key(path)] = true
+	}
+	return guard, nil
 }
 
 func (g *pathGuard) key(path string) string {
@@ -222,21 +292,24 @@ func (g *pathGuard) lstat(path string) (fs.FileInfo, error) {
 	return info, err
 }
 
-// blocking names the untracked path that writing path would replace, "" for
-// none.
-func (g *pathGuard) blocking(path string, gitlink bool) (string, error) {
+// locate finds what is at path: the first parent that is not a directory, or
+// the entry itself, nil when absent.
+func (g *pathGuard) locate(path string) (parentFile string, info fs.FileInfo, err error) {
 	for i := strings.IndexByte(path, '/'); i >= 0; {
 		parent := path[:i]
+		if g.missing[parent] {
+			return "", nil, nil
+		}
 		if !g.dirs[parent] {
 			info, err := g.lstat(parent)
-			if err != nil || info == nil {
-				return "", err
-			}
-			if !info.IsDir() {
-				if g.tracked[g.key(parent)] {
-					return "", nil
-				}
-				return parent, nil
+			switch {
+			case err != nil:
+				return "", nil, err
+			case info == nil:
+				g.missing[parent] = true
+				return "", nil, nil
+			case !info.IsDir():
+				return parent, nil, nil
 			}
 			g.dirs[parent] = true
 		}
@@ -246,20 +319,30 @@ func (g *pathGuard) blocking(path string, gitlink bool) (string, error) {
 		}
 		i += 1 + next
 	}
-	info, err := g.lstat(path)
-	switch {
-	case err != nil || info == nil:
+	info, err = g.lstat(path)
+	return "", info, err
+}
+
+// blocking names the untracked path that writing path would replace, "" for
+// none.
+func (g *pathGuard) blocking(path string, gitlink bool) (string, error) {
+	parentFile, info, err := g.locate(path)
+	if err != nil {
 		return "", err
-	case !info.IsDir():
-		if g.tracked[g.key(path)] {
-			return "", nil
-		}
-		return path, nil
-	case gitlink:
+	}
+	occupant := path
+	switch {
+	case parentFile != "":
+		occupant = parentFile
+	case info == nil || info.IsDir() && gitlink:
 		return "", nil
-	default:
+	case info.IsDir():
 		return g.untrackedBelow(path)
 	}
+	if g.tracked[g.key(occupant)] {
+		return "", nil
+	}
+	return occupant, nil
 }
 
 func (g *pathGuard) untrackedBelow(dir string) (string, error) {

@@ -104,19 +104,6 @@ func TestResetHardInPlaceReportsRefusedFiles(t *testing.T) {
 	f.sameContent(before, "refused reset")
 }
 
-// Status hides skip-worktree edits; Git itself refuses to replace them.
-func TestResetHardKeepsSkipWorktreeEdit(t *testing.T) {
-	t.Parallel()
-	f := newResetFixture(t)
-	f.git("update-index", "--skip-worktree", "a.txt")
-	f.write("a.txt", "precious\n")
-	before := f.content()
-	if _, err := f.reset(context.Background(), f.previewReset(f.first, ResetHard)); errorKind(err) != ErrConflict {
-		t.Fatalf("err = %v, want conflict", err)
-	}
-	f.sameContent(before, "refused reset")
-}
-
 func TestResetRestartReconcilesWithoutRepeating(t *testing.T) {
 	t.Parallel()
 	crash := func(string) bool { return false }

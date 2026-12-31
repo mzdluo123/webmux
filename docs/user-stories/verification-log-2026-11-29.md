@@ -341,6 +341,11 @@
 - 协议、持久化与 US-J23、US-J26 原写恢复引用按工作树命名、完成后清理，与实现不符。现改为按操作 ID 命名并至少保留 7 天。
 - `internal/workspace`、`featureapi`、`featurewire`、`contract`、`wire`、`api`、`archtest`、`docguard` 的 race 测试与 `go vet` 通过；`internal/workspace` 另以 `GOOS=windows` 通过 `go vet`。
   - 覆盖三种重置方式、恢复命令还原、并发提交、保存快照失败、Git 拒绝更新、部分更新、重试、重启对账，以及逐条 Git 命令失败。
+  - 隐藏修改：在临时仓库中组合 `skip-worktree` 与 `assume-unchanged`、稀疏检出开关、`hard` 与 `mixed` 及目标是否改动该文件，共 60 组。
+    - 稀疏检出关闭时，Git 保留或拒绝覆盖 `skip-worktree` 文件。
+    - 稀疏检出开启并设置 `sparse.expectFilesOutsideOfPatterns` 时，`hard` 会覆盖修改；默认设置下，占用已跳过目录位置的未跟踪文件会被替换。现在预览都会阻止。
+    - 新增用例在补上检查前失败 9 项，补上后全部通过。
+  - 临时目录与仓库位于不同文件系统时，索引副本丢失原修改时间，同一秒内的等长修改会漏检。副本现在保留修改时间。
 - `golangci-lint` 对改动的 Go 包报告 0 项，本机版本为 2.15.0，仓库指定 2.16.0。
 - 前端 `check`、`check:test`、`lint`、`check:arch` 与格式检查通过；相关单元测试 485 项、浏览器测试 91 项通过。
 - `git-workbench-undo-reset.spec.ts` 在桌面与 iPhone SE 模拟下通过 4 项：撤销后草稿与暂存区、外部提交后拒绝重置、重置后运行界面给出的恢复命令。
