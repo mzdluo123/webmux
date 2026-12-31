@@ -194,11 +194,17 @@ SHALL 订阅 `/ws/sessions`，在会话满足条件时退出。
 
 - 给了 `--session` 时，SHALL 只输出与这些会话有关的 `created`、`updated`、`removed` 事件，快照只保留这些会话。
 - 断线时 SHALL 重连，并输出一条新的快照事件。
+- 连续 5 次重连都没有收到事件时 SHALL 以 1 结束；收到任一事件（包括被 `--session` 过滤的事件）后 SHALL 重新计数。只建立连接而未收到事件仍计为失败。
 
 #### Scenario: 交给 jq 过滤
 
 - **WHEN** 用户执行 `webmux events | jq -c 'select(.type=="updated") | .session.status'`
 - **THEN** 每次会话状态更新输出一行状态
+
+#### Scenario: 长时间运行中多次断线
+
+- **WHEN** 命令运行期间断线超过 6 次，且每次重连后都收到快照
+- **THEN** 命令继续运行，每次重连输出一条新的快照
 
 ### Requirement: 输出临时文件夹路径
 

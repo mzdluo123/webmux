@@ -1,6 +1,7 @@
 import { sync } from "../../platform/push";
 import { primaryFeatureAvailable } from "../../platform/feature-host.svelte";
 import { startAttentionSound } from "../../domains/notifications/attention-sound.svelte";
+import { showPushKeyNotice } from "../../domains/notifications/push-key-notice.svelte";
 import {
   observeAttentionSnapshot,
   observeAttentionRemoved,
@@ -27,7 +28,11 @@ export function start(context: { forwardAuth: boolean; codePopout: boolean }) {
     !context.codePopout &&
     primaryFeatureAvailable("notifications.push")
   )
-    void sync(controller.signal).catch(() => undefined);
+    void sync(controller.signal)
+      .then((result) => {
+        if (result === "key-changed") showPushKeyNotice();
+      })
+      .catch(() => undefined);
   return () => {
     controller.abort();
     stopSound?.();

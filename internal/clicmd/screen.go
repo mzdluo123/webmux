@@ -309,7 +309,7 @@ var eventsCommand = &Command{
 	Summary: "Print session list events as NDJSON until interrupted.",
 	Description: "Each /ws/sessions event (snapshot, created, updated, removed, forwards) is written as one JSON line, unchanged. " +
 		"With --session, only events about those sessions are written and the snapshot keeps only them. After a lost connection " +
-		"the command reconnects and writes a new snapshot.",
+		"the command reconnects and writes a new snapshot; it gives up after five reconnects in a row deliver no event.",
 	Output: "One JSON object per line.",
 	Exit:   exitsCommon(ExitItem{Code: 1, Text: "The connection failed."}),
 	Examples: []Example{
@@ -339,9 +339,12 @@ var eventsCommand = &Command{
 			}
 			defer client.Close()
 			for attempt := 0; ; attempt++ {
-				err := e.streamEvents(ctx, client, ids)
+				received, err := e.streamEvents(ctx, client, ids)
 				if ctx.Err() != nil {
 					return contract.ExitOK
+				}
+				if received {
+					attempt = 0
 				}
 				if attempt >= 5 {
 					return e.Fail(err)
@@ -356,18 +359,22 @@ var eventsCommand = &Command{
 	},
 }
 
-func (e Env) streamEvents(ctx context.Context, client *localclient.Client, ids []string) error {
+// streamEvents prints events until the connection ends. received reports
+// whether the server delivered any event, printed or filtered out: accepting
+// the connection alone does not prove it healthy.
+func (e Env) streamEvents(ctx context.Context, client *localclient.Client, ids []string) (received bool, err error) {
 	conn, err := client.DialWebSocket(ctx, "/ws/sessions")
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = conn.CloseNow() }()
 	conn.SetReadLimit(64 << 20)
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
-			return err
+			return received, err
 		}
+		received = true
 		if len(ids) > 0 {
 			var event contract.SessionEvent
 			if json.Unmarshal(data, &event) != nil {
