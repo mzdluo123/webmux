@@ -40,6 +40,17 @@ func (h heldHook) wait(t *testing.T) {
 	eventually(t, "the hook to start", func() bool { _, err := os.Stat(h.started); return err == nil })
 }
 
+// waitRecorded also waits until the ledger names the held process: a server
+// stopped before that cannot know later that Git still runs.
+func (h heldHook) waitRecorded(t *testing.T, s *Service, repositoryID string) {
+	t.Helper()
+	h.wait(t)
+	eventually(t, "the Git process to be recorded", func() bool {
+		list, err := s.ListGitOperations(repositoryID, "", 1)
+		return err == nil && len(list) == 1 && list[0].GitChild != nil && list[0].GitChild.running()
+	})
+}
+
 func eventually(t *testing.T, what string, done func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
@@ -175,7 +186,7 @@ func TestOperationsWaitForGitThatOutlivesRestart(t *testing.T) {
 			done := make(chan struct{})
 			go func() { defer close(done); _ = run(s1) }()
 			t.Cleanup(func() { hook.release(""); <-done })
-			hook.wait(t)
+			hook.waitRecorded(t, s1, repo.ID)
 			s1.Close()
 
 			s2, _ := testService(t, state, dir)
