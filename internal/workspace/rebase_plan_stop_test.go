@@ -214,6 +214,8 @@ func TestRebasePlanSigningFailure(t *testing.T) {
 				t.Fatalf("unstaged edit ignored: %+v", op)
 			}
 			f.git("add", "b.txt")
+			// Git 2.47 runs the step again, which would replace the edit. Git
+			// 2.56 keeps the step stopped and commits what is staged.
 			if op := f.inProgress(); op.CanContinue {
 				f.mustResume(DivergenceOutcomeNeedsReview)
 			} else if !hasBlocker(op.ContinueBlockers, "staged_changes") {
