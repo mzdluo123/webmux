@@ -214,8 +214,15 @@ func TestRebasePlanSigningFailure(t *testing.T) {
 				t.Fatalf("unstaged edit ignored: %+v", op)
 			}
 			f.git("add", "b.txt")
-			if op := f.inProgress(); op.CanContinue || !hasBlocker(op.ContinueBlockers, "staged_changes") {
-				t.Fatalf("staged edit would be lost: %+v", op)
+			// Git before 2.56 runs the step again, which would replace the edit.
+			// Later ones keep the step stopped and commit what is staged.
+			if op := f.inProgress(); op.CanContinue {
+				f.mustResume(DivergenceOutcomeNeedsReview)
+			} else if !hasBlocker(op.ContinueBlockers, "staged_changes") {
+				t.Fatalf("staged edit: %+v", op)
+			}
+			if got := f.git("show", ":b.txt"); got != "mine" {
+				t.Fatalf("staged edit was lost: %q", got)
 			}
 			f.resolve("one\n")
 

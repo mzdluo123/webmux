@@ -36,11 +36,11 @@
   const short = $derived(line.commit.hash.slice(0, 7));
   const dropped = $derived(line.action === "drop");
   const actions: { value: GitRebasePlanAction; label: () => string }[] = [
-    { value: "pick", label: m.s6_plan_action_pick },
-    { value: "reword", label: m.s6_plan_action_reword },
-    { value: "squash", label: m.s6_plan_action_squash },
-    { value: "fixup", label: m.s6_plan_action_fixup },
-    { value: "drop", label: m.s6_plan_action_drop },
+    { value: "pick", label: () => m.s6_plan_action_pick() },
+    { value: "reword", label: () => m.s6_plan_action_reword() },
+    { value: "squash", label: () => m.s6_plan_action_squash() },
+    { value: "fixup", label: () => m.s6_plan_action_fixup() },
+    { value: "drop", label: () => m.s6_plan_action_drop() },
   ];
 </script>
 
