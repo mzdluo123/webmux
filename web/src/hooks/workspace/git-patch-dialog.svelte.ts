@@ -37,9 +37,10 @@ export interface GitPatchDialogDeps {
   operations?: GitOperationsController;
   /** Re-reads the working changes so identities match the disk again. */
   onRefreshChanges: () => Promise<void>;
+  /** stagedPaths lists the files an import also staged. */
   onApplied: (
-    mode: GitPatchDialogMode,
     result: GitPatchWriteResult,
+    stagedPaths: readonly string[],
   ) => Promise<void>;
 }
 
@@ -213,7 +214,10 @@ export function createGitPatchDialogController(deps: GitPatchDialogDeps) {
       if (!isSameTarget(repoId, wtId)) return;
       resetTarget();
       deps.patchView({ statusBanner: result.summary });
-      await deps.onApplied(mode, result);
+      await deps.onApplied(
+        result,
+        preview.updateIndex ? preview.files.map((file) => file.path) : [],
+      );
       if (isSameTarget(repoId, wtId))
         await deps.operations?.refreshOperations(repoId, wtId);
     } catch (err) {

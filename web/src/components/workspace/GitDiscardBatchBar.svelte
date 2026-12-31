@@ -99,8 +99,10 @@
             variant="outline"
             disabled={busy || hasStaged}
             title={blockedTitle}
-            onclick={() =>
-              patchTools.shelveFiles(selectedItems.map((item) => item.id))}
+            onclick={() => {
+              patchTools.shelveFiles(selectedItems.map((item) => item.id));
+              onClearSelection();
+            }}
             data-testid="git-batch-shelve-btn"
           >
             <IconBoxSeam aria-hidden="true" />

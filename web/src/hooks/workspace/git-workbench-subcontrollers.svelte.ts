@@ -248,6 +248,7 @@ export function createGitWorkbenchSubControllers(
     getWorktreeId: deps.getWorktreeTargetId,
   });
   const shelf = createGitShelfController({
+    onPathsStaged: (paths) => staging.recordStagedPaths(paths),
     getRepoId: deps.getRepoId,
     getWorktreeId: deps.getWorktreeTargetId,
     patchView: deps.patchView,

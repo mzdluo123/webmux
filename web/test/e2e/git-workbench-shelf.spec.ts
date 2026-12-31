@@ -108,6 +108,12 @@ test("shelves tracked and untracked files outside git stash, takes them back and
     " M service.ts\n?? note.txt\n",
   );
 
+  // Files that come back must not still be selected for the next batch action.
+  await page.getByTestId("git-mode-tab-commit").click();
+  await expect(
+    page.getByRole("checkbox", { name: "选择未暂存条目 service.ts" }),
+  ).not.toBeChecked();
+  await page.getByTestId("git-mode-tab-shelf").click();
   await page.getByRole("button", { name: "删除条目…" }).click();
   await page.getByTestId("git-shelf-delete-confirm").click();
   await expect(page.getByText("搁置架是空的")).toBeVisible();
@@ -184,6 +190,11 @@ test("exports a patch git accepts and imports it into the worktree and index (#5
     "A  note.txt\nM  service.ts\n",
   );
   await expect(access(join(workDir, "out.txt"))).rejects.toThrow();
+  // Staged here, so the list must not blame a terminal for it.
+  await page.getByTestId("git-mode-tab-commit").click();
+  const staged = page.locator('[data-change-section="staged"]');
+  await expect(staged).toContainText("service.ts");
+  await expect(staged).not.toContainText("CLI 预暂存");
 });
 
 test("groups changes by changelist without narrowing what a commit contains (#552)", async ({

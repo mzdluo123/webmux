@@ -33,6 +33,7 @@ export interface GitShelfControllerDeps {
   getEntryIdentity: (changeId: string) => GitStageFileIdentity | undefined;
   operations?: GitOperationsController;
   onRefreshChanges: () => Promise<void>;
+  onPathsStaged: (paths: readonly string[]) => void;
 }
 
 export function createGitShelfController(deps: GitShelfControllerDeps) {
@@ -57,7 +58,8 @@ export function createGitShelfController(deps: GitShelfControllerDeps) {
     patchView: deps.patchView,
     operations: deps.operations,
     onRefreshChanges: deps.onRefreshChanges,
-    onApplied: async (_mode, result) => {
+    onApplied: async (result, stagedPaths) => {
+      deps.onPathsStaged(stagedPaths);
       await Promise.all([
         refresh(result.shelf?.id ?? selectedId),
         deps.onRefreshChanges(),
