@@ -81,11 +81,7 @@ test("replaces a diverged remote branch only at the reviewed commit (#552)", asy
   request,
   workDir,
 }) => {
-  const { root, remote, old, tip, url } = await seedRepo(
-    request,
-    workDir,
-    "lease",
-  );
+  const { root, remote, tip, url } = await seedRepo(request, workDir, "lease");
   await page.goto(url);
   await branchAction(page, "topic", "改写远端分支…");
   const dialog = page.getByRole("dialog", { name: "改写远端分支" });
