@@ -74,7 +74,7 @@
 >
   <GitReviewBody
     testId="git-rebase-plan-dialog"
-    resetScrollOn={plan.dialog.error}
+    resetScrollOn={plan.dialog.error || plan.result?.operationId}
   >
     {#if plan.dialog.error}
       <InlineNotice tone="danger">

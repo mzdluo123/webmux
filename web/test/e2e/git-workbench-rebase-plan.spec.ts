@@ -114,6 +114,40 @@ test("rearranges the commits after a base in one run and can bring them back (#5
   await expect(dialog).toHaveCount(0);
 });
 
+test("a fixup joins the previous commit, drops its own message and can be undone (#552)", async ({
+  page,
+  request,
+  workDir,
+}) => {
+  const { root, oids, url } = await seedRepo(request, workDir, "plan-fixup");
+  const [base, , fix, , docs] = oids;
+  await page.goto(url);
+  const dialog = await openPlan(page, "chore: base");
+  await row(dialog, fix).getByRole("combobox").selectOption("fixup");
+  await expect(row(dialog, fix).getByRole("textbox")).toHaveCount(0);
+  await dialog.getByTestId("git-rebase-plan-ack-pushed").click();
+  await expectNoHorizontalOverflow(page);
+  await dialog.getByTestId("git-rebase-plan-confirm-btn").click();
+
+  const recovery = dialog.getByTestId("git-rebase-plan-recovery-cmd");
+  await expect(recovery).toBeVisible();
+  await expect(dialog.getByText(/^已整理|已将/).first()).toBeInViewport();
+  const command = (await recovery.textContent()) ?? "";
+  expect(git(root, "log", "--reverse", "--format=%B%x00", `${base}..`)).toBe(
+    ["feat: add greeting", "wip scratch", "docs: usage"]
+      .map((message) => `${message}\n\0`)
+      .join("\n"),
+  );
+  expect(git(root, "show", "HEAD~2:greeting.ts")).toBe("export const hi = 2;");
+  expect(git(root, "rev-parse", "HEAD^{tree}")).toBe(
+    git(root, "rev-parse", `${docs}^{tree}`),
+  );
+  expect(git(root, "status", "--porcelain")).toBe("");
+
+  execFileSync("sh", ["-c", command], { cwd: root });
+  expect(git(root, "rev-parse", "HEAD")).toBe(docs);
+});
+
 test("a conflicting plan survives a reload, continues with its messages, and aborts to the exact commit (#552)", async ({
   page,
   request,
