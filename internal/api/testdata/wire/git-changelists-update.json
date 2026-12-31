@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "body": {
+    "lists": [
+      {
+        "id": "<id#3>",
+        "name": "登录修复",
+        "paths": [
+          "a.txt",
+          "sub/b.txt"
+        ]
+      }
+    ],
+    "repositoryId": "<id#1>",
+    "revision": 1,
+    "worktreeId": "<id#2>"
+  }
+}

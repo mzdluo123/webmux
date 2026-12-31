@@ -1,0 +1,8 @@
+{
+  "status": 200,
+  "body": {
+    "operationId": "<operationId#3>",
+    "shelfId": "<operationId#1>",
+    "summary": "已删除搁置「半成品」"
+  }
+}

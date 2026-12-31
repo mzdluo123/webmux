@@ -165,6 +165,9 @@ type Service struct {
 	collabDrafts    []commitDraftRecord
 	collabReviews   []ReviewMarkRecord
 
+	shelves     shelfStore
+	changelists changelistStore
+
 	watchMu       sync.Mutex
 	watchSubs     map[*Subscription]struct{}
 	watchStop     context.CancelFunc
@@ -221,6 +224,8 @@ func New(stateDir string, manager *session.Manager, launches *launch.Service, de
 	} else {
 		s.collabAvailable = true
 	}
+	s.loadShelves()
+	s.loadChangelists()
 	if s.opsAvailable {
 		s.reconcileOperationsOnStartup()
 	}
@@ -246,6 +251,8 @@ func (s *Service) Close() {
 	s.closeOperations()
 	s.closeTaskBaselines()
 	s.closeWorkbenchCollab()
+	s.closeShelves()
+	s.closeChangelists()
 	CloseCatFilePool()
 }
 func (s *Service) Capability() Capability { s.mu.Lock(); defer s.mu.Unlock(); return s.capability }
@@ -441,6 +448,7 @@ func (s *Service) Unregister(id string) error {
 	s.purgeRepositoryOperations(id)
 	s.purgeRepositoryBaselines(r, id)
 	s.purgeRepositoryCollabState(id)
+	s.purgeChangelists(id, "")
 	s.purgeRepositoryWorktreePins(id)
 	defaultCatFilePool.evictCommonDir(r.entry.CommonDir)
 	for _, info := range s.manager.List() {

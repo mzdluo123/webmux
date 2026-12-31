@@ -59,7 +59,8 @@ func validOpKind(kind string) bool {
 		GitOpBranchRename, GitOpBranchUpstream,
 		GitOpTagCreate, GitOpTagDelete,
 		GitOpRemoteAdd, GitOpRemoteUpdate, GitOpRemoteRemove,
-		GitOpDiscard, GitOpSmartCheckout:
+		GitOpDiscard, GitOpSmartCheckout,
+		GitOpShelfCreate, GitOpShelfApply, GitOpShelfDelete, GitOpPatchApply:
 		return true
 	}
 	return false

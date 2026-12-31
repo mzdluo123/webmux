@@ -1,0 +1,6 @@
+{
+  "status": 400,
+  "body": {
+    "error": "没有找到补丁内容，请选择 git diff 或 diff -u 生成的文件"
+  }
+}
