@@ -470,6 +470,29 @@ func wireGitWorkbench(f *wireFixture) {
 		Steps:             steps,
 		AcknowledgePushed: true,
 	}, 200)
+
+	// Publish a branch, rewrite it, replace the published commit and delete
+	// the remote branch again.
+	remote := filepath.Join(f.root, ".git", "lease.git")
+	f.git("init", "--quiet", "--bare", remote)
+	f.git("remote", "add", "lease", remote)
+	f.git("branch", "topic", f.gitOutput("commit-tree", "-p", "HEAD", "-m", "feat: published", "HEAD^{tree}"))
+	f.git("push", "--quiet", "--set-upstream", "lease", "topic")
+	f.git("branch", "--force", "topic", f.gitOutput("commit-tree", "-p", "HEAD", "-m", "feat: rewritten", "HEAD^{tree}"))
+	forcePrev := f.call("git-force-push-preview", "POST", readBase+"/force-push-preview", contract.GitForcePushPreviewRequest{Branch: "topic"}, 200)
+	f.call("git-force-push", "POST", readBase+"/force-push", contract.GitForcePushRequest{
+		ConfirmationID:      str(forcePrev, "confirmationId"),
+		ClientRequestID:     "wire-force-push-1",
+		AcknowledgeReplaced: true,
+	}, 200)
+	remoteDeletePrev := f.call("git-remote-branch-delete-preview", "POST", readBase+"/remote-branch-delete-preview", contract.GitRemoteBranchDeletePreviewRequest{TrackingRef: "refs/remotes/lease/topic"}, 200)
+	f.call("git-remote-branch-delete", "POST", readBase+"/remote-branch-delete", contract.GitRemoteBranchDeleteRequest{
+		ConfirmationID:    str(remoteDeletePrev, "confirmationId"),
+		ClientRequestID:   "wire-remote-delete-1",
+		AcknowledgeDelete: true,
+	}, 200)
+	f.git("branch", "-D", "topic")
+	f.git("remote", "remove", "lease")
 }
 
 func decodeIdentity(f *wireFixture, raw any) contract.GitStageFileIdentity {

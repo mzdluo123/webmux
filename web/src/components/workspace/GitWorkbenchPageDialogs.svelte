@@ -71,6 +71,12 @@
           void controller.divergence.openMergePreview("remote", remoteRef)}
         onRebaseOntoRemoteBranch={(remoteRef) =>
           void controller.divergence.openRebasePreview("remote", remoteRef)}
+        onForcePush={worktreeId
+          ? (branch) => {
+              controller.push.closeDialog();
+              void controller.remoteUpdate.openForcePush(branch);
+            }
+          : undefined}
       />{/snippet}
   </LazyDialog>
 {/if}
@@ -140,6 +146,18 @@
   >
     {#snippet children(page)}<page.default
         plan={controller.rebasePlan}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.remoteUpdate.kind}
+  <LazyDialog
+    load={() => import("./GitRemoteUpdateDialog.svelte")}
+    label={dialogLabel}
+    onclose={() => controller.remoteUpdate.close()}
+  >
+    {#snippet children(page)}<page.default
+        update={controller.remoteUpdate}
       />{/snippet}
   </LazyDialog>
 {/if}

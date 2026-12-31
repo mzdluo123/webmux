@@ -390,6 +390,12 @@ const groups: Array<[z.ZodType, string[]]> = [
   [S.GitSmartCheckoutResultSchema, ["git-smart-checkout"]],
   [S.GitResetPreviewSchema, ["git-undo-commit-preview", "git-reset-preview"]],
   [S.GitRebasePlanPreviewSchema, ["git-rebase-plan-preview"]],
+  [S.GitForcePushPreviewSchema, ["git-force-push-preview"]],
+  [S.GitRemoteBranchDeletePreviewSchema, ["git-remote-branch-delete-preview"]],
+  [
+    S.GitRemoteUpdateResultSchema,
+    ["git-force-push", "git-remote-branch-delete"],
+  ],
   [S.GitResetResultSchema, ["git-undo-commit", "git-reset"]],
   [
     S.GitConflictSchema,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AdvancedSection } from "$lib/components/ui/advanced-section";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
@@ -32,11 +33,14 @@
     onFastForwardBranch,
     onMergeRemoteBranch,
     onRebaseOntoRemoteBranch,
+    onForcePush,
   }: GitPushRecoveryCallbacks & {
     push?: GitPushController;
     model?: GitPushPreviewModel;
     onConfirm?: () => void;
     onClose?: () => void;
+    /** Opens the review for replacing the diverged remote branch. */
+    onForcePush?: (branch: string) => void;
   } = $props();
 
   let fixtureCommitOid = $state<string | null>(null);
@@ -310,6 +314,22 @@
     </div>
 
     <GitIssueList {blockers} {warnings} />
+    {#if onForcePush && blockers.some((issue) => issue.code === "diverged")}
+      <AdvancedSection title={m.s6_push_advanced()}>
+        <div class="space-y-2 pt-2 text-sm">
+          <p class="text-muted-foreground">{m.s6_push_force_hint()}</p>
+          <Button
+            size="sm"
+            variant="destructive"
+            wrap
+            onclick={() => onForcePush(sourceBranch)}
+            data-testid="git-push-force-entry"
+          >
+            {m.s7_branch_action_force_push()}
+          </Button>
+        </div>
+      </AdvancedSection>
+    {/if}
 
     <div
       class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-12"

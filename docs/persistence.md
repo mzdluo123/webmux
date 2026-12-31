@@ -87,13 +87,14 @@
 - `git-operations.json` 记录受控 Git 写操作的实例状态、幂等键与脱敏输出摘要：
   - 覆盖基础与序列操作（`commit`、`push`、`fetch`、`fast_forward`、`switch`、`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort`）；
   - 覆盖贮藏、受控丢弃与智能切换等操作（`stash_push`、`stash_apply`、`stash_pop`、`stash_drop`、`discard`、`smart_checkout`、`branch_rename`、`branch_upstream`、`tag_create`、`tag_delete`、`remote_add`、`remote_update`、`remote_remove`）；
+  - 覆盖改写与删除远端分支（`force_push`、`remote_branch_delete`），以 `expectedOid` 记录原远端提交，以 `trackingRef` 记录对应的本地引用；
   - 覆盖整理提交（`interactive_rebase`），继续与中止条目以 `planOperationId` 指向所属计划，不保存提交说明正文；
   - 覆盖撤销提交与重置分支（`undo_commit`、`reset`），另存 `recoveryRef`、`snapshotOid`、`snapshotRef` 与草稿处理结果，不保存提交说明正文；
   - 单条输出上限 4 KiB，单库最多 100 条、全局最多 1000 条、已终结记录保留 7 天，且整体受 2 MiB `Fits` 上界约束；
   - 移除仓库登记时同步清理该仓库记录，不保存环境变量、原始凭据、Diff 或文件正文；
   - 服务启动时对遗留的 `pending`/`running` 条目结合本地 reflog、分支/标签/`refs/stash` 引用、远程配置、`.git/MERGE_HEAD` / `rebase-merge` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` 执行只读对账，绝不自动重试或 `git reset`。
 - 恢复引用保存在仓库内，不属于 `state_dir`：
-  - `refs/webmux/recovery/<operationId>` 指向改写历史前的 HEAD，由合并、变基、整理提交、遴选、还原、中止、撤销提交与重置分支写入；
+  - `refs/webmux/recovery/<operationId>` 指向改写历史前的 HEAD，由合并、变基、整理提交、遴选、还原、中止、撤销提交与重置分支写入；改写或删除远端分支时指向原远端提交；
   - `refs/webmux/recovery-snapshot/<operationId>` 指向重置前的未提交修改快照；
   - `refs/webmux/rebase-plan/<operationId>` 保存整理提交的计划与新提交说明，供服务重启后继续；
   - 以上引用至少保留 7 天，过期且不在操作账本中的引用由后续同类操作清理。旧版本写入的引用没有引用日志，保留到手动删除。

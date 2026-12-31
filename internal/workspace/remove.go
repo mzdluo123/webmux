@@ -17,29 +17,31 @@ import (
 type purpose string
 
 const (
-	purposeRemove        purpose = "remove"
-	purposeRelease       purpose = "release"
-	purposeBatchRemove   purpose = "batch-remove"
-	purposeSwitch        purpose = "switch"
-	purposeFastForward   purpose = "fast-forward"
-	purposePush          purpose = "push"
-	purposeBranchDelete  purpose = "branch-delete"
-	purposeCommit        purpose = "commit"
-	purposeMerge         purpose = "merge"
-	purposeRebase        purpose = "rebase"
-	purposeCherryPick    purpose = "cherry-pick"
-	purposeRevert        purpose = "revert"
-	purposeAbortOp       purpose = "abort-op"
-	purposeStashCreate   purpose = "stash-create"
-	purposeStashApply    purpose = "stash-apply"
-	purposeStashPop      purpose = "stash-pop"
-	purposeStashDrop     purpose = "stash-drop"
-	purposeBranchRename  purpose = "branch-rename"
-	purposeDiscard       purpose = "discard"
-	purposeSmartCheckout purpose = "smart-checkout"
-	purposeUndoCommit    purpose = "undo-commit"
-	purposeReset         purpose = "reset"
-	purposeRebasePlan    purpose = "rebase_plan"
+	purposeRemove             purpose = "remove"
+	purposeRelease            purpose = "release"
+	purposeBatchRemove        purpose = "batch-remove"
+	purposeSwitch             purpose = "switch"
+	purposeFastForward        purpose = "fast-forward"
+	purposePush               purpose = "push"
+	purposeBranchDelete       purpose = "branch-delete"
+	purposeCommit             purpose = "commit"
+	purposeMerge              purpose = "merge"
+	purposeRebase             purpose = "rebase"
+	purposeCherryPick         purpose = "cherry-pick"
+	purposeRevert             purpose = "revert"
+	purposeAbortOp            purpose = "abort-op"
+	purposeStashCreate        purpose = "stash-create"
+	purposeStashApply         purpose = "stash-apply"
+	purposeStashPop           purpose = "stash-pop"
+	purposeStashDrop          purpose = "stash-drop"
+	purposeBranchRename       purpose = "branch-rename"
+	purposeDiscard            purpose = "discard"
+	purposeSmartCheckout      purpose = "smart-checkout"
+	purposeUndoCommit         purpose = "undo-commit"
+	purposeReset              purpose = "reset"
+	purposeRebasePlan         purpose = "rebase_plan"
+	purposeForcePush          purpose = "force-push"
+	purposeRemoteBranchDelete purpose = "remote-branch-delete"
 )
 
 type batchTarget struct {
@@ -63,21 +65,23 @@ type confirmation struct {
 	switching *switchState
 	// fastForward, push and branchDelete are what the branch operation
 	// previews bound.
-	fastForward   *fastForwardState
-	push          *pushState
-	branchDelete  []branchDeleteTarget
-	commitPreview *commitPreviewState
-	divergence    *divergencePreviewState
-	abortPreview  *abortPreviewState
-	stashCreate   *stashCreateState
-	stashApply    *stashApplyState
-	stashDrop     *stashDropState
-	branchRename  *branchRenameState
-	discard       *discardPreviewState
-	smartCheckout *smartCheckoutState
-	reset         *resetState
-	rebasePlan    *rebasePlanState
-	timer         *time.Timer
+	fastForward        *fastForwardState
+	push               *pushState
+	branchDelete       []branchDeleteTarget
+	commitPreview      *commitPreviewState
+	divergence         *divergencePreviewState
+	abortPreview       *abortPreviewState
+	stashCreate        *stashCreateState
+	stashApply         *stashApplyState
+	stashDrop          *stashDropState
+	branchRename       *branchRenameState
+	discard            *discardPreviewState
+	smartCheckout      *smartCheckoutState
+	reset              *resetState
+	rebasePlan         *rebasePlanState
+	forcePush          *forcePushState
+	remoteBranchDelete *remoteBranchDeleteState
+	timer              *time.Timer
 }
 
 func (c *confirmation) closeHandles() {

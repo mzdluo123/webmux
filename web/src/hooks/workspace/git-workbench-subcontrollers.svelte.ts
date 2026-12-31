@@ -19,6 +19,7 @@ import { createGitOperationsController } from "./git-operations-controller.svelt
 import { createGitPushController } from "./git-push-controller.svelte";
 import { createGitRefsManageController } from "./git-refs-manage-controller.svelte";
 import { createGitRebasePlanController } from "./git-rebase-plan-controller.svelte";
+import { createGitRemoteUpdateController } from "./git-remote-update-controller.svelte";
 import { createGitResetController } from "./git-reset-controller.svelte";
 import { createGitReviewSyncController } from "./git-review-sync.svelte";
 import { createGitStashController } from "./git-stash-controller.svelte";
@@ -250,6 +251,30 @@ export function createGitWorkbenchSubControllers(
       await divergence.applyResult(repoId, wtId, result);
     },
   });
+  const remoteUpdate = createGitRemoteUpdateController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    operations,
+    fetchRemotes: () => {
+      const repository = deps.getRepository();
+      const worktreeId = deps.getWorktreeTargetId();
+      return operations.runFetch(
+        repository?.worktrees.find((tree) => tree.id === worktreeId),
+        deps.getSessions(),
+      );
+    },
+    onUpdated: async ({ repository, summary }) => {
+      const worktreeId = deps.getWorktreeTargetId();
+      deps.onRepositoryUpdated?.(repository);
+      deps.patchView({ statusBanner: summary });
+      // The branch list and the counts in the top bar follow the remote.
+      await deps.onReloadTarget(
+        repository,
+        repository.worktrees.find((tree) => tree.id === worktreeId),
+        deps.getSessions(),
+      );
+    },
+  });
   const fileInspector = createGitFileInspectorController({
     getRepoId: deps.getRepoId,
     getWorktreeId: deps.getWorktreeTargetId,
@@ -289,6 +314,7 @@ export function createGitWorkbenchSubControllers(
     refsManage.dispose();
     reset.dispose();
     rebasePlan.dispose();
+    remoteUpdate.dispose();
     fileInspector.dispose();
     discard.dispose();
   }
@@ -310,6 +336,7 @@ export function createGitWorkbenchSubControllers(
     refsManage.resetTarget();
     reset.resetTarget();
     rebasePlan.resetTarget();
+    remoteUpdate.resetTarget();
     fileInspector.resetTarget();
     discard.resetTarget();
   }
@@ -331,6 +358,7 @@ export function createGitWorkbenchSubControllers(
     refsManage,
     reset,
     rebasePlan,
+    remoteUpdate,
     fileInspector,
     discard,
     disposeAll,

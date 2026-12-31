@@ -1,0 +1,64 @@
+{
+  "status": 200,
+  "body": {
+    "kind": "force_push",
+    "operationId": "<operationId#22>",
+    "outcome": "completed",
+    "previousOid": "a4d583df5594880ef8a6b99a330267d00787ec4c",
+    "recoveryCommand": "git push --force-with-lease=refs/heads/topic:732ed26b9f6822715d111a763e83b2aa80084e5c lease a4d583df5594880ef8a6b99a330267d00787ec4c:refs/heads/topic",
+    "recoveryExpiresAt": "<time>",
+    "recoveryRef": "<recoveryRef#8>",
+    "remote": "lease",
+    "remoteOid": "732ed26b9f6822715d111a763e83b2aa80084e5c",
+    "remoteOidKnown": true,
+    "repository": {
+      "anchorPath": "<repo>",
+      "availability": "available",
+      "checkedAt": "<time>",
+      "commonDir": "<repo>/.git",
+      "error": "",
+      "id": "<id#1>",
+      "initInstruction": "",
+      "lastFetchedAt": null,
+      "name": "repo",
+      "worktrees": [
+        {
+          "ahead": null,
+          "available": true,
+          "behind": null,
+          "branch": "feat-smart-target",
+          "changes": {
+            "conflicted": 0,
+            "staged": 0,
+            "unstaged": 0,
+            "untracked": 0
+          },
+          "detached": false,
+          "dirty": false,
+          "error": "",
+          "hasIgnored": false,
+          "hasUntracked": false,
+          "head": "36b785b825cd2993b80d4e0cae41d607424251fb",
+          "id": "<id#2>",
+          "kind": "main",
+          "lastCommit": {
+            "author": "Wire test",
+            "committedAt": "2026-01-02T03:04:05Z",
+            "hash": "36b785b825cd2993b80d4e0cae41d607424251fb",
+            "subject": "feat: both parts"
+          },
+          "lockReason": "",
+          "locked": false,
+          "operation": null,
+          "path": "<repo>",
+          "prunable": false,
+          "repositoryId": "<id#1>",
+          "upstream": null,
+          "upstreamGone": false
+        }
+      ]
+    },
+    "summary": "已将远端分支 lease/topic 从 a4d583df 更新为 732ed26b",
+    "target": "topic"
+  }
+}

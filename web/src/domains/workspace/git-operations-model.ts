@@ -93,6 +93,10 @@ export function gitOperationKindLabel(kind: GitOperationKind): string {
       return m.s7_op_kind_reset();
     case "interactive_rebase":
       return m.s7_op_kind_interactive_rebase();
+    case "force_push":
+      return m.s7_op_kind_force_push();
+    case "remote_branch_delete":
+      return m.s7_op_kind_remote_branch_delete();
   }
 }
 

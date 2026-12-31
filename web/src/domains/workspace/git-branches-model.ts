@@ -166,11 +166,13 @@ export type GitSharedBranchActionKind =
   | "fetch"
   | "fast-forward"
   | "push"
+  | "force-push"
   | "rename-branch"
   | "set-upstream"
   | "create-tag"
   | "delete-tag"
-  | "delete";
+  | "delete"
+  | "delete-remote";
 
 export interface GitSharedBranchActionItem {
   kind: GitSharedBranchActionKind;
@@ -322,6 +324,15 @@ export function resolveGitBranchActions(options: {
           : m.s7_branch_action_push(),
       });
     }
+    // Only a diverged branch has remote commits to replace; everything else
+    // goes through the ordinary push.
+    if (tracking === "diverged" && hasWritableWorktree) {
+      actions.push({
+        kind: "force-push",
+        label: m.s7_branch_action_force_push(),
+        destructive: true,
+      });
+    }
     actions.push(
       {
         kind: "rename-branch",
@@ -371,6 +382,13 @@ export function resolveGitBranchActions(options: {
     actions.push({
       kind: "delete-tag",
       label: m.s7_branch_action_delete_tag(),
+      destructive: true,
+      separatorBefore: true,
+    });
+  } else if (hasWritableWorktree) {
+    actions.push({
+      kind: "delete-remote",
+      label: m.s7_branch_action_delete_remote(),
       destructive: true,
       separatorBefore: true,
     });

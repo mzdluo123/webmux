@@ -11,6 +11,7 @@ import type {
   GitOperationKind,
 } from "../../contracts/git-workbench-schemas";
 import type {
+  FetchResult,
   Repository,
   SessionInfo,
   Worktree,
@@ -270,13 +271,14 @@ export function createGitOperationsController(
     return null;
   }
 
+  /** Answers with each remote's outcome, null when the fetch did not finish. */
   async function runFetch(
     wt?: Worktree,
     sessions: readonly SessionInfo[] = [],
-  ) {
+  ): Promise<readonly FetchResult[] | null> {
     const repoId = deps.getRepoId();
     const wtId = deps.getWorktreeId();
-    if (!repoId || fetching) return;
+    if (!repoId || fetching) return null;
     const fetchSeq = ++activeFetchSeq;
     fetching = true;
     const clientRequestId = generateGitClientRequestId("fetch");
@@ -287,7 +289,8 @@ export function createGitOperationsController(
         worktreeId: wtId,
       });
       deps.onRepositoryUpdated?.(res.repository);
-      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId)) return;
+      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId))
+        return null;
       const okCount = res.results.filter((r) => r.status === "ok").length;
       const failCount = res.results.length - okCount;
       const banner =
@@ -299,10 +302,13 @@ export function createGitOperationsController(
         ? res.repository.worktrees.find((w) => w.id === wt.id)
         : wt;
       await deps.onReloadTarget?.(res.repository, nextTree, sessions);
-      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId)) return;
+      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId))
+        return null;
       await refreshOperations(repoId, wtId);
+      return res.results;
     } catch (err) {
-      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId)) return;
+      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId))
+        return null;
       if (isRecoverableNetworkFailure(err)) {
         const recovered = await recoverByClientRequest({
           repositoryId: repoId,
@@ -310,16 +316,19 @@ export function createGitOperationsController(
           kind: "fetch",
           clientRequestId,
         });
-        if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId)) return;
+        if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId))
+          return null;
         if (recovered && recovered.status === "succeeded") {
           deps.onStatusBanner(recovered.summary || m.s7_op_fetch_recovered());
           await deps.onReloadTarget?.(undefined, wt, sessions);
-          return;
+          return recovered.fetchResults;
         }
       }
-      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId)) return;
+      if (fetchSeq !== activeFetchSeq || !isSameTarget(repoId, wtId))
+        return null;
       deps.onStatusBanner(m.s7_op_fetch_failed({ error: errorMessage(err) }));
       await refreshOperations(repoId, wtId);
+      return null;
     } finally {
       if (fetchSeq === activeFetchSeq) {
         if (isSameTarget(repoId, wtId)) {
