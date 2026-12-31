@@ -81,7 +81,11 @@ function resetResult(patch: Partial<GitResetResult> = {}): GitResetResult {
 
 type Handler = (path: string, body: Record<string, unknown>) => Response;
 
-function openDialog(handler: Handler, flushCommitDraft = async () => true) {
+function openDialog(
+  handler: Handler,
+  flushCommitDraft = async () => true,
+  onAfterReset = async () => {},
+) {
   const calls: { path: string; body: Record<string, unknown> }[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input).split("/git/").at(-1) ?? "";
@@ -101,7 +105,7 @@ function openDialog(handler: Handler, flushCommitDraft = async () => true) {
     operations,
     flushCommitDraft,
     onStatusBanner: () => {},
-    onAfterReset: async () => {},
+    onAfterReset,
   });
   return {
     reset,
@@ -288,4 +292,24 @@ test("a rejected reset explains itself and only continues from a new preview", a
   await expect.element(confirmButton()).toBeEnabled();
   expect(sent("reset")).toHaveLength(1);
   expect(reset.preview?.confirmationId).toBe("preview-2");
+});
+
+test("the result closes while the page behind it still refreshes", async () => {
+  const { reset, show } = openDialog(
+    (path) =>
+      Response.json(
+        path === "reset-preview"
+          ? resetPreview()
+          : path === "reset"
+            ? resetResult({ mode: "mixed" })
+            : { operations: [] },
+      ),
+    undefined,
+    () => new Promise(() => {}),
+  );
+  void reset.openReset(target);
+  await show();
+  await confirmButton().click();
+  await page.getByText("关闭", { exact: true }).last().click();
+  await expect.poll(() => reset.kind).toBeNull();
 });

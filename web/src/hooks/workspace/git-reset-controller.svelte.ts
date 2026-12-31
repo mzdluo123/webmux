@@ -87,6 +87,8 @@ export function createGitResetController(
   let acknowledged = $state({ ...NONE_ACKNOWLEDGED });
   let draftAction = $state<GitUndoDraftAction | undefined>(undefined);
   const previewReq = new LatestRequest();
+  /** Changes when the dialog runs again or closes. */
+  let runs = 0;
   let disposed = false;
 
   const pushedRisk = $derived(
@@ -116,6 +118,7 @@ export function createGitResetController(
   }
 
   function resetTarget() {
+    runs++;
     previewReq.cancel();
     kind = null;
     result = null;
@@ -203,8 +206,10 @@ export function createGitResetController(
     const repoId = deps.getRepoId();
     const wtId = deps.getWorktreeId();
     if (!confirmed || !canConfirm || !repoId || !wtId) return;
+    const started = ++runs;
     submitting = true;
     dialogError = "";
+    let refreshed: Promise<void> | undefined;
     const clientRequestId = generateGitClientRequestId(confirmed.kind);
     deps.operations.setPhase(
       "running",
@@ -231,7 +236,9 @@ export function createGitResetController(
       clearPreview();
       result = done;
       deps.onStatusBanner(done.summary);
-      await deps.onAfterReset(done);
+      // The dialog is free again once the server answered, so it can be closed
+      // while the page behind it refreshes.
+      refreshed = deps.onAfterReset(done);
     } catch (err) {
       if (!sameTarget(repoId, wtId)) return;
       clearPreview();
@@ -242,6 +249,12 @@ export function createGitResetController(
         submitting = false;
         void deps.operations.refreshOperations(repoId, wtId);
       }
+    }
+    try {
+      await refreshed;
+    } catch (err) {
+      if (started === runs && sameTarget(repoId, wtId))
+        dialogError = parseGitManageError(err);
     }
   }
 
