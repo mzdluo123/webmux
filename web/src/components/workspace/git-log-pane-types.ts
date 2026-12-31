@@ -44,6 +44,8 @@ export interface GitLogCommitActions {
   /** Offered only on the checked-out branch's last commit. */
   onUndoLastCommit?: () => void;
   onResetToCommit?: (oid: string) => void;
+  /** Rearranges the commits after this one; not offered on the last commit. */
+  onPlanAfterCommit?: (oid: string) => void;
 }
 
 export interface GitLogPaneProps

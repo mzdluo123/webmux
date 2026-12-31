@@ -5,6 +5,7 @@
   import IconCopy from "~icons/tabler/copy";
   import IconGitCherryPick from "~icons/tabler/git-cherry-pick";
   import IconGitCommit from "~icons/tabler/git-commit";
+  import IconListDetails from "~icons/tabler/list-details";
   import IconRestore from "~icons/tabler/restore";
   import IconRotate2 from "~icons/tabler/rotate-2";
   import IconTag from "~icons/tabler/tag";
@@ -37,6 +38,7 @@
     onRevertCommit,
     onUndoLastCommit,
     onResetToCommit,
+    onPlanAfterCommit,
     onCreateTagCommit,
     afterDetails,
   }: GitLogCommitActions & {
@@ -266,7 +268,7 @@
               {detail.body}
             </p>
           {/if}
-          {#if onCherryPickCommit || onRevertCommit || onUndoLastCommit || onResetToCommit || onCreateTagCommit}
+          {#if onCherryPickCommit || onRevertCommit || onUndoLastCommit || onResetToCommit || onPlanAfterCommit || onCreateTagCommit}
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
               {#if onCherryPickCommit}
                 <Button
@@ -314,6 +316,18 @@
                 >
                   <IconRestore aria-hidden="true" />
                   {m.s6_reset_entry()}
+                </Button>
+              {/if}
+              {#if onPlanAfterCommit}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  wrap
+                  onclick={() => onPlanAfterCommit(detail.oid)}
+                  data-testid="git-log-detail-plan-btn"
+                >
+                  <IconListDetails aria-hidden="true" />
+                  {m.s6_plan_entry()}
                 </Button>
               {/if}
               {#if onCreateTagCommit}

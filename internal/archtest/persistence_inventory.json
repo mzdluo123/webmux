@@ -1239,6 +1239,10 @@
       "count": 1,
       "owner": "user-files"
     },
+    "internal/pathutil/temporary.go|*TemporaryDirectory.WriteFile|os.WriteFile": {
+      "count": 1,
+      "owner": "user-files"
+    },
     "internal/pathutil/temporary.go|*TemporaryDirectory.Remove|os.RemoveAll": {
       "count": 1,
       "owner": "user-files"

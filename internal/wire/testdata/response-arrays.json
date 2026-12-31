@@ -579,6 +579,27 @@
   "gitOperations": {
     "operations": []
   },
+  "gitRebasePlanPreview": {
+    "confirmationId": "",
+    "expiresAt": null,
+    "repositoryId": "repo0001",
+    "worktreeId": "tree0001",
+    "worktreePath": "/w",
+    "currentBranch": "main",
+    "headOid": "0123456789abcdef0123456789abcdef01234567",
+    "baseOid": "fedcba9876543210fedcba9876543210fedcba98",
+    "baseSubject": "",
+    "commits": [],
+    "push": {
+      "state": "unknown",
+      "branches": [],
+      "more": 0
+    },
+    "recoveryHint": "",
+    "sessions": [],
+    "blockers": [],
+    "warnings": []
+  },
   "gitRemoteMutationResult": {
     "remotes": [],
     "repository": {

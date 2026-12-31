@@ -175,9 +175,11 @@ func (s *Service) buildResetState(ctx context.Context, r *repositoryState, loc W
 		return state, nil
 	}
 
-	if err := s.checkBranchCheckouts(ctx, r, loc, &state); err != nil {
+	elsewhere, err := s.branchCheckoutsElsewhere(ctx, r, loc, state.branch)
+	if err != nil {
 		return state, err
 	}
+	state.blockers = append(state.blockers, elsewhere...)
 	if err := s.describeResetGraph(ctx, r, &state); err != nil {
 		return state, err
 	}
@@ -326,19 +328,57 @@ func (s *Service) fingerprintContent(ctx context.Context, loc WorktreeLocation) 
 	return content, overview, nil
 }
 
-// checkBranchCheckouts refuses moving a branch that another worktree also has
-// checked out: that worktree's files would silently stop matching its HEAD.
-func (s *Service) checkBranchCheckouts(ctx context.Context, r *repositoryState, loc WorktreeLocation, state *resetState) error {
+// branchCheckoutsElsewhere refuses moving a branch that another worktree also
+// has checked out: its files would silently stop matching its HEAD.
+func (s *Service) branchCheckoutsElsewhere(ctx context.Context, r *repositoryState, loc WorktreeLocation, branch string) ([]Issue, error) {
 	_, listed, err := s.currentTreesListed(ctx, r, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var issues []Issue
 	for _, tree := range listed {
-		if tree.ID != loc.WorktreeID && tree.Branch != nil && *tree.Branch == state.branch {
-			state.block("branch_checked_out", fmt.Sprintf("分支 %s 同时被工作树 %s 检出，移动它会影响另一处文件", state.branch, tree.Path))
+		if tree.ID != loc.WorktreeID && tree.Branch != nil && *tree.Branch == branch {
+			issues = append(issues, Issue{Code: "branch_checked_out", Message: fmt.Sprintf("分支 %s 同时被工作树 %s 检出，移动它会影响另一处文件", branch, tree.Path)})
 		}
 	}
-	return nil
+	return issues, nil
+}
+
+// pushedCommits tells which commits of a range a remote-tracking ref holds.
+type pushedCommits struct {
+	head     PushCheck
+	unpushed map[string]bool // read only when head is unpushed
+}
+
+func (p pushedCommits) contains(oid string) bool {
+	return p.head.State == PushPushed || p.head.State == PushUnpushed && !p.unpushed[oid]
+}
+
+func (p pushedCommits) count(total int) int {
+	switch p.head.State {
+	case PushPushed:
+		return total
+	case PushUnpushed:
+		return total - len(p.unpushed)
+	}
+	return 0
+}
+
+// readPushedCommits classifies the commits headOID reaches and baseOID does
+// not.
+func (s *Service) readPushedCommits(ctx context.Context, r *repositoryState, headOID, baseOID string) (pushedCommits, error) {
+	pushed := pushedCommits{head: s.checkPushed(ctx, r, headOID), unpushed: map[string]bool{}}
+	if pushed.head.State != PushUnpushed {
+		return pushed, nil
+	}
+	data, err := s.git(ctx, r.entry.AnchorPath, "rev-list", headOID, "^"+baseOID, "--not", "--remotes")
+	if err != nil {
+		return pushed, err
+	}
+	for _, oid := range strings.Fields(string(data)) {
+		pushed.unpushed[oid] = true
+	}
+	return pushed, nil
 }
 
 // describeResetGraph lists the commits leaving and joining the branch, which
@@ -356,25 +396,15 @@ func (s *Service) describeResetGraph(ctx context.Context, r *repositoryState, st
 		return err
 	}
 
-	state.push = s.checkPushed(ctx, r, state.headOID)
-	unpushed := make(map[string]bool)
-	state.leaving = ResetCommitList{Total: leaving.Total, Items: make([]ResetCommit, 0, len(leaving.Items))}
-	switch state.push.State {
-	case PushPushed:
-		state.leaving.Pushed = leaving.Total
-	case PushUnpushed:
-		data, err := s.git(ctx, anchor, "rev-list", state.headOID, "^"+state.targetOID, "--not", "--remotes")
-		if err != nil {
-			return err
-		}
-		for _, oid := range strings.Fields(string(data)) {
-			unpushed[oid] = true
-		}
-		state.leaving.Pushed = leaving.Total - len(unpushed)
+	classification, err := s.readPushedCommits(ctx, r, state.headOID, state.targetOID)
+	if err != nil {
+		return err
 	}
+	state.push = classification.head
+	state.leaving = ResetCommitList{Total: leaving.Total, Pushed: classification.count(leaving.Total), Items: make([]ResetCommit, 0, len(leaving.Items))}
 	classified := false
 	for _, commit := range leaving.Items {
-		pushed := state.leaving.Pushed > 0 && !unpushed[commit.Hash]
+		pushed := classification.contains(commit.Hash)
 		if pushed && state.push.State == PushUnpushed && !classified {
 			classified = true
 			state.push = s.checkPushed(ctx, r, commit.Hash)

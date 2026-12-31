@@ -222,6 +222,7 @@ func TestRecoveryRefsExpireOnlyWhenOldAndUnlisted(t *testing.T) {
 	}
 	create(recoveryRefPrefix+"expired", old)
 	create(recoverySnapshotPrefix+"expired", old)
+	create(rebasePlanPrefix+"expired", old)
 	create(recoveryRefPrefix+"listed", old)
 	create(recoveryRefPrefix + "recent")
 	f.git("update-ref", recoveryRefPrefix+"undated", f.second)

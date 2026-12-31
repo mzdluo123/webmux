@@ -1,11 +1,10 @@
 <script lang="ts">
   import { Button } from "$lib/components/ui/button";
-  import { Checkbox } from "$lib/components/ui/checkbox";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
-  import { Label } from "$lib/components/ui/label";
   import { ResponsiveDialog } from "$lib/components/ui/responsive-dialog";
   import { m } from "$lib/paraglide/messages.js";
   import type { GitResetController } from "../../hooks/workspace/git-reset-controller.svelte";
+  import GitAcknowledgement from "./GitAcknowledgement.svelte";
   import GitDialogFooter from "./GitDialogFooter.svelte";
   import GitOperationSessionAck from "./GitOperationSessionAck.svelte";
   import GitResetChoiceList from "./GitResetChoiceList.svelte";
@@ -45,18 +44,13 @@
 </script>
 
 {#snippet acknowledgement(what: "pushed" | "hard", label: string)}
-  <div class="surface-panel p-3">
-    <Label class="items-start">
-      <Checkbox
-        checked={reset.acknowledged[what]}
-        onCheckedChange={(checked) => reset.acknowledge(what, Boolean(checked))}
-        disabled={reset.submitting}
-        class="mt-0.5"
-        data-testid={`git-reset-ack-${what}`}
-      />
-      <span class="text-sm leading-snug">{label}</span>
-    </Label>
-  </div>
+  <GitAcknowledgement
+    checked={reset.acknowledged[what]}
+    {label}
+    disabled={reset.submitting}
+    testId={`git-reset-ack-${what}`}
+    onChange={(checked) => reset.acknowledge(what, checked)}
+  />
 {/snippet}
 
 <ResponsiveDialog

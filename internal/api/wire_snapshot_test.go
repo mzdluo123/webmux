@@ -457,7 +457,7 @@ func wireSchema(name string) wireRules {
 	case "git-discard":
 		add("", "id", "operationId", "recoveryOid", "recoveryRef", "recoveryCommand")
 		worktreeFields("/worktree")
-	case "git-undo-commit-preview", "git-reset-preview":
+	case "git-undo-commit-preview", "git-reset-preview", "git-rebase-plan-preview":
 		add("", "id", "confirmationId", "repositoryId", "worktreeId")
 		add("", "time", "expiresAt")
 		add("", "path", "worktreePath")
@@ -465,6 +465,12 @@ func wireSchema(name string) wireRules {
 	case "git-undo-commit", "git-reset":
 		add("", "id", "operationId", "recoveryRef", "snapshotOid", "snapshotRef", "recoveryCommand")
 		add("", "time", "recoveryExpiresAt")
+		worktreeFields("/worktree")
+	case "git-rebase-plan":
+		add("", "id", "operationId", "recoveryRef")
+		add("", "time", "recoveryExpiresAt")
+		add("/inProgress", "id", "worktreeId")
+		add("/inProgress", "path", "worktreePath")
 		worktreeFields("/worktree")
 	case "git-smart-checkout-preview":
 		add("", "id", "confirmationId", "repositoryId", "worktreeId")

@@ -1,0 +1,63 @@
+{
+  "status": 200,
+  "body": {
+    "headOid": "36b785b825cd2993b80d4e0cae41d607424251fb",
+    "inProgress": {
+      "active": false,
+      "canAbort": false,
+      "canContinue": false,
+      "conflictedCount": 0,
+      "conflictedFiles": [],
+      "continueBlockers": [],
+      "currentBranch": "feat-smart-target",
+      "detached": false,
+      "headOid": "36b785b825cd2993b80d4e0cae41d607424251fb",
+      "headSubject": "feat: both parts",
+      "worktreeId": "<id#2>",
+      "worktreePath": "<repo>"
+    },
+    "kind": "interactive_rebase",
+    "operationId": "<operationId#21>",
+    "outcome": "completed",
+    "previousHeadOid": "6fe272f92d988f8af308f206442c40e585e524ee",
+    "recoveryCommand": "git reset --keep 6fe272f92d988f8af308f206442c40e585e524ee",
+    "recoveryExpiresAt": "<time>",
+    "recoveryRef": "<recoveryRef#7>",
+    "subject": "feat: both parts",
+    "summary": "已整理分支 feat-smart-target：2 个提交变为 1 个，最终文件内容与整理前一致",
+    "worktree": {
+      "ahead": null,
+      "available": true,
+      "behind": null,
+      "branch": "feat-smart-target",
+      "changes": {
+        "conflicted": 0,
+        "staged": 0,
+        "unstaged": 0,
+        "untracked": 0
+      },
+      "detached": false,
+      "dirty": false,
+      "error": "",
+      "hasIgnored": false,
+      "hasUntracked": false,
+      "head": "36b785b825cd2993b80d4e0cae41d607424251fb",
+      "id": "<id#2>",
+      "kind": "main",
+      "lastCommit": {
+        "author": "Wire test",
+        "committedAt": "2026-01-02T03:04:05Z",
+        "hash": "36b785b825cd2993b80d4e0cae41d607424251fb",
+        "subject": "feat: both parts"
+      },
+      "lockReason": "",
+      "locked": false,
+      "operation": null,
+      "path": "<repo>",
+      "prunable": false,
+      "repositoryId": "<id#1>",
+      "upstream": null,
+      "upstreamGone": false
+    }
+  }
+}

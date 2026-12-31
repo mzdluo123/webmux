@@ -91,6 +91,8 @@ export function gitOperationKindLabel(kind: GitOperationKind): string {
       return m.s7_op_kind_undo_commit();
     case "reset":
       return m.s7_op_kind_reset();
+    case "interactive_rebase":
+      return m.s7_op_kind_interactive_rebase();
   }
 }
 

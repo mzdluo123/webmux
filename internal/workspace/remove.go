@@ -39,6 +39,7 @@ const (
 	purposeSmartCheckout purpose = "smart-checkout"
 	purposeUndoCommit    purpose = "undo-commit"
 	purposeReset         purpose = "reset"
+	purposeRebasePlan    purpose = "rebase_plan"
 )
 
 type batchTarget struct {
@@ -75,6 +76,7 @@ type confirmation struct {
 	discard       *discardPreviewState
 	smartCheckout *smartCheckoutState
 	reset         *resetState
+	rebasePlan    *rebasePlanState
 	timer         *time.Timer
 }
 

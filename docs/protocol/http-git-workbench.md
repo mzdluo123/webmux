@@ -79,6 +79,8 @@
 | `POST /undo-commit {confirmationId, draftAction?, acknowledgePushed?, ...}` | 移动分支，暂存区与文件不变，并把原提交说明写回草稿；草稿冲突时 `draftAction` 必填（`keep` / `replace` / `merge`）                     |
 | `POST /reset-preview {targetOid, mode}`                                     | 预览 `soft` / `mixed` / `hard` 重置：返回移出与进入分支的提交、未提交修改计数、`hard` 丢弃路径、快照计划与 `confirmationId`           |
 | `POST /reset {confirmationId, acknowledgeHard?, acknowledgePushed?, ...}`   | 执行重置，返回 `recoveryRef`、`snapshotRef?`、`recoveryCommand` 与 `outcome`（`completed` / `needs_review`）                          |
+| `POST /rebase-plan-preview {baseOid}`                                       | 列出 `(baseOid..HEAD]` 的提交（从旧到新，含完整说明、作者、推送状态、是否空提交或带签名），返回阻止原因、警告与 `confirmationId`      |
+| `POST /rebase-plan {confirmationId, steps, acknowledgePushed?, ...}`        | 执行计划，返回与 `/rebase` 相同的结构；完成时另含 `previousHeadOid`、`recoveryCommand`、`recoveryExpiresAt` 与 `reviewReasons?`       |
 | `POST /operation-continue {kind?, clientRequestId?}`                        | 仅当未合并索引条目（`1..3` 阶）清零时继续完成进行中的序列操作，返回 `{operationId?, status, inProgress, summary}`                     |
 | `POST /operation-abort-preview {}`                                          | 预览中止进行中操作的回退锚点 OID（`ORIG_HEAD`）、将回滚的路径清单、活跃会话与 `confirmationId`                                        |
 | `POST /operation-abort {confirmationId, acknowledgeSessions?, ...}`         | 复核确认码与会话确认后中止进行中操作，返回中止前 `HEAD` 的 `recoveryRef`                                                              |
@@ -129,6 +131,18 @@
   - 未跟踪和被忽略的文件不进入快照。`hard` 遇到会被目标提交覆盖的此类文件时，预览返回阻止原因 `untracked_overwrite`。
   - 带有本地修改的 `assume-unchanged` 或 `skip-worktree` 文件不出现在 Git 状态与快照中。重置会覆盖或被 Git 拒绝时，`mixed` 与 `hard` 预览返回阻止原因 `hidden_changes`。
   - `recovery` 与 `recovery-snapshot` 引用至少保留 7 天。之后的撤销、重置、合并类操作会清理已过期且不在操作账本中的引用；没有引用日志的旧引用保留。
+- **整理提交（`rebase-plan`）**：
+  - `steps` 每项为 `{oid, action, message?}`，`action` 为 `pick`、`reword`、`squash`、`fixup` 或 `drop`，须恰好包含预览中的每个提交一次，否则返回 400。
+  - `message` 只写在开启一组的 `pick` 或 `reword` 上：`reword` 或组内有 `squash` 时必填，其他情况拒绝。每条最多 32 KiB，请求体最多 512 KiB。
+  - 计划改写已推送或无法确认推送状态的提交时，缺少 `acknowledgePushed` 返回 409（`reason: "blocked"`）。只改写未推送的提交时不需要。
+  - `outcome` 为 `completed`、`conflicted` 或 `needs_review`。`inProgress.active` 为真时计划停在某一步，其余情况已经结束。
+  - 计划与新说明保存在 `refs/webmux/rebase-plan/<operationId>`，保留期限与恢复引用相同。执行使用 `git rebase --interactive`，指令只含命令与完整 OID。
+  - `GET /operation-state` 对这类变基返回 `interactive: true`，`stepCurrent` 与 `stepTotal` 按计划步骤计算。
+  - `POST /operation-continue` 先核对 Git 停在哪一步：
+    - 冲突已解决的提交以原作者和说明写入，包括解决后没有改动的提交；
+    - 需要重做的步骤，仅当暂存区与该步骤的结果完全一致时才重做；
+    - 有未暂存修改（`unstaged_changes`）、来源不明的暂存修改（`staged_changes`）或无法确认进度（`interrupted`）时返回 409，并可在 `continueBlockers` 中读到原因。
+  - 变基期间分支被其他进程移动时，中止预览返回阻止原因 `branch_moved`。终端发起的变基同样适用。
 - **贮藏、高级提交与只读文件溯源**：
   - `POST /stashes/create` 与 `POST /smart-checkout` 在贮藏命令已执行、结果无法读取时返回 409（`reason: "uncertain"`），账本状态为 `uncertain`；修改可能已进入贮藏，客户端应刷新 `GET /stashes` 核对。
   - `POST /stashes/apply` 的 `mode: "pop"` 先 `apply --quiet <expectedOid>`，仅无冲突成功时清理条目，冲突时 100% 保留原贮藏并报告 `kind: "unstash"`（`canContinue: false`）。

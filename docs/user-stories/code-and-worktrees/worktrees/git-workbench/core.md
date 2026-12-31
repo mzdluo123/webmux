@@ -123,6 +123,7 @@
     - 基础与序列操作（`commit`、`push`、`fetch`、`fast_forward`、`switch`、`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort`）统一生成持久 `operationId` 并记录 `clientRequestId`；
     - 贮藏、引用远程与 V3 高级操作（`stash_create`、`stash_apply`、`stash_pop`、`stash_drop`、`branch_rename`、`branch_upstream`、`tag_create`、`tag_delete`、`remote_add`、`remote_set_url`、`remote_remove`、`discard`、`smart_checkout`）同样纳入持久账本（US-J27、US-J28）；
     - 撤销提交与重置分支（`undo_commit`、`reset`）记录恢复引用、快照引用与恢复命令（US-J30）；
+    - 整理提交（`interactive_rebase`）记录恢复引用与恢复命令，继续或中止后同步更新该条目（US-J32）；
     - 同一 `(repositoryId, clientRequestId)` 且参数摘要一致时，并发在途请求合并等待同一执行实例，已完成操作在断线重连或服务重启后直接重放持久结果，绝不二次执行底层 Git 写命令；
     - 复用相同 `clientRequestId` 但参数变化时返回 HTTP `409`（`reason: "idempotency_conflict"`）；
   - 有界 `statefile` 持久账本与隐私边界：

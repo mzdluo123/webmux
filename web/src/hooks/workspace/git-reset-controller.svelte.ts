@@ -6,11 +6,6 @@ import type {
   GitResetResult,
   GitUndoDraftAction,
 } from "../../contracts/schemas";
-import {
-  generateGitClientRequestId,
-  gitOperationKindLabel,
-  isRecoverableNetworkFailure,
-} from "../../domains/workspace/git-operations-model";
 import { canConfirmPreviewModel } from "../../domains/workspace/git-v2-adapter";
 import {
   gitReset,
@@ -18,17 +13,12 @@ import {
   gitUndoCommit,
   gitUndoCommitPreview,
 } from "../../platform/git-reset-api";
-import { LatestRequest } from "../shared/remote-request.svelte";
-import type { GitOperationsController } from "./git-operations-controller.svelte";
 import {
-  parseGitManageError,
-  runLatestGitPreview,
-} from "./git-remotes-controller.svelte";
+  GitConfirmedDialog,
+  type GitConfirmedDialogDeps,
+} from "./git-confirmed-dialog.svelte";
 
-export interface GitResetControllerDeps {
-  getRepoId: () => string;
-  getWorktreeId: () => string | undefined;
-  operations: GitOperationsController;
+export interface GitResetControllerDeps extends GitConfirmedDialogDeps {
   /** Saves pending draft edits; false when they are not on the server. */
   flushCommitDraft: () => Promise<boolean>;
   onStatusBanner: (banner: string) => void;
@@ -76,20 +66,14 @@ export interface GitResetController {
 export function createGitResetController(
   deps: GitResetControllerDeps,
 ): GitResetController {
+  const dialog = new GitConfirmedDialog(deps);
   let kind = $state<GitResetKind | null>(null);
   let mode = $state<GitResetMode>("mixed");
   let targetOid = $state("");
   let preview = $state<GitResetPreview | null>(null);
   let result = $state<GitResetResult | null>(null);
-  let loading = $state(false);
-  let submitting = $state(false);
-  let dialogError = $state("");
   let acknowledged = $state({ ...NONE_ACKNOWLEDGED });
   let draftAction = $state<GitUndoDraftAction | undefined>(undefined);
-  const previewReq = new LatestRequest();
-  /** Changes when the dialog runs again or closes. */
-  let runs = 0;
-  let disposed = false;
 
   const pushedRisk = $derived(
     preview !== null &&
@@ -99,17 +83,14 @@ export function createGitResetController(
   const canConfirm = $derived(
     canConfirmPreviewModel(
       preview,
-      loading,
-      submitting,
+      dialog.loading,
+      dialog.submitting,
       acknowledged.sessions,
     ) &&
       (!pushedRisk || acknowledged.pushed) &&
       (preview?.mode !== "hard" || acknowledged.hard) &&
       (preview?.draft?.state !== "conflict" || draftAction !== undefined),
   );
-
-  const sameTarget = (repoId: string, wtId: string) =>
-    !disposed && repoId === deps.getRepoId() && wtId === deps.getWorktreeId();
 
   function clearPreview() {
     preview = null;
@@ -118,34 +99,30 @@ export function createGitResetController(
   }
 
   function resetTarget() {
-    runs++;
-    previewReq.cancel();
+    dialog.reset();
     kind = null;
     result = null;
-    loading = false;
-    submitting = false;
-    dialogError = "";
     clearPreview();
   }
 
   async function refreshPreview() {
-    const repoId = deps.getRepoId();
-    const wtId = deps.getWorktreeId();
     const current = kind;
-    if (!repoId || !wtId || !current || submitting) return;
+    if (!current || dialog.submitting) return;
     clearPreview();
-    await runLatestGitPreview({
-      tracker: previewReq,
-      isActive: () => kind === current && sameTarget(repoId, wtId),
-      setLoading: (busy) => (loading = busy),
-      setDialogError: (message) => (dialogError = message),
-      load: async (signal) => {
+    await dialog.preview({
+      isActive: () => kind === current,
+      load: async ({ repositoryId, worktreeId }, signal) => {
         if (current === "reset")
-          return gitResetPreview(repoId, wtId, { targetOid, mode }, signal);
+          return gitResetPreview(
+            repositoryId,
+            worktreeId,
+            { targetOid, mode },
+            signal,
+          );
         // The server compares the undone message with the draft it stores.
         if (!(await deps.flushCommitDraft()))
           throw new Error(m.s7_reset_draft_unsaved());
-        return gitUndoCommitPreview(repoId, wtId, signal);
+        return gitUndoCommitPreview(repositoryId, worktreeId, signal);
       },
       onLoaded: (next) => (preview = next),
       onCleared: clearPreview,
@@ -167,95 +144,45 @@ export function createGitResetController(
   }
 
   function setMode(next: GitResetMode) {
-    if (submitting || next === mode) return;
+    if (dialog.submitting || next === mode) return;
     mode = next;
     void refreshPreview();
   }
 
   function close() {
-    if (!submitting) resetTarget();
-  }
-
-  function execute(
-    repoId: string,
-    wtId: string,
-    confirmed: GitResetPreview,
-    clientRequestId: string,
-  ) {
-    const request = {
-      confirmationId: confirmed.confirmationId,
-      clientRequestId,
-      acknowledgeSessions: acknowledged.sessions,
-      acknowledgePushed: acknowledged.pushed,
-    };
-    return confirmed.kind === "reset"
-      ? () =>
-          gitReset(repoId, wtId, {
-            ...request,
-            acknowledgeHard: confirmed.mode === "hard" && acknowledged.hard,
-          })
-      : () =>
-          gitUndoCommit(repoId, wtId, {
-            ...request,
-            ...(draftAction ? { draftAction } : {}),
-          });
+    if (!dialog.submitting) resetTarget();
   }
 
   async function confirm() {
     const confirmed = preview;
-    const repoId = deps.getRepoId();
-    const wtId = deps.getWorktreeId();
-    if (!confirmed || !canConfirm || !repoId || !wtId) return;
-    const started = ++runs;
-    submitting = true;
-    dialogError = "";
-    let refreshed: Promise<void> | undefined;
-    const clientRequestId = generateGitClientRequestId(confirmed.kind);
-    deps.operations.setPhase(
-      "running",
-      confirmed.kind,
-      m.s7_op_running_kind({ kind: gitOperationKindLabel(confirmed.kind) }),
-      { clientRequestId },
-    );
-    const run = execute(repoId, wtId, confirmed, clientRequestId);
-    try {
-      const done = await run().catch(async (err: unknown) => {
-        if (!isRecoverableNetworkFailure(err)) throw err;
-        const recorded = await deps.operations.recoverByClientRequest({
-          repositoryId: repoId,
-          worktreeId: wtId,
-          kind: confirmed.kind,
-          clientRequestId,
-        });
-        if (!recorded) throw new Error(m.s7_reset_unconfirmed());
-        // The recorded request ID makes the server return that outcome
-        // instead of resetting again.
-        return run();
-      });
-      if (!sameTarget(repoId, wtId)) return;
-      clearPreview();
-      result = done;
-      deps.onStatusBanner(done.summary);
-      // The dialog is free again once the server answered, so it can be closed
-      // while the page behind it refreshes.
-      refreshed = deps.onAfterReset(done);
-    } catch (err) {
-      if (!sameTarget(repoId, wtId)) return;
-      clearPreview();
-      dialogError = parseGitManageError(err);
-    } finally {
-      if (sameTarget(repoId, wtId)) {
-        deps.operations.clearActive();
-        submitting = false;
-        void deps.operations.refreshOperations(repoId, wtId);
-      }
-    }
-    try {
-      await refreshed;
-    } catch (err) {
-      if (started === runs && sameTarget(repoId, wtId))
-        dialogError = parseGitManageError(err);
-    }
+    if (!confirmed || !canConfirm) return;
+    const request = {
+      confirmationId: confirmed.confirmationId,
+      acknowledgeSessions: acknowledged.sessions,
+      acknowledgePushed: acknowledged.pushed,
+    };
+    const undo = { ...request, ...(draftAction ? { draftAction } : {}) };
+    const reset = {
+      ...request,
+      acknowledgeHard: confirmed.mode === "hard" && acknowledged.hard,
+    };
+    await dialog.run({
+      kind: confirmed.kind,
+      send: ({ repositoryId, worktreeId }, clientRequestId) =>
+        confirmed.kind === "reset"
+          ? gitReset(repositoryId, worktreeId, { ...reset, clientRequestId })
+          : gitUndoCommit(repositoryId, worktreeId, {
+              ...undo,
+              clientRequestId,
+            }),
+      onDone: async (done) => {
+        clearPreview();
+        result = done;
+        deps.onStatusBanner(done.summary);
+        await deps.onAfterReset(done);
+      },
+      onFailed: clearPreview,
+    });
   }
 
   return {
@@ -272,13 +199,13 @@ export function createGitResetController(
       return result;
     },
     get loading() {
-      return loading;
+      return dialog.loading;
     },
     get submitting() {
-      return submitting;
+      return dialog.submitting;
     },
     get dialogError() {
-      return dialogError;
+      return dialog.error;
     },
     get acknowledged() {
       return acknowledged;
@@ -305,9 +232,6 @@ export function createGitResetController(
     confirm,
     close,
     resetTarget,
-    dispose() {
-      disposed = true;
-      previewReq.dispose();
-    },
+    dispose: () => dialog.dispose(),
   };
 }

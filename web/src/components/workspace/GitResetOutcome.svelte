@@ -1,10 +1,9 @@
 <script lang="ts">
   import { InlineNotice } from "$lib/components/ui/inline-notice";
-  import { KeyValueSummary } from "$lib/components/ui/key-value-summary";
-  import { locale } from "$lib/locale";
   import { m } from "$lib/paraglide/messages.js";
   import type { GitResetResult } from "../../contracts/schemas";
   import GitRecoveryCommandBox from "./GitRecoveryCommandBox.svelte";
+  import GitRecoveryDetails from "./GitRecoveryDetails.svelte";
 
   // What the reset did, where the undone commit's message went and exactly
   // how to return to the previous state.
@@ -58,32 +57,10 @@
   />
 {/if}
 
-<KeyValueSummary
-  rows={[
-    {
-      label: m.s6_reset_recovery_ref(),
-      value: result.recoveryRef,
-      mono: true,
-    },
-    ...(result.snapshotRef
-      ? [
-          {
-            label: m.s6_reset_snapshot_ref(),
-            value: result.snapshotRef,
-            mono: true,
-          },
-        ]
-      : []),
-    {
-      label: m.s6_reset_recovery_until(),
-      value: new Date(result.recoveryExpiresAt).toLocaleString(locale.current),
-    },
-  ]}
-/>
-<GitRecoveryCommandBox
-  label={m.s6_reset_recovery_command()}
-  copyLabel={m.s6_reset_copy_recovery()}
+<GitRecoveryDetails
+  recoveryRef={result.recoveryRef}
+  snapshotRef={result.snapshotRef}
+  expiresAt={result.recoveryExpiresAt}
   command={result.recoveryCommand}
   testId="git-reset-recovery-cmd"
 />
-<p class="text-xs text-muted-foreground">{m.s6_reset_recovery_note()}</p>

@@ -14,7 +14,8 @@ import (
 	"github.com/rainchan/webmux/internal/jsonutil"
 )
 
-// InputBodyBytes admits a 64-KiB terminal/chat input even when JSON escaped.
+// InputBodyBytes admits a 64-KiB terminal/chat input even when JSON escaped,
+// and the commit messages of an interactive rebase.
 const InputBodyBytes = 8 * (64 << 10)
 
 func Reply(w http.ResponseWriter, status int, value any) {
@@ -35,7 +36,7 @@ func Failure(w http.ResponseWriter, status int, err error) {
 func Decode(w http.ResponseWriter, r *http.Request, value any) bool {
 	limit := int64(65536)
 	switch value.(type) {
-	case *contract.SessionInputRequest, *contract.ChatQueueRequest:
+	case *contract.SessionInputRequest, *contract.ChatQueueRequest, *contract.GitRebasePlanRequest:
 		limit = InputBodyBytes
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)

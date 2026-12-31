@@ -30,6 +30,7 @@ const GitOperationKindSchema = z.enum([
   "smart_checkout",
   "undo_commit",
   "reset",
+  "interactive_rebase",
 ]);
 export type GitOperationKind = z.infer<typeof GitOperationKindSchema>;
 

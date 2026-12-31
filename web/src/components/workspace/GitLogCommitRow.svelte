@@ -35,6 +35,7 @@
     onRevertCommit,
     onUndoLastCommit,
     onResetToCommit,
+    onPlanAfterCommit,
   }: GitLogCommitActions & {
     row: GitHistoryRow;
     layout?: GitGraphRowLayout;
@@ -306,7 +307,7 @@
         </DropdownMenu.Item>
       {/if}
     {/if}
-    {#if onUndoLastCommit || onResetToCommit}
+    {#if onUndoLastCommit || onResetToCommit || onPlanAfterCommit}
       <DropdownMenu.Separator />
       {#if onUndoLastCommit}
         <DropdownMenu.Item onclick={onUndoLastCommit}>
@@ -316,6 +317,11 @@
       {#if onResetToCommit}
         <DropdownMenu.Item onclick={() => onResetToCommit(row.oid)}>
           {m.s6_reset_entry()}
+        </DropdownMenu.Item>
+      {/if}
+      {#if onPlanAfterCommit}
+        <DropdownMenu.Item onclick={() => onPlanAfterCommit(row.oid)}>
+          {m.s6_plan_entry()}
         </DropdownMenu.Item>
       {/if}
     {/if}

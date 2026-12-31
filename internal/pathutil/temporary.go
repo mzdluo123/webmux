@@ -31,6 +31,12 @@ func MakeTemporaryDirectory(parent, prefix string) (*TemporaryDirectory, error) 
 }
 func (d *TemporaryDirectory) Path() string { return d.path }
 
+// WriteFile creates or replaces a private scratch file directly below the root.
+func (d *TemporaryDirectory) WriteFile(name string, data []byte) (string, error) {
+	path := filepath.Join(d.path, filepath.Base(name))
+	return path, os.WriteFile(path, data, 0o600)
+}
+
 // Snapshot pins a regular file whose writers publish by rename. Readers must
 // also replace by rename, never write in place: the fast path shares the inode.
 func (d *TemporaryDirectory) Snapshot(source string) (string, error) {

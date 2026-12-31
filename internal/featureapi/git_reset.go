@@ -76,4 +76,26 @@ func (s *Server) gitResetRoutes(mux transport.Registrar) {
 		})
 		return wire.GitResetResult(res), err
 	})
+
+	serveGitPost(mux, base+"/rebase-plan-preview", gitReadTimeout, func(ctx context.Context, r *http.Request, req contract.GitRebasePlanPreviewRequest) (contract.GitRebasePlanPreview, error) {
+		preview, err := s.Workspace.PreviewRebasePlan(ctx, workspace.RebasePlanPreviewRequest{
+			RepositoryID: r.PathValue("id"),
+			WorktreeID:   r.PathValue("worktreeId"),
+			BaseOID:      req.BaseOID,
+		})
+		return wire.GitRebasePlanPreview(preview, s.sessionSnapshot), err
+	})
+
+	serveGitPost(mux, base+"/rebase-plan", gitDivergenceTimeout, func(ctx context.Context, r *http.Request, req contract.GitRebasePlanRequest) (contract.GitDivergenceResult, error) {
+		res, err := s.Workspace.ExecuteRebasePlan(ctx, workspace.ExecuteRebasePlanRequest{
+			RepositoryID:        r.PathValue("id"),
+			WorktreeID:          r.PathValue("worktreeId"),
+			ConfirmationID:      req.ConfirmationID,
+			ClientRequestID:     req.ClientRequestID,
+			Steps:               wire.GitRebasePlanSteps(req.Steps),
+			AcknowledgeSessions: req.AcknowledgeSessions,
+			AcknowledgePushed:   req.AcknowledgePushed,
+		})
+		return wire.GitDivergenceResult(res), err
+	})
 }

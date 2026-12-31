@@ -205,6 +205,7 @@ func (s *Service) reconcileOperationsOnStartup() {
 		}
 		dirty = true
 		s.reconcileSingleOperation(&next[i], byRepo[next[i].RepositoryID], now)
+		settleRebasePlanEntry(next, next[i])
 	}
 	if !dirty {
 		return
@@ -257,6 +258,8 @@ func (s *Service) reconcileSingleOperation(op *GitOperation, r *repositoryState,
 		s.reconcileV3Operation(ctx, r, op)
 	case GitOpUndoCommit, GitOpReset:
 		s.reconcileResetOperation(ctx, r, op)
+	case GitOpRebasePlan:
+		s.reconcileRebasePlanOperation(ctx, r, op)
 	default:
 		op.Status = GitOpUncertain
 		op.Summary = "服务重启时操作状态未知，请刷新核对"
