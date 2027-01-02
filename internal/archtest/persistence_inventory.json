@@ -393,6 +393,10 @@
       "count": 1,
       "owner": "multi-unix-transport"
     },
+    "cmd/webmux/internal/winnode/logon_windows.go|removeStaleUserSockets|os.Remove": {
+      "count": 1,
+      "owner": "multi-unix-transport"
+    },
     "cmd/webmux/multi_worker_windows.go|removeStaleWinSocket|os.Remove": {
       "count": 1,
       "owner": "multi-unix-transport"

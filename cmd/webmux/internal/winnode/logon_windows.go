@@ -120,6 +120,9 @@ func NewOSWinLauncher(workerDir, exePath, workerOrigin string) (*OSWinLauncher, 
 	if err := os.MkdirAll(workerDir, 0700); err != nil {
 		return nil, fmt.Errorf("create worker directory: %w", err)
 	}
+	if err := ProtectWorkerRootDir(workerDir); err != nil {
+		return nil, fmt.Errorf("protect worker root directory ACL: %w", err)
+	}
 	return &OSWinLauncher{
 		WorkerDir:    filepath.Clean(workerDir),
 		ExePath:      filepath.Clean(exePath),
@@ -176,17 +179,11 @@ func (l *OSWinLauncher) AuthenticateAndEnsureWorker(ctx context.Context, domain,
 	if err != nil || tu == nil || tu.User.Sid == nil {
 		return WinWorkerHandle{}, errors.New("cannot resolve windows user SID")
 	}
-	sid := tu.User.Sid.String()
-	parsedSID, err := windows.StringToSid(sid)
-	if err != nil || parsedSID.String() != sid {
-		return WinWorkerHandle{}, errors.New("invalid windows user SID")
+	userInfo, profileUsername, err := resolveSIDUserInfo(tu.User.Sid, domainStr, userStr)
+	if err != nil {
+		return WinWorkerHandle{}, err
 	}
-
-	userInfo := WinUserInfo{
-		SID:      sid,
-		Domain:   domainStr,
-		Username: userStr,
-	}
+	sid := userInfo.SID
 
 	for {
 		l.mu.Lock()
@@ -216,7 +213,7 @@ func (l *OSWinLauncher) AuthenticateAndEnsureWorker(ctx context.Context, domain,
 		l.starting[sid] = waitCh
 		l.mu.Unlock()
 
-		worker, spawnErr := l.spawnWorker(ctx, token, userInfo)
+		worker, spawnErr := l.spawnWorker(ctx, token, userInfo, profileUsername)
 		l.mu.Lock()
 		delete(l.starting, sid)
 		close(waitCh)
@@ -235,7 +232,7 @@ func (l *OSWinLauncher) AuthenticateAndEnsureWorker(ctx context.Context, domain,
 	}
 }
 
-func (l *OSWinLauncher) spawnWorker(ctx context.Context, logonToken windows.Token, user WinUserInfo) (*managedWorker, error) {
+func (l *OSWinLauncher) spawnWorker(ctx context.Context, logonToken windows.Token, user WinUserInfo, profileUsername string) (*managedWorker, error) {
 	var primaryToken windows.Token
 	if err := windows.DuplicateTokenEx(
 		logonToken,
@@ -266,17 +263,21 @@ func (l *OSWinLauncher) spawnWorker(ctx context.Context, logonToken windows.Toke
 	if err := os.MkdirAll(stateDir, 0700); err != nil {
 		return nil, fmt.Errorf("create per-user worker directory: %w", err)
 	}
-	if err := applyWorkerDirDACL(userDir, user.SID); err != nil {
+	if err := ProtectUserDir(userDir, user.SID); err != nil {
 		return nil, fmt.Errorf("protect worker directory ACL: %w", err)
 	}
-	if err := applyWorkerDirDACL(stateDir, user.SID); err != nil {
+	if err := ProtectUserDir(stateDir, user.SID); err != nil {
 		return nil, fmt.Errorf("protect worker state directory ACL: %w", err)
 	}
+	removeStaleUserSockets(userDir)
 
 	sockPath := filepath.Join(userDir, "w-"+gen+".sock")
 	mw.sockPath = sockPath
 
-	userUTF16, err := windows.UTF16PtrFromString(user.Username)
+	if strings.TrimSpace(profileUsername) == "" {
+		profileUsername = user.Username
+	}
+	userUTF16, err := windows.UTF16PtrFromString(profileUsername)
 	if err != nil {
 		return nil, fmt.Errorf("encode profile username: %w", err)
 	}
@@ -434,26 +435,17 @@ func encodeUTF16Z(b []byte) []uint16 {
 	return append(out, 0)
 }
 
-func applyWorkerDirDACL(dir, userSID string) error {
-	// Protected DACL granting full access only to LOCAL SYSTEM (SY) and target user SID.
-	sddl := "D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;" + userSID + ")"
-	sd, err := windows.SecurityDescriptorFromString(sddl)
+func removeStaleUserSockets(userDir string) {
+	entries, err := os.ReadDir(userDir)
 	if err != nil {
-		return err
+		return
 	}
-	dacl, _, err := sd.DACL()
-	if err != nil {
-		return err
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() && strings.HasPrefix(name, "w-") && strings.HasSuffix(name, ".sock") {
+			_ = os.Remove(filepath.Join(userDir, name))
+		}
 	}
-	return windows.SetNamedSecurityInfo(
-		dir,
-		windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
-		nil,
-		nil,
-		dacl,
-		nil,
-	)
 }
 
 func waitForWorkerSocket(ctx context.Context, sockPath string, mw *managedWorker) error {

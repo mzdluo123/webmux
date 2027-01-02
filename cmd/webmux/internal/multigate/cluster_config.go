@@ -72,6 +72,7 @@ type ClusterConfig struct {
 	Issuer, ClientID, SecretFile, IssuerDialAddress string
 	ResourceClaim, AdminClaim                       string
 	Certificate, Key, Assets, Labels, VaultKeyFile  string
+	ServiceName                                     string `json:",omitempty"`
 	Sites                                           []ClusterSiteConfig
 	Nodes                                           map[string]ClusterNodeConfig
 	Rules                                           []ClusterRule

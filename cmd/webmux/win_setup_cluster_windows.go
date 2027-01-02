@@ -21,7 +21,7 @@ import (
 
 var winSetupNodeSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-func inferNodeAuthType(ep winControllerEndpointConfig) string {
+func inferNodeAuthType(ep controllerEndpointConfig) string {
 	if (ep.TLSCert != "" || ep.TLSKey != "") && ep.CredentialFile != "" {
 		return "both"
 	}
@@ -32,16 +32,16 @@ func inferNodeAuthType(ep winControllerEndpointConfig) string {
 }
 
 func readWinSetupNode(configPath string) ([]winINIPair, error) {
-	raw, err := readWinNodeFile(configPath, winMaxClusterNodeConfigBytes)
+	raw, err := readWinNodeFile(configPath, maxClusterNodeConfigBytes)
 	if err != nil {
 		return nil, fmt.Errorf("read node config: %w", err)
 	}
-	cfg, err := parseWinClusterNode(raw)
+	cfg, err := parseClusterNode(raw)
 	if err != nil {
 		return nil, err
 	}
 	primary := cfg.topLevelController()
-	var failover winControllerEndpointConfig
+	var failover controllerEndpointConfig
 	failoverAuth := "none"
 	if len(cfg.Controllers) > 0 {
 		primary = cfg.Controllers[0]
@@ -54,6 +54,7 @@ func readWinSetupNode(configPath string) ([]winINIPair, error) {
 	if strategy == "" {
 		strategy = "failover"
 	}
+	svcName := resolveWinNodeServiceName("", cfg.ServiceName)
 	return []winINIPair{
 		{"NodeMode", cfg.Mode},
 		{"NodeID", cfg.ID},
@@ -74,11 +75,11 @@ func readWinSetupNode(configPath string) ([]winINIPair, error) {
 		{"FailoverCAFile", failover.CAFile},
 		{"ControllerStrategy", strategy},
 		{"Grant", cfg.Grant},
-		{"ServiceName", winnode.DefaultServiceName},
+		{"ServiceName", svcName},
 	}, nil
 }
 
-func applyEndpointAuth(ep *winControllerEndpointConfig, authType, cert, key, ca, cred string) error {
+func applyEndpointAuth(ep *controllerEndpointConfig, authType, cert, key, ca, cred string) error {
 	ep.CAFile = cleanOptWinPath(ca)
 	switch strings.ToLower(authType) {
 	case "mtls":
@@ -100,9 +101,9 @@ func applyEndpointAuth(ep *winControllerEndpointConfig, authType, cert, key, ca,
 }
 
 func writeWinSetupNode(vals winINIValues, outPath string) error {
-	var cfg winClusterNodeConfig
+	var cfg clusterNodeConfig
 	if raw, err := os.ReadFile(outPath); err == nil {
-		if existing, pErr := parseWinClusterNode(raw); pErr == nil {
+		if existing, pErr := parseClusterNode(raw); pErr == nil {
 			cfg = existing
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -125,6 +126,13 @@ func writeWinSetupNode(vals winINIValues, outPath string) error {
 	if s := vals.get("ControllerStrategy"); s != "" {
 		cfg.ControllerStrategy = s
 	}
+	if vals.has("ServiceName") {
+		if svc := strings.TrimSpace(vals.get("ServiceName")); svc == "" || svc == winnode.DefaultServiceName {
+			cfg.ServiceName = ""
+		} else {
+			cfg.ServiceName = svc
+		}
+	}
 	if cfg.Mode == "single-user" {
 		cfg.WorkerDir = ""
 	} else {
@@ -143,7 +151,7 @@ func writeWinSetupNode(vals winINIValues, outPath string) error {
 		return err
 	}
 	if fOrigin, fAuth := vals.get("FailoverOrigin"), strings.ToLower(vals.get("FailoverAuthType")); fOrigin != "" && fAuth != "none" {
-		var failover winControllerEndpointConfig
+		var failover controllerEndpointConfig
 		if len(cfg.Controllers) > 1 {
 			failover = cfg.Controllers[1]
 		}
@@ -152,11 +160,11 @@ func writeWinSetupNode(vals winINIValues, outPath string) error {
 		if err := applyEndpointAuth(&failover, fAuth, vals.get("FailoverTLSCert"), vals.get("FailoverTLSKey"), vals.get("FailoverCAFile"), vals.get("FailoverCredentialFile")); err != nil {
 			return fmt.Errorf("failover: %w", err)
 		}
-		var extras []winControllerEndpointConfig
+		var extras []controllerEndpointConfig
 		if len(cfg.Controllers) > 2 {
 			extras = cfg.Controllers[2:]
 		}
-		cfg.Controllers = append([]winControllerEndpointConfig{primary, failover}, extras...)
+		cfg.Controllers = append([]controllerEndpointConfig{primary, failover}, extras...)
 		cfg.Origin, cfg.Base, cfg.DialAddress = "", "", ""
 		cfg.CredentialFile, cfg.TLSCert, cfg.TLSKey, cfg.CAFile, cfg.ServerName = "", "", "", "", ""
 	} else {
@@ -170,7 +178,7 @@ func writeWinSetupNode(vals winINIValues, outPath string) error {
 		return err
 	}
 	encoded = append(encoded, '\n')
-	if _, err := parseWinClusterNode(encoded); err != nil {
+	if _, err := parseClusterNode(encoded); err != nil {
 		return err
 	}
 	return writeAtomicWinFile(outPath, encoded, ".node-json-*")
@@ -244,7 +252,7 @@ func readWinSetupController(configPath string) ([]winINIPair, error) {
 		{"AssetsDir", cfg.Assets},
 		{"LabelsFile", cfg.Labels},
 		{"VaultKeyFile", cfg.VaultKeyFile},
-		{"ServiceName", defaultWinControllerServiceName},
+		{"ServiceName", resolveWinControllerServiceName("", cfg.ServiceName)},
 	}, nil
 }
 
@@ -274,6 +282,13 @@ func writeWinSetupController(vals winINIValues, outPath string) error {
 	vals.assign(&cfg.Assets, "AssetsDir", true)
 	vals.assign(&cfg.Labels, "LabelsFile", true)
 	vals.assign(&cfg.VaultKeyFile, "VaultKeyFile", true)
+	if vals.has("ServiceName") {
+		if svc := strings.TrimSpace(vals.get("ServiceName")); svc == "" || svc == defaultWinControllerServiceName {
+			cfg.ServiceName = ""
+		} else {
+			cfg.ServiceName = svc
+		}
+	}
 	if siteOrigin := vals.get("SiteOrigin"); siteOrigin != "" {
 		if len(cfg.Sites) == 0 {
 			cfg.Sites = []multigate.ClusterSiteConfig{{Origin: siteOrigin, BasePath: vals.get("SiteBasePath")}}
@@ -348,13 +363,11 @@ func upsertWinClusterRule(rules *[]multigate.ClusterRule, subject, node string) 
 }
 
 func validateWinSetupClusterConfig(cfg *multigate.ClusterConfig) error {
-	if err := validateWinClusterAddresses(cfg); err != nil {
+	if err := multigate.ValidateClusterListenConfig(cfg); err != nil {
 		return err
 	}
-	if cfg.TunnelOrigin != "" {
-		if _, err := parseWinWorkerOrigin(cfg.TunnelOrigin); err != nil {
-			return errors.New("invalid TunnelOrigin")
-		}
+	if cfg.TunnelOrigin != "" && !validHTTPSOrigin(cfg.TunnelOrigin) {
+		return errors.New("invalid TunnelOrigin")
 	}
 	if u, err := url.Parse(cfg.Issuer); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return errors.New("Issuer must be an https:// URL")
@@ -366,7 +379,7 @@ func validateWinSetupClusterConfig(cfg *multigate.ClusterConfig) error {
 		return errors.New("at least one site, one node, and ResourceClaim or static Rule are required")
 	}
 	for i, site := range cfg.Sites {
-		if _, err := parseWinWorkerOrigin(site.Origin); err != nil {
+		if !validHTTPSOrigin(site.Origin) {
 			return fmt.Errorf("Sites[%d].Origin: invalid HTTPS origin", i)
 		}
 		if _, err := webbase.Parse(site.BasePath); err != nil {

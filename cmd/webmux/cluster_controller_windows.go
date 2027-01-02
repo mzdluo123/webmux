@@ -3,24 +3,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
-	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
-	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
-	"time"
 
 	"github.com/rainchan/webmux/cmd/webmux/internal/multigate"
 	"github.com/rainchan/webmux/cmd/webmux/internal/winnode"
@@ -43,7 +37,7 @@ func winClusterControllerDispatch(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { printWinFleetControllerUsage(stderr) }
 	path := flags.String("config", "", "absolute path to cluster controller JSON configuration")
-	name := flags.String("name", defaultWinControllerServiceName, "Windows service name when running under SCM")
+	name := flags.String("name", "", "Windows service name when running under SCM")
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil || flags.NArg() != 0 || *path == "" {
@@ -176,50 +170,27 @@ func loadWinClusterControllerConfig(path string) (multigate.ClusterConfig, error
 	if err != nil {
 		return multigate.ClusterConfig{}, err
 	}
-	var cfg multigate.ClusterConfig
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&cfg); err != nil {
-		return multigate.ClusterConfig{}, err
-	}
-	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return multigate.ClusterConfig{}, errors.New("unexpected trailing data in cluster config")
-	}
-	if err := validateWinClusterAddresses(&cfg); err != nil {
-		return multigate.ClusterConfig{}, err
-	}
-	return cfg, nil
+	return multigate.DecodeClusterConfig(bytes.NewReader(raw))
 }
 
-func validateWinClusterAddresses(cfg *multigate.ClusterConfig) error {
-	if cfg.TunnelListen == "" && !cfg.ListenTLS {
-		return errors.New("cluster config requires TunnelListen or ListenTLS: true for outbound node WSS tunnels")
+func resolveWinControllerServiceName(cliName, cfgName string) string {
+	if s := strings.TrimSpace(cliName); s != "" {
+		return s
 	}
-	if cfg.Listen == "" {
-		cfg.Listen = "127.0.0.1:18277"
+	if s := strings.TrimSpace(cfgName); s != "" {
+		return s
 	}
-	addr, err := netip.ParseAddrPort(cfg.Listen)
-	if err != nil || addr.Port() == 0 {
-		return errors.New("invalid Listen address")
-	}
-	if !cfg.ListenTLS && !addr.Addr().IsLoopback() {
-		return errors.New("expected loopback listener when ListenTLS is false")
-	}
-	if cfg.TunnelListen != "" {
-		taddr, parseErr := netip.ParseAddrPort(cfg.TunnelListen)
-		if parseErr != nil || taddr.Port() == 0 {
-			return errors.New("invalid TunnelListen address")
-		}
-	}
-	return nil
+	return defaultWinControllerServiceName
 }
 
 func runWinClusterControllerEntry(serviceName, configPath string) error {
-	if _, err := loadWinClusterControllerConfig(configPath); err != nil {
+	cfg, err := loadWinClusterControllerConfig(configPath)
+	if err != nil {
 		return err
 	}
+	svcName := resolveWinControllerServiceName(serviceName, cfg.ServiceName)
 	if isSvc, err := winnode.IsWindowsService(); err == nil && isSvc {
-		return winnode.RunService(serviceName, func(ctx context.Context) error {
+		return winnode.RunService(svcName, func(ctx context.Context) error {
 			return serveWinClusterController(ctx, configPath)
 		}, nil)
 	}
@@ -239,87 +210,5 @@ func serveWinClusterController(ctx context.Context, configPath string) error {
 	}
 	cfg.Frontend = http.HandlerFunc(api.ServeFrontend)
 	cfg.FrontendVersion = api.SetFrontendVersion
-
-	cluster, err := multigate.NewClusterServer(ctx, cfg)
-	if err != nil {
-		return err
-	}
-
-	var (
-		servers []*http.Server
-		wg      sync.WaitGroup
-	)
-	errCh := make(chan error, 2)
-	startServer := func(srv *http.Server, ln net.Listener) {
-		servers = append(servers, srv)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			serveErr := srv.Serve(ln)
-			if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-				errCh <- serveErr
-				return
-			}
-			errCh <- nil
-		}()
-	}
-
-	if cfg.TunnelListen != "" {
-		tl, listenErr := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.TunnelListen)
-		if listenErr != nil {
-			return listenErr
-		}
-		tunnelSrv := &http.Server{
-			Addr:              cfg.TunnelListen,
-			Handler:           cluster.Tunnel,
-			ReadHeaderTimeout: 10 * time.Second,
-			IdleTimeout:       90 * time.Second,
-			MaxHeaderBytes:    65536,
-			BaseContext:       func(net.Listener) context.Context { return ctx },
-		}
-		startServer(tunnelSrv, tls.NewListener(tl, cluster.TunnelTLS))
-	}
-
-	bl, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
-	if err != nil {
-		for _, srv := range servers {
-			_ = srv.Close()
-		}
-		wg.Wait()
-		return err
-	}
-	browserHandler := cluster.Browser
-	if cfg.ListenTLS {
-		browserHandler = cluster.Combined
-	}
-	mainSrv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           browserHandler,
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       90 * time.Second,
-		MaxHeaderBytes:    65536,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
-	}
-	if cfg.ListenTLS {
-		bl = tls.NewListener(bl, cluster.TunnelTLS)
-	}
-	startServer(mainSrv, bl)
-	slog.Info("fleet windows cluster controller listening", "listen", cfg.Listen, "tunnel_listen", cfg.TunnelListen, "listen_tls", cfg.ListenTLS)
-
-	var runErr error
-	select {
-	case <-ctx.Done():
-	case serveErr := <-errCh:
-		runErr = serveErr
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	for _, srv := range servers {
-		if shutErr := srv.Shutdown(shutdownCtx); shutErr != nil {
-			_ = srv.Close()
-		}
-	}
-	wg.Wait()
-	return runErr
+	return multigate.ServeCluster(ctx, cfg)
 }

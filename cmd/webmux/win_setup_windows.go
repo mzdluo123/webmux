@@ -17,6 +17,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/BurntSushi/toml"
+	"github.com/rainchan/webmux/cmd/webmux/internal/winnode"
 	"github.com/rainchan/webmux/deploy"
 	"github.com/rainchan/webmux/internal/config"
 	"github.com/rainchan/webmux/internal/statefile"
@@ -227,10 +228,17 @@ func writeWinSetupINI(path string, pairs []winINIPair) error {
 }
 
 func writeAtomicWinFile(path string, data []byte, pattern string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return statefile.Write(path, data, statefile.Options{TempPattern: pattern})
+	if err := winnode.ProtectAdminDir(dir); err != nil {
+		return err
+	}
+	if err := statefile.Write(path, data, statefile.Options{TempPattern: pattern}); err != nil {
+		return err
+	}
+	return winnode.ProtectAdminFile(path)
 }
 
 func cleanOptWinPath(p string) string {

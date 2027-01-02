@@ -7,10 +7,12 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/rainchan/webmux/cmd/webmux/internal/multiregistry"
+	"github.com/rainchan/webmux/cmd/webmux/internal/winnode"
 )
 
 func TestParseWinClusterNode(t *testing.T) {
@@ -94,6 +96,10 @@ func TestParseWinClusterNode(t *testing.T) {
 			name: "invalid strategy",
 			raw:  `{"version":1,"mode":"single-user","node_id":"n1","controller_origin":"https://a.example.com","controller_strategy":"roundrobin"}`,
 		},
+		{
+			name: "linux multi-user fields rejected on windows",
+			raw:  `{"version":1,"mode":"multi-user","node_id":"n1","controller_origin":"https://a.example.com","launcher_socket":"C:\\ProgramData\\webmux\\l.sock"}`,
+		},
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,8 +118,24 @@ func TestWinClusterNodeDispatchCLI(t *testing.T) {
 	if code, handled := multiServiceDispatch([]string{"fleet-node", "--help"}, &stdout, &stderr); !handled || code != 0 {
 		t.Fatalf("fleet-node --help: code=%d handled=%v", code, handled)
 	}
-	if !strings.Contains(stderr.String(), "fleet-node service") {
-		t.Fatalf("expected service usage in help output, got: %q", stderr.String())
+	if !strings.Contains(stderr.String(), "--name WebMuxNode") || !strings.Contains(stderr.String(), "fleet-node service") {
+		t.Fatalf("expected --name and service usage in help output, got: %q", stderr.String())
+	}
+
+	if got := buildWinClusterNodeServiceArgs(winnode.DefaultServiceName, `C:\ProgramData\webmux\node.json`); !reflect.DeepEqual(got, []string{"fleet-node", "--config", `C:\ProgramData\webmux\node.json`}) {
+		t.Fatalf("default service args = %v", got)
+	}
+	if got := buildWinClusterNodeServiceArgs("CustomMuxNode", `C:\ProgramData\webmux\node.json`); !reflect.DeepEqual(got, []string{"fleet-node", "--config", `C:\ProgramData\webmux\node.json`, "--name", "CustomMuxNode"}) {
+		t.Fatalf("custom service args = %v", got)
+	}
+	if got := resolveWinNodeServiceName("", "CfgNodeSvc"); got != "CfgNodeSvc" {
+		t.Fatalf("resolveWinNodeServiceName cfg fallback = %q, want CfgNodeSvc", got)
+	}
+	if got := resolveWinNodeServiceName("CliNodeSvc", "CfgNodeSvc"); got != "CliNodeSvc" {
+		t.Fatalf("resolveWinNodeServiceName cli override = %q, want CliNodeSvc", got)
+	}
+	if got := resolveWinControllerServiceName("", "CfgCtrlSvc"); got != "CfgCtrlSvc" {
+		t.Fatalf("resolveWinControllerServiceName cfg fallback = %q, want CfgCtrlSvc", got)
 	}
 
 	stdout.Reset()

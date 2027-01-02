@@ -67,6 +67,10 @@
   写入先同步同目录临时文件，再原子替换并同步目录；读取异常或锁冲突阻止网关启动。
 - 网关管理端、反代接口与用户 worker 的 Unix 套接字属于运行时通信。
   打开继承描述符不创建业务状态，不能凭旧套接字路径恢复授权。
+- Windows 集群主控与节点状态：主控在 `VaultKeyFile`（未显式指定且启用了 `Labels` 时默认同目录 `vault.key`）以原子临时文件持久化 32 字节 HKDF 主密钥，
+  用于按 `(issuer, slug, sub)` 派生浏览器端 Windows 凭据缓存密钥，主控与节点均零落盘保存用户密码；
+  `win-setup` 原子写入的配置文件、`VaultKeyFile`、`Labels`、`single-user` `state_dir` 及 `multi-user` `<worker_dir>\<SID>\` 目录均施加受保护 NTFS DACL，
+  每个用户目录下的 `w-<generation>.sock` 属于运行时 `AF_UNIX` 套接字并在启动新一代 Worker 或退出时清理。
 
 ## 旧会话数据库与升级
 

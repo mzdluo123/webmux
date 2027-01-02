@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || windows
 
 package multigate
 
@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -29,8 +30,10 @@ func TestOpenClusterVaultCreateReloadAndPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat key file: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o600 {
-		t.Fatalf("key file mode = %o, want 0600", got)
+	if runtime.GOOS != "windows" {
+		if got := info.Mode().Perm(); got != 0o600 {
+			t.Fatalf("key file mode = %o, want 0600", got)
+		}
 	}
 	if _, err := os.Stat(keyPath + ".tmp"); !os.IsNotExist(err) {
 		t.Fatalf("temp key file should not remain, stat err = %v", err)

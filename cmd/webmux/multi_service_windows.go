@@ -44,6 +44,7 @@ func winClusterNodeDispatch(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { printWinFleetNodeUsage(stderr) }
 	path := flags.String("config", "", "absolute path to node JSON configuration")
+	name := flags.String("name", "", "Windows service name when running under SCM")
 	if err := flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil || flags.NArg() != 0 || *path == "" {
@@ -55,7 +56,7 @@ func winClusterNodeDispatch(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "webmux fleet-node:", err)
 		return 1
 	}
-	if err := runWinClusterNodeEntry(absPath); err != nil {
+	if err := runWinClusterNodeEntry(*name, absPath); err != nil {
 		_, _ = fmt.Fprintln(stderr, "webmux fleet-node:", err)
 		return 1
 	}
@@ -64,7 +65,7 @@ func winClusterNodeDispatch(args []string, stdout, stderr io.Writer) int {
 
 func printWinFleetNodeUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage:")
-	_, _ = fmt.Fprintln(w, "  webmux fleet-node --config <path>")
+	_, _ = fmt.Fprintln(w, "  webmux fleet-node --config <path> [--name WebMuxNode]")
 	_, _ = fmt.Fprintln(w, "  webmux fleet-node service <install|uninstall|start|stop|pause|continue|status> [flags]")
 }
 
@@ -139,12 +140,12 @@ func winClusterServiceInstall(name, configPath string, startNow bool, stdout, st
 		_, _ = fmt.Fprintln(stderr, "webmux fleet-node service install:", err)
 		return 1
 	}
-	b, err := readWinNodeFile(absCfg, winMaxClusterNodeConfigBytes)
+	b, err := readWinNodeFile(absCfg, maxClusterNodeConfigBytes)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "webmux fleet-node service install: read config:", err)
 		return 1
 	}
-	if _, err := parseWinClusterNode(b); err != nil {
+	if _, err := parseClusterNode(b); err != nil {
 		_, _ = fmt.Fprintln(stderr, "webmux fleet-node service install: invalid config:", err)
 		return 1
 	}
@@ -158,7 +159,7 @@ func winClusterServiceInstall(name, configPath string, startNow bool, stdout, st
 		display = fmt.Sprintf("WebMux Cluster Node (%s)", name)
 	}
 	const desc = "WebMux NAT-tolerant outbound WSS cluster node"
-	if err := winnode.InstallService(name, display, desc, exePath, []string{"fleet-node", "--config", absCfg}); err != nil {
+	if err := winnode.InstallService(name, display, desc, exePath, buildWinClusterNodeServiceArgs(name, absCfg)); err != nil {
 		_, _ = fmt.Fprintln(stderr, "webmux fleet-node service install:", err)
 		return 1
 	}
@@ -171,4 +172,12 @@ func winClusterServiceInstall(name, configPath string, startNow bool, stdout, st
 		_, _ = fmt.Fprintf(stdout, "Started Windows service %q\n", name)
 	}
 	return 0
+}
+
+func buildWinClusterNodeServiceArgs(name, absCfg string) []string {
+	args := []string{"fleet-node", "--config", absCfg}
+	if strings.TrimSpace(name) != "" && name != winnode.DefaultServiceName {
+		args = append(args, "--name", name)
+	}
+	return args
 }

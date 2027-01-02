@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/netip"
 	"path"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -289,7 +288,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.finish(w, r)
 		return
 	}
-	if node == nil && rel != "" && rel != "index.html" && slug != "api" {
+	if node == nil && !isClusterCatalogAsset(rel) && slug != "api" {
 		http.NotFound(w, r)
 		return
 	}
@@ -309,7 +308,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		valid, allowed = c.permissions(r.Context(), s, checkSlug)
 	}
 	if !valid {
-		if ws || r.Method != http.MethodGet || slug == "api" || strings.HasPrefix(tail, "api/") {
+		if ws || r.Method != http.MethodGet || slug == "api" || strings.HasPrefix(tail, "api/") || isClusterCatalogSubresource(rel) {
 			c.reply(w, http.StatusUnauthorized, nil)
 			return
 		}
@@ -325,8 +324,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.list(w, r, s, tail)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-		http.ServeFile(w, r, filepath.Join(c.cfg.Assets, "index.html"))
+		c.serveCatalogAsset(w, r, rel)
 		return
 	}
 	if !slash {

@@ -158,6 +158,12 @@ try {
   Check ($u.InstallLocation -ieq $installDir -and $u.QuietUninstallString -like '*uninstall.exe" /S') 'uninstall entry paths'
   Check ((RunValue) -ieq "`"$tray`"") 'login item points to the installed tray'
   Check ((Get-FileHash $preseed -Algorithm SHA256).Hash -ieq $ServerSha256) 'bundled server pre-seeded in the tray download cache'
+  $winHdr = [IO.File]::ReadAllBytes($winServer)
+  if ($winHdr.Length -ge 2 -and $winHdr[0] -eq 0x4D -and $winHdr[1] -eq 0x5A) {
+    Check ((Run $winServer @('fleet-node', '--help')) -eq 0) 'installed webmux.exe exposes fleet-node CLI'
+    Check ((Run $winServer @('fleet-controller', '--help')) -eq 0) 'installed webmux.exe exposes fleet-controller CLI'
+    Check ((Run $winServer @('win-setup', '--help')) -eq 0) 'installed webmux.exe exposes win-setup CLI'
+  }
   Check (WaitFor { (TrayProcesses $tray).Count -eq 1 }) 'installer started the tray'
 
   # quit: the installed tray exits; with no tray, quit returns at once.

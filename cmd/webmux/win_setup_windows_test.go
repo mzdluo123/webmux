@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rainchan/webmux/cmd/webmux/internal/multigate"
+	"github.com/rainchan/webmux/cmd/webmux/internal/winnode"
 	"github.com/rainchan/webmux/internal/config"
 )
 
@@ -135,7 +136,7 @@ func TestWinSetupNodeRoundTripFailoverAndUpgradePreserve(t *testing.T) {
 		"FailoverCAFile=" + caPath,
 		"ControllerStrategy=all",
 		"Grant=workspace",
-		"ServiceName=WebMuxNode",
+		"ServiceName=WebMuxNodeCustom",
 	}, "\r\n") + "\r\n"
 	if err := os.WriteFile(iniIn, append([]byte{0xEF, 0xBB, 0xBF}, []byte(iniText)...), 0o600); err != nil {
 		t.Fatal(err)
@@ -192,12 +193,15 @@ func TestWinSetupNodeRoundTripFailoverAndUpgradePreserve(t *testing.T) {
 		"FailoverCAFile":         caPath,
 		"ControllerStrategy":     "all",
 		"Grant":                  "workspace",
-		"ServiceName":            "WebMuxNode",
+		"ServiceName":            "WebMuxNodeCustom",
 	}
 	for k, want := range checks {
 		if got := vals.get(k); got != want {
 			t.Errorf("INI[%s] = %q, want %q", k, got, want)
 		}
+	}
+	if ok, err := winnode.HasProtectedDACL(cfgPath); err != nil || !ok {
+		t.Fatalf("expected protected NTFS DACL on written node.json: ok=%v err=%v", ok, err)
 	}
 }
 
