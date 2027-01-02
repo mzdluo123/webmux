@@ -492,3 +492,11 @@ func TestCanceledStatusDoesNotPoisonSameSourceReconnect(t *testing.T) {
 		t.Fatalf("reconnect did not make a fresh launcher check: %d", f.statuses)
 	}
 }
+
+func TestClusterNodeRequiresVerifiedPeer(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "https://example.org/", nil)
+	r.Header.Set(identityHeader, "invalid")
+	if (&Gateway{}).clusterSession(r, netip.MustParseAddr("192.0.2.1")) != nil {
+		t.Fatal("unverified request")
+	}
+}

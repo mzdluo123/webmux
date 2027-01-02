@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || windows
 
 package multigate
 
@@ -19,7 +19,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -143,14 +142,6 @@ func TestClusterStaticRulesAndAdmin(t *testing.T) {
 	}
 	if w := do(http.MethodGet, "bob", "one/", ""); w.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for bob on one, got %d", w.Code)
-	}
-}
-
-func TestClusterNodeRequiresVerifiedPeer(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "https://example.org/", nil)
-	r.Header.Set(identityHeader, "invalid")
-	if (&Gateway{}).clusterSession(r, netip.MustParseAddr("192.0.2.1")) != nil {
-		t.Fatal("unverified request")
 	}
 }
 

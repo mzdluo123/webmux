@@ -1,6 +1,7 @@
 # 集中管理多台设备
 
-通过一台 Linux 主控端统一管理多台主机（路由器、个人开发机或共享计算服务器），浏览器从同一个 HTTPS 入口登录并按 `<base_path>/<slug>/` 访问各节点。单台主机日常使用请按[安装与升级](install-and-upgrade.md)直接部署，单机与官方 Relay（FRP）流程保持默认。
+通过一台 Linux 或 Windows 主控端统一管理多台主机（路由器、个人开发机或 Linux/Windows 共享计算服务器），浏览器从同一个 HTTPS 入口登录并按 `<base_path>/<slug>/` 访问各节点。
+Windows 主控服务、Windows 单用户/多用户节点及 NSIS 集群安装向导详见[Windows 集群模式部署](fleet-windows.md)；单台主机日常使用请按[安装与升级](install-and-upgrade.md)直接部署，单机与官方 Relay（FRP）流程保持默认。
 
 多机集群把节点传输与单用户/多用户隔离解耦：`single-user` 节点与 `multi-user` 节点共用同一主控端、同一出站 WSS 通道、同一套节点认证选项、同一套用户授权选项和同一套浏览器挂载路径。
 
@@ -101,9 +102,11 @@ go build -o /usr/local/bin/webmux-cluster ./cmd/webmux/cluster
 主控端关键字段说明：
 
 - `Listen` 与 `ListenTLS`：默认以回环 HTTP（如 `127.0.0.1:18277`）运行在 Nginx 之后；若需直接终止浏览器 HTTPS，设置 `"ListenTLS": true` 并由 `Certificate` / `Key` 提供服务证书。
-- `TunnelListen` 与 `TunnelOrigin`：`TunnelListen`（如 `0.0.0.0:18463`）为节点出站 WSS 隧道提供独立 TLS 监听，复用 `Certificate` 与 `Key`；节点通过 `TunnelOrigin`（或入口地址）发起出站连接。
+  主控端已内嵌默认目录页资源（`index.html`、`master.css`、`servers.js`、`icon.svg`），省略 `Assets` 时可开箱提供完整目录页，配置 `Assets` 时优先读取磁盘覆盖文件。
+- `TunnelListen` 与 `TunnelOrigin`：`TunnelListen`（如 `0.0.0.0:18463`）为节点出站 WSS 隧道提供独立 TLS 监听，复用 `Certificate` 与 `Key`
+  （启用 `"ListenTLS": true` 时也可省略 `TunnelListen`，由单一 HTTPS 端口同时承载浏览器与 WSS 隧道）；节点通过 `TunnelOrigin`（或入口地址）发起出站连接。
 - `TrustedProxies`：仅填写实际反向代理的 CIDR，用于校验客户端来源地址 `X-Forwarded-For`。
-- `Nodes.<slug>`：`Mode` 取 `single-user` 或 `multi-user`；节点认证字段支持 `ClientCertSHA256`、`ClientCA`（配可选 `ClientDNSName`）与 `CredentialSHA256`，同时配置两者时可通过 `AuthMode` 选择 `"any"`（默认）或 `"all"`。
+- `Nodes.<slug>`：`Platform` 取 `"linux"`（默认）或 `"windows"`，`Mode` 取 `single-user` 或 `multi-user`；节点认证字段支持 `ClientCertSHA256`、`ClientCA`（配可选 `ClientDNSName`）与 `CredentialSHA256`，同时配置两者时可通过 `AuthMode` 选择 `"any"`（默认）或 `"all"`。
 - `ResourceClaim` / `AdminClaim` 与 `Rules`：仅用静态规则时可省略 `ResourceClaim`；同时填写时两套授权协同生效。
 
 反向代理、静态目录资源与更多细节见[集群主控与目录部署](../../deploy/multi/master/README.md)。

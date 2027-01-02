@@ -50,9 +50,13 @@
   - `single-user` 节点以服务账号运行进程内 Worker（无需 PAM/NSS/Launcher/systemd，支持 OpenWrt `procd`），获授权访问者共享会话与文件，未授权者无法经直达链接进入；
   - `multi-user` 节点以非特权 `webmux-gateway` 运行（拒绝 root，不监听 TCP 端口），经 `auto_sssd` 或 `subject_bindings` 解析主控端验证后的 OIDC 身份，并委托本地 `multi-launcher` 启动独立 Worker。
   - Linux 节点通过 `webmux fleet-node service install|uninstall|start|stop|restart|status` 自动适配 `systemd` 与 OpenWrt `procd`。参见[集群部署](../../deployment/fleet.md)。
-  - Windows 集群节点严格按条件编译隔离（`//go:build windows`），通过原生 Windows 服务响应 `start`/`stop`/`pause`/`continue`（`webmux.exe fleet-node service install|uninstall|...`）。
-  - Windows `single-user` 默认以 `LOCAL SYSTEM` 运行 ConPTY Worker；`multi-user` 首次访问经本地凭据（`LogonUserW` + `CreateProcessAsUserW`）启动隔离 Worker，浏览器用主控按 `(issuer, slug, sub)` 派生的临时 AES-256-GCM 密钥加密存于 `localStorage`，同用户自动复用，OIDC 变更或密码失效自动清除。
-  - Windows NSIS 安装程序支持 HiDPI、单机普通/单机全局/集群控制器/集群从节点动态向导、按需 UAC 提权、升级读取旧配置及服务自动装卸。参见[Windows 集群节点部署](../../deployment/fleet-windows.md)。
+  - 主控端（Linux/Windows `cmd/webmux/cluster` 与 Windows `webmux.exe fleet-controller`）内嵌服务器目录页静态资源（`index.html`、`master.css`、`servers.js`、`icon.svg`），
+    未配置 `Assets` 时开箱提供完整目录页，配置 `Assets` 时支持磁盘同名文件覆盖。
+  - Windows 集群严格按条件编译隔离（`//go:build windows`），`webmux.exe fleet-controller` 与 `webmux.exe fleet-node` 均支持原生 Windows 服务生命周期
+    （`service install|uninstall|start|stop|pause|continue|status` 与自定义 `--name` 服务名透传），并对 `VaultKeyFile`、`Labels`、`win-setup` 生成配置及节点运行时目录自动设置受保护 NTFS DACL。
+  - Windows `single-user` 默认以服务账号运行进程内 ConPTY Worker；`multi-user` 首次访问经本地或域凭据（`LogonUserW` + SID 规范账号名解析 + `LoadUserProfileW` + `CreateProcessAsUserW`）
+    在隔离目录启动每用户 `multi-worker` ConPTY 进程，浏览器使用主控按 `(issuer, slug, sub)` 经 HKDF-SHA256 派生的临时 AES-256-GCM 密钥加密存于 `localStorage`，同用户自动静默解锁，OIDC 变更或密码失效自动清除。
+  - Windows NSIS 安装程序支持 HiDPI、单机普通/单机全局/集群控制器/集群从节点动态向导、按需 UAC 提权、升级回读旧配置（含自定义服务名）及服务自动装卸。参见[Windows 集群模式部署](../../deployment/fleet-windows.md)。
 - **US-K06 预览与更新服务定义**：作为部署者，我希望先预览服务定义，并明确覆盖旧定义，以便检查安装位置与启动参数。
   验收要点：
   - `service install --dry-run` 只打印定义，不写文件或创建配置；
