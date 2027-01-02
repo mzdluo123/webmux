@@ -89,7 +89,13 @@ func TestClusterEmbeddedCatalogAssetsAndOverride(t *testing.T) {
 		}
 	}
 
-	// Fallback SVG icon works even when Frontend is nil.
+	// Fallback SVG icon works when Frontend is unavailable (503/404) or nil.
+	site.cfg.Frontend = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "frontend build unavailable", http.StatusServiceUnavailable)
+	})
+	if w := reqAsset(http.MethodGet, "icon.svg", "alice"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<svg") {
+		t.Fatalf("fallback icon.svg on 503 Frontend failed: %d %s", w.Code, w.Body.String())
+	}
 	site.cfg.Frontend = nil
 	if w := reqAsset(http.MethodGet, "icon.svg", "alice"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<svg") {
 		t.Fatalf("fallback icon.svg failed: %d %s", w.Code, w.Body.String())

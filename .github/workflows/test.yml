@@ -427,8 +427,8 @@ jobs:
             Add-Type -AssemblyName System.IO.Compression
             $fs = [IO.File]::Open($embedZip, [IO.FileMode]::Create)
             $za = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
-            $e1 = $za.CreateEntry('index.html'); $w1 = New-Object IO.StreamWriter($e1.Open()); $w1.Write('<!doctype html><head><meta charset="utf-8"><title>WebMux</title></head><body></body>'); $w1.Close()
-            $e2 = $za.CreateEntry('icon.svg'); $w2 = New-Object IO.StreamWriter($e2.Open()); $w2.Write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>'); $w2.Close()
+            $e1 = $za.CreateEntry('dist/index.html'); $w1 = New-Object IO.StreamWriter($e1.Open()); $w1.Write('<!doctype html><head><meta charset="utf-8"><title>WebMux</title></head><body></body>'); $w1.Close()
+            $e2 = $za.CreateEntry('dist/icon.svg'); $w2 = New-Object IO.StreamWriter($e2.Open()); $w2.Write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>'); $w2.Close()
             $za.Dispose(); $fs.Close()
           }
           go test -v ./cmd/webmux -run '^(TestParseWin|TestWin)' -count=1

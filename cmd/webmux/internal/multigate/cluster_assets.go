@@ -3,8 +3,10 @@
 package multigate
 
 import (
+	"bytes"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -66,11 +68,7 @@ func (c *clusterSite) serveCatalogAsset(w http.ResponseWriter, r *http.Request, 
 	}
 
 	if name == "icon.svg" {
-		if c.cfg.Frontend != nil {
-			iconReq := r.Clone(r.Context())
-			iconReq.URL.Path = "/icon.svg"
-			iconReq.URL.RawPath = ""
-			c.cfg.Frontend.ServeHTTP(w, iconReq)
+		if c.serveFrontendCatalogIcon(w, r) {
 			return
 		}
 		writeCatalogBytes(w, r, clusterCatalogContentType(name), []byte(fallbackCatalogIconSVG))
@@ -109,4 +107,56 @@ func writeCatalogBytes(w http.ResponseWriter, r *http.Request, contentType strin
 		return
 	}
 	_, _ = w.Write(data)
+}
+
+func (c *clusterSite) serveFrontendCatalogIcon(w http.ResponseWriter, r *http.Request) bool {
+	if c.cfg.Frontend == nil {
+		return false
+	}
+	iconReq := r.Clone(r.Context())
+	iconReq.URL.Path = "/icon.svg"
+	iconReq.URL.RawPath = ""
+	var rec bufferedCatalogResponse
+	c.cfg.Frontend.ServeHTTP(&rec, iconReq)
+	status := rec.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	if status != http.StatusOK && status != http.StatusNotModified {
+		return false
+	}
+	maps.Copy(w.Header(), rec.header)
+	w.Header().Set("Content-Security-Policy", clusterCatalogCSP)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	if r.Method != http.MethodHead && status != http.StatusNotModified {
+		_, _ = w.Write(rec.body.Bytes())
+	}
+	return true
+}
+
+type bufferedCatalogResponse struct {
+	header http.Header
+	body   bytes.Buffer
+	status int
+}
+
+func (b *bufferedCatalogResponse) Header() http.Header {
+	if b.header == nil {
+		b.header = make(http.Header)
+	}
+	return b.header
+}
+
+func (b *bufferedCatalogResponse) WriteHeader(code int) {
+	if b.status == 0 {
+		b.status = code
+	}
+}
+
+func (b *bufferedCatalogResponse) Write(p []byte) (int, error) {
+	if b.status == 0 {
+		b.status = http.StatusOK
+	}
+	return b.body.Write(p)
 }
