@@ -409,6 +409,18 @@
       "count": 1,
       "owner": "service-definition"
     },
+    "cmd/webmux/win_setup_windows.go|writeAtomicUserWinFile|github.com/rainchan/webmux/internal/statefile.Write": {
+      "count": 1,
+      "owner": "service-definition"
+    },
+    "internal/tray/traysys/installer_crc.go|StampInstallerCRC|os.OpenFile": {
+      "count": 1,
+      "owner": "release-tooling"
+    },
+    "internal/tray/traysys/unlock_windows.go|waitForWritableTargets|golang.org/x/sys/windows.CreateFile": {
+      "count": 1,
+      "owner": "tray-local"
+    },
     "internal/workspace/staging_write.go|path|index.lock": {
       "count": 1,
       "owner": "git-index-lock"

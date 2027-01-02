@@ -61,6 +61,7 @@ func readWinSetupNode(configPath string) ([]winINIPair, error) {
 		{"ControllerOrigin", primary.Origin},
 		{"BasePath", primary.Base},
 		{"DialAddress", primary.DialAddress},
+		{"ServerName", primary.ServerName},
 		{"AuthType", inferNodeAuthType(primary)},
 		{"TLSCert", primary.TLSCert},
 		{"TLSKey", primary.TLSKey},
@@ -68,6 +69,8 @@ func readWinSetupNode(configPath string) ([]winINIPair, error) {
 		{"CredentialFile", primary.CredentialFile},
 		{"FailoverOrigin", failover.Origin},
 		{"FailoverBasePath", failover.Base},
+		{"FailoverDialAddress", failover.DialAddress},
+		{"FailoverServerName", failover.ServerName},
 		{"FailoverAuthType", failoverAuth},
 		{"FailoverCredentialFile", failover.CredentialFile},
 		{"FailoverTLSCert", failover.TLSCert},
@@ -75,6 +78,10 @@ func readWinSetupNode(configPath string) ([]winINIPair, error) {
 		{"FailoverCAFile", failover.CAFile},
 		{"ControllerStrategy", strategy},
 		{"Grant", cfg.Grant},
+		{"WorkerOrigin", cfg.WorkerOrigin},
+		{"WorkerDir", cfg.WorkerDir},
+		{"StateDir", cfg.StateDir},
+		{"Shell", cfg.Shell},
 		{"ServiceName", svcName},
 	}, nil
 }
@@ -133,11 +140,15 @@ func writeWinSetupNode(vals winINIValues, outPath string) error {
 			cfg.ServiceName = svc
 		}
 	}
+	vals.assign(&cfg.WorkerOrigin, "WorkerOrigin", false)
 	if cfg.Mode == "single-user" {
 		cfg.WorkerDir = ""
+		vals.assign(&cfg.StateDir, "StateDir", true)
+		vals.assign(&cfg.Shell, "Shell", false)
 	} else {
 		cfg.Shell = ""
 		cfg.StateDir = ""
+		vals.assign(&cfg.WorkerDir, "WorkerDir", true)
 	}
 
 	primary := cfg.topLevelController()
@@ -147,6 +158,7 @@ func writeWinSetupNode(vals winINIValues, outPath string) error {
 	primary.Origin = vals.get("ControllerOrigin")
 	primary.Base = vals.get("BasePath")
 	primary.DialAddress = vals.get("DialAddress")
+	vals.assign(&primary.ServerName, "ServerName", false)
 	if err := applyEndpointAuth(&primary, vals.get("AuthType"), vals.get("TLSCert"), vals.get("TLSKey"), vals.get("CAFile"), vals.get("CredentialFile")); err != nil {
 		return err
 	}
@@ -157,6 +169,8 @@ func writeWinSetupNode(vals winINIValues, outPath string) error {
 		}
 		failover.Origin = fOrigin
 		failover.Base = vals.get("FailoverBasePath")
+		vals.assign(&failover.DialAddress, "FailoverDialAddress", false)
+		vals.assign(&failover.ServerName, "FailoverServerName", false)
 		if err := applyEndpointAuth(&failover, fAuth, vals.get("FailoverTLSCert"), vals.get("FailoverTLSKey"), vals.get("FailoverCAFile"), vals.get("FailoverCredentialFile")); err != nil {
 			return fmt.Errorf("failover: %w", err)
 		}
@@ -189,21 +203,24 @@ func readWinSetupController(configPath string) ([]winINIPair, error) {
 	if err != nil {
 		return nil, err
 	}
-	listenTLS := "0"
-	if cfg.ListenTLS {
-		listenTLS = "1"
-	}
-	var siteOrigin, siteBase, ruleSubject, slug string
+	oidcEnabled := cfg.Issuer != "" || cfg.ClientID != "" || cfg.SecretFile != ""
+	var siteOrigin, siteBase, siteProfile, siteProvider, ruleSubject, slug string
+	ruleAdmin := true
 	if len(cfg.Sites) > 0 {
 		siteOrigin = cfg.Sites[0].Origin
 		siteBase = cfg.Sites[0].BasePath
+		siteProfile = cfg.Sites[0].Profile
+		siteProvider = cfg.Sites[0].Provider
 	}
 	authPolicy := "resource_claim"
-	if cfg.ResourceClaim == "" && len(cfg.Rules) > 0 {
+	if !oidcEnabled {
+		authPolicy = "none"
+	} else if cfg.ResourceClaim == "" && len(cfg.Rules) > 0 {
 		authPolicy = "static_rule"
 	}
 	if len(cfg.Rules) > 0 {
 		ruleSubject = cfg.Rules[0].Subject
+		ruleAdmin = cfg.Rules[0].Admin
 	}
 	var node multigate.ClusterNodeConfig
 	if len(cfg.Nodes) > 0 {
@@ -221,32 +238,50 @@ func readWinSetupController(configPath string) ([]winINIPair, error) {
 			node.Mode = "multi-user"
 		}
 	}
+	if node.Grant == "" {
+		node.Grant = "workspace"
+	}
+	if node.AuthMode == "" {
+		node.AuthMode = "any"
+	}
 	nodeAuth := "bearer"
-	if node.ClientCertSHA256 != "" || node.ClientCA != "" {
+	hasCert := node.ClientCertSHA256 != "" || node.ClientCA != ""
+	if hasCert && node.CredentialSHA256 != "" {
+		nodeAuth = "both"
+	} else if hasCert {
 		nodeAuth = "mtls"
 	}
 	return []winINIPair{
 		{"Listen", cfg.Listen},
-		{"ListenTLS", listenTLS},
+		{"ListenTLS", formatBoolINI(cfg.ListenTLS)},
 		{"TunnelListen", cfg.TunnelListen},
 		{"TunnelOrigin", cfg.TunnelOrigin},
+		{"TrustedProxies", strings.Join(cfg.TrustedProxies, ",")},
 		{"CertFile", cfg.Certificate},
 		{"KeyFile", cfg.Key},
+		{"OIDCEnabled", formatBoolINI(oidcEnabled)},
 		{"Issuer", cfg.Issuer},
+		{"IssuerDialAddress", cfg.IssuerDialAddress},
 		{"ClientID", cfg.ClientID},
 		{"SecretFile", cfg.SecretFile},
 		{"SiteOrigin", siteOrigin},
 		{"SiteBasePath", siteBase},
+		{"SiteProfile", siteProfile},
+		{"SiteProvider", siteProvider},
 		{"AuthPolicy", authPolicy},
 		{"ResourceClaim", cfg.ResourceClaim},
 		{"AdminClaim", cfg.AdminClaim},
 		{"RuleSubject", ruleSubject},
+		{"RuleAdmin", formatBoolINI(ruleAdmin)},
 		{"InitNodeSlug", slug},
 		{"InitNodePlatform", node.Platform},
 		{"InitNodeMode", node.Mode},
+		{"InitNodeGrant", node.Grant},
 		{"InitNodeAuthType", nodeAuth},
+		{"InitNodeAuthMode", node.AuthMode},
 		{"InitNodeCertSHA256", node.ClientCertSHA256},
 		{"InitNodeCA", node.ClientCA},
+		{"InitNodeDNSName", node.ClientDNSName},
 		{"InitNodeCredSHA256", node.CredentialSHA256},
 		{"InitNodeResource", node.Resource},
 		{"AssetsDir", cfg.Assets},
@@ -268,17 +303,33 @@ func writeWinSetupController(vals winINIValues, outPath string) error {
 	if v := vals.get("Listen"); v != "" {
 		cfg.Listen = v
 	}
-	if vals.has("ListenTLS") {
-		lt := strings.ToLower(vals.get("ListenTLS"))
-		cfg.ListenTLS = lt == "1" || lt == "true" || lt == "yes"
+	if b, ok, err := vals.boolVal("ListenTLS"); err != nil {
+		return err
+	} else if ok {
+		cfg.ListenTLS = b
 	}
 	vals.assign(&cfg.TunnelListen, "TunnelListen", false)
 	vals.assign(&cfg.TunnelOrigin, "TunnelOrigin", false)
+	if vals.has("TrustedProxies") {
+		proxies := splitCommaINI(vals.get("TrustedProxies"))
+		if len(proxies) == 0 {
+			cfg.TrustedProxies = nil
+		} else {
+			cfg.TrustedProxies = proxies
+		}
+	}
 	vals.assign(&cfg.Certificate, "CertFile", true)
 	vals.assign(&cfg.Key, "KeyFile", true)
 	vals.assign(&cfg.Issuer, "Issuer", false)
+	vals.assign(&cfg.IssuerDialAddress, "IssuerDialAddress", false)
 	vals.assign(&cfg.ClientID, "ClientID", false)
 	vals.assign(&cfg.SecretFile, "SecretFile", true)
+	if oidcOn, ok, err := vals.boolVal("OIDCEnabled"); err != nil {
+		return err
+	} else if ok && !oidcOn {
+		cfg.Issuer, cfg.IssuerDialAddress, cfg.ClientID, cfg.SecretFile = "", "", "", ""
+		cfg.ResourceClaim, cfg.AdminClaim = "", ""
+	}
 	vals.assign(&cfg.Assets, "AssetsDir", true)
 	vals.assign(&cfg.Labels, "LabelsFile", true)
 	vals.assign(&cfg.VaultKeyFile, "VaultKeyFile", true)
@@ -296,6 +347,8 @@ func writeWinSetupController(vals winINIValues, outPath string) error {
 			cfg.Sites[0].Origin = siteOrigin
 			cfg.Sites[0].BasePath = vals.get("SiteBasePath")
 		}
+		vals.assign(&cfg.Sites[0].Profile, "SiteProfile", false)
+		vals.assign(&cfg.Sites[0].Provider, "SiteProvider", false)
 	}
 	slug := vals.get("InitNodeSlug")
 	if slug != "" {
@@ -308,8 +361,13 @@ func writeWinSetupController(vals winINIValues, outPath string) error {
 		}
 		if m := vals.get("InitNodeMode"); m != "" {
 			node.Mode = m
+		} else if node.Mode == "" {
+			node.Mode = "multi-user"
 		}
 		vals.assign(&node.Resource, "InitNodeResource", false)
+		vals.assign(&node.Grant, "InitNodeGrant", false)
+		vals.assign(&node.AuthMode, "InitNodeAuthMode", false)
+		vals.assign(&node.ClientDNSName, "InitNodeDNSName", false)
 		switch strings.ToLower(vals.get("InitNodeAuthType")) {
 		case "mtls":
 			node.ClientCertSHA256 = strings.ToLower(vals.get("InitNodeCertSHA256"))
@@ -326,21 +384,33 @@ func writeWinSetupController(vals winINIValues, outPath string) error {
 		}
 		cfg.Nodes[slug] = node
 	}
-	switch strings.ToLower(vals.get("AuthPolicy")) {
-	case "static_rule":
+	ruleAdmin := true
+	if b, ok, err := vals.boolVal("RuleAdmin"); err != nil {
+		return err
+	} else if ok {
+		ruleAdmin = b
+	}
+	hasOIDC := cfg.Issuer != "" || cfg.ClientID != "" || cfg.SecretFile != ""
+	if !hasOIDC {
 		cfg.ResourceClaim = ""
 		cfg.AdminClaim = ""
-		if sub := vals.get("RuleSubject"); sub != "" && slug != "" {
-			upsertWinClusterRule(&cfg.Rules, sub, slug)
-		}
-	case "resource_claim":
-		cfg.ResourceClaim = vals.get("ResourceClaim")
-		cfg.AdminClaim = vals.get("AdminClaim")
-	default:
-		vals.assign(&cfg.ResourceClaim, "ResourceClaim", false)
-		vals.assign(&cfg.AdminClaim, "AdminClaim", false)
-		if sub := vals.get("RuleSubject"); sub != "" && slug != "" {
-			upsertWinClusterRule(&cfg.Rules, sub, slug)
+	} else {
+		switch strings.ToLower(vals.get("AuthPolicy")) {
+		case "static_rule":
+			cfg.ResourceClaim = ""
+			cfg.AdminClaim = ""
+			if sub := vals.get("RuleSubject"); sub != "" && slug != "" {
+				upsertWinClusterRule(&cfg.Rules, sub, slug, ruleAdmin)
+			}
+		case "resource_claim":
+			cfg.ResourceClaim = vals.get("ResourceClaim")
+			cfg.AdminClaim = vals.get("AdminClaim")
+		default:
+			vals.assign(&cfg.ResourceClaim, "ResourceClaim", false)
+			vals.assign(&cfg.AdminClaim, "AdminClaim", false)
+			if sub := vals.get("RuleSubject"); sub != "" && slug != "" {
+				upsertWinClusterRule(&cfg.Rules, sub, slug, ruleAdmin)
+			}
 		}
 	}
 	if err := validateWinSetupClusterConfig(&cfg); err != nil {
@@ -353,13 +423,14 @@ func writeWinSetupController(vals winINIValues, outPath string) error {
 	return writeAtomicWinFile(outPath, append(encoded, '\n'), ".cluster-json-*")
 }
 
-func upsertWinClusterRule(rules *[]multigate.ClusterRule, subject, node string) {
-	for _, r := range *rules {
-		if r.Subject == subject && r.Node == node {
+func upsertWinClusterRule(rules *[]multigate.ClusterRule, subject, node string, admin bool) {
+	for i := range *rules {
+		if (*rules)[i].Subject == subject && (*rules)[i].Node == node {
+			(*rules)[i].Admin = admin
 			return
 		}
 	}
-	*rules = append(*rules, multigate.ClusterRule{Subject: subject, Node: node, Admin: true})
+	*rules = append(*rules, multigate.ClusterRule{Subject: subject, Node: node, Admin: admin})
 }
 
 func validateWinSetupClusterConfig(cfg *multigate.ClusterConfig) error {
@@ -369,14 +440,25 @@ func validateWinSetupClusterConfig(cfg *multigate.ClusterConfig) error {
 	if cfg.TunnelOrigin != "" && !validHTTPSOrigin(cfg.TunnelOrigin) {
 		return errors.New("invalid TunnelOrigin")
 	}
-	if u, err := url.Parse(cfg.Issuer); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return errors.New("Issuer must be an https:// URL")
+	if cfg.Certificate == "" || cfg.Key == "" {
+		return errors.New("CertFile and KeyFile are required")
 	}
-	if cfg.ClientID == "" || cfg.SecretFile == "" || cfg.Certificate == "" || cfg.Key == "" {
-		return errors.New("ClientID, SecretFile, CertFile, and KeyFile are required")
+	if len(cfg.Sites) == 0 || len(cfg.Nodes) == 0 {
+		return errors.New("at least one site and one node are required")
 	}
-	if len(cfg.Sites) == 0 || len(cfg.Nodes) == 0 || (cfg.ResourceClaim == "" && len(cfg.Rules) == 0) {
-		return errors.New("at least one site, one node, and ResourceClaim or static Rule are required")
+	hasOIDC := cfg.Issuer != "" || cfg.ClientID != "" || cfg.SecretFile != ""
+	if hasOIDC {
+		if u, err := url.Parse(cfg.Issuer); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return errors.New("Issuer must be an https:// URL when OIDC is configured")
+		}
+		if cfg.ClientID == "" || cfg.SecretFile == "" {
+			return errors.New("ClientID and SecretFile are required when OIDC is configured")
+		}
+		if cfg.ResourceClaim == "" && len(cfg.Rules) == 0 {
+			return errors.New("ResourceClaim or static Rule is required when OIDC is configured")
+		}
+	} else if cfg.ResourceClaim != "" || cfg.AdminClaim != "" || cfg.IssuerDialAddress != "" {
+		return errors.New("OIDC claims or IssuerDialAddress require OIDC to be enabled")
 	}
 	for i, site := range cfg.Sites {
 		if !validHTTPSOrigin(site.Origin) {

@@ -52,8 +52,11 @@ func validateMultiNodeConfig(cfg clusterNodeConfig) error {
 			return errors.New("admin_socket must be a distinct absolute clean path")
 		}
 	}
-	if cfg.OIDC == nil || !validHTTPSIssuer(cfg.OIDC.Issuer) {
-		return errors.New("multi-user mode requires oidc with an HTTPS issuer")
+	if cfg.OIDC == nil {
+		return nil
+	}
+	if !validHTTPSIssuer(cfg.OIDC.Issuer) {
+		return errors.New("oidc.issuer must be an HTTPS URL")
 	}
 	hasBindings := len(cfg.OIDC.Bindings) > 0
 	hasSSSD := cfg.OIDC.SSSD != nil
@@ -105,6 +108,9 @@ func buildMultiNodeResolver(cfg clusterNodeConfig) (multigate.SubjectResolver, f
 	if err := validateMultiNodeConfig(cfg); err != nil {
 		return nil, nil, err
 	}
+	if cfg.OIDC == nil {
+		return nil, func() error { return nil }, nil
+	}
 	if len(cfg.OIDC.Bindings) > 0 {
 		r, err := buildSubjectBindings(cfg.OIDC.Issuer, cfg.OIDC.Bindings)
 		if err != nil {
@@ -142,13 +148,18 @@ func runMultiNode(ctx context.Context, configPath string, cfg clusterNodeConfig)
 		return err
 	}
 
+	var issuer string
+	if cfg.OIDC != nil {
+		issuer = cfg.OIDC.Issuer
+	}
 	gw, err := multigate.New(multigate.Options{
 		Origin:          cfg.effectiveWorkerOrigin(),
 		BasePath:        "",
 		WorkerDir:       cfg.WorkerDir,
 		Launcher:        multigate.LocalLauncher{Socket: cfg.LauncherSocket},
 		ClusterResolver: resolver,
-		ClusterIssuer:   cfg.OIDC.Issuer,
+		ClusterIssuer:   issuer,
+		Password:        cfg.OIDC == nil,
 		MinUID:          cfg.MinimumUID,
 		Permitted:       multigate.TerminalRoutes,
 	})
@@ -180,6 +191,9 @@ type multiNodeProvider struct {
 
 func (p *multiNodeProvider) prepare(ctx context.Context, spec multiregistry.DataSpec) (func(context.Context, *websocket.Conn) error, error) {
 	if p == nil || p.gateway == nil || ctx.Err() != nil || !validateMultiUserStreamSpec(spec, p.cfg.ID, p.cfg.Grant) {
+		return nil, multiregistry.ErrAttachment
+	}
+	if p.cfg.OIDC != nil && spec.Identity.Username == "" {
 		return nil, multiregistry.ErrAttachment
 	}
 	id := multigate.ClusterIdentity{

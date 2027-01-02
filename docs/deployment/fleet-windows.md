@@ -8,13 +8,13 @@ Windows 原生 `webmux.exe` 同时支持集群主控端（`fleet-controller`）�
 
 ## 模式选型与前置条件
 
-| 维度       | 主控端（`fleet-controller`）             | `single-user` 节点                      | `multi-user` 节点                                         |
-| ---------- | ---------------------------------------- | --------------------------------------- | --------------------------------------------------------- |
-| 适用场景   | 统一 OIDC 目录页与出站 WSS 隧道协调中心  | 个人或管理员专属 Windows 工作站/主机    | 团队、实验室共享 Windows 计算服务器                       |
-| 运行身份   | Windows 服务账号（默认 `LOCAL SYSTEM`）  | Windows 服务账号（默认 `LOCAL SYSTEM`） | 每用户隔离进程（`LogonUserW` + `CreateProcessAsUserW`）   |
-| 浏览器登录 | OIDC Authorization Code + PKCE           | 经主控端 OIDC 授权后直达终端工作区      | OIDC 后由用户输入本地/域 Windows 凭据，支持浏览器加密缓存 |
-| 节点进程   | 内嵌目录页与 WebMux 前端静态资源         | 进程内 ConPTY Worker                    | 服务按登录 SID 拉起并复用独立 ConPTY Worker               |
-| 连接方向   | 监听浏览器 HTTPS（或回环反代）与隧道 TLS | 出站 WSS 至主控端，零入站端口           | 出站 WSS 至主控端，零入站端口                             |
+| 维度       | 主控端（`fleet-controller`）                   | `multi-user` 节点（默认）                                   | `single-user` 节点                      |
+| ---------- | ---------------------------------------------- | ----------------------------------------------------------- | --------------------------------------- |
+| 适用场景   | 统一目录页与出站 WSS 隧道协调中心（OIDC 可选） | 团队、实验室共享 Windows 计算服务器                         | 个人或管理员专属 Windows 工作站/主机    |
+| 运行身份   | Windows 服务账号（默认 `LOCAL SYSTEM`）        | 每用户隔离进程（`LogonUserW` + `CreateProcessAsUserW`）     | Windows 服务账号（默认 `LOCAL SYSTEM`） |
+| 浏览器登录 | 可选 OIDC Authorization Code + PKCE 或免 OIDC  | 输入本地/域 Windows 凭据（可选前置 OIDC），支持加密缓存解锁 | 经主控端进入后直达系统终端工作区        |
+| 节点进程   | 内嵌目录页与 WebMux 前端静态资源               | 服务按登录 SID 拉起并复用独立 ConPTY Worker                 | 进程内 ConPTY Worker                    |
+| 连接方向   | 监听浏览器 HTTPS（或回环反代）与隧道 TLS       | 出站 WSS 至主控端，零入站端口                               | 出站 WSS 至主控端，零入站端口           |
 
 前置条件：
 
@@ -39,7 +39,9 @@ webmux.exe fleet-controller service status --name WebMuxController
 
 ### 在主控端登记 Windows 节点
 
-在主控端 `cluster.json` 中声明 `"Platform": "windows"` 与目标 `"Mode"`（`"multi-user"` 或 `"single-user"`）。启用 Windows `multi-user` 节点时，推荐在顶层配置 `"VaultKeyFile"` 指向持久化主密钥路径（省略且配置了 `Labels` 时默认使用同目录的 `vault.key`），使主控端重启后仍派生一致的浏览器凭据加密密钥。
+在主控端 `cluster.json` 中声明 `"Platform": "windows"` 与目标 `"Mode"`（省略时默认为 `"multi-user"`，也可设为 `"single-user"`）。
+OIDC 相关字段（`Issuer`、`ClientID`、`SecretFile`、`ResourceClaim`、`AdminClaim`）均为可选项：省略时主控端免 OIDC 运行，直接展示目录页并交由各节点自身鉴权（例如 Windows `multi-user` 本地/域账号登录）。
+启用 Windows `multi-user` 节点时，推荐在顶层配置 `"VaultKeyFile"` 指向持久化主密钥路径（省略且配置了 `Labels` 时默认使用同目录的 `vault.key`），使主控端重启后仍派生一致的浏览器凭据加密密钥。
 
 ```json
 {

@@ -1,8 +1,10 @@
 # Smoke test of the Windows installer on a real Windows user session:
-# silent install, `webmux-tray quit` (including `--stop-keepalive`),
+# silent install, deferred CRC32 integrity verification and `/NCRC` bypass,
+# force-closing an unresponsive running tray and external file-locking
+# processes, `webmux-tray quit` (including `--stop-keepalive`),
 # `webmux-tray firewall` (allow/remove only when elevated), upgrade over a
-# running tray, refusal beside a foreign tray, wrong-architecture refusal,
-# default uninstall cleanup and `/PURGE` personal-data cleanup.
+# running tray, wrong-architecture refusal, default uninstall cleanup and
+# `/PURGE` personal-data cleanup.
 #
 # It installs into the current user's profile and removes its test files on
 # completion; run it on a CI runner or a throwaway account.
@@ -82,9 +84,17 @@ function RunValue {
 # detached background keepalive process.
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 Add-Type -OutputType WindowsApplication -OutputAssembly (Join-Path $work 'fake.exe') -TypeDefinition @'
+using System.IO;
 using System.Threading;
 static class FakeTray {
   static void Main(string[] args) {
+    if (args.Length >= 3 && args[0] == "--lock") {
+      var fs = new FileStream(args[1], FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+      File.WriteAllText(args[2], "locked");
+      Thread.Sleep(Timeout.Infinite);
+      System.GC.KeepAlive(fs);
+      return;
+    }
     var m = new Mutex(false, args[0]);
     Thread.Sleep(Timeout.Infinite);
     System.GC.KeepAlive(m);
@@ -142,15 +152,29 @@ try {
   Check ((Run $SetupOtherArch @('/S')) -eq 2) 'other-architecture installer exits 2'
   Check (-not (Test-Path $installDir) -and -not (Test-Path $uninstKey)) 'other-architecture installer writes nothing'
 
-  # A foreign tray that cannot be closed: refused before anything is written.
-  $foreign = StartFake
-  Check ((Run $Setup @('/S')) -eq 3) 'installer exits 3 beside a foreign unresponsive tray'
-  Check (-not (Test-Path $installDir) -and -not (Test-Path $uninstKey)) 'refused installer writes nothing'
-  Check (-not $foreign.HasExited) 'foreign tray left running'
-  Stop-Process -Id $foreign.Id
+  # Deferred CRC32 verification rejects a corrupted trailer before writing
+  # anything, while explicit /NCRC skips the check.
+  $tamperedSetup = Join-Path $work 'tampered-setup.exe'
+  Copy-Item $Setup $tamperedSetup
+  $tamperedBytes = [IO.File]::ReadAllBytes($tamperedSetup)
+  $tamperedBytes[$tamperedBytes.Length - 1] = $tamperedBytes[$tamperedBytes.Length - 1] -bxor 0xFF
+  [IO.File]::WriteAllBytes($tamperedSetup, $tamperedBytes)
+  Check ((Run $tamperedSetup @('/S')) -eq 2) 'corrupted installer exits 2 during deferred CRC32 verification'
+  Check (-not (Test-Path $installDir) -and -not (Test-Path $uninstKey)) 'corrupted installer writes nothing'
 
-  # Fresh silent install.
-  Check ((Run $Setup @('/S')) -eq 0) 'silent install exits 0'
+  # Force-close both an unresponsive foreign tray and an external process
+  # holding an exclusive FileShare.None lock on $installDir\webmux.exe.
+  $foreign = StartFake
+  New-Item -ItemType Directory -Force $installDir | Out-Null
+  [IO.File]::WriteAllText($winServer, 'locked old binary')
+  $lockReady = Join-Path $work 'lock.ready'
+  $lockerExe = Join-Path $work 'fake.exe'
+  $locker = Start-Process -FilePath $lockerExe -ArgumentList @('--lock', $winServer, $lockReady) -PassThru
+  if (-not (WaitFor { Test-Path $lockReady } 5)) { throw 'external locker did not acquire exclusive lock' }
+  Check ((Run $tamperedSetup @('/S', '/NCRC')) -eq 0) 'installer with /NCRC forcefully closes foreign tray and external file locker'
+  Check (WaitFor { $foreign.HasExited } 5) 'unresponsive foreign tray forcefully closed'
+  Check (WaitFor { $locker.HasExited } 5) 'external file-locking process forcefully closed'
+  Check ([IO.File]::ReadAllText($winServer) -ne 'locked old binary') 'locked webmux.exe overwritten cleanly'
   Check ((Test-Path $tray) -and (Test-Path $winServer) -and (Test-Path $uninstaller)) 'tray, Windows native server and uninstaller installed'
   Check (Test-Path $shortcut) 'Start menu shortcut created'
   $u = Get-ItemProperty $uninstKey

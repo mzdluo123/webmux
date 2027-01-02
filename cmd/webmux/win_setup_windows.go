@@ -4,28 +4,22 @@ package main
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 
-	"github.com/BurntSushi/toml"
 	"github.com/rainchan/webmux/cmd/webmux/internal/winnode"
-	"github.com/rainchan/webmux/deploy"
-	"github.com/rainchan/webmux/internal/config"
 	"github.com/rainchan/webmux/internal/statefile"
 )
 
 const maxWinSetupINIBytes = 256 << 10
-
-var tokenEditLine = regexp.MustCompile(`(?m)^[ \t]*token[ \t]*=.*$`)
 
 type winINIPair struct {
 	key string
@@ -54,6 +48,87 @@ func (v winINIValues) assign(dst *string, key string, cleanPath bool) {
 	*dst = val
 }
 
+func (v winINIValues) boolVal(key string) (val, ok bool, err error) {
+	if !v.has(key) {
+		return false, false, nil
+	}
+	raw := strings.ToLower(strings.TrimSpace(v.get(key)))
+	switch raw {
+	case "1", "true", "yes", "on":
+		return true, true, nil
+	case "0", "false", "no", "off", "":
+		return false, true, nil
+	default:
+		return false, true, fmt.Errorf("invalid boolean for %s: %q", key, v.get(key))
+	}
+}
+
+func (v winINIValues) intVal(key string) (val int, ok bool, err error) {
+	if !v.has(key) {
+		return 0, false, nil
+	}
+	raw := strings.TrimSpace(v.get(key))
+	if raw == "" {
+		return 0, false, nil
+	}
+	n, convErr := strconv.Atoi(raw)
+	if convErr != nil {
+		return 0, true, fmt.Errorf("invalid integer for %s: %w", key, convErr)
+	}
+	return n, true, nil
+}
+
+func formatBoolINI(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
+func splitCommaINI(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+func encodeStringSliceINI(items []string) string {
+	if len(items) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(items)
+	if err != nil {
+		return strings.Join(items, ";;")
+	}
+	return string(b)
+}
+
+func decodeStringSliceINI(raw string) ([]string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return []string{}, nil
+	}
+	if strings.HasPrefix(raw, "[") {
+		var out []string
+		if err := json.Unmarshal([]byte(raw), &out); err == nil {
+			return out, nil
+		}
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ";;") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out, nil
+}
+
 func winSetupDispatch(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "win-setup" {
 		args = args[1:]
@@ -69,7 +144,7 @@ func winSetupDispatch(args []string, stdout, stderr io.Writer) int {
 	}
 	flags := flag.NewFlagSet("webmux win-setup "+action, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	mode := flags.String("mode", "", "configuration mode: node, controller, or standalone")
+	mode := flags.String("mode", "", "configuration mode: tray, standalone, standalone-user, node, or controller")
 	iniPath := flags.String("ini", "", "INI file path")
 	cfgFlagName := "config"
 	if action == "write-config" {
@@ -93,7 +168,9 @@ func winSetupDispatch(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	m := strings.ToLower(*mode)
-	if m != "standalone" && m != "node" && m != "controller" {
+	switch m {
+	case "tray", "standalone", "standalone-user", "node", "controller":
+	default:
 		_, _ = fmt.Fprintf(stderr, "webmux win-setup %s: unsupported mode %q\n", action, *mode)
 		return 2
 	}
@@ -115,8 +192,8 @@ func winSetupDispatch(args []string, stdout, stderr io.Writer) int {
 
 func printWinSetupUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage:")
-	_, _ = fmt.Fprintln(w, "  webmux win-setup read-config --mode <node|controller|standalone> --config <path> --ini <out.ini>")
-	_, _ = fmt.Fprintln(w, "  webmux win-setup write-config --mode <node|controller|standalone> --ini <in.ini> --out <configPath>")
+	_, _ = fmt.Fprintln(w, "  webmux win-setup read-config --mode <tray|standalone|standalone-user|node|controller> --config <path> --ini <out.ini>")
+	_, _ = fmt.Fprintln(w, "  webmux win-setup write-config --mode <tray|standalone|standalone-user|node|controller> --ini <in.ini> --out <configPath>")
 }
 
 func runWinSetupRead(mode, cfgPath, iniPath string) error {
@@ -125,7 +202,9 @@ func runWinSetupRead(mode, cfgPath, iniPath string) error {
 		err   error
 	)
 	switch mode {
-	case "standalone":
+	case "tray":
+		pairs, err = readWinSetupTray(cfgPath)
+	case "standalone", "standalone-user":
 		pairs, err = readWinSetupStandalone(cfgPath)
 	case "node":
 		pairs, err = readWinSetupNode(cfgPath)
@@ -135,7 +214,8 @@ func runWinSetupRead(mode, cfgPath, iniPath string) error {
 	if err != nil {
 		return err
 	}
-	return writeWinSetupINI(iniPath, pairs)
+	userOwned := mode == "tray" || mode == "standalone-user"
+	return writeWinSetupINIWithPerm(iniPath, pairs, userOwned)
 }
 
 func runWinSetupWrite(mode, iniPath, outPath string) error {
@@ -144,8 +224,12 @@ func runWinSetupWrite(mode, iniPath, outPath string) error {
 		return err
 	}
 	switch mode {
+	case "tray":
+		return writeWinSetupTray(vals, outPath)
 	case "standalone":
-		return writeWinSetupStandalone(vals, outPath)
+		return writeWinSetupStandalone(vals, outPath, false)
+	case "standalone-user":
+		return writeWinSetupStandalone(vals, outPath, true)
 	case "node":
 		return writeWinSetupNode(vals, outPath)
 	case "controller":
@@ -214,7 +298,7 @@ func readWinSetupINI(path string) (winINIValues, error) {
 	return vals, nil
 }
 
-func writeWinSetupINI(path string, pairs []winINIPair) error {
+func writeWinSetupINIWithPerm(path string, pairs []winINIPair, userOwned bool) error {
 	var b strings.Builder
 	b.WriteString("[WebMux]\r\n")
 	clean := strings.NewReplacer("\r", "", "\n", "")
@@ -224,7 +308,17 @@ func writeWinSetupINI(path string, pairs []winINIPair) error {
 		b.WriteString(clean.Replace(p.val))
 		b.WriteString("\r\n")
 	}
+	if userOwned {
+		return writeAtomicUserWinFile(path, encodeUTF16LEWithBOM(b.String()), ".win-setup-ini-*")
+	}
 	return writeAtomicWinFile(path, encodeUTF16LEWithBOM(b.String()), ".win-setup-ini-*")
+}
+
+func writeAtomicUserWinFile(path string, data []byte, pattern string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return statefile.Write(path, data, statefile.Options{TempPattern: pattern})
 }
 
 func writeAtomicWinFile(path string, data []byte, pattern string) error {
@@ -246,71 +340,4 @@ func cleanOptWinPath(p string) string {
 		return ""
 	}
 	return filepath.Clean(p)
-}
-
-func readWinSetupStandalone(configPath string) ([]winINIPair, error) {
-	cfg, err := config.Load(configPath, true)
-	if err != nil {
-		return nil, fmt.Errorf("load standalone config: %w", err)
-	}
-	return []winINIPair{
-		{"Listen", cfg.Listen},
-		{"Token", cfg.Token},
-		{"ServiceName", defaultWinStandaloneServiceName},
-	}, nil
-}
-
-func writeWinSetupStandalone(vals winINIValues, outPath string) error {
-	listen, token, hasToken := vals.get("Listen"), vals.get("Token"), vals.has("Token")
-	if listen != "" {
-		_, port, err := net.SplitHostPort(listen)
-		if err == nil {
-			_, err = net.LookupPort("tcp", port)
-		}
-		if err != nil {
-			return fmt.Errorf("invalid Listen %q: %w", listen, err)
-		}
-	}
-	raw, err := os.ReadFile(outPath)
-	var text string
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		if text, err = renderConfigTemplate(deploy.ConfigExample, token, listen); err != nil {
-			return err
-		}
-	case err != nil:
-		return err
-	default:
-		text = mergeStandaloneTOML(string(raw), listen, token, hasToken)
-	}
-	var check config.Config
-	if _, err := toml.Decode(text, &check); err != nil {
-		return fmt.Errorf("generated TOML is invalid: %w", err)
-	}
-	return writeAtomicWinFile(outPath, []byte(text), ".config-*")
-}
-
-func mergeStandaloneTOML(text, listen, token string, hasToken bool) string {
-	rootEnd := len(text)
-	if loc := tableHeaderLine.FindStringIndex(text); loc != nil {
-		rootEnd = loc[0]
-	}
-	root, rest := text[:rootEnd], text[rootEnd:]
-	if listen != "" {
-		line := "listen = " + strconv.Quote(listen)
-		if loc := listenEditLine.FindStringIndex(root); loc != nil {
-			root = root[:loc[0]] + line + root[loc[1]:]
-		} else {
-			root = line + "\n" + root
-		}
-	}
-	if hasToken {
-		line := "token = " + strconv.Quote(token)
-		if loc := tokenEditLine.FindStringIndex(root); loc != nil {
-			root = root[:loc[0]] + line + root[loc[1]:]
-		} else if token != "" {
-			root = line + "\n" + root
-		}
-	}
-	return root + rest
 }

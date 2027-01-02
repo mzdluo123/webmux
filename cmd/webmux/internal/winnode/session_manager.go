@@ -135,7 +135,7 @@ func (m *SessionManager) terminateSession(s *unlockedSession) {
 // ServeTunnel serves HTTP and WebSocket traffic over one coordinator-authenticated
 // outbound tunnel connection for a single OIDC browser identity.
 func (m *SessionManager) ServeTunnel(ctx context.Context, conn net.Conn, id TunnelIdentity, source netip.Addr) error {
-	if m == nil || conn == nil || ctx == nil || len(id.Handle) != 43 || id.Subject == "" || id.Username == "" || !source.IsValid() {
+	if m == nil || conn == nil || ctx == nil || len(id.Handle) != 43 || id.Subject == "" || !source.IsValid() {
 		return errors.New("invalid tunnel arguments or identity")
 	}
 	source = source.Unmap()

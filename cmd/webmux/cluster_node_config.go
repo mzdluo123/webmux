@@ -109,6 +109,9 @@ func parseClusterNode(b []byte) (clusterNodeConfig, error) {
 	if cfg.Version != 1 {
 		return clusterNodeConfig{}, errors.New("unsupported node configuration version")
 	}
+	if cfg.Mode == "" {
+		cfg.Mode = "multi-user"
+	}
 	if cfg.Mode != "single-user" && cfg.Mode != "multi-user" {
 		return clusterNodeConfig{}, errors.New("node mode must be single-user or multi-user")
 	}

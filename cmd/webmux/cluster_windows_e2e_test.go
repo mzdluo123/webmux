@@ -867,3 +867,256 @@ func TestWindowsClusterEndToEndSingleAndMultiUser(t *testing.T) {
 		t.Fatalf("after logout /api/auth/status = %d, want 428", relockedResp.StatusCode)
 	}
 }
+
+func TestWinClusterNoOIDCAndDefaultMultiUserE2E(t *testing.T) {
+	shortRoot, err := os.MkdirTemp(os.TempDir(), "wmno*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(shortRoot) })
+
+	const winTestPassword = "NoOIDC#Win2027"
+
+	listenAddr := freeLoopbackAddr(t)
+	_, port, _ := net.SplitHostPort(listenAddr)
+	siteHost := "nooidc.win.test:" + port
+	siteOrigin := "https://" + siteHost
+	caPath, srvCertPath, srvKeyPath, cliCertPath, cliKeyPath, cliSHA256, clusterRootPool := generateWinClusterPKI(t, shortRoot, "nooidc.win.test")
+
+	var singleBearerRaw [32]byte
+	if _, err := rand.Read(singleBearerRaw[:]); err != nil {
+		t.Fatal(err)
+	}
+	singleBearerToken := base64.RawURLEncoding.EncodeToString(singleBearerRaw[:])
+	singleBearerSum := sha256.Sum256(singleBearerRaw[:])
+	singleCredPath := filepath.Join(shortRoot, "single.credential")
+	if err := os.WriteFile(singleCredPath, []byte(singleBearerToken+"\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Controller configuration WITHOUT Issuer / ClientID / SecretFile, and with win-multi omitting Mode (defaults to multi-user).
+	ctrlCfg := multigate.ClusterConfig{
+		Listen:       listenAddr,
+		ListenTLS:    true,
+		Certificate:  srvCertPath,
+		Key:          srvKeyPath,
+		VaultKeyFile: filepath.Join(shortRoot, "vault.key"),
+		Sites: []multigate.ClusterSiteConfig{
+			{Origin: siteOrigin, BasePath: "/webmux"},
+		},
+		Nodes: map[string]multigate.ClusterNodeConfig{
+			"win-single": {
+				Platform:         "windows",
+				Mode:             "single-user",
+				CredentialSHA256: hex.EncodeToString(singleBearerSum[:]),
+			},
+			"win-multi": {
+				Platform:         "windows",
+				ClientCertSHA256: cliSHA256,
+			},
+		},
+		Frontend:        http.HandlerFunc(api.ServeFrontend),
+		FrontendVersion: api.SetFrontendVersion,
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ctrlDone := make(chan error, 1)
+	go func() {
+		ctrlDone <- multigate.ServeCluster(ctx, ctrlCfg)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-ctrlDone:
+			if err != nil {
+				t.Errorf("ServeCluster exited with error: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("ServeCluster did not shut down in time")
+		}
+	})
+
+	originURL, err := parseClusterOriginURL(siteOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	singleNodeDir := filepath.Join(shortRoot, "node-single")
+	if err := os.MkdirAll(singleNodeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	singleCfg := clusterNodeConfig{
+		Version:        1,
+		Mode:           "single-user",
+		ID:             "win-single",
+		Origin:         siteOrigin,
+		Base:           "/webmux",
+		DialAddress:    listenAddr,
+		CredentialFile: singleCredPath,
+		CAFile:         caPath,
+		ServerName:     "nooidc.win.test",
+		StateDir:       filepath.Join(singleNodeDir, "state"),
+	}
+	singleTargets, err := loadControllerTargets(singleNodeDir, singleCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runSingleTunnel, shutdownSingle, err := buildWinNodeRuntime(filepath.Join(singleNodeDir, "node.json"), singleCfg, singleTargets, originURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(shutdownSingle)
+	go func() { _ = runSingleTunnel(ctx) }()
+
+	// Parse raw JSON omitting "mode" to verify parseWinClusterNode defaults Mode to "multi-user".
+	multiRaw, _ := json.Marshal(map[string]any{
+		"version":           1,
+		"node_id":           "win-multi",
+		"controller_origin": siteOrigin,
+		"base_path":         "/webmux",
+		"dial_address":      listenAddr,
+		"tls_cert":          cliCertPath,
+		"tls_key":           cliKeyPath,
+		"ca_file":           caPath,
+		"server_name":       "nooidc.win.test",
+	})
+	multiCfg, err := parseWinClusterNode(multiRaw)
+	if err != nil {
+		t.Fatalf("parseWinClusterNode without mode: %v", err)
+	}
+	if multiCfg.Mode != "multi-user" {
+		t.Fatalf("default node mode = %q, want multi-user", multiCfg.Mode)
+	}
+	multiTargets, err := loadControllerTargets(shortRoot, multiCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unixLauncher := newInProcUnixWinLauncher(filepath.Join(shortRoot, "workers"), originURL, winTestPassword)
+	t.Cleanup(func() { _ = unixLauncher.Shutdown(context.Background()) })
+	multiMgr, err := winnode.NewSessionManager(unixLauncher, originURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(multiMgr.Close)
+	multiProvider := &winMultiWorkerProvider{cfg: multiCfg, manager: multiMgr}
+	go func() {
+		_ = multiregistry.RunDataEndpoints(ctx, multiTargets, multiCfg.ControllerStrategy, multiProvider.prepare)
+	}()
+
+	newBrowser := func() *http.Client {
+		jar, jErr := cookiejar.New(nil)
+		if jErr != nil {
+			t.Fatal(jErr)
+		}
+		tr := &http.Transport{
+			TLSClientConfig: &tls.Config{RootCAs: clusterRootPool, MinVersion: tls.VersionTLS12},
+			DialContext: func(dctx context.Context, network, addr string) (net.Conn, error) {
+				if addr == siteHost {
+					return (&net.Dialer{}).DialContext(dctx, network, listenAddr)
+				}
+				return (&net.Dialer{}).DialContext(dctx, network, addr)
+			},
+		}
+		t.Cleanup(tr.CloseIdleConnections)
+		return &http.Client{
+			Jar:       jar,
+			Transport: winE2ERoundTripper{base: tr, siteHost: siteHost},
+			Timeout:   15 * time.Second,
+		}
+	}
+	browserA := newBrowser()
+	browserB := newBrowser()
+
+	// Catalog loads directly with 200 OK and mints an opaque local cluster session cookie without any OIDC redirect.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		resp, reqErr := browserA.Get(siteOrigin + "/webmux/")
+		if reqErr == nil {
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK && strings.Contains(string(body), "选择服务器") {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out loading no-OIDC catalog: %v", reqErr)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Wait for both nodes to report online in /api/servers.
+	for {
+		resp, reqErr := browserA.Get(siteOrigin + "/webmux/api/servers")
+		if reqErr == nil {
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK &&
+				strings.Count(string(body), `"online":true`) == 2 {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for win-single and win-multi to register online")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Single-user node API works directly without OIDC.
+	singleStatus, err := browserA.Get(siteOrigin + "/webmux/win-single/api/auth/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.ReadAll(singleStatus.Body)
+	_ = singleStatus.Body.Close()
+	if singleStatus.StatusCode != http.StatusOK {
+		t.Fatalf("no-OIDC win-single /api/auth/status = %d, want 200", singleStatus.StatusCode)
+	}
+
+	// Multi-user node requires Windows credential unlock, derives a "local:<hex>" HKDF vault key, and isolates Browser A from Browser B.
+	multiBase := siteOrigin + "/webmux/win-multi"
+	keyResp, err := browserA.Get(multiBase + "/__webmux/win-cred-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyBody, _ := io.ReadAll(keyResp.Body)
+	_ = keyResp.Body.Close()
+	if keyResp.StatusCode != http.StatusOK || !strings.Contains(string(keyBody), `"sub":"local:`) {
+		t.Fatalf("expected local:<hex> sub in win-cred-key, got %d: %s", keyResp.StatusCode, keyBody)
+	}
+
+	loginReq, _ := http.NewRequest(http.MethodPost, multiBase+"/__webmux/win-auth/login",
+		strings.NewReader(`{"domain":"WORKSTATION","username":"alice","password":"`+winTestPassword+`"}`))
+	loginReq.Header.Set("Origin", siteOrigin)
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginResp, err := browserA.Do(loginReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.ReadAll(loginResp.Body)
+	_ = loginResp.Body.Close()
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("Browser A win-auth login = %d, want 200", loginResp.StatusCode)
+	}
+
+	statusA, err := browserA.Get(multiBase + "/api/auth/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.ReadAll(statusA.Body)
+	_ = statusA.Body.Close()
+	if statusA.StatusCode != http.StatusOK {
+		t.Fatalf("unlocked Browser A /api/auth/status = %d, want 200", statusA.StatusCode)
+	}
+
+	// Browser B (independent browser cookie) must still be locked (428) on win-multi!
+	_, _ = browserB.Get(siteOrigin + "/webmux/")
+	statusB, err := browserB.Get(multiBase + "/api/auth/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.ReadAll(statusB.Body)
+	_ = statusB.Body.Close()
+	if statusB.StatusCode != http.StatusPreconditionRequired {
+		t.Fatalf("isolated Browser B /api/auth/status = %d, want 428", statusB.StatusCode)
+	}
+}

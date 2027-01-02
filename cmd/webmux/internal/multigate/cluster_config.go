@@ -99,12 +99,22 @@ func NewClusterServer(ctx context.Context, c ClusterConfig) (*ClusterServer, err
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if len(c.Sites) == 0 || len(c.Nodes) == 0 || (c.ResourceClaim == "" && len(c.Rules) == 0) {
+	if len(c.Sites) == 0 || len(c.Nodes) == 0 {
 		return nil, errors.New("missing cluster settings")
 	}
-	secret, err := os.ReadFile(c.SecretFile)
-	if err != nil {
-		return nil, err
+	hasOIDC := hasClusterOIDC(c)
+	var secret []byte
+	var err error
+	if hasOIDC {
+		if c.ResourceClaim == "" && len(c.Rules) == 0 {
+			return nil, errors.New("missing cluster settings")
+		}
+		secret, err = os.ReadFile(c.SecretFile)
+		if err != nil {
+			return nil, err
+		}
+	} else if c.ResourceClaim != "" || c.AdminClaim != "" || c.IssuerDialAddress != "" {
+		return nil, errors.New("OIDC claims or issuer dial settings require Issuer, ClientID, and SecretFile")
 	}
 	cert, err := tls.LoadX509KeyPair(c.Certificate, c.Key)
 	if err != nil {
@@ -178,35 +188,47 @@ func NewClusterServer(ctx context.Context, c ClusterConfig) (*ClusterServer, err
 	prefixes := []webbase.Prefix{""}
 	seenPrefix := map[webbase.Prefix]bool{"": true}
 	for _, site := range c.Sites {
-		o := OIDCOptions{
-			Issuer:            c.Issuer,
-			ClientID:          c.ClientID,
-			ClientSecret:      strings.TrimSpace(string(secret)),
-			PublicOrigin:      site.Origin,
-			BasePath:          site.BasePath,
-			UsernameClaim:     "preferred_username",
-			IssuerDialAddress: c.IssuerDialAddress,
-			SameNameNSS:       true,
+		if _, originErr := parseClusterOrigin(site.Origin); originErr != nil {
+			return nil, errors.New("invalid cluster site origin")
 		}
-		if err = validateOIDCOptions(o); err != nil {
-			return nil, err
+		base, baseErr := webbase.Parse(site.BasePath)
+		if baseErr != nil {
+			return nil, baseErr
 		}
-		base, _ := webbase.Parse(site.BasePath)
 		host := strings.TrimPrefix(site.Origin, "https://")
 		key := host + base.URL("/")
 		if sites[key] != nil {
 			return nil, errors.New("duplicate cluster site")
 		}
-		login, loginErr := newOIDCClient(ctx, o, base, base.URL("/callback"), "__Host-webmux-cluster-flow")
-		if loginErr != nil {
-			return nil, loginErr
-		}
-		if (c.ResourceClaim != "" || c.AdminClaim != "") && !secureURL(login.provider.UserInfoEndpoint()) {
-			return nil, errors.New("missing HTTPS UserInfo endpoint")
+		var login *OIDCClient
+		if hasOIDC {
+			o := OIDCOptions{
+				Issuer:            c.Issuer,
+				ClientID:          c.ClientID,
+				ClientSecret:      strings.TrimSpace(string(secret)),
+				PublicOrigin:      site.Origin,
+				BasePath:          site.BasePath,
+				UsernameClaim:     "preferred_username",
+				IssuerDialAddress: c.IssuerDialAddress,
+				SameNameNSS:       true,
+			}
+			if err = validateOIDCOptions(o); err != nil {
+				return nil, err
+			}
+			var loginErr error
+			login, loginErr = newOIDCClient(ctx, o, base, base.URL("/callback"), "__Host-webmux-cluster-flow")
+			if loginErr != nil {
+				return nil, loginErr
+			}
+			if (c.ResourceClaim != "" || c.AdminClaim != "") && !secureURL(login.provider.UserInfoEndpoint()) {
+				return nil, errors.New("missing HTTPS UserInfo endpoint")
+			}
 		}
 		sites[key] = &clusterSite{
 			clusterState: state,
 			login:        login,
+			base:         base,
+			publicOrigin: site.Origin,
 			host:         host,
 			profile:      site.Profile,
 			provider:     site.Provider,

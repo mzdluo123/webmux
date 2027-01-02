@@ -37,6 +37,10 @@ func main() {
 			os.Exit(traysys.QuitCommand(os.Args[2:], stopKeepalive))
 		case "firewall":
 			os.Exit(traysys.FirewallCommand(os.Args[2:]))
+		case "verify-crc":
+			os.Exit(traysys.VerifyCRCCommand(os.Args[2:]))
+		case "unlock-dir":
+			os.Exit(traysys.UnlockDirCommand(os.Args[2:], stopKeepalive))
 		}
 	}
 	if err := run(); err != nil {
