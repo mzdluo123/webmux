@@ -217,7 +217,7 @@ func TestClusterServiceInvalidConfigRejection(t *testing.T) {
 
 	badJSON := writeTestClusterConfig(t, `{not valid json`)
 	wrongMode := writeTestClusterConfig(t, `{"version":1,"mode":"hybrid","node_id":"n1","controller_origin":"https://hub.example.test"}`)
-	missingOIDC := writeTestClusterConfig(t, `{"version":1,"mode":"multi-user","node_id":"n1","controller_origin":"https://hub.example.test","launcher_socket":"/run/l.sock","worker_dir":"/run/w"}`)
+	invalidMultiUser := writeTestClusterConfig(t, `{"version":1,"mode":"multi-user","node_id":"n1","controller_origin":"https://hub.example.test","launcher_socket":"/run/l.sock"}`)
 	dirPath := t.TempDir()
 
 	tests := []struct {
@@ -231,7 +231,7 @@ func TestClusterServiceInvalidConfigRejection(t *testing.T) {
 		{name: "directory path", give: dirPath, wantErr: "regular file"},
 		{name: "malformed json", give: badJSON, wantErr: "parse node config"},
 		{name: "invalid mode", give: wrongMode, wantErr: "parse node config"},
-		{name: "invalid multi-user", give: missingOIDC, wantErr: "parse node config"},
+		{name: "invalid multi-user", give: invalidMultiUser, wantErr: "parse node config"},
 	}
 
 	for _, tt := range tests {

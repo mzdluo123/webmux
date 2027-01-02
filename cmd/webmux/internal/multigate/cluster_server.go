@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/rainchan/webmux/cmd/webmux/internal/multiregistry"
 	"github.com/rainchan/webmux/internal/webbase"
@@ -50,6 +49,8 @@ type clusterNode struct {
 type clusterSite struct {
 	*clusterState
 	login                   *OIDCClient
+	base                    webbase.Prefix
+	publicOrigin            string
 	host, profile, provider string
 	mu                      sync.Mutex
 	sessions                map[string]*clusterLogin
@@ -76,6 +77,7 @@ type clusterLogin struct {
 	admin              bool
 	handles            map[string]string
 	winUnlocked        map[string]bool
+	linuxUnlocked      map[string]bool
 }
 
 func newClusterBrowserHandler(sites map[string]*clusterSite) http.Handler {
@@ -85,11 +87,12 @@ func newClusterBrowserHandler(sites map[string]*clusterSite) http.Handler {
 			if site.host != r.Host {
 				continue
 			}
-			if site.login.base != "" && r.URL.Path == string(site.login.base) {
-				http.Redirect(w, r, site.login.base.URL("/"), http.StatusPermanentRedirect)
+			sBase := site.siteBase()
+			if sBase != "" && r.URL.Path == string(sBase) {
+				http.Redirect(w, r, sBase.URL("/"), http.StatusPermanentRedirect)
 				return
 			}
-			if strings.HasPrefix(r.URL.Path, site.login.base.URL("/")) && (selected == nil || len(site.login.base) > len(selected.login.base)) {
+			if strings.HasPrefix(r.URL.Path, sBase.URL("/")) && (selected == nil || len(sBase) > len(selected.siteBase())) {
 				selected = site
 			}
 		}
@@ -183,7 +186,7 @@ func (c *clusterSite) permissions(ctx context.Context, s *clusterLogin, slug str
 	if !s.expires.After(now) {
 		return false, false
 	}
-	if c.cfg.ResourceClaim != "" && now.Sub(s.refreshed) >= 10*time.Second {
+	if c.login != nil && c.cfg.ResourceClaim != "" && now.Sub(s.refreshed) >= 10*time.Second {
 		info, err := c.login.provider.UserInfo(oidc.ClientContext(context.WithoutCancel(ctx), c.login.httpClient), oauth2.StaticTokenSource(s.token))
 		var fields map[string]any
 		if err != nil || info.Subject != s.actor.subject || info.Claims(&fields) != nil || fields["preferred_username"] != s.actor.username {
@@ -212,6 +215,16 @@ func (c *clusterSite) permissions(ctx context.Context, s *clusterLogin, slug str
 		return true, true
 	}
 	node := c.nodes[slug]
+	if c.login == nil {
+		if node == nil {
+			return true, false
+		}
+		if len(c.rules) == 0 {
+			return true, true
+		}
+		_, ok := c.ruleFor("*", slug)
+		return true, ok
+	}
 	return true, c.nodeAllowed(s.actor.subject, s.allowed, slug, node)
 }
 
@@ -271,7 +284,7 @@ func (c *clusterSite) watch(ctx context.Context, cancel context.CancelFunc, s *c
 func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	base := c.login.base
+	base := c.siteBase()
 	rel := strings.TrimPrefix(r.URL.Path, base.URL("/"))
 	slug, tail, slash := strings.Cut(rel, "/")
 	node := c.nodes[slug]
@@ -280,11 +293,15 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if (ws || r.Method != http.MethodGet && r.Method != http.MethodHead || len(r.Header.Values("Origin")) > 0) && (len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != c.login.opts.PublicOrigin) {
+	if (ws || r.Method != http.MethodGet && r.Method != http.MethodHead || len(r.Header.Values("Origin")) > 0) && (len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != c.sitePublicOrigin()) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 	if rel == "callback" && r.Method == http.MethodGet {
+		if c.login == nil {
+			http.NotFound(w, r)
+			return
+		}
 		c.finish(w, r)
 		return
 	}
@@ -293,8 +310,11 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var s *clusterLogin
-	cookie, err := r.Cookie(base.Cookie(clusterCookie, "", 0).Name)
-	if err == nil {
+	if c.login == nil {
+		allowMint := !ws && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+			!isClusterCatalogSubresource(rel) && slug != "api" && !strings.HasPrefix(tail, "api/")
+		s = c.resolveNoOIDCSession(w, r, allowMint)
+	} else if cookie, err := r.Cookie(base.Cookie(clusterCookie, "", 0).Name); err == nil {
 		c.mu.Lock()
 		s = c.sessions[cookie.Value]
 		c.mu.Unlock()
@@ -308,7 +328,7 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		valid, allowed = c.permissions(r.Context(), s, checkSlug)
 	}
 	if !valid {
-		if ws || r.Method != http.MethodGet || slug == "api" || strings.HasPrefix(tail, "api/") || isClusterCatalogSubresource(rel) {
+		if c.login == nil || ws || r.Method != http.MethodGet || slug == "api" || strings.HasPrefix(tail, "api/") || isClusterCatalogSubresource(rel) {
 			c.reply(w, http.StatusUnauthorized, nil)
 			return
 		}
@@ -340,11 +360,27 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, `{"error":"windows_credentials_required"}`, http.StatusPreconditionRequired)
 				return
 			}
+		} else if c.isLinuxPAMClusterNode(node) {
+			s.mu.Lock()
+			unlocked := s.linuxUnlocked[slug]
+			s.mu.Unlock()
+			if !unlocked {
+				http.Error(w, `{"error":"authentication_required"}`, http.StatusUnauthorized)
+				return
+			}
 		}
 		serveDisabledAuthStatus(w)
 		return
 	}
-	if r.Method == http.MethodPost && (tail == "api/auth/logout" || tail == strings.TrimPrefix(mount, "/")+"/logout") {
+	if r.Method == http.MethodPost && tail == "api/auth/logout" {
+		s.mu.Lock()
+		s.expires = time.Time{}
+		s.mu.Unlock()
+		http.SetCookie(w, base.Cookie(clusterCookie, "", -1))
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method == http.MethodPost && tail == strings.TrimPrefix(mount, "/")+"/logout" && !c.isLinuxPAMClusterNode(node) {
 		s.mu.Lock()
 		s.expires = time.Time{}
 		s.mu.Unlock()
@@ -353,104 +389,4 @@ func (c *clusterSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.serveNodeWorkspace(w, r, s, node, base, slug, tail, ws)
-}
-
-func (c *clusterSite) serveNodeWorkspace(w http.ResponseWriter, r *http.Request, s *clusterLogin, node *clusterNode, base webbase.Prefix, slug, tail string, ws bool) {
-	nodeBase, err := webbase.Parse(base.URL("/" + slug))
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	subReq := r.Clone(r.Context())
-	subReq.URL.Path = "/" + tail
-	subReq.URL.RawPath = ""
-	p := subReq.URL.Path
-	isWinMulti := node.platform == "windows" && node.mode == clusterModeMultiUser
-	proxyToNode := func() {
-		if c.fleet == nil {
-			http.Error(w, "Unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		sourceIP := clusterClientAddr(r, c.trustedProxies)
-		if !multiregistry.ValidSourceIP(sourceIP) {
-			http.Error(w, "Forbidden", http.StatusForbidden)
-			return
-		}
-		s.mu.Lock()
-		if s.handles == nil {
-			s.handles = make(map[string]string)
-		}
-		handle := s.handles[slug]
-		if handle == "" {
-			handle, err = newOpaque()
-			if err == nil {
-				s.handles[slug] = handle
-			}
-		}
-		s.mu.Unlock()
-		if err != nil {
-			http.Error(w, "Unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		ctx, cancel := context.WithCancel(r.Context())
-		defer cancel()
-		go c.watch(ctx, cancel, s, slug, 10*time.Second)
-		node.active.Add(1)
-		defer node.active.Add(-1)
-		access := multiregistry.ExistingAccess{
-			Session:  handle,
-			Lifetime: ctx,
-			SourceIP: sourceIP,
-			Binding: multiregistry.TerminalBinding{
-				Worker:    slug,
-				Principal: node.grant,
-			},
-			Identity: &multiregistry.DataIdentity{
-				Handle:   handle,
-				Subject:  s.actor.subject,
-				Username: s.actor.username,
-			},
-		}
-		dial := func(context.Context) (net.Conn, error) {
-			data, openErr := c.fleet.OpenWorkspace(ctx, access)
-			if openErr != nil {
-				return nil, openErr
-			}
-			return websocket.NetConn(ctx, data.WS, websocket.MessageBinary), nil
-		}
-		outWriter := w
-		var tracker *winUnlockStatusWriter
-		if isWinMulti && !ws {
-			tracker = newWinUnlockStatusWriter(w, p)
-			outWriter = tracker
-		}
-		proxyWorker(outWriter, subReq.WithContext(ctx), c.workerHost, nodeBase, c.cfg.FrontendVersion, dial)
-		if tracker != nil {
-			if unlocked, changed := tracker.UnlockedTransition(p, r.Method); changed {
-				s.mu.Lock()
-				if s.winUnlocked == nil {
-					s.winUnlocked = make(map[string]bool)
-				}
-				s.winUnlocked[slug] = unlocked
-				s.mu.Unlock()
-			}
-		}
-	}
-	if isWinMulti {
-		s.mu.Lock()
-		unlocked := s.winUnlocked[slug]
-		s.mu.Unlock()
-		if serveClusterWindowsGate(w, r, p, true, unlocked, c.vault, c.cfg.Issuer, slug, s.actor.subject, proxyToNode) {
-			return
-		}
-	}
-	if p == "/local" || strings.HasPrefix(p, "/local/") || p == "/api/auth" || strings.HasPrefix(p, "/api/auth/") || !TerminalRoutes(subReq) {
-		http.NotFound(w, r)
-		return
-	}
-	if !ws && !strings.HasPrefix(p, "/api/") && c.cfg.Frontend != nil {
-		c.cfg.Frontend.ServeHTTP(w, webbase.WithPrefix(subReq, nodeBase))
-		return
-	}
-	proxyToNode()
 }

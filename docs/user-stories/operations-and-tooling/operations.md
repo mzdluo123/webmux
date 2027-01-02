@@ -54,9 +54,12 @@
     未配置 `Assets` 时开箱提供完整目录页，配置 `Assets` 时支持磁盘同名文件覆盖。
   - Windows 集群严格按条件编译隔离（`//go:build windows`），`webmux.exe fleet-controller` 与 `webmux.exe fleet-node` 均支持原生 Windows 服务生命周期
     （`service install|uninstall|start|stop|pause|continue|status` 与自定义 `--name` 服务名透传），并对 `VaultKeyFile`、`Labels`、`win-setup` 生成配置及节点运行时目录自动设置受保护 NTFS DACL。
-  - Windows `single-user` 默认以服务账号运行进程内 ConPTY Worker；`multi-user` 首次访问经本地或域凭据（`LogonUserW` + SID 规范账号名解析 + `LoadUserProfileW` + `CreateProcessAsUserW`）
-    在隔离目录启动每用户 `multi-worker` ConPTY 进程，浏览器使用主控按 `(issuer, slug, sub)` 经 HKDF-SHA256 派生的临时 AES-256-GCM 密钥加密存于 `localStorage`，同用户自动静默解锁，OIDC 变更或密码失效自动清除。
-  - Windows NSIS 安装程序支持 HiDPI、单机普通/单机全局/集群控制器/集群从节点动态向导、按需 UAC 提权、升级回读旧配置（含自定义服务名）及服务自动装卸。参见[Windows 集群模式部署](../../deployment/fleet-windows.md)。
+  - 集群模式节点 `mode` 默认采用 `multi-user`，且 OIDC 统一认证为可选项：主控端省略 `Issuer`、`ClientID` 与 `SecretFile` 时免 IdP 运行，为每个浏览器分配隔离的本地会话并保持 `VaultKeyFile` HKDF 自动解锁；
+    Linux `multi-user` 节点省略 `oidc` 时通过集群隧道提供 PAM 本地账号密码登录，Windows `multi-user` 节点直接由本机/域凭据验证并按 SID 隔离进程。
+  - Windows `single-user` 以服务账号运行进程内 ConPTY Worker；`multi-user` 首次访问经本地或域凭据（`LogonUserW` + SID 规范账号名解析 + `LoadUserProfileW` + `CreateProcessAsUserW`）
+    在隔离目录启动每用户 `multi-worker` ConPTY 进程，浏览器使用主控经 HKDF-SHA256 派生的临时 AES-256-GCM 密钥加密存于 `localStorage`，同用户自动静默解锁，主体变更或密码失效自动清除。
+  - Windows NSIS 安装程序采用微软雅黑（Microsoft YaHei 9pt）字体与 HiDPI 渲染，四种安装模式完整覆盖 `tray.json`、`config.toml`、`node.json`、`cluster.json` 全部字段（高级页提示可直接下一步跳过），
+    所有设置页均置于安装目录选择页之前；UAC 提权携带 `/NCRC` 并将 CRC32 校验滞后到正式安装（`InstFiles`）阶段，安装与卸载时强制关闭运行中程序及所有占用目标文件的外部进程。参见[Windows 集群模式部署](../../deployment/fleet-windows.md)。
 - **US-K06 预览与更新服务定义**：作为部署者，我希望先预览服务定义，并明确覆盖旧定义，以便检查安装位置与启动参数。
   验收要点：
   - `service install --dry-run` 只打印定义，不写文件或创建配置；

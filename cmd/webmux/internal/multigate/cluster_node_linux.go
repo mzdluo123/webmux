@@ -78,19 +78,31 @@ func (g *Gateway) ServeClusterTunnel(ctx context.Context, conn net.Conn, id Clus
 	if g == nil || conn == nil || ctx == nil {
 		return errors.New("invalid cluster tunnel arguments")
 	}
-	if len(id.Handle) != 43 || id.Subject == "" || !validUser(id.Username) || !source.IsValid() {
+	pamTunnel := g.opt.ClusterResolver == nil && g.opt.Password
+	if len(id.Handle) != 43 || id.Subject == "" || (!pamTunnel && !validUser(id.Username)) || !source.IsValid() {
 		return errors.New("invalid cluster tunnel identity")
 	}
 	source = source.Unmap()
-	s := g.clusterTunnelSession(ctx, id, source)
-	if s == nil {
-		return errors.New("cluster account unavailable")
-	}
-
 	tunnelCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stopSession := context.AfterFunc(s.ctx, cancel)
-	defer stopSession()
+
+	var handler http.Handler
+	if pamTunnel {
+		pamKey := "cluster-pam:" + id.Handle + ":" + id.Subject
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			g.serveClusterPAMHTTP(w, r, pamKey, source)
+		})
+	} else {
+		s := g.clusterTunnelSession(ctx, id, source)
+		if s == nil {
+			return errors.New("cluster account unavailable")
+		}
+		stopSession := context.AfterFunc(s.ctx, cancel)
+		defer stopSession()
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			g.serveClusterTunnelHTTP(w, r, s, source)
+		})
+	}
 
 	ln := newSingleConnListener(conn)
 	defer func() {
@@ -99,9 +111,7 @@ func (g *Gateway) ServeClusterTunnel(ctx context.Context, conn net.Conn, id Clus
 	}()
 
 	srv := &http.Server{
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			g.serveClusterTunnelHTTP(w, r, s, source)
-		}),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 		BaseContext:       func(net.Listener) context.Context { return tunnelCtx },
@@ -121,6 +131,97 @@ func (g *Gateway) ServeClusterTunnel(ctx context.Context, conn net.Conn, id Clus
 		return nil
 	}
 	return err
+}
+
+func (g *Gateway) lookupClusterPAMSession(key string) *clientSession {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	s := g.sessions[key]
+	if s == nil {
+		return nil
+	}
+	if s.endpoint != g || s.ctx.Err() != nil || !s.expires.After(time.Now()) {
+		if s.endpoint == g {
+			g.closeLocked(s)
+			delete(g.sessions, key)
+		}
+		return nil
+	}
+	return s
+}
+
+func (g *Gateway) serveClusterPAMHTTP(w http.ResponseWriter, r *http.Request, pamKey string, source netip.Addr) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.Method == http.MethodConnect || r.Method == http.MethodTrace {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method == http.MethodGet && serveLoginAsset(w, r) {
+		return
+	}
+	if r.URL.Path == mount+"/login" && r.Method == http.MethodGet {
+		g.pageWithBase(w, http.StatusOK, "", "..", true)
+		return
+	}
+	if r.URL.Path == mount+"/password" && r.Method == http.MethodPost {
+		if !g.allow(source, time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			g.pageWithBase(w, http.StatusTooManyRequests, "尝试次数过多。请稍等一分钟再试。", "..", true)
+			return
+		}
+		select {
+		case g.pam <- struct{}{}:
+			defer func() { <-g.pam }()
+		default:
+			g.pageWithBase(w, http.StatusTooManyRequests, "当前登录请求较多，请稍后重试。", "..", true)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		if r.ParseForm() != nil || len(r.PostForm["username"]) != 1 || len(r.PostForm["password"]) != 1 {
+			g.pageWithBase(w, http.StatusUnauthorized, "登录失败。请检查输入或确认此账号有访问权限。", "..", true)
+			return
+		}
+		username, password := r.PostForm.Get("username"), r.PostForm.Get("password")
+		if !validUser(username) || len(password) == 0 || len(password) > 1024 {
+			g.pageWithBase(w, http.StatusUnauthorized, "登录失败。请检查输入或确认此账号有访问权限。", "..", true)
+			return
+		}
+		v, err := g.opt.Launcher.Call(r.Context(), LaunchRequest{Op: "login", Mode: "pam", Username: username, Password: password, RemoteAddr: source.String()})
+		u, ok := g.replyUser(v)
+		if err != nil || !ok || u.Name != username {
+			g.pageWithBase(w, http.StatusUnauthorized, "登录失败。请检查输入或确认此账号有访问权限。", "..", true)
+			return
+		}
+		g.mu.Lock()
+		if old := g.sessions[pamKey]; old != nil {
+			g.closeLocked(old)
+			delete(g.sessions, pamKey)
+		}
+		g.mu.Unlock()
+		if !g.storeSession(pamKey, u, v.Generation, time.Now()) {
+			g.pageWithBase(w, http.StatusUnauthorized, "登录失败。请检查输入或确认此账号有访问权限。", "..", true)
+			return
+		}
+		http.Redirect(w, r, "../", http.StatusSeeOther)
+		return
+	}
+	if r.URL.Path == mount+"/logout" && r.Method == http.MethodPost {
+		g.mu.Lock()
+		if old := g.sessions[pamKey]; old != nil {
+			g.closeLocked(old)
+			delete(g.sessions, pamKey)
+		}
+		g.mu.Unlock()
+		http.Redirect(w, r, "../__webmux/login", http.StatusSeeOther)
+		return
+	}
+	s := g.lookupClusterPAMSession(pamKey)
+	if s == nil {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	g.serveClusterTunnelHTTP(w, r, s, source)
 }
 
 func (g *Gateway) serveClusterTunnelHTTP(w http.ResponseWriter, r *http.Request, s *clientSession, source netip.Addr) {

@@ -219,14 +219,28 @@ func TestMultiNodeConfigValidation(t *testing.T) {
 		t.Fatalf("unexpected SSSD config: %+v", cfgSSSD)
 	}
 
+	validNoOIDC := `{
+		"version": 1,
+		"node_id": "gpu-box",
+		"controller_origin": "https://primary.example",
+		"launcher_socket": "/run/webmux-multi/launcher.sock",
+		"worker_dir": "/run/webmux-multi/workers"
+	}`
+	cfgNoOIDC, err := parseClusterNode([]byte(validNoOIDC))
+	if err != nil {
+		t.Fatalf("valid PAM multi-user config without OIDC rejected: %v", err)
+	}
+	if cfgNoOIDC.Mode != "multi-user" || cfgNoOIDC.OIDC != nil {
+		t.Fatalf("unexpected PAM multi-user config: %+v", cfgNoOIDC)
+	}
+
 	invalidCases := []string{
 		// Single-user fields forbidden in multi-user mode.
 		`{"version":1,"mode":"multi-user","node_id":"gpu","controller_origin":"https://coord.example","shell":"/bin/sh","launcher_socket":"/run/l.sock","worker_dir":"/run/w","oidc":{"issuer":"https://idp.example","subject_bindings":[{"sub":"s","username_claim":"a","linux_username":"a","uid":1001,"gid":1001}]}}`,
 		`{"version":1,"mode":"multi-user","node_id":"gpu","controller_origin":"https://coord.example","state_dir":"/var/lib/wm","launcher_socket":"/run/l.sock","worker_dir":"/run/w","oidc":{"issuer":"https://idp.example","subject_bindings":[{"sub":"s","username_claim":"a","linux_username":"a","uid":1001,"gid":1001}]}}`,
-		// Missing launcher_socket / worker_dir / oidc.
+		// Missing launcher_socket / worker_dir.
 		`{"version":1,"mode":"multi-user","node_id":"gpu","controller_origin":"https://coord.example","worker_dir":"/run/w","oidc":{"issuer":"https://idp.example","subject_bindings":[{"sub":"s","username_claim":"a","linux_username":"a","uid":1001,"gid":1001}]}}`,
 		`{"version":1,"mode":"multi-user","node_id":"gpu","controller_origin":"https://coord.example","launcher_socket":"/run/l.sock","oidc":{"issuer":"https://idp.example","subject_bindings":[{"sub":"s","username_claim":"a","linux_username":"a","uid":1001,"gid":1001}]}}`,
-		`{"version":1,"mode":"multi-user","node_id":"gpu","controller_origin":"https://coord.example","launcher_socket":"/run/l.sock","worker_dir":"/run/w"}`,
 		// Non-HTTPS issuer.
 		`{"version":1,"mode":"multi-user","node_id":"gpu","controller_origin":"https://coord.example","launcher_socket":"/run/l.sock","worker_dir":"/run/w","oidc":{"issuer":"http://idp.example","subject_bindings":[{"sub":"s","username_claim":"a","linux_username":"a","uid":1001,"gid":1001}]}}`,
 		// Both subject_bindings and auto_sssd set.

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -101,7 +102,7 @@ func validateMultiUserStreamSpec(spec multiregistry.DataSpec, nodeID, grant stri
 		spec.Identity != nil &&
 		len(spec.Identity.Handle) == 43 &&
 		spec.Identity.Subject != "" &&
-		spec.Identity.Username != "" &&
+		(spec.Identity.Username != "" || strings.HasPrefix(spec.Identity.Subject, "local:")) &&
 		multiregistry.ValidSourceIP(spec.SourceIP)
 }
 

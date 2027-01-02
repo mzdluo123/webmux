@@ -93,7 +93,10 @@
   - 运行实例与已安装文件版本不同时提示重启后生效（说明普通终端会话会结束、混合会话会在下次打开时恢复），只有托盘管理的实例可从菜单重启。
 - **US-O12 用安装程序安装与卸载托盘**：作为 Windows 使用者，我希望用安装程序安装、升级和卸载托盘，以便获得固定位置、开始菜单入口和卸载项，并按需选择保留或清除个人配置与本地日志。
   验收要点：
-  - `webmux-setup-windows-<架构>.exe` 按当前用户安装、安装本身不需要管理员，默认目录 `%LOCALAPPDATA%\Programs\WebMux`（可更改，升级沿用上次目录）；
+  - `webmux-setup-windows-<架构>.exe` 全局采用微软雅黑（Microsoft YaHei 9pt）字体，所有模式的设置页均排在“选择安装位置”页之前，默认目录 `%LOCALAPPDATA%\Programs\WebMux`（升级沿用上次目录）；
+    单机用户安装完整覆盖 `tray.json` 全部字段并提供可选的本地 `config.toml` 全字段高级配置页（高级页提示保持默认或留空可直接下一步跳过）；
+  - 安装包通过 `cmd/internal/nsiscrc` 在构建期写入尾部 CRC32 校验块，启动与按需 UAC 提权（`/NCRC /ELEVATED=1`）免去前置重复扫描，
+    将完整 CRC32 校验滞后到进入正式安装（`InstFiles`）阶段、改动任何进程或磁盘文件之前执行（用户显式传入 `/NCRC` 时跳过校验）；
   - 安装 `webmux-tray.exe`、Windows 原生 `webmux.exe`（发布包随同打包，升级失败时同 `.old` 备份一并回滚，卸载前平滑停止并清理）、开始菜单“WebMux”与“应用和功能”卸载项（名称、版本、发布者）；
   - “安装选项”页的“开机后自动启动 WebMux”默认勾选，写入与托盘菜单“登录时自动启动”相同的启动项；
   - “安装选项”页的“允许其他设备通过托盘转发访问 WebMux”默认勾选：安装完成后弹出一次管理员确认，由 `webmux-tray.exe firewall allow` 为该托盘路径添加只适用于专用与域网络的入站 TCP 允许规则；规则已存在且有效时不弹窗，取消或失败时安装照常完成并说明可在托盘开启“允许局域网访问”时放行或手工执行命令；
@@ -102,7 +105,8 @@
   - `webmux-tray.exe firewall allow [--clear-blocks]` 与 `firewall remove [路径]` 校验规则属性并在单次提权内修复失效规则（`--clear-blocks` 一并清理指向该托盘的本机入站阻止规则），退出码：0 已是目标状态、1 失败、2 参数错误、3 取消确认；
   - 预置同架构 Linux 服务端到托盘下载缓存，不访问或改动 WSL；
   - 安装包架构与 Windows 不符时提示正确的安装包并以退出码 2 退出，不写任何文件；
-  - 覆盖安装先以 `quit` 关闭本用户托盘（WebMux 与会话保持），安装目录中的托盘 10 秒无响应才强制结束，其他位置不响应的托盘只提示用户退出并可重试，静默模式以退出码 3 结束且不写文件；
+  - 覆盖安装与卸载在写入前通过 `webmux-tray.exe unlock-dir` 先请求本用户托盘平滑退出，
+    随后通过进程路径扫描与 Windows Restart Manager（`rstrtmgr.dll`）强制关闭仍在运行的 WebMux/无响应托盘（含其他路径占用的实例）以及所有占用安装目录目标文件的外部进程；
   - 完成后启动托盘；
   - 卸载默认先将工作目录切出安装目录并以 `quit --stop-keepalive` 关闭托盘、结束 WSL 保活进程，删除 `keepalive.json` 与 `%TEMP%\webmux-journal-*.log`，递归清理 `%LOCALAPPDATA%\WebMux\downloads` 与 `%LOCALAPPDATA%\WebMux\updates` 缓存；
   - 卸载对当前托盘路径及卸载项记录的不同历史路径执行 `firewall remove`（无规则时不弹窗，取消确认时提示手工删除规则），删除程序、快捷方式与卸载项，保持 WSL 内的 webmux 与运行实例原样；

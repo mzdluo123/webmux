@@ -50,7 +50,10 @@ func (id DataIdentity) valid() bool {
 		strings.IndexFunc(id.Subject, func(r rune) bool { return r <= 32 || r == 127 || unicode.IsControl(r) }) != -1 {
 		return false
 	}
-	if len(id.Username) == 0 || len(id.Username) > 128 || strings.HasPrefix(id.Username, "-") || id.Username == "root" {
+	if id.Username == "" {
+		return strings.HasPrefix(id.Subject, "local:") && len(id.Subject) > len("local:")
+	}
+	if len(id.Username) > 128 || strings.HasPrefix(id.Username, "-") || id.Username == "root" {
 		return false
 	}
 	for _, c := range id.Username {

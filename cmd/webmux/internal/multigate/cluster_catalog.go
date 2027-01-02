@@ -51,7 +51,7 @@ func (c *clusterSite) reply(w http.ResponseWriter, status int, data map[string]a
 	}
 	data["provider"] = c.provider
 	data["profile"] = c.profile
-	data["login"] = c.login.base.URL("/")
+	data["login"] = c.siteBase().URL("/")
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(data)
@@ -65,7 +65,7 @@ func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLog
 	if r.Method == http.MethodGet && tail == "servers" {
 		keys := []string{}
 		for slug, n := range c.nodes {
-			if c.nodeAllowed(subject, allowed, slug, n) {
+			if c.siteNodeAllowed(s, slug, n) {
 				keys = append(keys, slug)
 			}
 		}
@@ -75,7 +75,7 @@ func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLog
 		c.catalog.Lock()
 		for _, slug := range keys {
 			n := c.nodes[slug]
-			if c.nodeAdmin(subject, oidcAdmin, allowed, slug, n) {
+			if c.siteNodeAdmin(subject, oidcAdmin, allowed, slug, n) {
 				isAdmin = true
 			}
 			v, ok := c.labels[slug]
@@ -98,7 +98,7 @@ func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLog
 	}
 	slug := strings.TrimPrefix(tail, "servers/")
 	n := c.nodes[slug]
-	if r.Method != http.MethodPut || tail != "servers/"+slug || n == nil || !c.nodeAdmin(subject, oidcAdmin, allowed, slug, n) {
+	if r.Method != http.MethodPut || tail != "servers/"+slug || n == nil || !c.siteNodeAdmin(subject, oidcAdmin, allowed, slug, n) {
 		c.reply(w, http.StatusForbidden, nil)
 		return
 	}

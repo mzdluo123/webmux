@@ -27,9 +27,11 @@ Windows 主控服务、Windows 单用户/多用户节点及 NSIS 集群安装向
 
 ### 用户身份与授权（主控端通用）
 
-- **动态 OIDC UserInfo 资源声明**：主控端（`cmd/webmux/cluster`）在登录时向 OIDC UserInfo 端点校验 `ResourceClaim`（例如 `resource_ids`）和可选布尔字段 `AdminClaim`，之后每 10 秒刷新一次；权限撤销时自动断开受影响的活跃连接与终端流。
-- **静态主体规则**：主控端支持直接在配置中声明静态 `Rules`（`ClusterConfig` 的 `Subject`、`Node`、可选 `Admin`，以及 `webmux fleet-coordinator` 的 `rules`），无需依赖 OIDC 动态资源声明。
-- **独立或组合**：两种授权模式可单独启用，也可在同一主控端组合使用。
+- **可选 OIDC 或免 OIDC 模式**：主控端（`cmd/webmux/cluster` 与 `webmux.exe fleet-controller`）的 `Issuer`、`ClientID`、`SecretFile` 为可选项。
+  未配置 OIDC 时，主控端直接开放节点目录并为每个浏览器建立隔离的本地会话 Cookie；Windows `multi-user` 节点与省略 `oidc` 字段的 Linux `multi-user` 节点（PAM 密码登录）各自在节点侧完成账号验证与进程隔离。
+- **动态 OIDC UserInfo 资源声明**：启用 OIDC 时，主控端在登录时向 OIDC UserInfo 端点校验 `ResourceClaim`（例如 `resource_ids`）和可选布尔字段 `AdminClaim`，之后每 10 秒刷新一次；权限撤销时自动断开受影响的活跃连接与终端流。
+- **静态主体规则**：启用 OIDC 时，主控端支持直接在配置中声明静态 `Rules`（`ClusterConfig` 的 `Subject`、`Node`、可选 `Admin`，以及 `webmux fleet-coordinator` 的 `rules`），也可与 `ResourceClaim` 组合生效。
+- **节点默认模式**：主控端 `Nodes.<slug>.Mode` 与从节点 `node.json` 的 `mode` 在省略时均默认采用 `"multi-user"`。
 
 ## 第一步：配置主控端
 
