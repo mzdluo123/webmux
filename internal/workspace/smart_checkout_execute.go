@@ -182,7 +182,7 @@ func (s *Service) executeSmartCheckoutOnce(ctx context.Context, req ExecuteSmart
 		switchErr = hooks.failSwitch(opID, stashOID)
 		switchStderr = switchErr.Error()
 	} else {
-		_, switchStderr, switchErr = s.gitOutput(execCtx, loc.Path, switchArgs(current.plan)...)
+		_, switchStderr, switchErr = s.gitOutput(s.trackGitChild(execCtx, opID), loc.Path, switchArgs(current.plan)...)
 	}
 	if switchErr != nil {
 		return s.rollbackSmartCheckoutOnSwitchFailure(execCtx, r, loc, req.WorktreeID, opID, current, stashOID, toLabel, switchErr, switchStderr)

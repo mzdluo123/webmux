@@ -36,6 +36,9 @@ func validateOperationLedger(stored gitOperationLedger) error {
 		if len(op.SanitizedOutput) > MaxOperationOutputBytes {
 			return errors.New("操作记录输出摘要超出上限")
 		}
+		if op.GitChild != nil && op.GitChild.PID <= 0 {
+			return errors.New("操作记录的 Git 进程无效")
+		}
 		ids[op.ID] = true
 		if op.ClientRequestID != "" {
 			if err := validateClientRequestID(op.ClientRequestID); err != nil {
@@ -59,7 +62,10 @@ func validOpKind(kind string) bool {
 		GitOpBranchRename, GitOpBranchUpstream,
 		GitOpTagCreate, GitOpTagDelete,
 		GitOpRemoteAdd, GitOpRemoteUpdate, GitOpRemoteRemove,
-		GitOpDiscard, GitOpSmartCheckout:
+		GitOpDiscard, GitOpSmartCheckout,
+		GitOpUndoCommit, GitOpReset, GitOpRebasePlan,
+		GitOpForcePush, GitOpRemoteBranchDelete,
+		GitOpShelfCreate, GitOpShelfApply, GitOpShelfDelete, GitOpPatchApply:
 		return true
 	}
 	return false

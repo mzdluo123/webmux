@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "body": {
+    "blockers": [],
+    "confirmationId": "<confirmationId#1>",
+    "expiresAt": "<time>",
+    "files": [
+      {
+        "additions": 1,
+        "binary": false,
+        "deletions": 0,
+        "newMode": "100644",
+        "oldMode": "100644",
+        "path": "sub/b.txt",
+        "status": "M"
+      }
+    ],
+    "patchBytes": 191,
+    "patchSha256": "b663fdf6537c8eaa04c5499975513aec118344a4930200aa2eaecd07cac32bbc",
+    "repositoryId": "<id#1>",
+    "sessions": [],
+    "shelf": null,
+    "stagedPaths": [],
+    "updateIndex": false,
+    "warnings": [],
+    "worktreeId": "<id#2>",
+    "worktreePath": "<repo>"
+  }
+}

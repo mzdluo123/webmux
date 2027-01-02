@@ -1,16 +1,18 @@
 <script lang="ts">
+  import { Badge } from "$lib/components/ui/badge";
   import { m } from "$lib/paraglide/messages.js";
   import { relativeTime } from "../../domains/workspace/commit-choices";
-  import type { CommitList } from "../../contracts/schemas";
+  import type { Commit } from "../../contracts/schemas";
 
   // The commits a branch flow moves, pushes or would leave unreferenced:
   // the first ones of the range (at most 20) and how many more there are.
+  // Commits marked as pushed carry a badge.
   let {
     title,
     commits,
   }: {
     title: string;
-    commits: CommitList;
+    commits: { total: number; items: (Commit & { pushed?: boolean })[] };
   } = $props();
   const more = $derived(commits.total - commits.items.length);
 </script>
@@ -32,7 +34,9 @@
             >{commit.hash.slice(0, 8)}</span
           >
           <span class="min-w-0 break-all"
-            >{commit.subject || m.s8_untitled_commit()}<span
+            >{#if commit.pushed}<Badge variant="warning" class="mr-1"
+                >{m.s6_reset_pushed_badge()}</Badge
+              >{/if}{commit.subject || m.s8_untitled_commit()}<span
               class="text-muted-foreground"
             >
               · {commit.author} · {relativeTime(commit.committedAt)}</span

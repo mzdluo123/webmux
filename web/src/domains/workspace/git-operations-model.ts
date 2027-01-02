@@ -87,6 +87,24 @@ export function gitOperationKindLabel(kind: GitOperationKind): string {
       return m.s7_op_kind_discard();
     case "smart_checkout":
       return "Smart Checkout";
+    case "undo_commit":
+      return m.s7_op_kind_undo_commit();
+    case "reset":
+      return m.s7_op_kind_reset();
+    case "interactive_rebase":
+      return m.s7_op_kind_interactive_rebase();
+    case "force_push":
+      return m.s7_op_kind_force_push();
+    case "remote_branch_delete":
+      return m.s7_op_kind_remote_branch_delete();
+    case "shelf_create":
+      return m.s7_op_kind_shelf_create();
+    case "shelf_apply":
+      return m.s7_op_kind_shelf_apply();
+    case "shelf_delete":
+      return m.s7_op_kind_shelf_delete();
+    case "patch_apply":
+      return m.s7_op_kind_patch_apply();
   }
 }
 

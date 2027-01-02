@@ -131,11 +131,19 @@ func (s *Service) inspectInProgressLocked(ctx context.Context, loc WorktreeLocat
 			Message: "工作树索引锁文件正被其他进程占用",
 		})
 	}
+	if issue := s.survivingGit(loc.Path); issue != nil {
+		out.ContinueBlockers = append(out.ContinueBlockers, *issue)
+	}
 	if out.ConflictedCount > 0 {
 		out.ContinueBlockers = append(out.ContinueBlockers, Issue{
 			Code:    "conflicted",
 			Message: fmt.Sprintf("仍有 %d 个冲突文件尚未标记为已解决", out.ConflictedCount),
 		})
+	}
+	if out.Kind == "rebase" {
+		if err := s.populateRebasePlan(ctx, loc.Path, gitDir, &out); err != nil {
+			return InProgressOperation{}, err
+		}
 	}
 	out.CanContinue = len(out.ContinueBlockers) == 0 && out.CanAbort
 	return out, nil
@@ -328,6 +336,48 @@ func (s *Service) listConflictedFilesLocked(ctx context.Context, cwd string) ([]
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+func (s *Service) collectDirtyAndConflictedPaths(ctx context.Context, cwd string) []string {
+	data, err := ReadGit(ctx, cwd, maxWorkspaceGitOutput, "status", "--porcelain=v2", "-z", "--untracked-files=no")
+	if err != nil || len(data) == 0 {
+		return []string{}
+	}
+	paths := make([]string, 0)
+	seen := make(map[string]bool)
+	records := bytes.Split(bytes.TrimSuffix(data, []byte{0}), []byte{0})
+	for i := 0; i < len(records); i++ {
+		rec := string(records[i])
+		if len(rec) < 3 {
+			continue
+		}
+		var relPath string
+		switch rec[0] {
+		case 'u':
+			fields := strings.SplitN(rec, " ", 11)
+			if len(fields) == 11 {
+				relPath = fields[10]
+			}
+		case '1':
+			fields := strings.SplitN(rec, " ", 9)
+			if len(fields) == 9 {
+				relPath = fields[8]
+			}
+		case '2':
+			fields := strings.SplitN(rec, " ", 10)
+			if len(fields) == 10 {
+				relPath = fields[9]
+			}
+			if i+1 < len(records) {
+				i++
+			}
+		}
+		if relPath != "" && !seen[relPath] {
+			seen[relPath] = true
+			paths = append(paths, relPath)
+		}
+	}
+	return paths
 }
 
 func normalizeZeroMode(m string) string {

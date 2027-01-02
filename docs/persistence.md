@@ -19,6 +19,8 @@
 | git-operations      | git-operations.json      | git-operations.json.lock      | internal/workspace           | unavailable           | 是       |
 | git-task-baselines  | git-task-baselines.json  | git-task-baselines.json.lock  | internal/workspace           | unavailable           | 是       |
 | git-workbench-state | git-workbench-state.json | git-workbench-state.json.lock | internal/workspace           | unavailable           | 是       |
+| git-shelf           | git-shelf.json           | git-shelf.json.lock           | internal/workspace           | unavailable           | 是       |
+| git-changelists     | git-changelists.json     | git-changelists.json.lock     | internal/workspace           | unavailable           | 是       |
 | tunnel              | tunnel-settings.json     | tunnel-settings.json.lock     | internal/tunnelsettings      | fail_closed           | 是       |
 | tailscale-settings  | tailscale-settings.json  | tailscale-settings.json.lock  | internal/tailscalesettings   | fail_closed           | 是       |
 | voice-settings      | voice-settings.json      | voice-settings.json.lock      | internal/voicesettings       | fail_closed           | 是       |
@@ -87,9 +89,21 @@
 - `git-operations.json` 记录受控 Git 写操作的实例状态、幂等键与脱敏输出摘要：
   - 覆盖基础与序列操作（`commit`、`push`、`fetch`、`fast_forward`、`switch`、`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort`）；
   - 覆盖贮藏、受控丢弃与智能切换等操作（`stash_push`、`stash_apply`、`stash_pop`、`stash_drop`、`discard`、`smart_checkout`、`branch_rename`、`branch_upstream`、`tag_create`、`tag_delete`、`remote_add`、`remote_update`、`remote_remove`）；
+  - 覆盖改写与删除远端分支（`force_push`、`remote_branch_delete`），以 `expectedOid` 记录原远端提交，以 `trackingRef` 记录对应的本地引用；
+  - 覆盖整理提交（`interactive_rebase`），继续与中止条目以 `planOperationId` 指向所属计划，不保存提交说明正文；
+  - 覆盖撤销提交与重置分支（`undo_commit`、`reset`），另存 `recoveryRef`、`snapshotOid`、`snapshotRef` 与草稿处理结果，不保存提交说明正文；
+  - 覆盖搁置与补丁操作（`shelf_create`、`shelf_apply`、`shelf_delete`、`patch_apply`），只记录条目 ID、名称、路径摘要与结果，不记录补丁内容；
   - 单条输出上限 4 KiB，单库最多 100 条、全局最多 1000 条、已终结记录保留 7 天，且整体受 2 MiB `Fits` 上界约束；
   - 移除仓库登记时同步清理该仓库记录，不保存环境变量、原始凭据、Diff 或文件正文；
-  - 服务启动时对遗留的 `pending`/`running` 条目结合本地 reflog、分支/标签/`refs/stash` 引用、远程配置、`.git/MERGE_HEAD` / `rebase-merge` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` 与恢复锚点 `refs/webmux/recovery/<worktreeId>/<kind>` 执行只读对账，绝不自动重试或 `git reset`。
+  - 服务启动时对遗留的 `pending`/`running` 条目结合本地 reflog、分支/标签/`refs/stash` 引用、远程配置、`.git/MERGE_HEAD` / `rebase-merge` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` 执行只读对账，绝不自动重试或 `git reset`；
+  - 运行期间在 `gitChild` 保存当前 Git 子进程的 PID 与启动时间，操作终结时删除。systemd 只停止服务主进程（`KillMode=process`），等待钩子的 Git 会继续运行：重启后该进程仍在时，记录保持 `running`，每 500 ms 查询一次，进程退出后再对账；服务不结束该进程，也不删除 Git 锁文件。
+  - 没有 `gitChild` 的遗留记录（旧版本写入，或进程启动后尚未记录便中断）不能证明写入未发生，仓库未变化时记为 `uncertain`，不记为 `failed`；
+  - 搁置与补丁操作（`shelf_create`、`shelf_apply`、`shelf_delete`、`patch_apply`）由服务进程自己写入，随服务一起结束，因此没有 `gitChild` 时仍可记为 `failed`。
+- 恢复引用保存在仓库内，不属于 `state_dir`：
+  - `refs/webmux/recovery/<operationId>` 指向改写历史前的 HEAD，由合并、变基、整理提交、遴选、还原、中止、撤销提交与重置分支写入；改写或删除远端分支时指向原远端提交；
+  - `refs/webmux/recovery-snapshot/<operationId>` 指向重置前的未提交修改快照；
+  - `refs/webmux/rebase-plan/<operationId>` 保存整理提交的计划与新提交说明，供服务重启后继续；
+  - 以上引用至少保留 7 天，过期且不在操作账本中的引用由后续同类操作清理。旧版本写入的引用没有引用日志，保留到手动删除。
 - `git-task-baselines.json` 记录各工作树的固定任务审阅基线（`baselineId`、`repositoryId`、`worktreeId`、`worktreePath`、`baseOid` / `unborn`、`capturedAt`、`source`、`cleanAtStart` 与启动前脏改动计数摘要）：
   - 新建工作树或显式设定任务起点时写入并同步维护仓库私有保护引用 `refs/webmux/baselines/<worktreeId>`（`unborn` 基线不伪造空 OID 且不保留旧引用），全局最多 2000 条并受 2 MiB `Fits` 上界约束；
   - 归档单个会话不删除基线；工作树移除（`remove`、`batch-remove`、`release`）、仓库取消登记（`DELETE /api/repositories/{id}`）或显式清除（`DELETE .../task-baseline`）时同步清理记录与私有引用，不保存文件或 Diff 正文。
@@ -97,6 +111,14 @@
   - 提交草稿保存 `revision`、`subject`、`body` 与 `updatedAt`（单工作树草稿上限 32 KiB）；已审阅标记保存 `scope`、`area`、`path`、`oldPath`、两侧模式与 blob OID / SHA-256 摘要（单工作树最多 1000 条标记、全局最多 500 个工作树）；
   - 提交草稿仅在真实提交成功落盘（`ExecuteCommit` 或启动对账确认为 `matched` / `needs_review`）后清空，预览过期、钩子报错、`uncertain` 或取消推送均保留草稿，且应用日志从不记录草稿正文；
   - 工作树移除（`remove`、`batch-remove`、`release`）或仓库取消登记（`DELETE /api/repositories/{id}`）时同步清理该工作树或仓库的草稿与审阅记录。
+- `git-shelf.json` 保存搁置架条目。补丁正文属于用户源码，可能含凭据；文件权限为 0600，应用日志与操作账本不记录补丁正文：
+  - 每条保存名称、来源工作树与分支、HEAD、创建时间、Base64 补丁及其 SHA-256，以及每个文件搁置前后的模式与内容摘要；读取时重新计算补丁摘要，任一条目不符则整个存储报告 `unavailable` 并保留原文件；
+  - 单个补丁上限 4 MiB、每条最多 200 个文件、全局最多 100 条，整体受 32 MiB 上界约束；存满后拒绝新条目，不淘汰旧条目；
+  - 搁置先提交状态为 `pending` 的条目并从磁盘读回核对，再从工作树移出修改，全部完成后改为 `complete`；重启时按摘要核对工作树，不自动删除条目，也不自动重试；
+  - 条目按仓库的 Git 公共目录归属。移除工作树或取消登记仓库都保留条目，重新登记同一仓库后可继续使用。
+- `git-changelists.json` 保存各工作树的变更集分组（名称、路径与 `revision`），不含文件内容，也不参与任何 Git 命令：
+  - 每个工作树最多 50 个变更集、2000 个路径，全局最多 500 个工作树，整体受 2 MiB 上界约束，超限时拒绝保存；
+  - 工作树移除（`remove`、`batch-remove`、`release`）或仓库取消登记时同步清理。
 - 读取有大小限制，拒绝符号链接、非普通文件、重复/未知/大小写变体键、缺失必需字段、非法 UTF-8、错误版本、尾随值与过深嵌套。损坏原文件保留。
 - Commit 和 Remove 强制目录同步。发布前失败保留旧状态；发布后同步失败报告 `commit_uncertain` 并冻结写入，不广播成功、不用旧内存覆盖已发布文件。
 - `unavailable` 只禁用对应功能；push 不再改名重建密钥。首次确认文件不存在时仍可初始化。

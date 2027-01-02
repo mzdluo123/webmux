@@ -28,6 +28,15 @@ const GitOperationKindSchema = z.enum([
   "remote_remove",
   "discard",
   "smart_checkout",
+  "undo_commit",
+  "reset",
+  "interactive_rebase",
+  "force_push",
+  "remote_branch_delete",
+  "shelf_create",
+  "shelf_apply",
+  "shelf_delete",
+  "patch_apply",
 ]);
 export type GitOperationKind = z.infer<typeof GitOperationKindSchema>;
 
@@ -58,6 +67,9 @@ const GitOperationPreviewSchema = z.object({
   targetOid: z.string().optional(),
   publish: z.boolean().optional(),
   detached: z.boolean().optional(),
+  resetMode: z.string().optional(),
+  expectedOid: z.string().optional(),
+  trackingRef: z.string().optional(),
 });
 
 export const GitCommitOutcomeIdentityFields = {
@@ -85,7 +97,11 @@ export const GitOperationSchema = z.object({
   sanitizedOutput: z.string().optional(),
   stashOid: z.string().optional(),
   recoveryOid: z.string().optional(),
+  recoveryRef: z.string().optional(),
+  snapshotOid: z.string().optional(),
+  snapshotRef: z.string().optional(),
   recoveryCommand: z.string().optional(),
+  draftOutcome: z.string().optional(),
   remoteStatus: FetchResultSchema.shape.status.optional(),
   fetchResults: z.array(FetchResultSchema),
   preview: GitOperationPreviewSchema,

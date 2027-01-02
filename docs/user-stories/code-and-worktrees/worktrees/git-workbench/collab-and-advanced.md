@@ -47,13 +47,13 @@
       - 四类操作均采用 `*-preview` → 限时 `confirmationId` 确认，列出目标工作树、当前分支、源引用或提交、方向语句（`merge A into B` / `rebase B onto A`）、待合入或重放提交计数及 `git merge-tree` 预判冲突路径；
       - 快进、已是最新和有分歧历史的合并预览共用固定确认区。读取或执行出错时，预览首先展示错误；
       - 目标工作树存在运行中会话时强制要求显式勾选 `acknowledgeSessions`（未确认返回 `409 session_ack_required`）；
-    - 执行前自动写入私有保护引用 `refs/webmux/recovery/<worktreeId>/<kind>` 保存操作前 `HEAD`，完成后、中止后或移除/释放工作树时自动清理；
+    - 执行前自动写入私有保护引用 `refs/webmux/recovery/<operationId>` 保存操作前 `HEAD`，至少保留 7 天，之后由后续操作清理；
   - 无状态重进协调恢复横幅与诚实 `Abort` 预览（`A13`、`G10`）：
     - 无状态探查与重进恢复：
-      - `GET .../git/operation-state` 直接从 `.git` / worktree gitdir（`MERGE_HEAD`、`rebase-merge/`、`rebase-apply/`、`CHERRY_PICK_HEAD`、`REVERT_HEAD`、`ORIG_HEAD` 及 `refs/webmux/recovery/*`）与索引未合并条目重建进行中状态；
+      - `GET .../git/operation-state` 直接从 `.git` / worktree gitdir（`MERGE_HEAD`、`rebase-merge/`、`rebase-apply/`、`CHERRY_PICK_HEAD`、`REVERT_HEAD`、`ORIG_HEAD`）与索引未合并条目重建进行中状态；
       - 页面刷新、重连或从终端发起冲突操作后进入工作台均自动挂载 `GitInProgressBanner`；
     - `继续操作 (Continue)` 在工作树仍存在任何未合并索引条目（`1..3` 阶未清空）时保持禁用，服务端 `POST .../git/operation-continue` 同步拦截并返回 `409 unmerged_entries`；
-    - `POST .../git/operation-abort-preview` 与 `GitAbortOperationDialog` 诚实展示回退目标提交 OID（`ORIG_HEAD` 或恢复锚点）、将回滚的路径清单与活跃会话确认，确认后干净恢复至操作前状态；
+    - `POST .../git/operation-abort-preview` 与 `GitAbortOperationDialog` 诚实展示回退目标提交 OID（`ORIG_HEAD`）、将回滚的路径清单与活跃会话确认，确认后干净恢复至操作前状态；
   - 三方冲突解决器 `GitConflictView`、非颠倒变基标签与四步递进（`UI-07`、`U14`、`UI-12`）：
     - 桌面三栏与窄屏常驻结果布局：
       - 桌面端（`>= 1280px`）固定展示 `左侧只读来源 | 中间可编辑结果 (Result) | 右侧只读来源` 三栏，共同祖先 `Base`（`stage 1`）通过顶部对照切换器与弹层查看，**绝不顶替中间 `Result` 栏**；

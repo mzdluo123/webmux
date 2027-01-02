@@ -1,0 +1,57 @@
+{
+  "status": 200,
+  "body": {
+    "operationId": "<operationId#2>",
+    "outcome": "completed",
+    "shelf": {
+      "additions": 1,
+      "branch": "main",
+      "createdAt": "<time>",
+      "deletions": 0,
+      "fileCount": 1,
+      "headOid": "2de8fe1f09b18871f913bbafa26fee479279c2b6",
+      "id": "<operationId#1>",
+      "name": "半成品",
+      "patchBytes": 191,
+      "patchSha256": "b663fdf6537c8eaa04c5499975513aec118344a4930200aa2eaecd07cac32bbc",
+      "state": "complete",
+      "worktreeId": "<id#2>",
+      "worktreePath": "<repo>"
+    },
+    "summary": "已应用搁置「半成品」（1 个文件）",
+    "worktree": {
+      "ahead": null,
+      "available": true,
+      "behind": null,
+      "branch": "main",
+      "changes": {
+        "conflicted": 0,
+        "staged": 0,
+        "unstaged": 2,
+        "untracked": 1
+      },
+      "detached": false,
+      "dirty": true,
+      "error": "",
+      "hasIgnored": false,
+      "hasUntracked": true,
+      "head": "2de8fe1f09b18871f913bbafa26fee479279c2b6",
+      "id": "<id#2>",
+      "kind": "main",
+      "lastCommit": {
+        "author": "Wire test",
+        "committedAt": "2026-01-02T03:04:05Z",
+        "hash": "2de8fe1f09b18871f913bbafa26fee479279c2b6",
+        "subject": "initial"
+      },
+      "lockReason": "",
+      "locked": false,
+      "operation": null,
+      "path": "<repo>",
+      "prunable": false,
+      "repositoryId": "<id#1>",
+      "upstream": null,
+      "upstreamGone": false
+    }
+  }
+}

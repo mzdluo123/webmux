@@ -1,0 +1,41 @@
+{
+  "status": 200,
+  "body": {
+    "binary": false,
+    "conflicted": false,
+    "hunkStageAvailable": true,
+    "hunks": [
+      {
+        "header": "@@ -1,1 +1,2 @@",
+        "id": "hunk-8e2735d2302f9e91",
+        "lines": [
+          {
+            "kind": "context",
+            "lineEnding": "lf",
+            "newLine": 1,
+            "oldLine": 1,
+            "text": "bee"
+          },
+          {
+            "kind": "add",
+            "lineEnding": "lf",
+            "newLine": 2,
+            "text": "shelved"
+          }
+        ],
+        "newLines": 2,
+        "newStart": 1,
+        "oldLines": 1,
+        "oldStart": 1
+      }
+    ],
+    "identity": {
+      "area": "unstaged",
+      "baseMode": "100644",
+      "baseOid": "af9c6fd168ea28cf99aa2c2dd9057a8b720e2262",
+      "path": "sub/b.txt",
+      "targetMode": "100644",
+      "targetSha256": "191e8360d826b87fdcaf6ea881b36ff2477084d1f132e166df75f18a903a3c18"
+    }
+  }
+}

@@ -3,6 +3,7 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { m } from "$lib/paraglide/messages.js";
   import IconArchive from "~icons/tabler/archive";
+  import IconBoxSeam from "~icons/tabler/box-seam";
   import IconGitBranch from "~icons/tabler/git-branch";
   import IconGitCommit from "~icons/tabler/git-commit";
   import IconHistory from "~icons/tabler/history";
@@ -19,30 +20,41 @@
     value,
     onValueChange,
     stashCount,
+    shelfCount = 0,
     workingChanges,
     class: className,
     log,
     commit,
     branches,
     stash,
+    shelf,
   }: {
     value: GitWorkbenchMode;
     onValueChange: (mode: GitWorkbenchMode) => void;
     stashCount: number;
+    shelfCount?: number;
     workingChanges: readonly { path: string }[];
     class?: string;
     log: Snippet;
     commit: Snippet;
     branches: Snippet;
     stash: Snippet;
+    shelf: Snippet;
   } = $props();
 
-  const modes = ["log", "commit", "branches", "stash"] as const;
+  const modes = [
+    "log",
+    "commit",
+    "branches",
+    "stash",
+    "shelf",
+  ] as const satisfies readonly GitWorkbenchMode[];
   const labels = $derived({
     log: { label: m.s7_mode_tab_log(), icon: IconHistory },
     commit: { label: m.s7_mode_tab_commit(), icon: IconGitCommit },
     branches: { label: m.s7_mode_tab_branches(), icon: IconGitBranch },
     stash: { label: m.s7_mode_tab_stash(), icon: IconArchive },
+    shelf: { label: m.s7_mode_tab_shelf(), icon: IconBoxSeam },
   });
   const changeCount = $derived.by(() => {
     // A partially staged path appears in both groups.
@@ -50,7 +62,14 @@
     for (const change of workingChanges) paths.add(change.path);
     return paths.size;
   });
-  const panes = $derived({ log, commit, branches, stash });
+  const counts = $derived({
+    log: 0,
+    commit: changeCount,
+    branches: 0,
+    stash: stashCount,
+    shelf: shelfCount,
+  });
+  const panes = $derived({ log, commit, branches, stash, shelf });
   const toolbar = getDockToolbar();
   const toolbars = new SvelteMap<GitWorkbenchMode, DockTools>();
   const activeToolbar = $derived(toolbars.get(value));
@@ -67,13 +86,8 @@
   });
 
   function selectMode(next: string) {
-    if (
-      next === "log" ||
-      next === "commit" ||
-      next === "branches" ||
-      next === "stash"
-    )
-      onValueChange(next);
+    const mode = modes.find((item) => item === next);
+    if (mode) onValueChange(mode);
   }
 </script>
 
@@ -97,14 +111,13 @@
       >
         {#each modes as mode (mode)}
           {@const item = labels[mode]}
-          {@const count =
-            mode === "commit" ? changeCount : mode === "stash" ? stashCount : 0}
+          {@const count = counts[mode]}
           <Tabs.Trigger
             class="min-w-0"
             value={mode}
             aria-label={item.label}
             title={item.label}
-            data-testid={mode === "stash" ? "git-mode-tab-stash" : undefined}
+            data-testid={`git-mode-tab-${mode}`}
           >
             <item.icon
               class="size-4 @max-[14rem]/modes:size-[16px] @min-[14rem]/modes:@max-[24rem]/modes:hidden"

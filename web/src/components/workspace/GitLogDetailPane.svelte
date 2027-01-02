@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import IconArrowBackUp from "~icons/tabler/arrow-back-up";
   import IconCheck from "~icons/tabler/check";
   import IconCopy from "~icons/tabler/copy";
   import IconGitCherryPick from "~icons/tabler/git-cherry-pick";
   import IconGitCommit from "~icons/tabler/git-commit";
+  import IconListDetails from "~icons/tabler/list-details";
+  import IconRestore from "~icons/tabler/restore";
   import IconRotate2 from "~icons/tabler/rotate-2";
   import IconTag from "~icons/tabler/tag";
   import { Badge } from "$lib/components/ui/badge";
@@ -21,6 +24,7 @@
     GitCompareViewState,
     GitHistoryRow,
   } from "../../contracts/git-workbench-schemas";
+  import type { GitLogCommitActions } from "./git-log-pane-types";
 
   let {
     detail,
@@ -32,9 +36,12 @@
     onJumpToCommit,
     onCherryPickCommit,
     onRevertCommit,
+    onUndoLastCommit,
+    onResetToCommit,
+    onPlanAfterCommit,
     onCreateTagCommit,
     afterDetails,
-  }: {
+  }: GitLogCommitActions & {
     detail: GitCommitDetail | null;
     selectedParentOverride?: string;
     compareMode?: GitCompareViewState | null;
@@ -42,8 +49,6 @@
     loading?: boolean;
     onSelectParent: (commitOid: string, parentOid: string) => void;
     onJumpToCommit?: (oid: string) => void;
-    onCherryPickCommit?: (oid: string) => void;
-    onRevertCommit?: (oid: string) => void;
     onCreateTagCommit?: (oid: string, subject: string) => void;
     afterDetails?: Snippet;
   } = $props();
@@ -263,7 +268,7 @@
               {detail.body}
             </p>
           {/if}
-          {#if onCherryPickCommit || onRevertCommit || onCreateTagCommit}
+          {#if onCherryPickCommit || onRevertCommit || onUndoLastCommit || onResetToCommit || onPlanAfterCommit || onCreateTagCommit}
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
               {#if onCherryPickCommit}
                 <Button
@@ -287,6 +292,42 @@
                 >
                   <IconRotate2 aria-hidden="true" />
                   {m.s6_log_detail_revert_btn()}
+                </Button>
+              {/if}
+              {#if onUndoLastCommit}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  wrap
+                  onclick={onUndoLastCommit}
+                  data-testid="git-log-detail-undo-btn"
+                >
+                  <IconArrowBackUp aria-hidden="true" />
+                  {m.s6_undo_entry()}
+                </Button>
+              {/if}
+              {#if onResetToCommit}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  wrap
+                  onclick={() => onResetToCommit(detail.oid)}
+                  data-testid="git-log-detail-reset-btn"
+                >
+                  <IconRestore aria-hidden="true" />
+                  {m.s6_reset_entry()}
+                </Button>
+              {/if}
+              {#if onPlanAfterCommit}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  wrap
+                  onclick={() => onPlanAfterCommit(detail.oid)}
+                  data-testid="git-log-detail-plan-btn"
+                >
+                  <IconListDetails aria-hidden="true" />
+                  {m.s6_plan_entry()}
                 </Button>
               {/if}
               {#if onCreateTagCommit}

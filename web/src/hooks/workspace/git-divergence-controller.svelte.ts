@@ -455,6 +455,7 @@ export function createGitDivergenceController(
     openRevertPreview,
     closePreview,
     confirmDivergence,
+    applyResult: applyDivergenceResult,
     continueOperation,
     openAbortPreview,
     closeAbortPreview,

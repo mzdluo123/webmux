@@ -182,7 +182,7 @@ func (s *Service) createTagOnce(ctx context.Context, repositoryID, name, targetO
 	if stdin != nil {
 		proc.stdin = stdin
 	}
-	run := runGitProcess(tagCtx, proc)
+	run := runGitProcess(s.trackGitChild(tagCtx, opID), proc)
 	tagCancel()
 
 	if run.err != nil {

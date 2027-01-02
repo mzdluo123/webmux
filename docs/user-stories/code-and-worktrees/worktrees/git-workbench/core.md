@@ -26,7 +26,8 @@
 - **US-J20 独立 `/git` 工作台路由、多入口联动与跨视图状态隔离**：作为同时管理多份工作树与会话的使用者，我希望在零活跃会话或任一会话旁通过独立 URL 打开一等公民 Git 工作台，在历史、提交与分支视图间自由往返而不丢阅读或草稿状态，并能无损返回原会话。
   验收要点：
   - 所有视口使用顶部水平下划线标签「历史」「提交」「分支」「贮藏」，复用 WebMux 原生令牌；同排工具栏控件等高，文件行通过眼睛图标切换审阅状态；已审阅态仅改变图标与主题色，保持同尺寸，不显示描边填充块。
-  - 路由支持 `/git`、`/git/{repositoryId}`（只读仓库模式）与 `/git/{repositoryId}/worktrees/{worktreeId}`（工作树读写模式），并解析深链查询参数 `view=log|commit|branches|stash`、`scope=all|branch|task|to-push|incoming`、`branch`、`commit`、`q`、`author`、`since`、`until`、`path` 与 `returnSession`；
+  - 路由支持 `/git`、`/git/{repositoryId}`（只读仓库模式）与 `/git/{repositoryId}/worktrees/{worktreeId}`（工作树读写模式）；
+  - 深链解析查询参数 `view=log|commit|branches|stash|shelf`、`scope=all|branch|task|to-push|incoming`、`branch`、`commit`、`q`、`author`、`since`、`until`、`path` 与 `returnSession`；
   - 显式 URL 查询参数优先级始终高于本地记忆，浏览器前进/后退仅改变查询串时响应式同步当前视图与筛选，不销毁单实例 `AppShell` 或重复建立 `/ws/sessions` 连接；在 `/git/...` 页面切换侧栏“工作台 / 聊天”模式保持当前 `/git/...` 路由；
   - 零活跃会话下可通过首页标题行右侧的「Git」、侧栏仓库“⋯”菜单、仓库面板头部“Git 工作台”按钮或直接访问 URL 打开工作台。窄屏的「Git」和「新建会话」显示图标，保留无障碍名称及提示。全程不创建任何伪终端会话；创建并删除最后一个会话不会卸载或中断当前 `/git` 页面；
   - 三类入口精确落位并支持无损返回会话：
@@ -122,6 +123,9 @@
     - `confirmationId` 仅负责两阶段预览快照绑定（防过期/防错库）；
     - 基础与序列操作（`commit`、`push`、`fetch`、`fast_forward`、`switch`、`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort`）统一生成持久 `operationId` 并记录 `clientRequestId`；
     - 贮藏、引用远程与 V3 高级操作（`stash_create`、`stash_apply`、`stash_pop`、`stash_drop`、`branch_rename`、`branch_upstream`、`tag_create`、`tag_delete`、`remote_add`、`remote_set_url`、`remote_remove`、`discard`、`smart_checkout`）同样纳入持久账本（US-J27、US-J28）；
+    - 撤销提交与重置分支（`undo_commit`、`reset`）记录恢复引用、快照引用与恢复命令（US-J30）；
+    - 整理提交（`interactive_rebase`）记录恢复引用与恢复命令，继续或中止后同步更新该条目（US-J32）；
+    - 改写与删除远端分支（`force_push`、`remote_branch_delete`）记录原远端提交、恢复引用与恢复命令（US-J33）；
     - 同一 `(repositoryId, clientRequestId)` 且参数摘要一致时，并发在途请求合并等待同一执行实例，已完成操作在断线重连或服务重启后直接重放持久结果，绝不二次执行底层 Git 写命令；
     - 复用相同 `clientRequestId` 但参数变化时返回 HTTP `409`（`reason: "idempotency_conflict"`）；
   - 有界 `statefile` 持久账本与隐私边界：
@@ -130,8 +134,12 @@
     - 输出摘要经凭据脱敏并截断至 `<= 4 KiB`，绝不持久化环境变量、原始凭据、Diff 正文或文件内容；开放 `GET /api/repositories/{id}/git/operations?worktreeId&limit` 与 `GET /api/repositories/{id}/git/operations/{operationId}`（跨仓库访问返回 404）；
   - 服务启动真实 Git 引用与 reflog 只读对账（零自动重跑、零 `git reset`）：
     - 服务启动加载遗留 `pending`/`running` 条目时，绝不重新执行原 Git 写命令或执行任何 `git reset`；
+    - 原 Git 命令在重启后仍在运行（例如等待 `pre-commit`、`pre-merge-commit` 或 `pre-rebase` 钩子）时，记录保持 `running` 并说明命令仍在运行，不结束该命令；命令结束后只读对账一次，所有已打开的页面自动显示同一 `operationId` 的最终结果；
+    - 只有确认原 Git 进程已退出且仓库未变化时才记为 `failed`；无法确认时记为 `uncertain`；重启后新写的提交草稿不因旧提交落盘而清空；
+    - 撤销提交、重置、整理提交、改写与删除远端分支同样适用；原命令仍在运行时，同一工作树不能继续、中止、重置或整理提交；整理提交的继续或中止在重启后完成时，所属计划的记录一并更新；
+    - 搁置与补丁不启动此类 Git 进程，服务退出即停止写入；确认工作树与搁置架未变化时记为 `failed`；
     - `commit` 结合 `GIT_REFLOG_ACTION=webmux-commit:<operationId>` 与 `{oid, parents, tree}` 核对收敛为 `succeeded`、`needs_review`、`failed` 或 `uncertain`；
-    - `push`、`fast_forward` 与 `switch` 依据本地跟踪引用、上游配置及工作树 `HEAD`/洁净度只读收敛；`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort` 结合 Git 序列目录状态、`ORIG_HEAD` 与 `refs/webmux/recovery/<worktreeId>/<kind>` 恢复锚点只读收敛；`fetch` 中断统一标记为 `uncertain`；
+    - `push`、`fast_forward` 与 `switch` 依据本地跟踪引用、上游配置及工作树 `HEAD`/洁净度只读收敛；`merge`、`rebase`、`cherry_pick`、`revert`、`continue`、`abort` 结合 Git 序列目录状态、`ORIG_HEAD` 与分支引用日志只读收敛；`fetch` 中断统一标记为 `uncertain`；
   - 顶栏操作账本浮层、断线自动查询恢复与 `uncertain` 安全门禁：
     - 「Git 操作记录」独立于「更多 Git 操作」，前者查询执行结果和恢复命令，后者提供贮藏更改、新建标签等操作；
     - 顶栏操作记录入口与同排工具等高，点击展开操作账本浮层展示工作树路径与最近 `FETCH` 时间；进行中或异常时入口提示当前阶段（`等待校验` / `执行中` / `重连核对中`）或摘要，并保留左侧仓库与工作树切换入口；

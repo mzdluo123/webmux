@@ -55,29 +55,38 @@ func (s *Service) checkPushed(ctx context.Context, r *repositoryState, commit st
 		check.State = PushNoRemote
 		return check
 	}
-	out, err := s.git(ctx, r.entry.AnchorPath, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/remotes")
+	names, more, err := s.branchesContaining(ctx, r.entry.AnchorPath, commit, "refs/remotes/", "")
 	if err != nil {
 		return check
-	}
-	var names []string
-	for _, line := range strings.Split(string(out), "\n") {
-		name := strings.TrimPrefix(strings.TrimSpace(line), "refs/remotes/")
-		// A remote's HEAD only mirrors one of its branches.
-		if name == "" || strings.HasSuffix(name, "/HEAD") {
-			continue
-		}
-		names = append(names, name)
 	}
 	if len(names) == 0 {
 		check.State = PushUnpushed
 		return check
 	}
-	slices.Sort(names)
 	check.State = PushPushed
-	if len(names) > maxPushBranches {
-		check.More = len(names) - maxPushBranches
-		names = names[:maxPushBranches]
-	}
-	check.Branches = names
+	check.Branches, check.More = names, more
 	return check
+}
+
+// branchesContaining names the refs below prefix whose history holds commit,
+// except the one called skip: at most maxPushBranches, and how many more.
+func (s *Service) branchesContaining(ctx context.Context, anchor, commit, prefix, skip string) ([]string, int, error) {
+	out, err := s.git(ctx, anchor, "for-each-ref", "--contains", commit, "--format=%(refname)", prefix)
+	if err != nil {
+		return nil, 0, err
+	}
+	names := []string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		name := strings.TrimPrefix(strings.TrimSpace(line), prefix)
+		// A remote's HEAD only mirrors one of its branches.
+		if name == "" || name == skip || (prefix == "refs/remotes/" && strings.HasSuffix(name, "/HEAD")) {
+			continue
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	if len(names) > maxPushBranches {
+		return names[:maxPushBranches], len(names) - maxPushBranches, nil
+	}
+	return names, 0, nil
 }

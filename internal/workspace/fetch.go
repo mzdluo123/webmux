@@ -164,7 +164,7 @@ func (s *Service) fetchRemotes(ctx context.Context, r *repositoryState, opID str
 			failure = &RemoteFailure{Status: remoteTimeout, Message: remoteMessage(remoteTimeoutText, "")}
 		} else {
 			remoteCtx, remoteCancel := context.WithTimeout(ctx, timeout)
-			_, failure = s.remoteGit(remoteCtx, anchor, "fetch", "--prune", "--recurse-submodules=no", "--end-of-options", remote)
+			_, failure = s.remoteGit(s.trackGitChild(remoteCtx, opID), anchor, "fetch", "--prune", "--recurse-submodules=no", "--end-of-options", remote)
 			remoteCancel()
 		}
 		if failure != nil {

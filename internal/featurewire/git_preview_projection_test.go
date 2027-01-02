@@ -42,6 +42,9 @@ func TestGitConfirmationSessionsRetainFeatureProjection(t *testing.T) {
 		{"discard", func(project func(session.Info) contract.SessionInfo) any {
 			return GitDiscardPreview(workspace.DiscardPreview{Sessions: infos}, project)
 		}},
+		{"reset", func(project func(session.Info) contract.SessionInfo) any {
+			return GitResetPreview(workspace.ResetPreview{Sessions: infos}, project)
+		}},
 		{"smart-checkout", func(project func(session.Info) contract.SessionInfo) any {
 			return GitSmartCheckoutPreview(workspace.SmartCheckoutPreview{Sessions: infos}, project)
 		}},

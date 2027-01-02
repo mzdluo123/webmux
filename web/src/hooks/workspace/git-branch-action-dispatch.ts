@@ -145,6 +145,14 @@ export function dispatchGitPageBranchAction(options: {
     case "push":
       openPush(item.name);
       break;
+    case "force-push":
+      void controller.remoteUpdate.openForcePush(item.name);
+      break;
+    case "delete-remote":
+      void controller.remoteUpdate.openRemoteDelete(
+        `refs/remotes/${item.name}`,
+      );
+      break;
     case "rename-branch":
       controller.refsManage.openRenameDialog(item.name);
       break;

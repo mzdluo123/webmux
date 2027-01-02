@@ -430,6 +430,69 @@ func wireGitWorkbench(f *wireFixture) {
 		ConfirmationID:  str(scPrev, "confirmationId"),
 		ClientRequestID: "wire-smart-checkout-1",
 	}, 200)
+
+	// Undo the last commit, then reset the staged result away.
+	f.git("commit", "--allow-empty", "-m", "feat: undo me\n\nwith a body")
+	undoPrev := f.call("git-undo-commit-preview", "POST", writeBase+"/undo-commit-preview", contract.GitUndoCommitPreviewRequest{}, 200)
+	f.call("git-undo-commit", "POST", writeBase+"/undo-commit", contract.GitUndoCommitRequest{
+		ConfirmationID:    str(undoPrev, "confirmationId"),
+		ClientRequestID:   "wire-undo-commit-1",
+		AcknowledgePushed: true,
+	}, 200)
+	f.git("add", "smart-note.txt")
+	resetPrev := f.call("git-reset-preview", "POST", writeBase+"/reset-preview", contract.GitResetPreviewRequest{
+		TargetOID: str(undoPrev, "targetOid"),
+		Mode:      "hard",
+	}, 200)
+	f.call("git-reset", "POST", writeBase+"/reset", contract.GitResetRequest{
+		ConfirmationID:  str(resetPrev, "confirmationId"),
+		ClientRequestID: "wire-reset-1",
+		AcknowledgeHard: true,
+	}, 200)
+
+	// Combine two new commits into one.
+	f.git("commit", "--allow-empty", "-m", "feat: part one")
+	f.git("commit", "--allow-empty", "-m", "fix: part two\n\nwith a body")
+	planPrev := f.call("git-rebase-plan-preview", "POST", writeBase+"/rebase-plan-preview", contract.GitRebasePlanPreviewRequest{
+		BaseOID: str(undoPrev, "targetOid"),
+	}, 200)
+	steps := []contract.GitRebasePlanStep{}
+	for i, commit := range planPrev.(map[string]any)["commits"].([]any) {
+		step := contract.GitRebasePlanStep{OID: str(commit, "hash"), Action: "squash"}
+		if i == 0 {
+			step.Action, step.Message = "pick", "feat: both parts"
+		}
+		steps = append(steps, step)
+	}
+	f.call("git-rebase-plan", "POST", writeBase+"/rebase-plan", contract.GitRebasePlanRequest{
+		ConfirmationID:    str(planPrev, "confirmationId"),
+		ClientRequestID:   "wire-rebase-plan-1",
+		Steps:             steps,
+		AcknowledgePushed: true,
+	}, 200)
+
+	// Publish a branch, rewrite it, replace the published commit and delete
+	// the remote branch again.
+	remote := filepath.Join(f.root, ".git", "lease.git")
+	f.git("init", "--quiet", "--bare", remote)
+	f.git("remote", "add", "lease", remote)
+	f.git("branch", "topic", f.gitOutput("commit-tree", "-p", "HEAD", "-m", "feat: published", "HEAD^{tree}"))
+	f.git("push", "--quiet", "--set-upstream", "lease", "topic")
+	f.git("branch", "--force", "topic", f.gitOutput("commit-tree", "-p", "HEAD", "-m", "feat: rewritten", "HEAD^{tree}"))
+	forcePrev := f.call("git-force-push-preview", "POST", readBase+"/force-push-preview", contract.GitForcePushPreviewRequest{Branch: "topic"}, 200)
+	f.call("git-force-push", "POST", readBase+"/force-push", contract.GitForcePushRequest{
+		ConfirmationID:      str(forcePrev, "confirmationId"),
+		ClientRequestID:     "wire-force-push-1",
+		AcknowledgeReplaced: true,
+	}, 200)
+	remoteDeletePrev := f.call("git-remote-branch-delete-preview", "POST", readBase+"/remote-branch-delete-preview", contract.GitRemoteBranchDeletePreviewRequest{TrackingRef: "refs/remotes/lease/topic"}, 200)
+	f.call("git-remote-branch-delete", "POST", readBase+"/remote-branch-delete", contract.GitRemoteBranchDeleteRequest{
+		ConfirmationID:    str(remoteDeletePrev, "confirmationId"),
+		ClientRequestID:   "wire-remote-delete-1",
+		AcknowledgeDelete: true,
+	}, 200)
+	f.git("branch", "-D", "topic")
+	f.git("remote", "remove", "lease")
 }
 
 func decodeIdentity(f *wireFixture, raw any) contract.GitStageFileIdentity {

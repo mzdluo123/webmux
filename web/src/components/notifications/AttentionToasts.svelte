@@ -4,16 +4,22 @@
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import { ListButton } from "$lib/components/ui/list-button";
+  import { InlineNotice } from "$lib/components/ui/inline-notice";
   import {
     attentionToasts,
     dismissAttentionToast,
     pauseAttentionToast,
     resumeAttentionToast,
   } from "../../domains/notifications/attention-toast.svelte";
+  import {
+    dismissPushKeyNotice,
+    pushKeyNotice,
+  } from "../../domains/notifications/push-key-notice.svelte";
+  import { buildSettingsHref } from "../../platform/host-path";
   import { openSession } from "../../hooks/shared/shell.svelte";
 </script>
 
-{#if attentionToasts.list.length > 0}
+{#if attentionToasts.list.length > 0 || pushKeyNotice.visible}
   <div
     class="pointer-events-none fixed top-12 right-3 z-50 flex w-[min(calc(100vw-1.5rem),22rem)] flex-col gap-2"
     role="region"
@@ -21,6 +27,26 @@
     aria-live="polite"
     data-slot="attention-toasts"
   >
+    {#if pushKeyNotice.visible}
+      <InlineNotice
+        tone="warning"
+        surface="floating"
+        class="pointer-events-auto"
+      >
+        {m.s2_push_err_key_changed()}
+        {#snippet actions()}
+          <Button variant="ghost" size="sm" onclick={dismissPushKeyNotice}
+            >{m.s1_dismiss_notice()}</Button
+          >
+          <Button
+            variant="outline"
+            size="sm"
+            href={buildSettingsHref({ hash: "push" })}
+            >{m.prompt_cache_open_push_settings()}</Button
+          >
+        {/snippet}
+      </InlineNotice>
+    {/if}
     {#each attentionToasts.list as toast (toast.sessionId)}
       <div
         class="pointer-events-auto flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground shadow-panel"

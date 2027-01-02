@@ -314,6 +314,27 @@ describe("push client", () => {
     expect(await sync()).toBe("key-changed");
     expect(b.subscription()).toBeNull();
     expect(b.storage.get("webmux.push.subscriptionId")).toBe("");
+    // A reload finds no subscription, so the change is reported once.
+    expect(await sync()).toBe("none");
+  });
+
+  it("reports a changed key only in the tab that cancelled the subscription", async () => {
+    const b = fakeBrowser();
+    b.responses["POST /push/subscriptions"] = {
+      status: 200,
+      body: { id: "sub1" },
+    };
+    await enable(b.publicKey);
+    b.responses["GET /push"] = {
+      status: 200,
+      body: status({ publicKey: "B" + "Q".repeat(86) }),
+    };
+    b.subscription()?.unsubscribe.mockResolvedValueOnce(true);
+    b.subscription()?.unsubscribe.mockResolvedValueOnce(false);
+    expect((await Promise.all([sync(), sync()])).sort()).toEqual([
+      "key-changed",
+      "none",
+    ]);
   });
 
   it("detects iOS Safari outside the home screen", () => {

@@ -1,0 +1,47 @@
+{
+  "status": 200,
+  "body": {
+    "blockers": [],
+    "branch": "topic",
+    "commit": "732ed26b9f6822715d111a763e83b2aa80084e5c",
+    "confirmationId": "<confirmationId#18>",
+    "expectedOid": "a4d583df5594880ef8a6b99a330267d00787ec4c",
+    "expiresAt": "<time>",
+    "lastFetchedAt": null,
+    "protection": "",
+    "pushUrl": "<repo>/.git/lease.git",
+    "pushing": {
+      "items": [
+        {
+          "author": "Wire test",
+          "committedAt": "2026-01-02T03:04:05Z",
+          "hash": "732ed26b9f6822715d111a763e83b2aa80084e5c",
+          "subject": "feat: rewritten"
+        }
+      ],
+      "total": 1
+    },
+    "remote": "lease",
+    "replaced": {
+      "items": [
+        {
+          "author": "Wire test",
+          "committedAt": "2026-01-02T03:04:05Z",
+          "hash": "a4d583df5594880ef8a6b99a330267d00787ec4c",
+          "subject": "feat: published"
+        }
+      ],
+      "total": 1
+    },
+    "sessions": [],
+    "tags": [],
+    "tagsMore": 0,
+    "target": "topic",
+    "warnings": [
+      {
+        "code": "default_unknown",
+        "message": "本地没有记录 lease 的默认分支，请自行确认它不是默认分支；可用 git remote set-head lease --auto 更新"
+      }
+    ]
+  }
+}

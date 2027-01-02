@@ -17,6 +17,11 @@
     attentionToasts,
     setToastNotificationsEnabled,
   } from "../../domains/notifications/attention-toast.svelte";
+  import {
+    dismissPushKeyNotice,
+    pushKeyNotice,
+    showPushKeyNotice,
+  } from "../../domains/notifications/push-key-notice.svelte";
   import { PushReasonSchema, type PushStatus } from "../../contracts/schemas";
   import {
     advise,
@@ -99,6 +104,7 @@
           }
         }
         await enable(status.publicKey);
+        dismissPushKeyNotice();
       } else {
         await disable();
       }
@@ -134,7 +140,7 @@
     void (async () => {
       if (support.secure && support.serviceWorker) {
         const result = await sync().catch(() => "none" as const);
-        if (result === "key-changed") error = m.s2_push_err_key_changed();
+        if (result === "key-changed") showPushKeyNotice();
       }
       await refresh();
     })();
@@ -216,7 +222,7 @@
       >
     {/if}
 
-    {#if awaitingPermission || (advice && advice !== "ready") || error || notice}
+    {#if awaitingPermission || (advice && advice !== "ready") || error || notice || pushKeyNotice.visible}
       <ScrollArea
         class="max-h-[min(10rem,30dvh)]"
         viewportClasses="max-h-[min(10rem,30dvh)] overscroll-contain"
@@ -284,6 +290,11 @@
                 <p>{m.s2_push_denied_desc()}</p>
               {/if}
             </InlineNotice>
+          {/if}
+          {#if pushKeyNotice.visible}
+            <InlineNotice tone="danger"
+              >{m.s2_push_err_key_changed()}</InlineNotice
+            >
           {/if}
           {#if error}
             <InlineNotice tone="danger">{error}</InlineNotice>

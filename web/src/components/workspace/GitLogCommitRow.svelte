@@ -14,6 +14,7 @@
     GitHistoryRow,
   } from "../../contracts/git-workbench-schemas";
   import GitRowActionMenu from "./GitRowActionMenu.svelte";
+  import type { GitLogCommitActions } from "./git-log-pane-types";
 
   let {
     row,
@@ -32,7 +33,10 @@
     onCreateBranchFromCommit,
     onCherryPickCommit,
     onRevertCommit,
-  }: {
+    onUndoLastCommit,
+    onResetToCommit,
+    onPlanAfterCommit,
+  }: GitLogCommitActions & {
     row: GitHistoryRow;
     layout?: GitGraphRowLayout;
     selected?: boolean;
@@ -47,8 +51,6 @@
     onStartCompare?: (baseOid: string, targetOid: string) => void;
     onSetTaskBaseline?: (baseOid: string) => void;
     onCreateBranchFromCommit?: (oid: string) => void;
-    onCherryPickCommit?: (oid: string) => void;
-    onRevertCommit?: (oid: string) => void;
   } = $props();
 
   function formatShortDate(iso: string): string {
@@ -302,6 +304,24 @@
       {#if onRevertCommit}
         <DropdownMenu.Item onclick={() => onRevertCommit(row.oid)}>
           {m.s6_commit_row_revert()}
+        </DropdownMenu.Item>
+      {/if}
+    {/if}
+    {#if onUndoLastCommit || onResetToCommit || onPlanAfterCommit}
+      <DropdownMenu.Separator />
+      {#if onUndoLastCommit}
+        <DropdownMenu.Item onclick={onUndoLastCommit}>
+          {m.s6_undo_entry()}
+        </DropdownMenu.Item>
+      {/if}
+      {#if onResetToCommit}
+        <DropdownMenu.Item onclick={() => onResetToCommit(row.oid)}>
+          {m.s6_reset_entry()}
+        </DropdownMenu.Item>
+      {/if}
+      {#if onPlanAfterCommit}
+        <DropdownMenu.Item onclick={() => onPlanAfterCommit(row.oid)}>
+          {m.s6_plan_entry()}
         </DropdownMenu.Item>
       {/if}
     {/if}

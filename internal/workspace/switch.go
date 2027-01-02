@@ -239,7 +239,7 @@ func (s *Service) switchWorktreeOnce(ctx context.Context, repositoryID, worktree
 	}
 	runCtx, runCancel := context.WithTimeout(context.WithoutCancel(ctx), switchTimeout)
 	defer runCancel()
-	_, stderr, runErr := s.gitOutput(runCtx, current.tree.Path, switchArgs(current.plan)...)
+	_, stderr, runErr := s.gitOutput(s.trackGitChild(runCtx, opID), current.tree.Path, switchArgs(current.plan)...)
 	if shouldAbortAfterGit(ctx, opID) {
 		return SwitchResult{}, errSimulatedCrash
 	}

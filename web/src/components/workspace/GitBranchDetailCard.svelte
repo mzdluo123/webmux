@@ -50,7 +50,9 @@
   {@const compare = activeActions.find((a) => a.kind === "compare-head")}
   {@const push = activeActions.find((a) => a.kind === "push")}
   {@const update = activeActions.find((a) => a.kind === "fast-forward")}
-  {@const remove = activeActions.find((a) => a.destructive && !a.disabled)}
+  {@const remove = activeActions.find(
+    (a) => (a.kind === "delete" || a.kind === "delete-tag") && !a.disabled,
+  )}
   <div class="space-y-3" data-testid="git-branch-detail-card">
     <div>
       <div class="flex min-w-0 flex-wrap items-center gap-2">

@@ -18,6 +18,14 @@ func InspectGitWorkbenchState(dir string) error {
 	_, err := statefile.ReadSnapshot[gitWorkbenchStateStore](dir, statefile.GitWorkbenchState, validateGitWorkbenchStateStore)
 	return err
 }
+func InspectGitShelf(dir string) error {
+	_, err := statefile.ReadSnapshot[gitShelfLedger](dir, statefile.GitShelf, validateGitShelf)
+	return err
+}
+func InspectGitChangelists(dir string) error {
+	_, err := statefile.ReadSnapshot[changelistLedger](dir, statefile.GitChangelists, validateChangelists)
+	return err
+}
 func (s *Service) StorageError() error {
 	if s == nil {
 		return statefile.ErrUnavailableStore()

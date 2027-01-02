@@ -190,7 +190,7 @@ func (s *Service) fastForwardOnce(ctx context.Context, repositoryID string, req 
 	var stderr string
 	var runErr error
 	if current.tree != nil {
-		_, stderr, runErr = s.gitOutput(runCtx, current.tree.Path, "merge", "--ff-only", "--no-autostash", "--end-of-options", to)
+		_, stderr, runErr = s.gitOutput(s.trackGitChild(runCtx, opID), current.tree.Path, "merge", "--ff-only", "--no-autostash", "--end-of-options", to)
 	} else {
 		if _, err := s.git(runCtx, anchor, "merge-base", "--is-ancestor", from, to); err != nil {
 			retErr := err
@@ -204,7 +204,7 @@ func (s *Service) fastForwardOnce(ctx context.Context, repositoryID string, req 
 			})
 			return FastForwardResult{}, retErr
 		}
-		_, stderr, runErr = s.gitOutput(runCtx, anchor, "update-ref", "-m", "webmux: fast-forward", "refs/heads/"+name, to, from)
+		_, stderr, runErr = s.gitOutput(s.trackGitChild(runCtx, opID), anchor, "update-ref", "-m", "webmux: fast-forward", "refs/heads/"+name, to, from)
 	}
 	if shouldAbortAfterGit(ctx, opID) {
 		return FastForwardResult{}, errSimulatedCrash

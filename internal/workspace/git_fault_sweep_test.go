@@ -275,7 +275,7 @@ func TestSmartCheckoutReconcileIgnoresForeignStash(t *testing.T) {
 		wantStash bool
 		wantState string
 	}{
-		{name: "before the stash", wantState: GitOpFailed},
+		{name: "before the stash", wantState: GitOpUncertain},
 		{name: "after the stash", tagged: true, wantStash: true, wantState: GitOpNeedsReview},
 	} {
 		t.Run(interrupted.name, func(t *testing.T) {

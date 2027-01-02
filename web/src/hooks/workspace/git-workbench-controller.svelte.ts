@@ -183,6 +183,9 @@ export function createGitWorkbenchController(
       if (view.mode === "stash") {
         sub.stash.ensureSelectionLoaded();
       }
+      if (view.mode === "shelf") sub.shelf.ensureSelection();
+      void sub.shelf.refresh();
+      void sub.changelists.refresh();
       sub.logHistory.ensureCommitLoaded(selectedOid);
       if (effId) {
         await Promise.all([
@@ -340,8 +343,13 @@ export function createGitWorkbenchController(
     conflict: sub.conflict,
     stash: sub.stash,
     refsManage: sub.refsManage,
+    reset: sub.reset,
+    rebasePlan: sub.rebasePlan,
+    remoteUpdate: sub.remoteUpdate,
     fileInspector: sub.fileInspector,
     discard: sub.discard,
+    changelists: sub.changelists,
+    shelf: sub.shelf,
     logDiff: sub.logDiff,
     dispose() {
       scrollMemory.flush();
@@ -362,6 +370,7 @@ export function createGitWorkbenchController(
       if (mode === "stash") {
         sub.stash.ensureSelectionLoaded();
       }
+      if (mode === "shelf") sub.shelf.ensureSelection();
     },
     setScope: sub.logHistory.setScope,
     setBranchFilter: sub.logHistory.setBranchFilter,
@@ -462,6 +471,8 @@ export function createGitWorkbenchController(
       void sub.taskReview.refresh();
       void sub.commitDraft.load();
       void sub.divergence.refreshState();
+      void sub.shelf.refresh();
+      void sub.changelists.refresh();
     },
     openCommitPreview: sub.staging.openCommitPreview,
     refreshCommitPreview: sub.staging.refreshCommitPreview,

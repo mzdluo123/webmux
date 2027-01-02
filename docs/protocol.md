@@ -44,6 +44,7 @@ API 以 `/api` 为前缀，WebSocket 以 `/ws` 为前缀。禁用或未知 API/W
 | [HTTP 与 WebSocket：聊天视图与混合会话](protocol/http-hybrid.md)   | 视图与 agent 字段、切换、恢复、已归档会话、聊天通道与聊天命令                               |
 | [HTTP API：仓库与代码工作区](protocol/http-workspace.md)           | 仓库与 worktree、只读代码、Diff、图片与下载                                                 |
 | [HTTP API：Git 工作台与仓库级接口](protocol/http-git-workbench.md) | 零会话仓库/工作树 Git 只读、整文件/逐块/逐行暂存、丢弃更改、贮藏、分叉冲突与 Smart Checkout |
+| [HTTP API：搁置架、变更集与补丁](protocol/http-git-shelf.md)       | 搁置与取回、变更集分组、补丁导出与导入，以及阻止原因与上限                                  |
 | [HTTP API：端口转发](protocol/http-forward.md)                     | 转发管理接口、`/forward/{port}/` 网关、转发凭据与兼容改写                                   |
 | [HTTP API：公网隧道设置](protocol/http-tunnel.md)                  | `/api/tunnel` 系列、持久化与错误语义                                                        |
 | [HTTP API：Tailscale 状态与设置](protocol/http-tailscale.md)       | `/api/tailscale` 检测、运行状态与网页设置                                                   |

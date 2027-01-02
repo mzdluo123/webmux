@@ -1,0 +1,53 @@
+{
+  "status": 200,
+  "body": {
+    "branch": "feat-smart-target",
+    "commitMessage": "feat: undo me\n\nwith a body",
+    "draftOutcome": "restored",
+    "headOid": "e1a44d3f9e2472de4f251ee9c56351c59225a847",
+    "kind": "undo_commit",
+    "mode": "soft",
+    "operationId": "<operationId#19>",
+    "outcome": "completed",
+    "previousHeadOid": "06bed22b1514d581a5a2c4d99df399207e543bc6",
+    "recoveryCommand": "<recoveryCommand#2>",
+    "recoveryExpiresAt": "<time>",
+    "recoveryRef": "<recoveryRef#5>",
+    "reviewReasons": [],
+    "summary": "已撤销提交 06bed22b（feat: undo me），分支 feat-smart-target 回到 e1a44d3f，改动保留在暂存区",
+    "worktree": {
+      "ahead": null,
+      "available": true,
+      "behind": null,
+      "branch": "feat-smart-target",
+      "changes": {
+        "conflicted": 0,
+        "staged": 0,
+        "unstaged": 0,
+        "untracked": 1
+      },
+      "detached": false,
+      "dirty": false,
+      "error": "",
+      "hasIgnored": false,
+      "hasUntracked": true,
+      "head": "e1a44d3f9e2472de4f251ee9c56351c59225a847",
+      "id": "<id#2>",
+      "kind": "main",
+      "lastCommit": {
+        "author": "Ada Lovelace",
+        "committedAt": "2026-01-02T03:04:05Z",
+        "hash": "e1a44d3f9e2472de4f251ee9c56351c59225a847",
+        "subject": "feat: amend merge commit with author override"
+      },
+      "lockReason": "",
+      "locked": false,
+      "operation": null,
+      "path": "<repo>",
+      "prunable": false,
+      "repositoryId": "<id#1>",
+      "upstream": null,
+      "upstreamGone": false
+    }
+  }
+}

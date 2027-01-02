@@ -71,6 +71,12 @@
           void controller.divergence.openMergePreview("remote", remoteRef)}
         onRebaseOntoRemoteBranch={(remoteRef) =>
           void controller.divergence.openRebasePreview("remote", remoteRef)}
+        onForcePush={worktreeId
+          ? (branch) => {
+              controller.push.closeDialog();
+              void controller.remoteUpdate.openForcePush(branch);
+            }
+          : undefined}
       />{/snippet}
   </LazyDialog>
 {/if}
@@ -112,6 +118,46 @@
           controller.divergence.setAcknowledgeSessions(checked)}
         onConfirmAbort={() => void controller.divergence.confirmAbort()}
         onDismiss={() => controller.divergence.closeAbortPreview()}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.reset.kind}
+  <LazyDialog
+    load={() => import("./GitResetDialog.svelte")}
+    label={dialogLabel}
+    onclose={() => controller.reset.close()}
+  >
+    {#snippet children(page)}<page.default
+        reset={controller.reset}
+        onOpenCommit={() => {
+          controller.reset.close();
+          controller.setMode("commit");
+        }}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.rebasePlan.open}
+  <LazyDialog
+    load={() => import("./GitRebasePlanDialog.svelte")}
+    label={dialogLabel}
+    onclose={() => controller.rebasePlan.close()}
+  >
+    {#snippet children(page)}<page.default
+        plan={controller.rebasePlan}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.remoteUpdate.kind}
+  <LazyDialog
+    load={() => import("./GitRemoteUpdateDialog.svelte")}
+    label={dialogLabel}
+    onclose={() => controller.remoteUpdate.close()}
+  >
+    {#snippet children(page)}<page.default
+        update={controller.remoteUpdate}
       />{/snippet}
   </LazyDialog>
 {/if}
@@ -298,6 +344,57 @@
         inspector={controller.fileInspector}
         hasWorktree={Boolean(worktreeId)}
         onJumpToCommit={(oid) => controller.inspectCommitInLog(oid)}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.shelf.dialog.state.mode}
+  <LazyDialog
+    load={() => import("./GitPatchDialog.svelte")}
+    label={dialogLabel}
+    onclose={controller.shelf.dialog.close}
+  >
+    {#snippet children(page)}<page.default
+        dialog={controller.shelf.dialog}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.shelf.deleteTarget}
+  {@const entry = controller.shelf.deleteTarget}
+  <LazyDialog
+    load={() => import("./GitShelfDeleteDialog.svelte")}
+    label={dialogLabel}
+    onclose={controller.shelf.closeDelete}
+  >
+    {#snippet children(page)}<page.default
+        {entry}
+        submitting={controller.shelf.deleting}
+        dialogError={controller.shelf.deleteError}
+        onConfirm={() => void controller.shelf.confirmDelete()}
+        onClose={controller.shelf.closeDelete}
+      />{/snippet}
+  </LazyDialog>
+{/if}
+
+{#if controller.changelists.dialog}
+  {@const changelist = controller.changelists.dialog}
+  <LazyDialog
+    load={() => import("./GitChangelistDialog.svelte")}
+    label={dialogLabel}
+    onclose={controller.changelists.closeDialog}
+  >
+    {#snippet children(page)}<page.default
+        kind={changelist.kind}
+        name={changelist.name}
+        lists={controller.changelists.tools.lists}
+        submitting={controller.changelists.saving}
+        dialogError={controller.changelists.dialogError}
+        onNameChange={controller.changelists.setDialogName}
+        onMove={(listId) => void controller.changelists.moveTo(listId)}
+        onNewList={controller.changelists.nameNewList}
+        onConfirm={() => void controller.changelists.confirmDialog()}
+        onClose={controller.changelists.closeDialog}
       />{/snippet}
   </LazyDialog>
 {/if}

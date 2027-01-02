@@ -45,6 +45,9 @@ type GitInProgressOperation struct {
 	CanContinue      bool                     `json:"canContinue"`
 	CanAbort         bool                     `json:"canAbort"`
 	ContinueBlockers []Issue                  `json:"continueBlockers"`
+	// Interactive marks a rebase that runs a plan confirmed in WebMux; its
+	// steps then count the plan's lines.
+	Interactive bool `json:"interactive,omitempty"`
 }
 
 // GitBranchDivergencePreviewRequest is the body of POST .../git/merge-preview
@@ -131,8 +134,9 @@ type GitAbortOperationRequest struct {
 	ClientRequestID     string `json:"clientRequestId,omitempty"`
 }
 
-// GitDivergenceResult answers merge, rebase, cherry-pick, revert,
-// operation-continue, and operation-abort.
+// GitDivergenceResult answers merge, rebase, cherry-pick, revert, rebase-plan,
+// operation-continue, and operation-abort. PreviousHeadOID and the fields after
+// it are set once an interactive rebase finished.
 type GitDivergenceResult struct {
 	OperationID string                 `json:"operationId,omitempty"`
 	Kind        string                 `json:"kind"`
@@ -143,4 +147,9 @@ type GitDivergenceResult struct {
 	RecoveryRef string                 `json:"recoveryRef,omitempty"`
 	InProgress  GitInProgressOperation `json:"inProgress"`
 	Worktree    Worktree               `json:"worktree"`
+
+	PreviousHeadOID   string     `json:"previousHeadOid,omitempty"`
+	RecoveryCommand   string     `json:"recoveryCommand,omitempty"`
+	RecoveryExpiresAt *time.Time `json:"recoveryExpiresAt,omitempty"`
+	ReviewReasons     []string   `json:"reviewReasons,omitempty"`
 }

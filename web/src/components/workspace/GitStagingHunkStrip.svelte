@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconBoxSeam from "~icons/tabler/box-seam";
   import IconMinus from "~icons/tabler/minus";
   import IconPlus from "~icons/tabler/plus";
   import IconTrash from "~icons/tabler/trash";
@@ -21,6 +22,7 @@
     onStageHunk,
     onUnstageHunk,
     onDiscardHunk,
+    onShelveHunk,
   }: {
     changeId: string;
     hunks: readonly GitChangeHunk[];
@@ -32,6 +34,7 @@
     onStageHunk: (changeId: string, hunkId: string) => void;
     onUnstageHunk: (changeId: string, hunkId: string) => void;
     onDiscardHunk?: (changeId: string, hunkId: string) => void;
+    onShelveHunk?: (changeId: string, hunkId: string) => void;
   } = $props();
 </script>
 
@@ -76,6 +79,18 @@
           </div>
           <div class="flex min-w-0 flex-wrap items-center gap-1">
             {#if stageMode === "stage"}
+              {#if onShelveHunk}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || stale}
+                  onclick={() => onShelveHunk(changeId, hunk.id)}
+                  data-testid="git-hunk-shelve-btn"
+                >
+                  <IconBoxSeam aria-hidden="true" />
+                  {m.s7_shelf_shelve_hunk()}
+                </Button>
+              {/if}
               {#if onDiscardHunk}
                 <Button
                   size="sm"

@@ -37,8 +37,20 @@ export interface GitLogFilterCallbacks {
   onDismissSelectionNotice?: () => void;
 }
 
+/** Actions on one commit that change the checked-out branch. */
+export interface GitLogCommitActions {
+  onCherryPickCommit?: (oid: string) => void;
+  onRevertCommit?: (oid: string) => void;
+  /** Offered only on the checked-out branch's last commit. */
+  onUndoLastCommit?: () => void;
+  onResetToCommit?: (oid: string) => void;
+  /** Rearranges the commits after this one; not offered on the last commit. */
+  onPlanAfterCommit?: (oid: string) => void;
+}
+
 export interface GitLogPaneProps
   extends
+    GitLogCommitActions,
     GitPaneScrollCallbacks,
     GitLogFilterFields,
     GitLogFilterCallbacks,
@@ -80,8 +92,6 @@ export interface GitLogPaneProps
   onExitCompare?: () => void;
   onSetTaskBaseline?: (baseOid?: string) => void;
   onCreateBranchFromCommit?: (oid: string) => void;
-  onCherryPickCommit?: (oid: string) => void;
-  onRevertCommit?: (oid: string) => void;
   onCreateTagCommit?: (oid: string, subject: string) => void;
   onInspectCommitFile?: (path: string, tab: GitFileInspectorTab) => void;
   onRequestCheckout: (branch: string) => void;

@@ -4,9 +4,10 @@
     GitWorkingChange,
     GitWorktreeContext,
   } from "../../contracts/git-workbench-schemas";
+  import type { GitChangeListActions } from "../../domains/workspace/git-change-tools";
   import type { GitFileInspectorTab } from "../../hooks/workspace/git-file-inspector-controller.svelte";
 
-  export interface GitUncommittedChangesProps {
+  export interface GitUncommittedChangesProps extends GitChangeListActions {
     context: GitWorktreeContext;
     changes: readonly GitWorkingChange[];
     reviewedPaths: readonly string[];
@@ -18,16 +19,7 @@
     archivedSessionCount?: number;
     onSelectChange: (id: string) => void;
     onToggleReviewed: (change: GitWorkingChange) => void;
-    onStageChange: (changeId: string) => void;
     onUnstageChange: (changeId: string) => void;
-    onStageGroup?: (
-      op: "stage" | "unstage",
-      group: "staged" | "unstaged" | "untracked",
-    ) => void;
-    onDiscardChanges?: (
-      changeIds: readonly string[],
-      paths: readonly string[],
-    ) => void;
     onRefreshSnapshot?: () => void;
     onOpenStashCreate?: (includeUntracked?: boolean) => void;
     onOpenPush?: () => void;
@@ -46,19 +38,23 @@
   import { m } from "$lib/paraglide/messages.js";
   import IconArchive from "~icons/tabler/archive";
   import IconChevronRight from "~icons/tabler/chevron-right";
+  import IconFolders from "~icons/tabler/folders";
   import IconRefresh from "~icons/tabler/refresh";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import * as Collapsible from "$lib/components/ui/collapsible";
   import { ListButton } from "$lib/components/ui/list-button";
   import { ScrollArea } from "$lib/components/ui/scroll-area";
-  import type { GitChangeGroup } from "../../contracts/git-workbench-schemas";
-  import { syncElementScrollTop } from "../../domains/workspace/git-workbench-memory";
   import {
-    groupWorkingChanges,
-    isChangeReviewed,
-  } from "../../domains/workspace/git-workbench-state";
+    changeSections,
+    isWorktreeChange,
+    type GitChangeSection,
+  } from "../../domains/workspace/git-changelists-model";
+  import { syncElementScrollTop } from "../../domains/workspace/git-workbench-memory";
+  import { isChangeReviewed } from "../../domains/workspace/git-workbench-state";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
+  import GitChangelistNotice from "./GitChangelistNotice.svelte";
+  import GitChangeSectionActions from "./GitChangeSectionActions.svelte";
   import GitConflictTerminalNotice from "./GitConflictTerminalNotice.svelte";
   import GitDiscardBatchBar from "./GitDiscardBatchBar.svelte";
   import GitPanelToolbar from "./GitPanelToolbar.svelte";
@@ -88,6 +84,8 @@
     onUnstageChange,
     onStageGroup,
     onDiscardChanges,
+    patchTools,
+    changelists,
     onRefreshSnapshot,
     onOpenStashCreate,
     onInspectFile,
@@ -114,14 +112,29 @@
 
   $effect(() => syncElementScrollTop(listScrollEl, listScrollTop));
 
-  const grouped = $derived(groupWorkingChanges(changes));
+  const byChangelist = $derived(changelists?.grouped ?? false);
+  const sections = $derived(
+    changeSections(changes, byChangelist ? changelists?.lists : undefined),
+  );
+  const conflicts = $derived(changes.filter((c) => c.group === "conflicted"));
+  const batchSelectable = (change: GitWorkingChange) =>
+    isWorktreeChange(change)
+      ? Boolean(onDiscardChanges)
+      : change.group === "staged" && Boolean(patchTools);
   const selectedBatchItems = $derived(
     changes.filter(
-      (c) =>
-        (c.group === "unstaged" || c.group === "untracked") &&
-        batchSelectedIds.includes(c.id),
+      (c) => batchSelectable(c) && batchSelectedIds.includes(c.id),
     ),
   );
+
+  function sectionTitle({ key, listId, name }: GitChangeSection): string {
+    if (listId === null) return m.s7_changelist_ungrouped();
+    if (key === "conflicted") return m.s7_group_conflicted();
+    if (key === "staged") return m.s7_group_staged();
+    if (key === "unstaged") return m.s7_group_unstaged();
+    if (key === "untracked") return m.s7_group_untracked();
+    return name;
+  }
 
   async function toggleBatchSelect(item: GitWorkingChange) {
     const selecting = !batchSelectedIds.includes(item.id);
@@ -145,22 +158,10 @@
       onListScrollChange?.(listScrollEl.scrollTop);
     }
   }
-  const sections = $derived<{ key: GitChangeGroup; title: string }[]>([
-    { key: "conflicted", title: m.s7_group_conflicted() },
-    { key: "staged", title: m.s7_group_staged() },
-    { key: "unstaged", title: m.s7_group_unstaged() },
-    { key: "untracked", title: m.s7_group_untracked() },
-  ]);
 
-  const visibleEntries = $derived.by(() => {
-    const out: GitWorkingChange[] = [];
-    for (const sec of sections) {
-      if (!collapsed[sec.key]) {
-        out.push(...grouped[sec.key]);
-      }
-    }
-    return out;
-  });
+  const visibleEntries = $derived(
+    sections.flatMap((sec) => (collapsed[sec.key] ? [] : sec.items)),
+  );
 
   function focusChangeRow(index: number) {
     const rows = listScrollEl?.querySelectorAll<HTMLButtonElement>(
@@ -214,19 +215,31 @@
         <Button
           size="sm"
           variant="outline"
-          disabled={stagingBusy ||
-            changes.length === 0 ||
-            grouped.conflicted.length > 0}
+          disabled={stagingBusy || changes.length === 0 || conflicts.length > 0}
           title={changes.length === 0
             ? m.s7_uncommitted_stash_empty_title()
-            : grouped.conflicted.length > 0
+            : conflicts.length > 0
               ? m.s7_uncommitted_stash_conflict_title()
               : m.s7_uncommitted_stash_ready_title()}
-          onclick={() => onOpenStashCreate(grouped.untracked.length > 0)}
+          onclick={() =>
+            onOpenStashCreate(changes.some((c) => c.group === "untracked"))}
           data-testid="git-commit-stash-changes-btn"
         >
           <IconArchive aria-hidden="true" />
           {m.s7_uncommitted_stash_btn()}
+        </Button>
+      {/if}
+      {#if changelists}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-pressed={byChangelist}
+          aria-label={m.s7_changelist_toggle_aria()}
+          title={m.s7_changelist_toggle_aria()}
+          onclick={() => changelists.setGrouped(!byChangelist)}
+          data-testid="git-changelist-toggle"
+        >
+          <IconFolders aria-hidden="true" />
         </Button>
       {/if}
       {#if onRefreshSnapshot}
@@ -251,34 +264,44 @@
     </div>
   {/if}
 
-  {#if grouped.conflicted.length > 0 || context.operationInProgress}
+  {#if changelists?.error}
+    <div class="border-b p-2">
+      <InlineNotice tone="danger">{changelists.error}</InlineNotice>
+    </div>
+  {/if}
+
+  {#if conflicts.length > 0 || context.operationInProgress}
     <GitConflictTerminalNotice
       message={context.operationInProgress
         ? m.s7_uncommitted_op_conflict_notice({
             op: context.operationInProgress,
-            count: grouped.conflicted.length,
+            count: conflicts.length,
           })
         : m.s7_uncommitted_conflict_notice({
-            count: grouped.conflicted.length,
+            count: conflicts.length,
           })}
       {hasActiveWorktreeSession}
       onOpenConflictResolver={!readonlyMode &&
-      grouped.conflicted.length > 0 &&
+      conflicts.length > 0 &&
       onOpenConflictResolver
-        ? () => onOpenConflictResolver(grouped.conflicted[0]?.path)
+        ? () => onOpenConflictResolver(conflicts[0]?.path)
         : undefined}
       {onOpenWorktreeTerminal}
       {onNewWorktreeTerminal}
     />
   {/if}
 
-  <!-- The compact composer scrolls with the changes, outside the listbox. -->
+  <!-- The changelist note and the compact composer scroll with the changes,
+    outside the listbox. -->
   <ScrollArea
     bind:viewportRef={listScrollEl}
     class="min-h-12 flex-1"
     viewportProps={{ onkeydown: handleListKeydown }}
     onscroll={(e) => onListScrollChange?.(e.currentTarget.scrollTop)}
   >
+    {#if changelists && byChangelist}
+      <GitChangelistNotice {changelists} {sections} />
+    {/if}
     <div
       class="space-y-2 p-2"
       role="listbox"
@@ -303,7 +326,8 @@
       {/if}
 
       {#each sections as sec (sec.key)}
-        {@const list = grouped[sec.key]}
+        {@const list = sec.items}
+        {@const title = sectionTitle(sec)}
         {@const isOpen = !collapsed[sec.key]}
         <div data-change-section={sec.key}>
           <Collapsible.MotionRoot
@@ -330,52 +354,26 @@
                           ]}
                           aria-hidden="true"
                         />
-                        <span class="min-w-0 flex-1 truncate">{sec.title}</span>
+                        <span class="min-w-0 flex-1 truncate" {title}
+                          >{title}</span
+                        >
                         <Badge variant="outline">{list.length}</Badge>
                       </ListButton>
                     {/snippet}
                   </Collapsible.Trigger>
                 </div>
 
-                {#if !readonlyMode && list.length > 0 && onStageGroup}
-                  {#if sec.key === "staged"}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={stagingBusy}
-                      onclick={() => onStageGroup("unstage", "staged")}
-                    >
-                      {m.s7_uncommitted_unstage_all()}
-                    </Button>
-                  {:else if sec.key === "unstaged" || sec.key === "untracked"}
-                    {#if onDiscardChanges}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={stagingBusy}
-                        onclick={() =>
-                          onDiscardChanges(
-                            list.map((i) => i.id),
-                            list.map((i) => i.path),
-                          )}
-                        data-testid={`git-discard-group-${sec.key}`}
-                      >
-                        {m.s7_uncommitted_discard_all()}
-                      </Button>
-                    {/if}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={stagingBusy}
-                      onclick={() =>
-                        onStageGroup(
-                          "stage",
-                          sec.key === "unstaged" ? "unstaged" : "untracked",
-                        )}
-                    >
-                      {m.s7_uncommitted_stage_all()}
-                    </Button>
-                  {/if}
+                {#if !readonlyMode}
+                  <GitChangeSectionActions
+                    section={sec}
+                    {title}
+                    busy={stagingBusy}
+                    {patchTools}
+                    {changelists}
+                    {onStageChange}
+                    {onStageGroup}
+                    {onDiscardChanges}
+                  />
                 {/if}
               </div>
             {/snippet}
@@ -391,11 +389,8 @@
                     item={entry}
                     isReviewed={isChangeReviewed(reviewedPaths, entry)}
                     isReading={activeChange?.id === entry.id}
-                    batchSelectable={Boolean(
-                      onDiscardChanges &&
-                      (entry.group === "unstaged" ||
-                        entry.group === "untracked"),
-                    )}
+                    showGroup={byChangelist}
+                    batchSelectable={batchSelectable(entry)}
                     isSelectedForBatch={batchSelectedIds.includes(entry.id)}
                     {readonlyMode}
                     {stagingBusy}
@@ -405,8 +400,9 @@
                     {onToggleReviewed}
                     {onStageChange}
                     {onUnstageChange}
-                    onDiscardChange={onDiscardChanges &&
-                    (entry.group === "unstaged" || entry.group === "untracked")
+                    {patchTools}
+                    {changelists}
+                    onDiscardChange={onDiscardChanges && isWorktreeChange(entry)
                       ? (item) => onDiscardChanges([item.id], [item.path])
                       : undefined}
                     {onOpenConflictResolver}
@@ -428,6 +424,8 @@
       busy={stagingBusy}
       {onStageChange}
       {onDiscardChanges}
+      {patchTools}
+      {changelists}
       onClearSelection={() => (batchSelectedIds = [])}
     />
   {/if}

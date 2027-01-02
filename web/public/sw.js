@@ -114,7 +114,11 @@ if (typeof ServiceWorkerGlobalScope !== "undefined") {
     event.waitUntil(
       self.registration.showNotification(data.title, {
         body: data.body,
+        // The server sends each signal once, so a push that replaces this
+        // session's notification is new and alerts again. renotify needs a
+        // non-empty tag, which parsePush guarantees.
         tag: data.tag,
+        renotify: true,
         icon: new URL("icon-192.png", self.registration.scope).href,
         data,
       }),
