@@ -60,7 +60,12 @@ func loadOrCreateVaultKey(path string) ([winVaultKeySize]byte, error) {
 	var zero [winVaultKeySize]byte
 	raw, err := os.ReadFile(path)
 	if err == nil {
-		return parseVaultKey(path, raw)
+		parsed, parseErr := parseVaultKey(path, raw)
+		if parseErr != nil {
+			return zero, parseErr
+		}
+		_ = protectClusterSecretFile(path)
+		return parsed, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return zero, fmt.Errorf("read cluster vault key: %w", err)
@@ -73,6 +78,9 @@ func loadOrCreateVaultKey(path string) ([winVaultKeySize]byte, error) {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return zero, fmt.Errorf("create cluster vault directory: %w", err)
+		}
+		if err := protectClusterSecretDir(dir); err != nil {
+			return zero, fmt.Errorf("protect cluster vault directory: %w", err)
 		}
 	}
 	tmpPath := path + ".tmp"
@@ -88,9 +96,13 @@ func loadOrCreateVaultKey(path string) ([winVaultKeySize]byte, error) {
 	if err := os.Chmod(tmpPath, 0o600); err != nil {
 		return zero, fmt.Errorf("chmod cluster vault key temp file: %w", err)
 	}
+	if err := protectClusterSecretFile(tmpPath); err != nil {
+		return zero, fmt.Errorf("protect cluster vault key temp file: %w", err)
+	}
 	if err := os.Rename(tmpPath, path); err != nil {
 		return zero, fmt.Errorf("commit cluster vault key: %w", err)
 	}
+	_ = protectClusterSecretFile(path)
 	committed = true
 	return key, nil
 }

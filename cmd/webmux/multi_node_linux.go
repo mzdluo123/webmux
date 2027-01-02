@@ -5,8 +5,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +14,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -25,123 +22,9 @@ import (
 	"github.com/rainchan/webmux/cmd/webmux/internal/multiregistry"
 )
 
-type multiNodeOIDCBinding struct {
-	Subject  string `json:"sub"`
-	Claim    string `json:"username_claim"`
-	Username string `json:"linux_username"`
-	UID      uint32 `json:"uid"`
-	GID      uint32 `json:"gid"`
-}
-
-type multiNodeOIDCSSSD struct {
-	SameNameNSS      bool   `json:"same_name_nss,omitempty"`
-	StateFile        string `json:"state_file"`
-	AllowUnqualified bool   `json:"unqualified_names"`
-	Domain           string `json:"qualified_domain"`
-}
-
-type multiNodeOIDC struct {
-	Issuer   string                 `json:"issuer"`
-	Bindings []multiNodeOIDCBinding `json:"subject_bindings,omitempty"`
-	SSSD     *multiNodeOIDCSSSD     `json:"auto_sssd,omitempty"`
-}
-
 func validHTTPSIssuer(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == ""
-}
-
-func loadEndpointAuth(ep controllerEndpointConfig, defaultCredPath string) (string, *tls.Config, error) {
-	if (ep.TLSCert != "") != (ep.TLSKey != "") {
-		return "", nil, errors.New("tls_cert and tls_key must both be set")
-	}
-	var tlsCfg *tls.Config
-	if ep.TLSCert != "" {
-		certPEM, err := readNodeFile(ep.TLSCert, maxNodeTLSPEMBytes, false)
-		if err != nil {
-			return "", nil, fmt.Errorf("read tls_cert: %w", err)
-		}
-		keyPEM, err := readNodeFile(ep.TLSKey, maxNodeTLSPEMBytes, true)
-		if err != nil {
-			return "", nil, fmt.Errorf("read tls_key: %w", err)
-		}
-		pair, err := tls.X509KeyPair(certPEM, keyPEM)
-		if err != nil {
-			return "", nil, fmt.Errorf("load client certificate: %w", err)
-		}
-		tlsCfg = &tls.Config{
-			MinVersion:   tls.VersionTLS12,
-			Certificates: []tls.Certificate{pair},
-		}
-	}
-	if ep.CAFile != "" {
-		caPEM, err := readNodeFile(ep.CAFile, maxNodeCAPEMBytes, false)
-		if err != nil {
-			return "", nil, fmt.Errorf("read ca_file: %w", err)
-		}
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(caPEM) {
-			return "", nil, errors.New("invalid CA certificate bundle")
-		}
-		if tlsCfg == nil {
-			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
-		}
-		tlsCfg.RootCAs = pool
-	}
-	if ep.ServerName != "" {
-		if tlsCfg == nil {
-			tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
-		}
-		tlsCfg.ServerName = ep.ServerName
-	}
-
-	credPath := ep.CredentialFile
-	if credPath == "" && ep.TLSCert == "" {
-		credPath = defaultCredPath
-	}
-	var credential string
-	if credPath != "" {
-		secret, err := readNodeFile(credPath, maxNodeCredentialBytes, true)
-		if err != nil {
-			return "", nil, fmt.Errorf("read node credential: %w", err)
-		}
-		credential = strings.TrimRight(string(secret), "\r\n")
-		if credential == "" {
-			return "", nil, errors.New("empty node credential")
-		}
-	}
-	if credential == "" && (tlsCfg == nil || len(tlsCfg.Certificates) == 0) {
-		return "", nil, errors.New("node authentication requires a credential or client certificate")
-	}
-	return credential, tlsCfg, nil
-}
-
-func loadControllerTargets(configDir string, cfg clusterNodeConfig) ([]multiregistry.DataEndpointTarget, error) {
-	if len(cfg.Controllers) > 0 {
-		targets := make([]multiregistry.DataEndpointTarget, 0, len(cfg.Controllers))
-		for i, ep := range cfg.Controllers {
-			cred, tlsCfg, err := loadEndpointAuth(ep, "")
-			if err != nil {
-				return nil, fmt.Errorf("controllers[%d]: %w", i, err)
-			}
-			control, data, err := multiregistry.PrivateNodeEndpointsWithOptions(ep.Origin, ep.Base, cfg.ID, cred, tlsCfg, ep.DialAddress)
-			if err != nil {
-				return nil, fmt.Errorf("controllers[%d]: %w", i, err)
-			}
-			targets = append(targets, multiregistry.DataEndpointTarget{Control: control, DataURL: data})
-		}
-		return targets, nil
-	}
-	ep := cfg.topLevelController()
-	cred, tlsCfg, err := loadEndpointAuth(ep, filepath.Join(configDir, "node.credential"))
-	if err != nil {
-		return nil, err
-	}
-	control, data, err := multiregistry.PrivateNodeEndpointsWithOptions(ep.Origin, ep.Base, cfg.ID, cred, tlsCfg, ep.DialAddress)
-	if err != nil {
-		return nil, err
-	}
-	return []multiregistry.DataEndpointTarget{{Control: control, DataURL: data}}, nil
 }
 
 type multiNodeSubjectBindings struct {
@@ -296,18 +179,7 @@ type multiNodeProvider struct {
 }
 
 func (p *multiNodeProvider) prepare(ctx context.Context, spec multiregistry.DataSpec) (func(context.Context, *websocket.Conn) error, error) {
-	if p == nil || p.gateway == nil || ctx.Err() != nil ||
-		spec.Operation != multiregistry.WorkspaceOperation ||
-		spec.Worker != p.cfg.ID ||
-		spec.Principal != p.cfg.Grant ||
-		spec.Terminal != "" ||
-		spec.RunGeneration != "" ||
-		spec.Offset != 0 ||
-		spec.Identity == nil ||
-		len(spec.Identity.Handle) != 43 ||
-		spec.Identity.Subject == "" ||
-		spec.Identity.Username == "" ||
-		!multiregistry.ValidSourceIP(spec.SourceIP) {
+	if p == nil || p.gateway == nil || ctx.Err() != nil || !validateMultiUserStreamSpec(spec, p.cfg.ID, p.cfg.Grant) {
 		return nil, multiregistry.ErrAttachment
 	}
 	id := multigate.ClusterIdentity{
@@ -317,42 +189,9 @@ func (p *multiNodeProvider) prepare(ctx context.Context, spec multiregistry.Data
 	}
 	slog.Info("fleet multi-user stream", "node", p.cfg.ID, "subject", id.Subject, "username", id.Username, "source_ip", spec.SourceIP.String())
 	return func(ctx context.Context, ws *websocket.Conn) error {
-		life, cancel := context.WithCancel(ctx)
-		defer cancel()
-		workerEnd, streamEnd := net.Pipe()
-		defer func() {
-			_ = workerEnd.Close()
-			_ = streamEnd.Close()
-		}()
-		tunnel := websocket.NetConn(life, ws, websocket.MessageBinary)
-		txDone := make(chan struct{})
-		rxDone := make(chan struct{})
-		go func() {
-			defer close(rxDone)
-			_, _ = io.Copy(streamEnd, tunnel)
-			_ = streamEnd.Close()
-		}()
-		go func() {
-			defer close(txDone)
-			_, _ = io.Copy(tunnel, streamEnd)
-			_ = ws.Close(websocket.StatusNormalClosure, "")
-		}()
-		serveErr := p.gateway.ServeClusterTunnel(life, workerEnd, id, spec.SourceIP)
-		_ = workerEnd.Close()
-		select {
-		case <-txDone:
-		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
-		}
-		cancel()
-		_ = streamEnd.Close()
-		_ = ws.CloseNow()
-		<-txDone
-		<-rxDone
-		if serveErr != nil {
-			return serveErr
-		}
-		return life.Err()
+		return bridgeClusterTunnelConn(ctx, ws, func(life context.Context, workerEnd net.Conn) error {
+			return p.gateway.ServeClusterTunnel(life, workerEnd, id, spec.SourceIP)
+		})
 	}, nil
 }
 

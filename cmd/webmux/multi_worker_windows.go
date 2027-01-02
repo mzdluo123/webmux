@@ -9,11 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -50,13 +48,13 @@ func runWinMultiWorker(args []string, stderr io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
 	}
-	if !winCleanAbsPath(*sockPath) {
+	if !cleanAbsPath(*sockPath) {
 		return errors.New("socket must be an absolute clean path")
 	}
-	if !winCleanAbsPath(*stateDir) {
+	if !cleanAbsPath(*stateDir) {
 		return errors.New("state-dir must be an absolute clean path")
 	}
-	publicURL, err := parseWinWorkerOrigin(*origin)
+	publicURL, err := parseClusterOriginURL(*origin)
 	if err != nil {
 		return err
 	}
@@ -103,27 +101,12 @@ func removeStaleWinSocket(sockPath string) error {
 	return nil
 }
 
-func parseWinWorkerOrigin(raw string) (*url.URL, error) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" ||
-		u.User != nil || u.Opaque != "" || u.Path != "" || u.RawPath != "" ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" ||
-		strings.ContainsAny(raw, "\\#") || u.String() != raw {
-		return nil, errors.New("an exact HTTPS origin is required")
-	}
-	return u, nil
-}
-
-func winCleanAbsPath(p string) bool {
-	if p == "" || !filepath.IsAbs(p) || filepath.Clean(p) != p {
-		return false
-	}
-	rest := strings.TrimPrefix(p, filepath.VolumeName(p))
-	return rest != `\` && rest != "/"
+func readNodeFile(path string, limit int64, _ bool) ([]byte, error) {
+	return readWinNodeFile(path, limit)
 }
 
 func readWinNodeFile(path string, limit int64) ([]byte, error) {
-	if !winCleanAbsPath(path) {
+	if !cleanAbsPath(path) {
 		return nil, errors.New("path must be an absolute clean path")
 	}
 	f, err := os.Open(path)

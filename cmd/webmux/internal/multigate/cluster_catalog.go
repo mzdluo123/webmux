@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -116,12 +117,19 @@ func (c *clusterSite) list(w http.ResponseWriter, r *http.Request, s *clusterLog
 	}
 	next[slug] = label
 	if c.cfg.Labels != "" {
+		if dir := filepath.Dir(c.cfg.Labels); dir != "" && dir != "." {
+			if os.MkdirAll(dir, 0o700) != nil || protectClusterSecretDir(dir) != nil {
+				c.reply(w, http.StatusInternalServerError, nil)
+				return
+			}
+		}
 		encoded, marshalErr := json.Marshal(next)
 		tmp := c.cfg.Labels + ".tmp"
-		if marshalErr != nil || os.WriteFile(tmp, encoded, 0600) != nil || os.Rename(tmp, c.cfg.Labels) != nil {
+		if marshalErr != nil || os.WriteFile(tmp, encoded, 0600) != nil || protectClusterSecretFile(tmp) != nil || os.Rename(tmp, c.cfg.Labels) != nil {
 			c.reply(w, http.StatusInternalServerError, nil)
 			return
 		}
+		_ = protectClusterSecretFile(c.cfg.Labels)
 	}
 	c.labels = next
 	c.reply(w, http.StatusOK, nil)
