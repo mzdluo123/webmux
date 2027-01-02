@@ -123,7 +123,10 @@ type Locations interface {
 }
 type Files interface {
 	StagedPath(string) (string, error)
+	// Adopt gives staged files to a session. The staged names stay valid for
+	// a retry until Release, called once that session has started.
 	Adopt(string, []string) ([]string, error)
+	Release([]string)
 	Ensure(string) (string, error)
 }
 type Chat interface {

@@ -393,6 +393,9 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 			return fail(StepConfig, id, err)
 		}
 	}
+	if sent && len(p.attachments) > 0 {
+		s.options.Files.Release(p.attachments)
+	}
 	var receipt *session.InputResult
 	if hasPrompt && !sent {
 		attachments := p.attachments
@@ -405,6 +408,9 @@ func (s *Service) create(ctx context.Context, in Input) (Result, error) {
 		text, err := prompt(id)
 		if err != nil {
 			return fail(StepPrompt, id, err)
+		}
+		if len(p.attachments) > 0 {
+			s.options.Files.Release(p.attachments)
 		}
 		if p.mode.UsesACP() {
 			request := in.ClientRequestID

@@ -10,10 +10,11 @@
   import { errorMessage } from "../../platform/error";
   import { m } from "$lib/paraglide/messages.js";
   import { untrack } from "svelte";
-  import { navigate, recentDirs, stored } from "../../platform/api";
+  import { recentDirs, stored } from "../../platform/api";
   import { launchArguments } from "../../hooks/sessions/launch-arguments.svelte";
+  import { useFirstMessage } from "../../hooks/sessions/first-message.svelte";
   import SessionNameField from "./SessionNameField.svelte";
-  import { openHostSession } from "../../hooks/shared/shell.svelte";
+  import { useCreatedSession } from "../../hooks/sessions/created-session.svelte";
   import type { NewSessionDialogProps } from "./new-session-dialog-props";
   import {
     featureAvailable,
@@ -33,6 +34,7 @@
     validateNewSessionSubmit,
     type LaunchSource,
   } from "../../domains/sessions/new-session-defaults";
+  import { entryDir, entryPrompt } from "../../domains/sessions/launch-entry";
   import {
     sessionConflict,
     isDirectoryNotFoundError,
@@ -114,13 +116,7 @@
   const preferredRepositoryId = initial.repositoryId;
   // A split keeps the pane's workspace while its directory is unchanged.
   const entryDirectory = untrack(() =>
-    entry?.kind === "directory"
-      ? {
-          ...entry,
-          workspace:
-            workspaceEnabled || projectEnabled ? entry.workspace : null,
-        }
-      : null,
+    entryDir(entry, workspaceEnabled || projectEnabled),
   );
   let kind = $state(initial.kind);
   let cwd = $state(initial.cwd);
@@ -146,14 +142,16 @@
   // switches to a custom command.
   let command = $state(startsCustom ? stored("customCommand") : "");
   let name = $state("");
-  let prompt = $state(
-    untrack(() =>
-      workspaceEnabled && entry?.kind === "worktree"
-        ? (entry.prompt ?? "")
-        : "",
-    ),
-  );
   let error = $state("");
+  const created = untrack(() =>
+    useCreatedSession({
+      baseUrl,
+      targetHostId,
+      oncreated: () =>
+        oncreated && ((session) => oncreated(session, direction)),
+      onerror: (err) => (error = errorMessage(err)),
+    }),
+  );
   // Starting on the chat view failed: its connector is not installed.
   let missingConnector = $state.raw<AgentConnector>();
   let busy = $state(false);
@@ -244,6 +242,14 @@
   );
   let instructionChoice = $state<boolean | undefined>();
   const useInstruction = $derived(instructionChoice ?? startsOnChat);
+  const message = untrack(() =>
+    useFirstMessage({
+      prompt: entryPrompt(entry, workspaceEnabled),
+      createUploads: providers.FirstMessageAttachments?.createUploads,
+      baseUrl,
+      agent: () => !!chosenConfig?.chatSupport.agent,
+    }),
+  );
   const extra = launchArguments(() =>
     chosenConfig?.chatSupport.agent ? configId : undefined,
   );
@@ -265,8 +271,11 @@
   const fieldsRepository = $derived(
     repositories.find((r) => r.id === fieldsRepositoryId),
   );
+  // The branch fields keep the last repository a new worktree was chosen in.
+  function syncFieldsRepository() {
+    if (kind === "new-worktree") fieldsRepositoryId = repositoryId;
+  }
   let createdTree = $state<Worktree | null>(null);
-  const worktreeReady = $derived(worktreeFields?.isReady() ?? false);
   const worktree = $derived(
     createdTree?.id === worktreeId
       ? createdTree
@@ -284,17 +293,16 @@
       projectEnabled ? projectScope : undefined,
     ));
   }
-  const treeTargetMissing = $derived(treeOnly && kind !== "new-worktree");
   const targetReady = $derived(
     currentProject?.availability !== "unavailable" &&
       (!currentProject?.repositoryId || workspaceEnabled) &&
       isLocationTargetReady(
-        treeTargetMissing,
+        treeOnly && kind !== "new-worktree",
         kind,
         cwd,
         worktree,
         repository,
-        worktreeReady,
+        worktreeFields?.isReady() ?? false,
       ),
   );
   // A worktree made on the way becomes the chosen location.
@@ -309,7 +317,8 @@
 
   let creatingTreeOnly = $state(false);
   async function create(makeDirectory = false, onlyTree = treeOnly) {
-    if (busy || !targetReady) return;
+    if (busy || created.openLeftover || !targetReady) return;
+    if (!onlyTree && (message.problem || message.uploads?.progress)) return;
     const validationError = validateNewSessionSubmit(
       onlyTree,
       kind,
@@ -335,7 +344,8 @@
         base,
         cwd,
         entryDirectory: projectSelection ? null : entryDirectory,
-        prompt,
+        prompt: message.prompt,
+        attachments: message.uploads?.attachments,
         hasInstruction,
         useInstruction,
         chosenConfig,
@@ -353,10 +363,9 @@
         onclose();
         return;
       }
-      if (oncreated) oncreated(outcome.session, direction);
-      else if (targetHostId) openHostSession(targetHostId, outcome.session);
-      else navigate("/s/" + outcome.session.id);
+      created.enter(outcome.session);
     } catch (err) {
+      created.failed(err);
       if (kind !== "directory") onchange();
       const conflict = sessionConflict(err);
       if (
@@ -419,20 +428,11 @@
       {preferredRepositoryId}
       {createdTree}
       onremove={(tree) => (removing = tree)}
-      bind:kind={
-        () => kind,
-        (next) => {
-          kind = next;
-          if (kind === "new-worktree") fieldsRepositoryId = repositoryId;
-        }
-      }
+      bind:kind={() => kind, (next) => ((kind = next), syncFieldsRepository())}
       bind:cwd
       bind:repositoryId={
         () => repositoryId,
-        (next) => {
-          repositoryId = next;
-          if (kind === "new-worktree") fieldsRepositoryId = repositoryId;
-        }
+        (next) => ((repositoryId = next), syncFieldsRepository())
       }
       bind:worktreeId
       {busy}
@@ -462,13 +462,14 @@
       bind:useInstruction={
         () => useInstruction, (next) => (instructionChoice = next)
       }
-      bind:prompt
+      {message}
       {startsOnChat}
       {split}
       bind:direction
       nameField={desktop ? undefined : nameField}
       {creatingTreeOnly}
       {error}
+      onopencreated={created.openLeftover}
       {missingConnector}
       {targetReady}
       {commandReady}

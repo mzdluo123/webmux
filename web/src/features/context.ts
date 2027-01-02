@@ -20,6 +20,9 @@ import type {
 } from "../domains/sessions/new-session-defaults";
 import type { ProjectSelection } from "../domains/sessions/project-selection";
 import type { WorktreePreset } from "../domains/sessions/worktree-preset";
+import type { FirstMessage } from "../hooks/sessions/first-message.svelte";
+import type { ChatUploads, useChatUpload } from "../hooks/shared/upload.svelte";
+import type { HTMLTextareaAttributes } from "svelte/elements";
 
 export interface CreationLocationProps {
   repositories: readonly Repository[];
@@ -100,6 +103,16 @@ export interface CreationContributions {
     {},
     "value"
   >;
+  /** Attachments of the new session's first message. */
+  FirstMessageAttachments?: {
+    createUploads: typeof useChatUpload;
+    Input: Component<{
+      message: FirstMessage;
+      uploads: ChatUploads;
+      disabled: boolean;
+      textareaProps: Omit<HTMLTextareaAttributes, "value">;
+    }>;
+  };
   LaunchAttentionFields?: Component<
     {
       config: LaunchConfig | null;

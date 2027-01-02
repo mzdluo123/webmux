@@ -1,16 +1,10 @@
 import { m } from "$lib/paraglide/messages.js";
-import {
-  api,
-  APIError,
-  hostApi,
-  parseArgs,
-  store,
-  stored,
-} from "../../platform/api";
+import { api, hostApi, parseArgs, store, stored } from "../../platform/api";
 import {
   visibleLaunchConfigs,
   type LaunchConfigsState,
 } from "../settings/launch-configs";
+import { createFailure } from "./session-conflict";
 import type { WorktreePreset } from "./worktree-preset";
 import {
   buildCreateSessionRequest,
@@ -18,7 +12,6 @@ import {
   type SessionBuildFields,
 } from "./new-session-request";
 import {
-  CreateSessionFailureSchema,
   CreateSessionRequestSchema,
   CreateSessionResultSchema,
   CreateWorktreeRequestSchema,
@@ -346,12 +339,8 @@ export async function submitNewSessionRequest(
   } catch (err) {
     // A worktree the request made stays; a retry starts the session in
     // it instead of making another.
-    const failure =
-      err instanceof APIError
-        ? CreateSessionFailureSchema.safeParse(err.body)
-        : undefined;
-    if (failure?.success && failure.data.worktree)
-      input.adoptTree(failure.data.worktree);
+    const worktree = createFailure(err)?.worktree;
+    if (worktree) input.adoptTree(worktree);
     throw err;
   }
   if (result.worktree) input.adoptTree(result.worktree);

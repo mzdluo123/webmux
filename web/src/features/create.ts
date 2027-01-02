@@ -55,9 +55,16 @@ export async function loadCreateSettingsContributions(): Promise<
       creation.WorktreeCreateFields = fields.default;
     }),
     load("files", async () => {
-      creation.DirectoryPicker = (
-        await import("../components/workspace/DirectoryPicker.svelte")
-      ).default;
+      const [directory, input, upload] = await Promise.all([
+        import("../components/workspace/DirectoryPicker.svelte"),
+        import("../components/sessions/FirstMessageInput.svelte"),
+        import("../hooks/shared/upload.svelte"),
+      ]);
+      creation.DirectoryPicker = directory.default;
+      creation.FirstMessageAttachments = {
+        createUploads: upload.useChatUpload,
+        Input: input.default,
+      };
     }),
     load("chat", async () => {
       creation.ConnectorInstallHint = (

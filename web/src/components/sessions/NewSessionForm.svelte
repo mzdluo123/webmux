@@ -37,6 +37,7 @@
   import { Label } from "$lib/components/ui/label";
   import SplitDirectionChoice from "../terminal/SplitDirectionChoice.svelte";
   import DirectoryInput from "../shared/DirectoryInput.svelte";
+  import type { FirstMessage } from "../../hooks/sessions/first-message.svelte";
   import FirstMessageFields from "./FirstMessageFields.svelte";
   import CustomCommandField from "./CustomCommandField.svelte";
 
@@ -69,13 +70,15 @@
     instructionRepository: Repository | undefined;
     hasInstruction: boolean;
     useInstruction: boolean;
-    prompt: string;
+    message: FirstMessage;
     startsOnChat: boolean;
     split: boolean;
     direction: SplitDirection;
     nameField?: Snippet;
     creatingTreeOnly: boolean;
     error: string;
+    /** Opens the session a failed create left running, when there is one. */
+    onopencreated?: () => void;
     missingConnector: AgentConnector | undefined;
     targetReady: boolean;
     commandReady: boolean;
@@ -123,13 +126,14 @@
     instructionRepository,
     hasInstruction,
     useInstruction = $bindable(),
-    prompt = $bindable(),
+    message,
     startsOnChat,
     split,
     direction = $bindable(),
     nameField,
     creatingTreeOnly,
     error,
+    onopencreated,
     missingConnector,
     targetReady,
     commandReady,
@@ -169,6 +173,9 @@
       : undefined,
   );
   const treeTargetMissing = $derived(treeOnly && kind !== "new-worktree");
+  const sessionReady = $derived(
+    commandReady && !message.problem && !message.uploads?.progress,
+  );
   const newWorktreeSummary = $derived(
     branchMode === "new"
       ? `${branch || m.s3_new_branch_fallback()} ← ${startBranch || "…"}`
@@ -372,7 +379,8 @@
             repositoryName={instructionRepository?.name}
             {hasInstruction}
             bind:useInstruction
-            bind:prompt
+            {message}
+            AttachmentInput={providers.FirstMessageAttachments?.Input}
             chat={startsOnChat}
             disabled={busy}
           />
@@ -384,6 +392,17 @@
     {#if error}<p role="alert" class="text-sm text-destructive">
         {error}
       </p>{/if}
+    {#if onopencreated}
+      <p class="flex flex-wrap items-center gap-2 text-sm" role="status">
+        {m.s3_session_created_continue_there()}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onclick={onopencreated}>{m.s3_qs_enter_session()}</Button
+        >
+      </p>
+    {/if}
     {#if missingConnector && providers.ConnectorInstallHint}
       <providers.ConnectorInstallHint connector={missingConnector}>
         {#snippet actions()}<Button
@@ -421,7 +440,10 @@
         <Button
           type="submit"
           aria-describedby="session-summary"
-          disabled={busy || !targetReady || (!treeOnly && !commandReady)}
+          disabled={busy ||
+            !!onopencreated ||
+            !targetReady ||
+            (!treeOnly && !sessionReady)}
           >{formatSubmitButtonLabel(
             busy && creatingTreeOnly === treeOnly,
             treeOnly,

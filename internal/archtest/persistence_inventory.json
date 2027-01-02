@@ -621,7 +621,11 @@
       "count": 1,
       "owner": "user-files"
     },
-    "internal/artifacts/staging.go|*Service.Adopt|os.Rename": {
+    "internal/artifacts/staging.go|*Service.Adopt|os.Link": {
+      "count": 1,
+      "owner": "user-files"
+    },
+    "internal/artifacts/staging.go|*Service.Release|os.Remove": {
       "count": 1,
       "owner": "user-files"
     },
