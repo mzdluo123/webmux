@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SelectedLineRange } from "@pierre/diffs";
+  import IconBoxSeam from "~icons/tabler/box-seam";
   import IconMinus from "~icons/tabler/minus";
   import IconPlus from "~icons/tabler/plus";
   import IconTrash from "~icons/tabler/trash";
@@ -23,6 +24,7 @@
     onStageSelectedLines,
     onUnstageSelectedLines,
     onDiscardSelectedLines,
+    onShelveSelectedLines,
     onClear,
   }: {
     path: string;
@@ -34,6 +36,7 @@
     onStageSelectedLines?: (selections: readonly GitLineSelection[]) => void;
     onUnstageSelectedLines?: (selections: readonly GitLineSelection[]) => void;
     onDiscardSelectedLines?: (selections: readonly GitLineSelection[]) => void;
+    onShelveSelectedLines?: (selections: readonly GitLineSelection[]) => void;
     onClear: () => void;
   } = $props();
 
@@ -120,6 +123,22 @@
         >
           <IconMinus aria-hidden="true" />
           {m.s6_unstage_selected_lines({ count: String(changedCount) })}
+        </Button>
+      {/if}
+      {#if stageMode === "stage" && onShelveSelectedLines}
+        <Button
+          size="sm"
+          variant="outline"
+          wrap
+          disabled={busy || stale}
+          onclick={() => {
+            onShelveSelectedLines(lineSelections);
+            onClear();
+          }}
+          data-testid="git-selection-shelve-lines"
+        >
+          <IconBoxSeam aria-hidden="true" />
+          {m.s7_shelf_shelve_lines({ count: String(changedCount) })}
         </Button>
       {/if}
       {#if stageMode === "stage" && onDiscardSelectedLines}

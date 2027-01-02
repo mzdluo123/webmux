@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -129,12 +130,7 @@ func (s *Service) buildSmartCheckoutStateLocked(
 	hash := sha256.New()
 
 	recordIdentity := func(e StagingEntry) {
-		_, _ = fmt.Fprintf(
-			hash, "%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00\n",
-			e.Area, e.Status, e.Path,
-			e.Identity.BaseMode, e.Identity.BaseOID,
-			e.Identity.TargetMode, e.Identity.TargetSHA256+e.Identity.TargetOID,
-		)
+		writeStagingFingerprint(hash, e)
 		if !dirtySet[e.Path] {
 			dirtySet[e.Path] = true
 			dirtyPaths = append(dirtyPaths, e.Path)
@@ -180,6 +176,16 @@ func (s *Service) buildSmartCheckoutStateLocked(
 		blockers:         blockers,
 		warnings:         warnings,
 	}, ctx.Err()
+}
+
+// writeStagingFingerprint feeds one entry's content and mode identity into w.
+func writeStagingFingerprint(w io.Writer, e StagingEntry) {
+	_, _ = fmt.Fprintf(
+		w, "%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00\n",
+		e.Area, e.Status, e.Path,
+		e.Identity.BaseMode, e.Identity.BaseOID,
+		e.Identity.TargetMode, e.Identity.TargetSHA256+e.Identity.TargetOID,
+	)
 }
 
 func smartCheckoutBlockers(

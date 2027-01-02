@@ -12,6 +12,13 @@
 | [pwa-and-push.md](deployment/pwa-and-push.md)               | 安装为应用与手机推送  | 安装为应用（PWA）、手机推送（Web Push）                                                                     |
 | [windows-wsl.md](deployment/windows-wsl.md)                 | Windows（WSL）部署    | 前置条件、安装与托盘设置、启动方式、远程转发、Token 与剪贴板、故障诊断                                      |
 | [updates.md](deployment/updates.md)                         | 自动更新              | deb / rpm 定时更新、托盘自更新、检查更新、发布签名与密钥轮换                                                |
+| [fleet.md](deployment/fleet.md)                             | 集中管理多台设备      | 统一 NAT 友好集群、主控端、单用户设备（含 OpenWrt）与多用户服务器接入                                       |
+
+## 集中管理多台设备
+
+要从同一个 HTTPS 入口访问多台路由器、个人开发机或共享计算服务器，请参阅[集群部署](deployment/fleet.md)。
+
+所有 `single-user` 与 `multi-user` 节点均通过 `webmux fleet-node` 主动建立出站 WSS 通道，支持 NAT 后零入站端口部署，共用 mTLS / Bearer 节点认证、OIDC 动态资源声明 / 静态规则授权及 `<base_path>/<slug>/` 挂载路径。
 
 ## 常见入口
 

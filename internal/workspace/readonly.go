@@ -313,6 +313,19 @@ func cachedDiff(args []string) bool {
 	return false
 }
 
+// gitTemporaryDirectory allocates a private directory for throwaway indexes.
+func gitTemporaryDirectory(cwd, prefix string) (*pathutil.TemporaryDirectory, error) {
+	tmp, err := pathutil.MakeTemporaryDirectory("", prefix)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
+		// A service may have no usable system temp directory. Keep the
+		// private index beside Git's own lock files, outside tracked paths.
+		if dir, dirErr := worktreeGitDir(cwd); dirErr == nil {
+			return pathutil.MakeTemporaryDirectory(dir, prefix)
+		}
+	}
+	return tmp, err
+}
+
 func snapshotDiffIndex(ctx context.Context, cwd string, tmp *pathutil.TemporaryDirectory) (string, error) {
 	dir, err := worktreeGitDir(cwd)
 	index := filepath.Join(dir, "index")
@@ -344,14 +357,7 @@ func runReadGit(ctx context.Context, cwd string, input io.Reader, overrides []st
 	// git diff refreshes stat-only changes even with GIT_OPTIONAL_LOCKS=0.
 	// Disabling diff.autoRefreshIndex would report those paths as modified.
 	if len(args) > 0 && args[0] == "diff" && !cachedDiff(args[1:]) {
-		tmp, err := pathutil.MakeTemporaryDirectory("", "webmux-diff-")
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
-			// A service may have no usable system temp directory. Keep the
-			// private index beside Git's own lock files, outside tracked paths.
-			if dir, dirErr := worktreeGitDir(cwd); dirErr == nil {
-				tmp, err = pathutil.MakeTemporaryDirectory(dir, "webmux-diff-")
-			}
-		}
+		tmp, err := gitTemporaryDirectory(cwd, "webmux-diff-")
 		if err != nil {
 			return fmt.Errorf("创建 Git 差异临时目录: %w", err)
 		}

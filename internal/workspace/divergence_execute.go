@@ -161,7 +161,13 @@ func divergenceGitArgs(kind string, state divergencePreviewState) []string {
 }
 
 func (s *Service) runNonInteractiveMutatingGit(ctx context.Context, cwd, reflogTag string, args ...string) gitExit {
-	runCtx, runCancel := context.WithTimeout(context.WithoutCancel(ctx), divergenceTimeout)
+	return s.runMutatingGit(ctx, cwd, reflogTag, divergenceTimeout, nil, args...)
+}
+
+// runMutatingGit runs Git to its end even when the client disconnects.
+// Entries of extraEnv replace the defaults of the same name.
+func (s *Service) runMutatingGit(ctx context.Context, cwd, reflogTag string, timeout time.Duration, extraEnv []string, args ...string) gitExit {
+	runCtx, runCancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer runCancel()
 	stdout := &boundedOutput{limit: maxWorkspaceGitOutput, cancel: runCancel}
 	fullArgs := append([]string{
@@ -174,7 +180,8 @@ func (s *Service) runNonInteractiveMutatingGit(ctx context.Context, cwd, reflogT
 		"GIT_SEQUENCE_EDITOR=true",
 		"GIT_REFLOG_ACTION="+reflogTag,
 	)
-	run := runGitProcess(runCtx, gitProcess{
+	env = append(env, extraEnv...)
+	run := runGitProcess(s.trackGitChild(runCtx, operationIDFromReflogTag(reflogTag)), gitProcess{
 		path:        s.gitPath,
 		args:        fullArgs,
 		env:         env,
@@ -189,17 +196,6 @@ func (s *Service) runNonInteractiveMutatingGit(ctx context.Context, cwd, reflogT
 		}
 	}
 	return run
-}
-
-func (s *Service) saveRecoveryRefBestEffort(ctx context.Context, cwd, opID, commitOID string) string {
-	if !isObjectID(commitOID) || opID == "" {
-		return ""
-	}
-	ref := "refs/webmux/recovery/" + opID
-	if _, _, err := s.gitInputOutput(ctx, cwd, nil, nil, "update-ref", "-m", "webmux recovery anchor", ref, commitOID); err != nil {
-		return ""
-	}
-	return ref
 }
 
 func (s *Service) evaluateDivergenceRun(

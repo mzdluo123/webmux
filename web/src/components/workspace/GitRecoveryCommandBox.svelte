@@ -64,7 +64,8 @@
 </div>
 
 {#snippet recoveryCommand()}
-  <code class="block font-mono break-all text-foreground" data-testid={testId}
-    >{command}</code
+  <code
+    class="block font-mono break-all whitespace-pre-wrap text-foreground"
+    data-testid={testId}>{command}</code
   >
 {/snippet}

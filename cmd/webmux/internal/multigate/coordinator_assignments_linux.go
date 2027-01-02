@@ -13,9 +13,10 @@ import (
 const FleetAssignmentsRoute = coordinatorMount + "/assignments"
 
 type fleetAssignment struct {
-	Node     string `json:"node"`
-	Terminal string `json:"terminal"`
-	Select   bool   `json:"canSelect"`
+	Node      string `json:"node"`
+	Terminal  string `json:"terminal"`
+	Workspace bool   `json:"workspace,omitempty"`
+	Select    bool   `json:"canSelect"`
 }
 
 // fleetOwnAssignments is configuration projection, not terminal discovery or a
@@ -23,11 +24,11 @@ type fleetAssignment struct {
 func fleetOwnAssignments(rows []FleetEnrollment) map[[2]string][]fleetAssignment {
 	own := make(map[[2]string][]fleetAssignment)
 	for _, e := range rows {
-		if !e.Attach {
+		if !e.Attach && !e.Workspace {
 			continue
 		}
 		key := [2]string{e.Issuer, e.Subject}
-		own[key] = append(own[key], fleetAssignment{e.Node, e.Terminal, e.Select})
+		own[key] = append(own[key], fleetAssignment{Node: e.Node, Terminal: e.Terminal, Select: e.Select, Workspace: e.Workspace})
 	}
 	for _, entries := range own {
 		sort.Slice(entries, func(i, j int) bool {

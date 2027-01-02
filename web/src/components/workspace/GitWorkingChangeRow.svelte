@@ -5,6 +5,7 @@
   import IconEye from "~icons/tabler/eye";
   import IconEyeCheck from "~icons/tabler/eye-check";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
+  import GitChangeMoreItems from "./GitChangeMoreItems.svelte";
   import GitFileActionRow from "./GitFileActionRow.svelte";
   import IconMinus from "~icons/tabler/minus";
   import IconPlus from "~icons/tabler/plus";
@@ -14,6 +15,10 @@
   import { Checkbox } from "$lib/components/ui/checkbox";
   import { ListButton } from "$lib/components/ui/list-button";
   import type { GitWorkingChange } from "../../contracts/git-workbench-schemas";
+  import type {
+    GitChangelistTools,
+    GitPatchTools,
+  } from "../../domains/workspace/git-change-tools";
   import type { GitFileInspectorTab } from "../../hooks/workspace/git-file-inspector-controller.svelte";
 
   let {
@@ -24,6 +29,9 @@
     batchSelectable = false,
     readonlyMode = false,
     stagingBusy = false,
+    showGroup = false,
+    patchTools,
+    changelists,
     onSelect,
     onPreview,
     onToggleBatchSelect,
@@ -41,6 +49,10 @@
     batchSelectable?: boolean;
     readonlyMode?: boolean;
     stagingBusy?: boolean;
+    /** Names the Git state in the row when the section does not. */
+    showGroup?: boolean;
+    patchTools?: GitPatchTools;
+    changelists?: GitChangelistTools;
     onSelect: () => void;
     onPreview?: () => void;
     onToggleBatchSelect?: (change: GitWorkingChange) => void;
@@ -62,6 +74,15 @@
   );
 </script>
 
+{#snippet moreItems()}
+  <GitChangeMoreItems
+    items={[item]}
+    busy={stagingBusy}
+    {patchTools}
+    {changelists}
+  />
+{/snippet}
+
 <GitFileActionRow
   kind="working"
   path={item.path}
@@ -79,7 +100,9 @@
       <Checkbox
         checked={isSelectedForBatch}
         disabled={stagingBusy}
-        aria-label={m.s7_row_select_unstaged_aria({ path: item.path })}
+        aria-label={canStage
+          ? m.s7_row_select_unstaged_aria({ path: item.path })
+          : m.s7_row_select_staged_aria({ path: item.path })}
         onCheckedChange={() => onToggleBatchSelect(item)}
         class="shrink-0"
       />
@@ -108,6 +131,14 @@
     >
       {displayPath}
     </span>
+    {#if showGroup && (item.group === "untracked" || (item.group === "staged" && !item.preStagedFromCli))}
+      <Badge
+        variant={item.group === "staged" ? "info" : "outline"}
+        class="shrink-0"
+      >
+        {item.group === "staged" ? m.s7_group_staged() : m.s7_group_untracked()}
+      </Badge>
+    {/if}
     {#if item.preStagedFromCli}
       <Badge variant="warning" class="max-w-full">
         <span class="truncate">{m.s7_row_cli_prestaged_badge()}</span>
@@ -160,6 +191,7 @@
         >
           <IconMinus aria-hidden="true" />{m.s6_staging_unstage_file_btn()}
         </DropdownMenu.Item>
+        {@render moreItems()}
       {:else if canStage}
         <DropdownMenu.Separator />
         <DropdownMenu.Item
@@ -168,6 +200,7 @@
         >
           <IconPlus aria-hidden="true" />{m.s6_staging_stage_file_btn()}
         </DropdownMenu.Item>
+        {@render moreItems()}
         {#if onDiscardChange}
           <DropdownMenu.Separator />
           <DropdownMenu.Item

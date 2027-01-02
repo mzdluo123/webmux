@@ -1,11 +1,9 @@
 package workspace
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/rainchan/webmux/internal/session"
@@ -95,6 +93,10 @@ func (s *Service) continueOperationOnce(ctx context.Context, req ContinueOperati
 	}
 
 	summary := fmt.Sprintf("继续完成 %s 操作", normKind)
+	plan, planID := inProg.plan, ""
+	if plan != nil {
+		planID = plan.stored.OperationID
+	}
 	if err := s.recordOperationStart(GitOperation{
 		ID:              opID,
 		RepositoryID:    req.RepositoryID,
@@ -112,6 +114,7 @@ func (s *Service) continueOperationOnce(ctx context.Context, req ContinueOperati
 			Target:       inProg.TargetLabel,
 			TargetOID:    inProg.TargetOID,
 		},
+		PlanOperationID: planID,
 	}); err != nil {
 		return DivergenceResult{}, err
 	}
@@ -119,6 +122,13 @@ func (s *Service) continueOperationOnce(ctx context.Context, req ContinueOperati
 		return DivergenceResult{}, errSimulatedCrash
 	}
 
+	if plan != nil {
+		run := s.continueRebasePlan(ctx, loc.Path, opID, &inProg)
+		if shouldAbortAfterGit(ctx, opID) {
+			return DivergenceResult{}, errSimulatedCrash
+		}
+		return s.settleRebasePlanRun(r, loc, opID, GitOpContinue, plan.stored, run)
+	}
 	reflogTag := fmt.Sprintf("webmux-continue:%s", opID)
 	run := s.runContinueGit(ctx, loc.Path, normKind, reflogTag)
 	if shouldAbortAfterGit(ctx, opID) {
@@ -237,6 +247,9 @@ func (s *Service) buildAbortPreviewState(ctx context.Context, loc WorktreeLocati
 	if err := checkWorktreeIndexLock(gitDir); err != nil {
 		blockers = append(blockers, Issue{Code: "locked", Message: err.Error()})
 	}
+	if issue := s.survivingGit(loc.Path); issue != nil {
+		blockers = append(blockers, *issue)
+	}
 	if restoreOID == "" {
 		blockers = append(blockers, Issue{
 			Code:    "missing_orig_head",
@@ -254,6 +267,19 @@ func (s *Service) buildAbortPreviewState(ctx context.Context, loc WorktreeLocati
 			Code:    issueSessions,
 			Message: fmt.Sprintf("工作树中有 %d 个运行中的会话，它们会看到回退后的文件状态", len(sessions)),
 		})
+	}
+
+	planID := ""
+	if inProg.plan != nil && inProg.plan.stored != nil {
+		planID = inProg.plan.stored.OperationID
+	}
+	if inProg.Kind == "rebase" && inProg.CurrentBranch != "" {
+		// git rebase --abort moves the branch back whatever it points to now.
+		if tip, err := s.resolveCommitReadOnly(ctx, loc.Path, "refs/heads/"+inProg.CurrentBranch); err == nil && tip != "" && tip != restoreOID {
+			blockers = append(blockers, Issue{Code: "branch_moved", Message: fmt.Sprintf(
+				"分支 %s 在变基期间被其他进程移动到 %s，中止会把它移回 %s 并丢下新提交；请在终端运行 git rebase --quit 后自行处理",
+				inProg.CurrentBranch, shortOID(tip), shortOID(restoreOID))})
+		}
 	}
 
 	branchLabel := firstNonEmpty(inProg.CurrentBranch, "HEAD")
@@ -276,49 +302,8 @@ func (s *Service) buildAbortPreviewState(ctx context.Context, loc WorktreeLocati
 		sessions:         sessions,
 		blockers:         blockers,
 		warnings:         warnings,
+		planOperationID:  planID,
 	}, nil
-}
-
-func (s *Service) collectDirtyAndConflictedPaths(ctx context.Context, cwd string) []string {
-	data, err := ReadGit(ctx, cwd, maxWorkspaceGitOutput, "status", "--porcelain=v2", "-z", "--untracked-files=no")
-	if err != nil || len(data) == 0 {
-		return []string{}
-	}
-	paths := make([]string, 0)
-	seen := make(map[string]bool)
-	records := bytes.Split(bytes.TrimSuffix(data, []byte{0}), []byte{0})
-	for i := 0; i < len(records); i++ {
-		rec := string(records[i])
-		if len(rec) < 3 {
-			continue
-		}
-		var relPath string
-		switch rec[0] {
-		case 'u':
-			fields := strings.SplitN(rec, " ", 11)
-			if len(fields) == 11 {
-				relPath = fields[10]
-			}
-		case '1':
-			fields := strings.SplitN(rec, " ", 9)
-			if len(fields) == 9 {
-				relPath = fields[8]
-			}
-		case '2':
-			fields := strings.SplitN(rec, " ", 10)
-			if len(fields) == 10 {
-				relPath = fields[9]
-			}
-			if i+1 < len(records) {
-				i++
-			}
-		}
-		if relPath != "" && !seen[relPath] {
-			seen[relPath] = true
-			paths = append(paths, relPath)
-		}
-	}
-	return paths
 }
 
 // AbortOperation aborts an in-progress merge, rebase, cherry-pick, or revert
@@ -406,6 +391,7 @@ func (s *Service) abortOperationOnce(ctx context.Context, req ExecuteAbortOperat
 			HeadOID:      confirmed.headOID,
 			TargetOID:    confirmed.restoreOID,
 		},
+		PlanOperationID: current.planOperationID,
 	}); err != nil {
 		return DivergenceResult{}, err
 	}
@@ -465,6 +451,9 @@ func (s *Service) abortOperationOnce(ctx context.Context, req ExecuteAbortOperat
 	}
 
 	summary := fmt.Sprintf("已中止 %s 操作并恢复到 %s", confirmed.kind, shortOID(inProg.HeadOID))
+	if current.planOperationID != "" {
+		s.finalizeOperation(current.planOperationID, func(op *GitOperation) { op.markAborted(summary) })
+	}
 	s.finalizeOperation(opID, func(op *GitOperation) {
 		op.Status = GitOpSucceeded
 		op.ActualOID = inProg.HeadOID

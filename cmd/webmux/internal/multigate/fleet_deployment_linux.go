@@ -16,7 +16,7 @@ import (
 type FleetEnrollment struct {
 	Issuer, Subject            string
 	Node, Terminal, Run, Grant string
-	Attach, Select             bool
+	Attach, Select, Workspace  bool
 }
 
 type fleetEnrollmentKey struct {
@@ -40,9 +40,12 @@ func buildFleetEnrollmentTable(c FleetCoordinatorConfig, rows []FleetEnrollment)
 	}
 	perActor := make(map[[2]string]map[string]bool)
 	for _, e := range rows {
+		if e.Workspace && (!fleetBrowserNode.MatchString(e.Node) || !c.BrowserAttach || e.Attach || e.Select || e.Terminal != "" || e.Run != "") {
+			return fleetEnrollmentTable{}, multiregistry.ErrInvalid
+		}
 		if !nodeSet[e.Node] || e.Issuer != c.OIDC.Issuer || !fleetConfigText(e.Subject, 255) ||
-			!safeNodeRef(e.Node) || !safeNodeRef(e.Terminal) || !safeNodeRef(e.Run) || !safeNodeRef(e.Grant) ||
-			(!e.Attach && !e.Select) {
+			!safeNodeRef(e.Node) || (!e.Workspace && (!safeNodeRef(e.Terminal) || !safeNodeRef(e.Run))) || !safeNodeRef(e.Grant) ||
+			(!e.Attach && !e.Select && !e.Workspace) {
 			return fleetEnrollmentTable{}, multiregistry.ErrInvalid
 		}
 		k := fleetEnrollmentKey{e.Issuer, e.Subject, e.Node, e.Terminal}
@@ -106,6 +109,7 @@ func NewConfiguredFleetCoordinator(service context.Context, c FleetCoordinatorCo
 	}
 	if c.BrowserAttach {
 		f.assignments = fleetOwnAssignments(rows)
+		f.workspaceRules = p.rows
 		if len(f.assignments) == 0 {
 			return nil, multiregistry.ErrInvalid
 		}
@@ -115,7 +119,7 @@ func NewConfiguredFleetCoordinator(service context.Context, c FleetCoordinatorCo
 
 // FleetCoordinatorBrowser contains only optional exact routes. Browser
 // handlers perform their own cookie/session and per-operation checks.
-type FleetCoordinatorBrowser struct{ Page, Presence, Attach, Assignments, TerminalAssets http.Handler }
+type FleetCoordinatorBrowser struct{ Page, Presence, Attach, Assignments, TerminalAssets, Frontend http.Handler }
 
 // DeploymentHandler is a dedicated coordinator TLS mux, not installed by
 // stock or standalone multi-user mode. It never binds a listening socket.
@@ -138,6 +142,10 @@ func (f *FleetCoordinator) DeploymentHandler(browser FleetCoordinatorBrowser) ht
 			return
 		case base.URL(coordinatorSelectionRoute):
 			f.ServeSelection(w, r)
+			return
+		}
+		if browser.Frontend != nil && strings.HasPrefix(p, base.URL("/nodes/")) {
+			f.serveWorkspace(w, r, browser.Frontend)
 			return
 		}
 		var h http.Handler

@@ -261,6 +261,10 @@ export function applyShellBranchAction(options: {
           worktreeId: branch.occupiedBy.worktreeId,
         }),
       };
+    case "force-push":
+      return { ...view, statusBanner: m.s7_branch_action_force_push() };
+    case "delete-remote":
+      return { ...view, statusBanner: m.s7_branch_action_delete_remote() };
     case "checkout":
       return {
         ...view,

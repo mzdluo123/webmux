@@ -210,7 +210,7 @@ func wireSchema(name string) wireRules {
 	case "agent-tools", "agent-tools-check":
 		add("", "time", "checkedAt", "remoteCheckedAt")
 		add("/tools/*", "path", "path", "connector/path")
-	case "repository-register", "repository-register-release", "repository-register-again", "repository-worktrees", "repository-update", "repository-register-instruction", "repository-update-instruction", "repository-register-git":
+	case "repository-register", "repository-register-release", "repository-register-again", "repository-worktrees", "repository-update", "repository-register-instruction", "repository-update-instruction", "repository-register-git", "repository-register-patch":
 		repositoryFields("")
 	case "repository-fetch":
 		add("", "id", "operationId")
@@ -457,6 +457,58 @@ func wireSchema(name string) wireRules {
 	case "git-discard":
 		add("", "id", "operationId", "recoveryOid", "recoveryRef", "recoveryCommand")
 		worktreeFields("/worktree")
+	case "git-undo-commit-preview", "git-reset-preview", "git-rebase-plan-preview":
+		add("", "id", "confirmationId", "repositoryId", "worktreeId")
+		add("", "time", "expiresAt")
+		add("", "path", "worktreePath")
+		sessionFields("/sessions/*")
+	case "git-undo-commit", "git-reset":
+		add("", "id", "operationId", "recoveryRef", "snapshotOid", "snapshotRef", "recoveryCommand")
+		add("", "time", "recoveryExpiresAt")
+		worktreeFields("/worktree")
+	case "git-rebase-plan":
+		add("", "id", "operationId", "recoveryRef")
+		add("", "time", "recoveryExpiresAt")
+		add("/inProgress", "id", "worktreeId")
+		add("/inProgress", "path", "worktreePath")
+		worktreeFields("/worktree")
+	case "git-force-push-preview", "git-remote-branch-delete-preview":
+		add("", "id", "confirmationId")
+		add("", "time", "expiresAt", "lastFetchedAt")
+		add("", "path", "pushUrl")
+	case "git-force-push", "git-remote-branch-delete":
+		add("", "id", "operationId", "recoveryRef")
+		add("", "time", "recoveryExpiresAt")
+		repositoryFields("/repository")
+	case "git-patch-export":
+		add("", "id", "fileName")
+	case "git-shelves":
+		add("/entries/*", "id", "id", "worktreeId")
+		add("/entries/*", "time", "createdAt")
+		add("/entries/*", "path", "worktreePath")
+	case "git-shelf-detail":
+		add("/entry", "id", "id", "worktreeId")
+		add("/entry", "time", "createdAt")
+		add("/entry", "path", "worktreePath")
+	case "git-shelf-preview", "git-shelf-apply-preview", "git-patch-preview":
+		add("", "id", "confirmationId", "repositoryId", "worktreeId")
+		add("", "time", "expiresAt")
+		add("", "path", "worktreePath")
+		add("/shelf", "id", "id", "worktreeId")
+		add("/shelf", "time", "createdAt")
+		add("/shelf", "path", "worktreePath")
+		sessionFields("/sessions/*")
+	case "git-shelf-create", "git-shelf-apply", "git-patch-apply":
+		add("", "id", "operationId")
+		add("/shelf", "id", "id", "worktreeId")
+		add("/shelf", "time", "createdAt")
+		add("/shelf", "path", "worktreePath")
+		worktreeFields("/worktree")
+	case "git-shelf-delete":
+		add("", "id", "operationId", "shelfId")
+	case "git-changelists", "git-changelists-update":
+		add("", "id", "repositoryId", "worktreeId")
+		add("/lists/*", "id", "id")
 	case "git-smart-checkout-preview":
 		add("", "id", "confirmationId", "repositoryId", "worktreeId")
 		add("", "time", "expiresAt")
@@ -1138,6 +1190,7 @@ func TestWireSnapshots(t *testing.T) {
 		{"forwards", wireForwards},
 		{"quick-start", wireQuickStart},
 		{"git-workbench", wireGitWorkbench},
+		{"git-patch", wireGitPatch},
 	} {
 		t.Run(group.name, func(t *testing.T) {
 			if group.name == "projects-clone" {

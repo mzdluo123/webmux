@@ -7,7 +7,10 @@ import {
 } from "./transport.js";
 import { fleetPublicPath } from "./path.js";
 
-type Assignment = ExistingTerminal & { canSelect: boolean };
+type Assignment = ExistingTerminal & {
+  canSelect: boolean;
+  workspace?: boolean;
+};
 type FleetPresence = Readonly<{
   id: string;
   status: "online" | "offline" | "unknown";
@@ -25,6 +28,21 @@ function assignments(value: unknown): Assignment[] {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw))
       throw new Error("invalid assignment");
     const row = raw as Record<string, unknown>;
+    if (
+      row.workspace === true &&
+      Object.keys(row).length === 4 &&
+      typeof row.node === "string" &&
+      nodePattern.test(row.node) &&
+      row.terminal === "" &&
+      row.canSelect === false
+    ) {
+      return {
+        node: row.node,
+        terminal: "",
+        canSelect: false,
+        workspace: true,
+      };
+    }
     if (
       Object.keys(row).length !== 3 ||
       typeof row.node !== "string" ||
@@ -315,10 +333,18 @@ function coordinatorTerminal(root: HTMLElement): void {
           pick = doc.createElement("button"),
           state = doc.createElement("span");
         pick.type = "button";
-        pick.textContent = row.node + " / " + row.terminal;
+        pick.textContent = row.workspace
+          ? row.node
+          : row.node + " / " + row.terminal;
         pick.addEventListener(
           "click",
           () => {
+            if (row.workspace) {
+              location.assign(
+                fleetPublicPath(base, "/nodes/" + row.node) + "/",
+              );
+              return;
+            }
             void connect(row, false);
           },
           { signal: page.signal },
@@ -328,12 +354,12 @@ function coordinatorTerminal(root: HTMLElement): void {
         rows.push({ pick, state, row });
       }
       status.textContent = rows.length
-        ? "选择已配置的终端。"
-        : "当前账号没有已配置的终端。";
+        ? "选择工作区或终端。"
+        : "当前账号没有可用的工作区或终端。";
       refresh();
     } catch {
       if (!page.signal.aborted)
-        status.textContent = "无法读取当前账号的终端配置。";
+        status.textContent = "无法读取工作区和终端列表。";
     }
   })();
 }

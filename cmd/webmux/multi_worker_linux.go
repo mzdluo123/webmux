@@ -168,7 +168,7 @@ func runMultiWorker(args []string, stderr io.Writer) error {
 		}
 		return err
 	}
-	return serveMultiWorker(ctx, &workerReadyListener{Listener: listener, ready: ready}, publicURL, *stateDir, private, uint32(parsedUID), publication)
+	return serveWorker(ctx, &workerReadyListener{Listener: listener, ready: ready}, publicURL, *stateDir, private, uint32(parsedUID), publication)
 }
 
 // configureWorkerShell asks libc NSS through its system CLI after dropping

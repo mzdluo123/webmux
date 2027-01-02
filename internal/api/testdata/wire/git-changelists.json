@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "lists": [],
+    "repositoryId": "<id#1>",
+    "revision": 0,
+    "worktreeId": "<id#2>"
+  }
+}

@@ -18,7 +18,7 @@ type NativeLookup func(DataSpec) (*NativeTerminalResume, ResolveOwner, error)
 
 func PrepareNativeData(lookup NativeLookup) PrepareData {
 	return func(ctx context.Context, s DataSpec) (func(context.Context, *websocket.Conn) error, error) {
-		if lookup == nil {
+		if s.Operation != "" || lookup == nil {
 			return nil, ErrAttachment
 		}
 		r, authorize, err := lookup(s)

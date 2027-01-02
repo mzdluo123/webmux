@@ -70,6 +70,9 @@ export function formatInProgressHeadline(op: GitInProgressOperation): string {
   if (op.kind === "rebase") {
     const src = op.sourceLabel || op.currentBranch || m.s7_current_branch();
     const dst = op.targetLabel || m.s7_target_base();
+    if (op.interactive) {
+      return m.s7_in_progress_interactive_rebase({ step: stepText, src, dst });
+    }
     return m.s7_in_progress_rebase({
       kind: kindText,
       step: stepText,

@@ -344,3 +344,12 @@
 - `transport.test.ts` 覆盖附件上传到指定主机及其 401 不影响当前登录。未用两台真实主机验证。
 - E2E 在桌面与 iPhone SE 模拟下运行 30 项通过，新增用例分别从聊天和终端启动，核对文件已进入会话上传目录。
 - 真实服务截图覆盖 1280×900、768×800、390×844、320×568 明暗主题，页面无横向溢出；同时核对拖放在 agent 下添加附件、在 Shell 下不添加。手机与平板为 Chromium 模拟，未做真机验证。
+
+## 2026-12-31 事件重连上限、推送再次提醒与密钥变更提示（US-S11、US-C12）
+
+- `webmux events` 的重连上限改为只计连续未收到事件的连接；推送通知替换同一会话的旧通知时再次提醒；启动同步发现推送密钥变更时在右上角提示并给出推送设置入口。故事编号与总数不变。
+- `internal/clicmd` 新增用例使用虚拟时钟与内存网络，覆盖 20 次健康重连、被 `--session` 过滤的事件、从未连通、只接受连接、收到事件后重新计数和等待中取消。去掉重新计数后，其中 3 个场景失败。
+- `internal/clicmd`、`internal/push`、`internal/archtest` 的 race 测试通过；`cmd/webmux` 的 `Control|Session|Events` 用例通过。
+- 单元用例 `sw`、`push`、`i18n`、`attention-toast` 共 41 项通过；浏览器用例 `PushKeyNotice`、`PushSettings`、`AttentionToasts`、`AppShell`、`FeatureHost` 共 48 项通过。 `push.spec.ts` 通过 2 项，按设备跳过 2 项。
+- 在 1280、390、320 px 宽度下渲染提示与会话弹窗，页面无横向溢出。
+- 局限：未在真机核对系统通知的声音与振动；iOS 18.4 起由系统直接显示的声明式推送不经过 Service Worker，再次提醒行为未验证。

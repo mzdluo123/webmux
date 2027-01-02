@@ -3,14 +3,12 @@ package multiregistry
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
+	"crypto/tls"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -22,13 +20,6 @@ const (
 	ioLimit      = 5 * time.Second
 	heartbeat    = 20 * time.Second
 )
-
-// Enrollment uses a unique randomly generated 32-byte control credential
-// per node. Store its SHA-256 digest here, never the worker credential.
-type Enrollment struct {
-	Worker        Worker
-	ControlDigest [32]byte
-}
 
 type wire struct {
 	Version int    `json:"v"`
@@ -46,7 +37,7 @@ type peer struct {
 // worker-only route behind native TLS. It has no public or browser handler.
 type Endpoint struct {
 	registry      *Registry
-	credentials   map[string][32]byte
+	auth          map[string]workerAuth
 	mu            sync.Mutex
 	peers         map[string]*peer
 	reserved      map[string]bool
@@ -55,32 +46,33 @@ type Endpoint struct {
 }
 
 func NewEndpoint(enrolled []Enrollment) (*Endpoint, error) {
-	if len(enrolled) == 0 || len(enrolled) > MaxWorkers {
-		return nil, ErrInvalid
-	}
-	workers := make([]Worker, 0, len(enrolled))
-	e := &Endpoint{credentials: make(map[string][32]byte), peers: make(map[string]*peer), reserved: make(map[string]bool), changes: make(chan struct{}, 1)}
-	used := make(map[[32]byte]bool)
-	for _, row := range enrolled {
-		if row.ControlDigest == ([32]byte{}) || used[row.ControlDigest] {
-			return nil, ErrInvalid
-		}
-		used[row.ControlDigest] = true
-		workers = append(workers, row.Worker)
-		e.credentials[row.Worker.ID] = row.ControlDigest
-	}
-	var err error
-	e.registry, err = New(workers)
+	workers, auth, err := validateEnrollments(enrolled)
 	if err != nil {
 		return nil, err
 	}
-	return e, nil
+	reg, err := New(workers)
+	if err != nil {
+		return nil, err
+	}
+	return &Endpoint{
+		registry: reg,
+		auth:     auth,
+		peers:    make(map[string]*peer),
+		reserved: make(map[string]bool),
+		changes:  make(chan struct{}, 1),
+	}, nil
 }
 
 // Changes is a coalesced dirty signal for ONE trusted event hub. That hub
 // must independently filter snapshots per viewer. Never expose the raw list.
 func (e *Endpoint) Changes() <-chan struct{} { return e.changes }
 func (e *Endpoint) LiveWorkers() []Worker    { return e.registry.LiveWorkers() }
+func (e *Endpoint) IsOnline(id string) bool {
+	if e == nil || e.registry == nil {
+		return false
+	}
+	return e.registry.Lookup(id) != nil
+}
 func (e *Endpoint) dirty() {
 	select {
 	case e.changes <- struct{}{}:
@@ -119,26 +111,9 @@ func (e *Endpoint) Offer(worker string, a Attachment) error {
 	return nil
 }
 
-func decodeToken(s string) ([]byte, bool) {
-	if len(s) != 43 {
-		return nil, false
-	}
-	b, err := base64.RawURLEncoding.Strict().DecodeString(s)
-	return b, err == nil && len(b) == 32
-}
-
 func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet || r.TLS == nil || r.URL.RawQuery != "" || len(r.Header.Values("Authorization")) != 1 ||
-		len(r.Header.Values("X-WebMux-Worker")) != 1 || r.Header.Get("Origin") != "" {
-		http.Error(w, "worker authentication required", http.StatusUnauthorized)
-		return
-	}
-	id := r.Header.Get("X-WebMux-Worker")
-	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	token, valid := decodeToken(raw)
-	expected, known := e.credentials[id]
-	actual := sha256.Sum256(token)
-	if !ok || !valid || !known || subtle.ConstantTimeCompare(actual[:], expected[:]) != 1 {
+	id, ok := e.authenticate(r)
+	if !ok {
 		http.Error(w, "worker authentication required", http.StatusUnauthorized)
 		return
 	}
@@ -306,9 +281,11 @@ func jitter(max time.Duration) time.Duration {
 }
 
 type WorkerControl struct {
-	URL        string
-	ID         string
-	Credential string
+	URL         string
+	ID          string
+	Credential  string
+	TLSConfig   *tls.Config
+	DialAddress string
 }
 
 func (w WorkerControl) validate() error {
@@ -317,10 +294,58 @@ func (w WorkerControl) validate() error {
 		u.Path == "" || u.Path == "/" || !identifier.MatchString(w.ID) {
 		return ErrInvalid
 	}
-	if _, ok := decodeToken(w.Credential); !ok {
+	hasCred := w.Credential != ""
+	if hasCred {
+		if _, ok := decodeToken(w.Credential); !ok {
+			return ErrInvalid
+		}
+	}
+	hasCert := w.TLSConfig != nil && (len(w.TLSConfig.Certificates) > 0 || w.TLSConfig.GetClientCertificate != nil)
+	if !hasCred && !hasCert {
 		return ErrInvalid
 	}
+	if w.DialAddress != "" {
+		host, port, err := net.SplitHostPort(w.DialAddress)
+		if err != nil || host == "" || port == "" {
+			return ErrInvalid
+		}
+	}
 	return nil
+}
+
+func (w WorkerControl) httpClient() (*http.Client, func()) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	var tlsCfg *tls.Config
+	if w.TLSConfig != nil {
+		tlsCfg = w.TLSConfig.Clone()
+	} else {
+		tlsCfg = &tls.Config{}
+	}
+	if tlsCfg.MinVersion < tls.VersionTLS12 {
+		tlsCfg.MinVersion = tls.VersionTLS12
+	}
+	if w.DialAddress != "" {
+		if tlsCfg.ServerName == "" {
+			if u, err := url.Parse(w.URL); err == nil && u.Hostname() != "" {
+				tlsCfg.ServerName = u.Hostname()
+			}
+		}
+		dialer := &net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}
+		addr := w.DialAddress
+		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, addr)
+		}
+	}
+	transport.TLSClientConfig = tlsCfg
+	client := &http.Client{
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return client, transport.CloseIdleConnections
 }
 
 // Run is a cancellable reconnecting outbound control channel. A successful
@@ -331,10 +356,8 @@ func (w WorkerControl) Run(ctx context.Context, tryOffer func(string) bool) erro
 	if err := w.validate(); err != nil {
 		return err
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client, closeIdle := w.httpClient()
+	defer closeIdle()
 	return w.run(ctx, client, tryOffer)
 }
 
@@ -364,7 +387,9 @@ func (w WorkerControl) once(ctx context.Context, client *http.Client, tryOffer f
 func (w WorkerControl) onceRegistered(ctx context.Context, client *http.Client, tryOffer func(string) bool, registered func()) error {
 	dctx, stop := context.WithTimeout(ctx, ioLimit)
 	header := make(http.Header)
-	header.Set("Authorization", "Bearer "+w.Credential)
+	if w.Credential != "" {
+		header.Set("Authorization", "Bearer "+w.Credential)
+	}
 	header.Set("X-WebMux-Worker", w.ID)
 	c, _, err := websocket.Dial(dctx, w.URL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: header})
 	stop()

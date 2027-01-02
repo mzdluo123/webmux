@@ -1,0 +1,43 @@
+{
+  "status": 200,
+  "body": {
+    "operationId": "<operationId#4>",
+    "outcome": "completed",
+    "shelf": null,
+    "summary": "已应用补丁（1 个文件），并更新了暂存区",
+    "worktree": {
+      "ahead": null,
+      "available": true,
+      "behind": null,
+      "branch": "main",
+      "changes": {
+        "conflicted": 0,
+        "staged": 1,
+        "unstaged": 1,
+        "untracked": 1
+      },
+      "detached": false,
+      "dirty": true,
+      "error": "",
+      "hasIgnored": false,
+      "hasUntracked": true,
+      "head": "2de8fe1f09b18871f913bbafa26fee479279c2b6",
+      "id": "<id#2>",
+      "kind": "main",
+      "lastCommit": {
+        "author": "Wire test",
+        "committedAt": "2026-01-02T03:04:05Z",
+        "hash": "2de8fe1f09b18871f913bbafa26fee479279c2b6",
+        "subject": "initial"
+      },
+      "lockReason": "",
+      "locked": false,
+      "operation": null,
+      "path": "<repo>",
+      "prunable": false,
+      "repositoryId": "<id#1>",
+      "upstream": null,
+      "upstreamGone": false
+    }
+  }
+}

@@ -1,9 +1,11 @@
 package multiregistry
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"github.com/coder/websocket"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -118,5 +120,65 @@ func TestPrivateFleetMount(t *testing.T) {
 				t.Fatalf("closed session accepted: %v", e)
 			}
 		})
+	}
+}
+
+func TestWorkspaceDataChannel(t *testing.T) {
+	secret, digest := dataCred('W')
+	fleet, err := NewPrivateFleet("/lab", []Enrollment{{Worker: Worker{ID: "router", Label: "Router"}, ControlDigest: digest}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewTLSServer(fleet)
+	defer srv.Close()
+	ctl, data, err := PrivateNodeEndpoints(srv.URL, "/lab", "router", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	done := make(chan error, 1)
+	go func() {
+		done <- ctl.runData(ctx, srv.Client(), data, func(_ context.Context, s DataSpec) (func(context.Context, *websocket.Conn) error, error) {
+			if s.Operation != WorkspaceOperation || s.Principal != "admin" || s.Terminal != "" || s.Offset != 0 {
+				return nil, ErrAttachment
+			}
+			return func(ctx context.Context, ws *websocket.Conn) error {
+				c := websocket.NetConn(ctx, ws, websocket.MessageBinary)
+				_, err := io.Copy(c, c)
+				return err
+			}, nil
+		})
+	}()
+	defer func() { cancel(); <-done }()
+	for len(fleet.control.LiveWorkers()) == 0 {
+		select {
+		case <-fleet.control.Changes():
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	life, revoke := context.WithCancel(ctx)
+	defer revoke()
+	access := ExistingAccess{Session: "browser", Lifetime: life, Binding: TerminalBinding{Worker: "router", Principal: "admin"}, SourceIP: netip.MustParseAddr("192.0.2.4")}
+	conn, err := fleet.OpenWorkspace(ctx, access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	stream := websocket.NetConn(ctx, conn.WS, websocket.MessageBinary)
+	payload := bytes.Repeat([]byte("workspace"), 32768)
+	if _, err := stream.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(payload))
+	if _, err := io.ReadFull(stream, got); err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("stream mismatch: %v", err)
+	}
+	revoke()
+	if _, err := stream.Read(got); err == nil || ctx.Err() != nil {
+		t.Fatalf("stream remained open: %v", err)
+	}
+	if _, err := fleet.OpenWorkspace(ctx, access); err == nil {
+		t.Fatal("revoked grant reopened")
 	}
 }

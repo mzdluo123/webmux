@@ -474,6 +474,9 @@ export function createGitStagingController(bindings: GitStagingBindings) {
     getEntry(changeId: string) {
       return entryById.get(changeId);
     },
+    recordStagedPaths(paths: readonly string[]) {
+      for (const path of paths) webmuxStagedPaths.add(path);
+    },
     dispose,
     resetTarget,
     seedContextId: reader.seedContextId,

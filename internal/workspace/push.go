@@ -169,7 +169,7 @@ func (s *Service) pushOnce(ctx context.Context, repositoryID string, req PushReq
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pushTimeout)
 	defer cancel()
 	ref := "refs/heads/" + current.target
-	stdout, stderr, failure := s.remoteGitOutput(runCtx, anchor, pushArgs(current.remote, current.branch.commit, current.target)...)
+	stdout, stderr, failure := s.remoteGitOutput(s.trackGitChild(runCtx, opID), anchor, pushArgs(current.remote, current.branch.commit, current.target)...)
 	if shouldAbortAfterGit(ctx, opID) {
 		return PushResult{}, errSimulatedCrash
 	}

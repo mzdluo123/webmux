@@ -80,7 +80,7 @@ MCP 会话、并发额度和 typed RPC ID 在内存管理，额度保留到响�
 | `internal/featureapi`                         | 内置功能 REST 控制器、上传解析、可选业务错误映射，不构造服务                                                     |
 | `internal/files`、`internal/forward`          | 目录补全/上传；转发登记、探测与凭据（网关在 `featureapi`）                                                       |
 | `internal/workspace`                          | 仓库清单持久化、Git worktree 查询 / 创建 / 删除、发散协调恢复与三方冲突解决、启动目录协调                        |
-| `internal/worktreefs`                         | 工作树边界安全原子文件覆盖与删除辅助（`os.OpenRoot` 防符号链接逃逸 + 同目录临时文件原子替换）                    |
+| `internal/worktreefs`                         | 工作树边界安全的文件与符号链接读取、原子替换、创建与删除（`os.OpenRoot` 防符号链接逃逸 + 同目录临时文件）        |
 | `internal/launch`                             | 启动配置持久化（`launch-configs.json`）、独立文件锁、校验与不可用状态                                            |
 | `internal/agenttrust`                         | 启动前的 cwd 信任范围政策、单锁协调与安全原子文件编辑；cmd 显式注入各 agent 的信任能力（`agent_pretrust`）       |
 | `internal/tunnelsettings`                     | 隧道设置持久化、独立文件锁、校验与故障关闭                                                                       |

@@ -1,0 +1,32 @@
+{
+  "status": 200,
+  "body": {
+    "blockers": [],
+    "confirmationId": "<confirmationId#19>",
+    "expectedOid": "732ed26b9f6822715d111a763e83b2aa80084e5c",
+    "expiresAt": "<time>",
+    "lastFetchedAt": null,
+    "protection": "",
+    "pushUrl": "<repo>/.git/lease.git",
+    "remote": "lease",
+    "sessions": [],
+    "target": "topic",
+    "trackers": [
+      {
+        "branch": "topic",
+        "worktreePaths": []
+      }
+    ],
+    "trackingRef": "refs/remotes/lease/topic",
+    "unmerged": {
+      "items": [],
+      "total": 0
+    },
+    "warnings": [
+      {
+        "code": "default_unknown",
+        "message": "本地没有记录 lease 的默认分支，请自行确认它不是默认分支；可用 git remote set-head lease --auto 更新"
+      }
+    ]
+  }
+}

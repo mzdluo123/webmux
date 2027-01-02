@@ -62,7 +62,8 @@ func storeFeature(id statefile.ID) string {
 	switch id {
 	case statefile.Launch:
 		return "launch"
-	case statefile.ProjectClones, statefile.Projects, statefile.Repositories, statefile.GitOperations, statefile.GitTaskBaselines, statefile.GitWorkbenchState:
+	case statefile.ProjectClones, statefile.Projects, statefile.Repositories, statefile.GitOperations, statefile.GitTaskBaselines, statefile.GitWorkbenchState,
+		statefile.GitShelf, statefile.GitChangelists:
 		return "workspace"
 	case statefile.Tunnel:
 		return "cloudflare"
@@ -165,6 +166,10 @@ func configuredView(path string, c config.Config) contract.Configuration {
 			err = workspace.InspectGitTaskBaselines(c.StateDir)
 		case statefile.GitWorkbenchState:
 			err = workspace.InspectGitWorkbenchState(c.StateDir)
+		case statefile.GitShelf:
+			err = workspace.InspectGitShelf(c.StateDir)
+		case statefile.GitChangelists:
+			err = workspace.InspectGitChangelists(c.StateDir)
 		case statefile.Push:
 			err = push.Inspect(c.StateDir)
 		case statefile.Tunnel:
@@ -295,6 +300,10 @@ func effectiveView(c serverRun, record runtime.Record, deps api.Deps, features *
 			err = features.workspace.TaskBaselinesStorageError()
 		case statefile.GitWorkbenchState:
 			err = features.workspace.WorkbenchStateStorageError()
+		case statefile.GitShelf:
+			err = features.workspace.ShelvesStorageError()
+		case statefile.GitChangelists:
+			err = features.workspace.ChangelistsStorageError()
 		case statefile.Push:
 			if features.push != nil {
 				err = features.push.Unavailable()

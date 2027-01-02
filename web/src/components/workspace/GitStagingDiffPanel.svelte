@@ -14,6 +14,7 @@
     type GitHunkAndLineMutationProps,
   } from "../../domains/workspace/git-line-selection";
   import { createOfflineHunkDiffState } from "../../hooks/workspace/git-offline-diff.svelte";
+  import type { GitPatchTools } from "../../domains/workspace/git-change-tools";
   import type { GitStagingDiffController } from "../../hooks/workspace/git-staging-diff.svelte";
   import CodeDiffReader from "../code/CodeDiffReader.svelte";
   import { InlineNotice } from "$lib/components/ui/inline-notice";
@@ -42,6 +43,7 @@
     onDiscardFile,
     onDiscardHunk,
     onDiscardLines,
+    patchTools,
     onRefreshSnapshot,
     onOpenConflictResolver,
     onOpenWorktreeTerminal,
@@ -59,6 +61,7 @@
     onStageChange: (changeId: string) => void;
     onUnstageChange: (changeId: string) => void;
     onDiscardFile?: (changeId: string, path: string) => void;
+    patchTools?: GitPatchTools;
     onRefreshSnapshot?: () => void;
     onOpenConflictResolver?: (path?: string) => void;
     onOpenWorktreeTerminal?: () => void;
@@ -153,6 +156,9 @@
     !readonlyMode &&
       (change.group === "unstaged" || change.group === "untracked") &&
       Boolean(onDiscardFile),
+  );
+  const shelveTools = $derived(
+    change.group === "unstaged" ? patchTools : undefined,
   );
   function lineNumbers(side: LineAnchor["side"]): number[] {
     return change.hunks.flatMap((hunk) =>
@@ -347,6 +353,7 @@
       {onStageHunk}
       {onUnstageHunk}
       onDiscardHunk={change.group === "unstaged" ? onDiscardHunk : undefined}
+      onShelveHunk={shelveTools?.shelveHunk}
     />
   {/if}
 
@@ -367,6 +374,9 @@
       onDiscardSelectedLines={change.group === "unstaged" && onDiscardLines
         ? (sel) => onDiscardLines(change.id, sel)
         : undefined}
+      onShelveSelectedLines={shelveTools
+        ? (sel) => shelveTools.shelveLines(change.id, sel)
+        : undefined}
       onClear={clearStagingSelection}
     />
   {/if}
@@ -384,6 +394,7 @@
         {onStageLines}
         {onUnstageLines}
         {onDiscardLines}
+        onShelveLines={shelveTools?.shelveLines}
       />
     {/key}
   {:else}

@@ -15,6 +15,7 @@
   import GitLogCommitRow from "./GitLogCommitRow.svelte";
   import GitLogFilterBar from "./GitLogFilterBar.svelte";
   import type {
+    GitLogCommitActions,
     GitLogFilterCallbacks,
     GitLogFilterFields,
   } from "./git-log-pane-types";
@@ -42,8 +43,12 @@
     onCreateBranchFromCommit,
     onCherryPickCommit,
     onRevertCommit,
+    onUndoLastCommit,
+    onResetToCommit,
+    onPlanAfterCommit,
     ...filterProps
   }: GitLogFilterFields &
+    GitLogCommitActions &
     GitLogFilterCallbacks & {
       historyState: GitHistoryStatus;
       historyReason?: string;
@@ -66,8 +71,6 @@
       onStartCompare?: (baseOid: string, targetOid: string) => void;
       onSetTaskBaseline?: (baseOid?: string) => void;
       onCreateBranchFromCommit?: (oid: string) => void;
-      onCherryPickCommit?: (oid: string) => void;
-      onRevertCommit?: (oid: string) => void;
     } = $props();
 
   let listScrollEl = $state<HTMLElement | null>(null);
@@ -261,6 +264,13 @@
             {onCreateBranchFromCommit}
             {onCherryPickCommit}
             {onRevertCommit}
+            onUndoLastCommit={row.oid === headOid
+              ? onUndoLastCommit
+              : undefined}
+            {onResetToCommit}
+            onPlanAfterCommit={row.oid === headOid
+              ? undefined
+              : onPlanAfterCommit}
           />
         {/each}
       {/if}

@@ -288,3 +288,61 @@ test("operations.resetTarget clears fetching and drops cross-repository runFetch
     opsCtrl.dispose();
   }
 });
+
+test("follows an operation left running by a server restart until it settles", async () => {
+  let status = "running";
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/api/repositories/repo-story/git/operations")) {
+      return Response.json({
+        operations: [
+          {
+            id: "op-survivor",
+            repositoryId: "repo-story",
+            worktreeId: "wt-main",
+            clientRequestId: "commit-elsewhere",
+            kind: "commit",
+            status,
+            preview: {
+              worktreePath: "/work/webmux",
+              headState: "branch",
+              branch: "main",
+              headOid: "2222222222222222222222222222222222222222",
+            },
+            parents: [],
+            fetchResults: [],
+            reviewReasons: [],
+            summary: status === "running" ? "still running" : "committed",
+            sanitizedOutput: "",
+            startedAt: "2026-04-14T10:00:00Z",
+            finishedAt: status === "running" ? null : "2026-04-14T10:00:09Z",
+          },
+        ],
+      });
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  });
+  const reload = vi.fn(async () => {});
+  const opsCtrl = createGitOperationsController({
+    getRepoId: () => "repo-story",
+    getWorktreeId: () => "wt-main",
+    onOutcomeRestored: () => {},
+    onStatusBanner: () => {},
+    onFollowedSettled: reload,
+  });
+  try {
+    await opsCtrl.refreshOperations();
+    expect(opsCtrl.active).toMatchObject({
+      phase: "running",
+      operationId: "op-survivor",
+      summary: "still running",
+    });
+    expect(reload).not.toHaveBeenCalled();
+    status = "succeeded";
+    await expect.poll(() => opsCtrl.active, { timeout: 8000 }).toBeNull();
+    expect(opsCtrl.operations[0]?.status).toBe("succeeded");
+    expect(reload).toHaveBeenCalledOnce();
+  } finally {
+    opsCtrl.dispose();
+  }
+});

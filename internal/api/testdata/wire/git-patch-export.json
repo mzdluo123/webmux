@@ -1,0 +1,21 @@
+{
+  "status": 200,
+  "body": {
+    "fileName": "<fileName#1>",
+    "files": [
+      {
+        "additions": 1,
+        "binary": false,
+        "deletions": 0,
+        "newMode": "100644",
+        "oldMode": "100644",
+        "path": "sub/b.txt",
+        "status": "M"
+      }
+    ],
+    "patchBase64": "ZGlmZiAtLWdpdCBhL3N1Yi9iLnR4dCBiL3N1Yi9iLnR4dAppbmRleCBhZjljNmZkMTY4ZWEyOGNmOTlhYTJjMmRkOTA1N2E4YjcyMGUyMjYyLi5mNjI5MTJkNGMyNWZjMjc5MWQ3OGE0ZmUzMjI5MjhiNjhhMjUzMTNkIDEwMDY0NAotLS0gYS9zdWIvYi50eHQKKysrIGIvc3ViL2IudHh0CkBAIC0xICsxLDIgQEAKIGJlZQorc2hlbHZlZAo=",
+    "sha256": "b663fdf6537c8eaa04c5499975513aec118344a4930200aa2eaecd07cac32bbc",
+    "sizeBytes": 191,
+    "warnings": []
+  }
+}

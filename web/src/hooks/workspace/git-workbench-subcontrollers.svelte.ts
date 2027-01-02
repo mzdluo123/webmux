@@ -6,6 +6,7 @@ import type {
 } from "../../contracts/schemas";
 import type { writeGitTargetMemory } from "../../domains/workspace/git-workbench-memory";
 import type { buildGitRouteHref } from "../shared/route";
+import { createGitChangelistsController } from "./git-changelists-controller.svelte";
 import { createGitCommitDraftController } from "./git-commit-draft.svelte";
 import { createGitCommitOptionsController } from "./git-commit-options.svelte";
 import { createGitConflictController } from "./git-conflict-controller.svelte";
@@ -18,7 +19,11 @@ import { createGitLogHistoryController } from "./git-log-history.svelte";
 import { createGitOperationsController } from "./git-operations-controller.svelte";
 import { createGitPushController } from "./git-push-controller.svelte";
 import { createGitRefsManageController } from "./git-refs-manage-controller.svelte";
+import { createGitRebasePlanController } from "./git-rebase-plan-controller.svelte";
+import { createGitRemoteUpdateController } from "./git-remote-update-controller.svelte";
+import { createGitResetController } from "./git-reset-controller.svelte";
 import { createGitReviewSyncController } from "./git-review-sync.svelte";
+import { createGitShelfController } from "./git-shelf-controller.svelte";
 import { createGitStashController } from "./git-stash-controller.svelte";
 import { createGitTaskReviewController } from "./git-task-review.svelte";
 import { createGitStagingController } from "./git-workbench-staging.svelte";
@@ -73,6 +78,13 @@ export function createGitWorkbenchSubControllers(
     onRepositoryUpdated: deps.onRepositoryUpdated,
     onReloadTarget: (repo, wt, sessions = []) =>
       deps.onReloadTarget(repo, wt, sessions),
+    onFollowedSettled: async () => {
+      const repo = deps.getRepository();
+      const id = deps.getEffectiveWorktreeId();
+      const wt = repo?.worktrees.find((tree) => tree.id === id);
+      deps.onRefreshRepositories?.();
+      await deps.onReloadTarget(repo, wt, deps.getSessions());
+    },
   });
   const logDiff = createGitLogDiffController({
     getRepoId: deps.getRepoId,
@@ -220,6 +232,58 @@ export function createGitWorkbenchSubControllers(
       void logHistory.reloadHistory("refresh");
     },
   });
+  const reset = createGitResetController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    operations,
+    flushCommitDraft: () => commitDraft.flushSave(),
+    onStatusBanner: (statusBanner) => deps.patchView({ statusBanner }),
+    onAfterReset: async (result) => {
+      // Amending would now rewrite a different commit than the one chosen.
+      void commitOptions.toggleAmend(false);
+      deps.onRefreshRepositories?.();
+      await Promise.all([
+        commitDraft.load(),
+        staging.refreshActiveSnapshot(),
+        logHistory.reloadHistory("refresh", result.headOid),
+        taskReview.refresh(),
+      ]);
+    },
+  });
+  const rebasePlan = createGitRebasePlanController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    operations,
+    onResult: async (repoId, wtId, result) => {
+      // Amending would now rewrite a different commit than the one chosen.
+      void commitOptions.toggleAmend(false);
+      await divergence.applyResult(repoId, wtId, result);
+    },
+  });
+  const remoteUpdate = createGitRemoteUpdateController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    operations,
+    fetchRemotes: () => {
+      const repository = deps.getRepository();
+      const worktreeId = deps.getWorktreeTargetId();
+      return operations.runFetch(
+        repository?.worktrees.find((tree) => tree.id === worktreeId),
+        deps.getSessions(),
+      );
+    },
+    onUpdated: async ({ repository, summary }) => {
+      const worktreeId = deps.getWorktreeTargetId();
+      deps.onRepositoryUpdated?.(repository);
+      deps.patchView({ statusBanner: summary });
+      // The branch list and the counts in the top bar follow the remote.
+      await deps.onReloadTarget(
+        repository,
+        repository.worktrees.find((tree) => tree.id === worktreeId),
+        deps.getSessions(),
+      );
+    },
+  });
   const fileInspector = createGitFileInspectorController({
     getRepoId: deps.getRepoId,
     getWorktreeId: deps.getWorktreeTargetId,
@@ -241,6 +305,26 @@ export function createGitWorkbenchSubControllers(
       ]);
     },
   });
+  const changelists = createGitChangelistsController({
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+  });
+  const shelf = createGitShelfController({
+    onPathsStaged: (paths) => staging.recordStagedPaths(paths),
+    getRepoId: deps.getRepoId,
+    getWorktreeId: deps.getWorktreeTargetId,
+    patchView: deps.patchView,
+    getEntryIdentity: (changeId) => staging.getEntry(changeId)?.identity,
+    operations,
+    onRefreshChanges: async () => {
+      deps.onRefreshRepositories?.();
+      await Promise.all([
+        staging.refreshActiveSnapshot(),
+        taskReview.refresh(),
+        changelists.refresh(),
+      ]);
+    },
+  });
 
   function disposeAll() {
     commitDraft.dispose();
@@ -257,8 +341,13 @@ export function createGitWorkbenchSubControllers(
     conflict.dispose();
     stash.dispose();
     refsManage.dispose();
+    reset.dispose();
+    rebasePlan.dispose();
+    remoteUpdate.dispose();
     fileInspector.dispose();
     discard.dispose();
+    changelists.dispose();
+    shelf.dispose();
   }
 
   function resetAllTargets() {
@@ -276,8 +365,13 @@ export function createGitWorkbenchSubControllers(
     conflict.resetTarget();
     stash.resetTarget();
     refsManage.resetTarget();
+    reset.resetTarget();
+    rebasePlan.resetTarget();
+    remoteUpdate.resetTarget();
     fileInspector.resetTarget();
     discard.resetTarget();
+    changelists.resetTarget();
+    shelf.resetTarget();
   }
 
   return {
@@ -295,8 +389,13 @@ export function createGitWorkbenchSubControllers(
     conflict,
     stash,
     refsManage,
+    reset,
+    rebasePlan,
+    remoteUpdate,
     fileInspector,
     discard,
+    changelists,
+    shelf,
     disposeAll,
     resetAllTargets,
   };

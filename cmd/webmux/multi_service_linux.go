@@ -17,7 +17,12 @@ func multiServiceDispatch(args []string, stdout, stderr io.Writer) (int, bool) {
 		return 0, false
 	}
 	switch args[0] {
-	case "fleet-node", "fleet-internal-broker", "fleet-internal-node":
+	case "fleet-node":
+		if code, handled := clusterNodeDispatch(args, stdout, stderr); handled {
+			return code, true
+		}
+		fallthrough
+	case "fleet-internal-broker", "fleet-internal-node":
 		return fleetbootcmd.Dispatch(args, stdout, stderr), true
 	case "multi-gateway":
 		return gateway.Run(args[1:], stdout, stderr), true
